@@ -8,6 +8,7 @@
 #include "../interaction/Shortcuts.hpp"
 #include "../interaction/Snap.hpp"
 #include "Draw.hpp"
+#include "MenuTextField.hpp"
 
 namespace tessera {
 
@@ -140,9 +141,49 @@ void appendSnapItems(rack::ui::Menu* menu, EditorContext* c) {
             })));
     }
     menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createCheckMenuItem(
-        "Triplet", shortcutLabel(Action::GridTriplet), [snap] { return snap().feel == GridFeel::Triplet; },
-        set([](SnapSetting& s) { s.feel = s.feel == GridFeel::Triplet ? GridFeel::Straight : GridFeel::Triplet; })));
+    // A tuplet fits that many steps in the time of the power of two below it: 1/16 with 7 is seven a beat.
+    auto tupletOn = [snap] { return snap().feel == GridFeel::Triplet || snap().feel == GridFeel::Tuplet; };
+    std::string tupletNow = snap().feel == GridFeel::Triplet  ? "3:2"
+                            : snap().feel == GridFeel::Tuplet ? tupletLabel(snap().tuplet)
+                                                              : "";
+    menu->addChild(rack::createSubmenuItem("Tuplet", tupletNow, [c, set, snap, tupletOn](rack::ui::Menu* sub) {
+        sub->addChild(rack::createMenuLabel("Steps in the time of fewer straight ones"));
+        sub->addChild(rack::createCheckMenuItem(
+            "Off", "", [tupletOn] { return !tupletOn(); }, set([](SnapSetting& s) {
+                if (s.feel != GridFeel::Dotted)
+                    s.feel = GridFeel::Straight;
+            })));
+        sub->addChild(rack::createCheckMenuItem(
+            "3 (triplet, 3:2)", shortcutLabel(Action::GridTriplet), [snap] { return snap().feel == GridFeel::Triplet; },
+            set([](SnapSetting& s) { s.feel = GridFeel::Triplet; })));
+        static const std::pair<int, const char*> kTuplets[] = {
+            {5, "5 (quintuplet, 5:4)"}, {6, "6 (sextuplet, 6:4)"}, {7, "7 (septuplet, 7:4)"},
+            {9, "9 (9:8)"},             {11, "11 (11:8)"},          {13, "13 (13:8)"}};
+        for (const auto& [n, name] : kTuplets)
+            sub->addChild(rack::createCheckMenuItem(
+                name, "", [snap, n = n] { return snap().feel == GridFeel::Tuplet && snap().tuplet == n; },
+                set([n = n](SnapSetting& s) {
+                    s.feel = GridFeel::Tuplet;
+                    s.tuplet = n;
+                })));
+        sub->addChild(new rack::ui::MenuSeparator);
+        sub->addChild(rack::createMenuLabel("Any number, 3 to 32"));
+        std::string typed = snap().feel == GridFeel::Tuplet ? std::to_string(snap().tuplet) : "";
+        sub->addChild(new MenuTextField(typed, [c](const std::string& text) {
+            int n = std::atoi(text.c_str());
+            if (!c->module() || n < kMinTuplet || n > kMaxTuplet)
+                return;
+            SnapSetting& s = c->state().snap;
+            if (n == 3) {
+                s.feel = GridFeel::Triplet;
+            } else if (validTuplet(n)) {
+                s.feel = GridFeel::Tuplet;
+                s.tuplet = n;
+            } else {
+                s.feel = GridFeel::Straight; // 4, 8, 16 or 32 in the time of half as many is a straight grid
+            }
+        }));
+    }));
     menu->addChild(rack::createCheckMenuItem(
         "Dotted", "", [snap] { return snap().feel == GridFeel::Dotted; },
         set([](SnapSetting& s) { s.feel = s.feel == GridFeel::Dotted ? GridFeel::Straight : GridFeel::Dotted; })));

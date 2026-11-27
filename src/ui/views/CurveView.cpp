@@ -72,10 +72,10 @@ class CurveDrag : public DragGesture {
         view.preview = this->drawing;
     }
     void update(Vec pos, Modifiers mods) override {
-        Tick snap = mods.alt ? 1 : view.snap();
+        double snap = mods.alt ? 1 : view.snap();
         double t = view.tAt(pos.x);
-        auto snapped = [&](double v) { return Tick(std::llround(v / double(snap))) * snap; };
-        Tick shortest = std::max<Tick>(snap, kPpq / 4);
+        auto snapped = [&](double v) { return snapPosition(v, snap); };
+        Tick shortest = std::max<Tick>(Tick(std::llround(snap)), kPpq / 4);
         switch (mode) {
         case Mode::Point: {
             // The grabbed point follows the mouse; the other picked points move by as much. Each stays between the
@@ -362,7 +362,7 @@ std::string CurveView::format(float v) {
     return devices::format(*info, std::clamp(base + amount * (2 * v - 1), 0.f, 1.f));
 }
 
-Tick CurveView::snap() { return std::clamp<Tick>(owner.snapStep(), 1, kPpq); }
+double CurveView::snap() { return std::clamp<double>(owner.snapStep(), 1, kPpq); }
 
 CurveType CurveView::kindAt(const std::vector<AutoPoint>& points, Tick t) {
     const AutoPoint* before = nullptr;
@@ -544,7 +544,7 @@ std::unique_ptr<DragGesture> CurveView::startGesture(Vec pos, int button, Modifi
         CurveDrawing now = view->shown();
         if (t < 0 || t > double(kMaxCurveLength))
             return;
-        Tick at = std::clamp<Tick>(Tick(std::llround(t / double(view->snap()))) * view->snap(), 0, kMaxCurveLength);
+        Tick at = std::clamp<Tick>(snapPosition(t, view->snap()), 0, kMaxCurveLength);
         // The first point keeps the setting where it is: the curve starts from no change.
         if (now.points.empty() && at > 0)
             now.points.push_back({0, 0.5f, view->kindAt(now.points, 0), 0});

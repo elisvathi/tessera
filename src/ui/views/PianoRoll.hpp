@@ -110,10 +110,10 @@ class PianoRollView : public EditorPane, public NoteTarget {
     void commit(const std::string& name, const edits::NoteList& before, const edits::NoteList& after,
                 std::optional<edits::IdSet> selectAfter = std::nullopt) override;
     /// The grid step for snapping at the current zoom (0 when snapping is off).
-    Tick snapStep();
+    double snapStep();
     /// The step a hit drawn on the row of `pitchValue` snaps to: with adaptive snap on a drum track, the lane's own
     /// step (a lane in 1/8 triplets draws triplets at any zoom); otherwise snapStep().
-    Tick drawStep(int pitchValue);
+    double drawStep(int pitchValue);
     NoteId newNoteId();
     /// The channel new notes get: the selected notes' channel when they share one (so after setting a selection
     /// to channel 2, drawing goes on in channel 2), else the channel of the last note touched.

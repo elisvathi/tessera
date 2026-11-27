@@ -54,7 +54,7 @@ std::string placeholderOf(const TagPanelSpec& s) {
         return "Type channels: 1-4, 10 or any";
     switch (s.list.family) {
     case Family::Length:
-        return "Type a length: 1/8t, 3/16, 1 bar";
+        return "Type a length: 1/8t, 1/16 7:4, 3/16, 1 bar";
     case Family::Rate:
         return "Type a speed: 2, 1.5, 3/4";
     case Family::Curve:
@@ -420,7 +420,8 @@ class TagPanelWidget : public rack::widget::OpaqueWidget {
                     bool whole = b.rfind("1/", 0) == 0 && b.find(' ') == std::string::npos;
                     if (whole || endsWith(b, "bar") || endsWith(b, "bars"))
                         cols.push_back(b);
-                    else if (!endsWith(b, " T") && !endsWith(b, " D") && b != "Off" && b != "0")
+                    else if (!endsWith(b, " T") && !endsWith(b, " D") && !endsWith(b, " 5:4") && !endsWith(b, " 7:4") &&
+                             b != "Off" && b != "0")
                         other.push_back(b);
                 }
                 if (signedList) {
@@ -433,9 +434,9 @@ class TagPanelWidget : public rack::widget::OpaqueWidget {
                 int n = std::max(1, int(cols.size()));
                 if (hasOff)
                     row(y, "None", {value(0)}, n, true);
-                const char* names[] = {"Straight", "Triplet", "Dotted"};
-                const char* marks[] = {"", " T", " D"};
-                for (int r = 0; r < 3; r++) {
+                const char* names[] = {"Straight", "Triplet", "Dotted", "Quintuplet", "Septuplet"};
+                const char* marks[] = {"", " T", " D", " 5:4", " 7:4"};
+                for (int r = 0; r < 5; r++) {
                     std::vector<Chip> rc;
                     bool any = false;
                     for (const std::string& col : cols) {
@@ -462,10 +463,19 @@ class TagPanelWidget : public rack::widget::OpaqueWidget {
                     faster.push_back(value(k));
                 for (int k = z - 1; k >= 0; k--)
                     slower.push_back(value(k));
-                int n = std::max({int(faster.size()), int(slower.size()), 1});
-                row(y, "Faster", faster, n, true);
+                // A long list wraps onto a second row, so each chip keeps room for "5/2×".
+                constexpr int kPerRow = 11;
+                int n = std::clamp(std::max(int(faster.size()), int(slower.size())), 1, kPerRow);
+                auto rows = [&](const char* head, const std::vector<Chip>& list, bool section) {
+                    for (size_t k = 0; k < list.size(); k += size_t(kPerRow)) {
+                        std::vector<Chip> part(list.begin() + long(k),
+                                               list.begin() + long(std::min(list.size(), k + size_t(kPerRow))));
+                        row(y, k == 0 ? head : "", part, n, section && k == 0);
+                    }
+                };
+                rows("Faster", faster, true);
                 row(y, "Normal", {value(z)}, n, false);
-                row(y, "Slower", slower, n, false);
+                rows("Slower", slower, false);
                 break;
             }
             case Family::Curve: {

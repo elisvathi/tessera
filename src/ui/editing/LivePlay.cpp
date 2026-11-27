@@ -126,9 +126,14 @@ void KeyboardPlay::releaseAll(EditorContext& ctx) {
 
 // ---- Step input ---------------------------------------------------------------------------------------------
 
-Tick StepInput::step(PianoRollView& view) {
-    Tick s = view.snapStep();
-    return s > 0 ? s : kPpq / 4;
+Tick StepInput::step(PianoRollView& view, Tick at) {
+    double s = view.snapStep();
+    return nextGridLine(at, s > 0 ? s : double(kPpq / 4)) - at;
+}
+
+Tick StepInput::stepBack(PianoRollView& view, Tick at) {
+    double s = view.snapStep();
+    return at > 0 ? gridLineBefore(double(at - 1), s > 0 ? s : double(kPpq / 4)) : 0;
 }
 
 void StepInput::start(PianoRollView& view) {
@@ -157,7 +162,7 @@ void StepInput::update(PianoRollView& view) {
         if (!e.on) {
             down.erase(e.pitch);
             if (down.empty() && chordAt >= 0) {
-                state.stepCursor = chordAt + step(view);
+                state.stepCursor = chordAt + step(view, chordAt);
                 chordAt = -1;
             }
             continue;
@@ -171,7 +176,7 @@ void StepInput::update(PianoRollView& view) {
         Note n;
         n.id = view.newNoteId();
         n.start = chordAt;
-        n.length = step(view);
+        n.length = step(view, chordAt);
         n.pitch = int8_t(view.placePitch(e.pitch, false));
         n.velocity = e.velocity;
         n.channel = view.drawChannel();
@@ -187,7 +192,8 @@ void StepInput::update(PianoRollView& view) {
 }
 
 void StepInput::rest(PianoRollView& view) {
-    view.context().state().stepCursor += step(view);
+    Tick& cursor = view.context().state().stepCursor;
+    cursor += step(view, cursor);
     history.emplace_back();
 }
 
@@ -198,8 +204,9 @@ void StepInput::tie(PianoRollView& view) {
         return;
     }
     edits::NoteList before = view.committedNotes();
-    view.commit("Tie step", before, edits::resizeEnd(before, history.back(), step(view), 1), history.back());
-    state.stepCursor += step(view);
+    Tick added = step(view, state.stepCursor);
+    view.commit("Tie step", before, edits::resizeEnd(before, history.back(), added, 1), history.back());
+    state.stepCursor += added;
 }
 
 void StepInput::undoStep(PianoRollView& view) {
@@ -229,7 +236,7 @@ void StepInput::undoStep(PianoRollView& view) {
 
 void StepInput::back(PianoRollView& view) {
     EditorState& state = view.context().state();
-    state.stepCursor = std::max<Tick>(0, state.stepCursor - step(view));
+    state.stepCursor = std::max<Tick>(0, stepBack(view, state.stepCursor));
 }
 
 } // namespace tessera

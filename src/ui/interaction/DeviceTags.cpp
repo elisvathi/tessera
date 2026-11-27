@@ -160,6 +160,29 @@ std::optional<double> ratio(const std::string& s) {
     return *a / *b;
 }
 
+/// Takes the mark off the end of a length's name: " T" (a triplet, 2/3 of the note), " D" (dotted, 3/2) or a tuplet
+/// " N:M" (N in the time of M, M/N of the note: " 5:4", " 7:4"). Returns the mark without its space, and sets `scale`
+/// to what it does to the note; empty and 1 when there is none.
+std::string takeMark(std::string& s, double& scale) {
+    scale = 1;
+    if (endsWith(s, " T") || endsWith(s, " D")) {
+        scale = s.back() == 'T' ? 2.0 / 3 : 1.5;
+        std::string mark = s.substr(s.size() - 1);
+        s = s.substr(0, s.size() - 2);
+        return mark;
+    }
+    size_t space = s.rfind(' '), colon = s.rfind(':');
+    if (space == std::string::npos || colon == std::string::npos || colon < space)
+        return "";
+    auto n = number(s.substr(space + 1, colon - space - 1)), m = number(s.substr(colon + 1));
+    if (!n || !m || *n <= 0 || *m <= 0)
+        return "";
+    scale = *m / *n;
+    std::string mark = s.substr(space + 1);
+    s = s.substr(0, space);
+    return mark;
+}
+
 /// A label's value as a number: "1/16 T" in wholes, "3/2x", "50%", "+3 st", "−1/8"; nullopt for names.
 std::optional<double> labelValue(std::string s) {
     s = replaced(s, kMinus, "-");
@@ -169,10 +192,7 @@ std::optional<double> labelValue(std::string s) {
         s = s.substr(1);
     }
     double mark = 1;
-    if (endsWith(s, " T") || endsWith(s, " D")) {
-        mark = s.back() == 'T' ? 2.0 / 3 : 1.5;
-        s = s.substr(0, s.size() - 2);
-    }
+    takeMark(s, mark);
     for (const char* unit : {"x", "%", " st", " oct", " steps", " bars", " bar"})
         if (endsWith(s, unit)) {
             s = s.substr(0, s.size() - std::string(unit).size());
@@ -184,9 +204,21 @@ std::optional<double> labelValue(std::string s) {
     return sign * *v * mark;
 }
 
-/// What was typed, as a number in the same units as labelValue: "1/8t", "-3/16", "1.5", "2 bars".
+/// What was typed, as a number in the same units as labelValue: "1/8t", "-3/16", "1.5", "2 bars", "1/16 7:4",
+/// "1/16 quint", "1/16 sept", "1/28".
 std::optional<double> queryValue(std::string s) {
-    s = replaced(lower(s), " ", "");
+    s = lower(s);
+    // A tuplet mark needs its space ("1/16 5:4"), so it is read before the spaces go.
+    double tuplet = 1;
+    takeMark(s, tuplet);
+    for (const auto& [word, scale] : {std::pair<const char*, double>{"quintuplet", 0.8}, {"quint", 0.8},
+                                      {"septuplet", 4.0 / 7}, {"sept", 4.0 / 7}})
+        if (endsWith(s, word) && s.size() > std::string(word).size()) {
+            tuplet = scale;
+            s = s.substr(0, s.size() - std::string(word).size());
+            break;
+        }
+    s = replaced(s, " ", "");
     s = replaced(replaced(s, "×", "x"), kMinus, "-");
     double sign = 1;
     if (!s.empty() && (s[0] == '-' || s[0] == '+')) {
@@ -215,7 +247,7 @@ std::optional<double> queryValue(std::string s) {
     auto v = ratio(s);
     if (!v)
         return std::nullopt;
-    return sign * *v * mark;
+    return sign * *v * mark * tuplet;
 }
 
 std::string capitalized(std::string s) {
@@ -231,15 +263,17 @@ std::string span(int t) {
     return o == 0 ? kIntervals[r] : r == 0 ? oct : oct + " and " + kIntervals[r];
 }
 
-/// A length in sixteenths as a note value: "1/8", "3/16", "1 bar", "2 bars".
+/// A length in sixteenths as a note value: "1/8", "3/16", "1 bar", "2 bars", "3/28" (three 1/16 7:4).
 std::string lengthText(double sixteenths) {
-    long n = std::lround(sixteenths * 12);
+    // A whole note in units fine enough for triplets, quintuplets and septuplets of every value down to 1/64.
+    constexpr long kWhole = 64 * 3 * 5 * 7;
+    long n = std::lround(sixteenths * double(kWhole) / 16);
     if (n <= 0)
         return "0";
-    if (n % 192 == 0)
-        return std::to_string(n / 192) + (n == 192 ? " bar" : " bars");
-    long k = std::gcd(n, 192L);
-    return std::to_string(n / k) + "/" + std::to_string(192 / k);
+    if (n % kWhole == 0)
+        return std::to_string(n / kWhole) + (n == kWhole ? " bar" : " bars");
+    long k = std::gcd(n, kWhole);
+    return std::to_string(n / k) + "/" + std::to_string(kWhole / k);
 }
 
 std::string number0(double v) {
@@ -449,10 +483,8 @@ ValueText splitLabel(const std::string& label) {
         out.sign = "+";
         s = s.substr(1);
     }
-    if (endsWith(s, " T") || endsWith(s, " D")) {
-        out.mark = s.substr(s.size() - 1);
-        s = s.substr(0, s.size() - 2);
-    }
+    double scale = 1;
+    out.mark = takeMark(s, scale);
     for (const char* unit : {"x", "%", " st", " oct", " steps", " bars", " bar"})
         if (endsWith(s, unit) && s.size() > std::string(unit).size() &&
             std::isdigit(static_cast<unsigned char>(s[s.size() - std::string(unit).size() - 1]))) {

@@ -17,10 +17,19 @@ namespace {
 /// A copied lane: notes relative to the lane region's start.
 edits::NoteList laneClipboard;
 
-/// A lane's step lengths: 1/64 to 1/2 from the one scale (Lengths.hpp), triplets and dotted too, short to long.
-/// A lane saves its step in ticks, so the list can change freely.
+/// A lane's step lengths: the shortest to 1/2 from the one scale (Lengths.hpp), short to long. A lane saves its step
+/// in whole ticks, so only the lengths that are whole ticks are offered: quintuplets are, septuplets (1/16 7:4 is
+/// 137.14 ticks) are not, since their steps would drift off the beat.
 const std::vector<lengths::Length>& laneRates() {
-    static const std::vector<lengths::Length> list = lengths::range("1/64", "1/2");
+    static const std::vector<lengths::Length> list = [] {
+        std::vector<lengths::Length> l;
+        for (const lengths::Length& length : lengths::range(lengths::kShortest, "1/2")) {
+            double t = lengths::ticks(length, TimeSig());
+            if (std::fabs(t - std::round(t)) < 1e-9)
+                l.push_back(length);
+        }
+        return l;
+    }();
     return list;
 }
 

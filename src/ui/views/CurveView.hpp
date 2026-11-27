@@ -90,7 +90,7 @@ class CurveView : public InteractiveView {
     /// The point under `pos`, or -1.
     int pointAt(rack::math::Vec pos);
     /// The grid step points and the segment snap to: the piano roll's snap, at most a beat.
-    Tick snap();
+    double snap();
     /// What the setting reads when the curve is at `v` (0..1), as its knob shows it.
     std::string format(float v);
     /// A length in bars, beats or sixteenths: "4 bars", "3 beats".

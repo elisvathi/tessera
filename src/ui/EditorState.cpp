@@ -166,6 +166,7 @@ json_t* EditorState::toJson() const {
     setBool(snapJ, "adaptive", snap.adaptive);
     setInt(snapJ, "division", int(snap.division));
     setInt(snapJ, "feel", int(snap.feel));
+    setInt(snapJ, "tuplet", snap.tuplet);
     setBool(snapJ, "events", snap.events);
     set(j, "snap", snapJ);
     setInt(j, "lastLength", lastLength);
@@ -230,7 +231,10 @@ EditorState EditorState::fromJson(const json_t* j) {
         s.snap.adaptive = getBool(snapJ, "adaptive", s.snap.adaptive);
         s.snap.division = GridDivision(
             std::clamp<int64_t>(getInt(snapJ, "division", int(s.snap.division)), 0, int(GridDivision::SixtyFourth)));
-        s.snap.feel = GridFeel(std::clamp<int64_t>(getInt(snapJ, "feel", int(s.snap.feel)), 0, int(GridFeel::Dotted)));
+        s.snap.feel = GridFeel(std::clamp<int64_t>(getInt(snapJ, "feel", int(s.snap.feel)), 0, int(GridFeel::Tuplet)));
+        int tuplet = int(std::clamp<int64_t>(getInt(snapJ, "tuplet", s.snap.tuplet), kMinTuplet, kMaxTuplet));
+        if (validTuplet(tuplet))
+            s.snap.tuplet = tuplet;
         s.snap.events = getBool(snapJ, "events", s.snap.events);
     }
     s.lastLength = std::max<int64_t>(1, getInt(j, "lastLength", s.lastLength));

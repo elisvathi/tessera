@@ -39,7 +39,7 @@ float valueOf(const Points& points, double t, float rest, size_t& cursor) {
     return evaluateAt(points, t, cursor, rest);
 }
 
-Tick snapped(double tick, Tick step, bool free) {
+Tick snapped(double tick, double step, bool free) {
     return free || step <= 0 ? Tick(std::llround(tick)) : snapPosition(tick, step);
 }
 
@@ -269,11 +269,11 @@ class PaintSteps : public LaneGesture {
   public:
     PaintSteps(AutomationEditor& e, const LaneFrame& f, Vec press) : LaneGesture(e, f) { update(press, Modifiers()); }
     void update(Vec pos, Modifiers mods) override {
-        Tick step = frame.snap > 0 ? frame.snap : kPpq / 4;
-        Tick cell = std::max<Tick>(0, Tick(std::floor(editor.tickAt(frame, pos.x) / double(step))) * step);
+        double step = frame.snap > 0 ? frame.snap : double(kPpq / 4);
+        Tick cell = std::max<Tick>(0, gridLineBefore(editor.tickAt(frame, pos.x), step));
         if (lastCell < 0)
             lastCell = cell;
-        for (Tick c = std::min(lastCell, cell); c <= std::max(lastCell, cell); c += step)
+        for (Tick c = std::min(lastCell, cell); c <= std::max(lastCell, cell); c = nextGridLine(c, step))
             if (!cells.count(c))
                 cells[c] = editor.valueAt(frame, pos.y);
         cells[cell] = editor.valueAt(frame, pos.y);
@@ -289,7 +289,7 @@ class PaintSteps : public LaneGesture {
         // The step after the last painted cell goes back to the curve that was there.
         size_t cursor = 0;
         AutoPoint end;
-        end.t = cells.rbegin()->first + step;
+        end.t = nextGridLine(cells.rbegin()->first, step);
         end.value = valueOf(before, double(end.t), editor.lane(frame) ? restValue(*editor.lane(frame)) : 0, cursor);
         drawn.push_back(end);
         result = autoEdits::replaceRange(before, cells.begin()->first, end.t, drawn);
@@ -346,8 +346,8 @@ class StampShape : public LaneGesture {
         low = std::clamp(pressValue - depth, 0.f, 1.f);
         high = std::clamp(pressValue + depth, 0.f, 1.f);
         // One cycle per grid step, or per beat without snap.
-        Tick unit = frame.snap > 0 ? frame.snap : kPpq;
-        cycles = std::max(1.0, std::round(double(to - from) / double(unit)));
+        double unit = frame.snap > 0 ? frame.snap : double(kPpq);
+        cycles = std::max(1.0, std::round(double(to - from) / unit));
         result = to > from ? autoEdits::stampShape(before, from, to, shape, cycles, low, high, 0, uint32_t(from + 1))
                            : before;
         editor.setPreview(frame, result);
@@ -778,7 +778,7 @@ void AutomationEditor::openPointMenu(const LaneFrame& f, size_t point) {
 
 // ---- Keyboard -----------------------------------------------------------------------------------------------
 
-bool AutomationEditor::handleAction(Action action, Tick grid, double pasteAt) {
+bool AutomationEditor::handleAction(Action action, double grid, double pasteAt) {
     TesseraModule* m = ctx.module();
     AutoSelection sel = ctx.state().autoSelection;
     if (!m || !sel.lane.valid())
@@ -791,7 +791,7 @@ bool AutomationEditor::handleAction(Action action, Tick grid, double pasteAt) {
     f.lane = sel.lane;
     const Points& p = l->points;
     Selection s = sel.points;
-    Tick step = grid > 0 ? grid : kPpq / 4;
+    Tick step = grid > 0 ? std::max<Tick>(1, Tick(std::llround(grid))) : kPpq / 4;
     auto nudge = [&](Tick dt, float dv, const char* name) {
         if (s.empty())
             return;

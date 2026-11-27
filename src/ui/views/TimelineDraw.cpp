@@ -1,5 +1,7 @@
 #include "TimelineDraw.hpp"
 
+#include "../interaction/Snap.hpp"
+
 #include "../../model/Swing.hpp"
 
 #include "../Theme.hpp"
@@ -8,19 +10,23 @@
 
 namespace tessera::timeline {
 
-void drawGrid(NVGcontext* vg, const TimeAxis& axis, TimeSig ts, float height, Tick snap, float swing, Tick swingStep) {
+void drawGrid(NVGcontext* vg, const TimeAxis& axis, TimeSig ts, float height, double snap, float swing, Tick swingStep) {
     constexpr double kMinSnapLinePx = 4;
     const theme::Palette& c = theme::colors();
-    Tick line = gridSpacing(axis.pxPerTick(), ts).line;
-    if (snap > 0 && double(snap) * axis.pxPerTick() >= kMinSnapLinePx)
+    double line = double(gridSpacing(axis.pxPerTick(), ts).line);
+    if (snap > 0 && snap * axis.pxPerTick() >= kMinSnapLinePx)
         line = snap;
-    Tick first = Tick(std::floor(axis.left() / double(line))) * line;
+    // Each line is placed by its number, so a tuplet grid's fractional step never drifts off the beats.
+    int64_t first = int64_t(std::floor(axis.left() / line));
 
     // One path per strength keeps the draw calls to three, whatever the zoom.
     const NVGcolor colors[3] = {c.line0, c.line1, c.line2};
     for (int strength = 0; strength < 3; strength++) {
         nvgBeginPath(vg);
-        for (Tick t = first; t <= axis.right(); t += line) {
+        for (int64_t k = first;; k++) {
+            Tick t = gridLine(k, line);
+            if (double(t) > axis.right())
+                break;
             if (int(lineStrength(t, ts)) != strength)
                 continue;
             double at = strength == 0 ? swung(double(t), swing, swingStep) : double(t);

@@ -262,25 +262,29 @@ struct Row {
 };
 
 /// Every modulator the shown chain can use, as the list shows them: the song's, then the track's or (for a clip's own
-/// chain) the clip's, then each device's in chain order.
+/// chain) the clip's, then each device's in chain order, its playheads' branch devices right after it.
 std::vector<Row> modulatorRows(const Song& song, const Track& t, ChainOwner owner) {
     std::vector<Row> rows;
     for (const Modulator& m : song.modulators)
         rows.push_back({m.id, {ModLevel::Song, TrackId(), DeviceId(), ClipId()}});
     const Clip* clip = owner.isClip() ? song.findClip(owner.clip) : nullptr;
-    if (clip) {
+    ClipId clipId = clip ? clip->id : ClipId();
+    auto deviceRows = [&](const Device& d) {
+        for (const Modulator& m : d.modulators)
+            rows.push_back({m.id, {ModLevel::Device, t.id, d.id, clipId}});
+    };
+    if (clip)
         for (const Modulator& m : clip->modulators)
             rows.push_back({m.id, {ModLevel::Clip, t.id, DeviceId(), clip->id}});
-        for (const Device& d : clip->devices)
-            for (const Modulator& m : d.modulators)
-                rows.push_back({m.id, {ModLevel::Device, t.id, d.id, clip->id}});
-        return rows;
+    else
+        for (const Modulator& m : t.modulators)
+            rows.push_back({m.id, {ModLevel::Track, t.id, DeviceId(), ClipId()}});
+    for (const Device& d : clip ? clip->devices : t.devices) {
+        deviceRows(d);
+        for (const Playhead& p : d.playheads)
+            for (const Device& b : p.branch)
+                deviceRows(b);
     }
-    for (const Modulator& m : t.modulators)
-        rows.push_back({m.id, {ModLevel::Track, t.id, DeviceId(), ClipId()}});
-    for (const Device& d : t.devices)
-        for (const Modulator& m : d.modulators)
-            rows.push_back({m.id, {ModLevel::Device, t.id, d.id, ClipId()}});
     return rows;
 }
 

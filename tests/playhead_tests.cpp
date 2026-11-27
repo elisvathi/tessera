@@ -219,6 +219,7 @@ TEST_CASE("notes repeating with their own length inside the region are read at t
 
 // ---- The Playheads device in a song ---------------------------------------------------------------------------
 
+#include "../src/engine/Snapshot.hpp"
 #include "../src/model/AutomationEdits.hpp"
 #include "../src/model/DeviceCommands.hpp"
 #include "../src/model/DeviceTypes.hpp"
@@ -528,6 +529,71 @@ TEST_CASE("a song saved before the longer choice lists keeps its rates, pieces, 
     CHECK(songFromJson(again.get(), Song::kSchemaVersion) == loaded);
 }
 
+TEST_CASE("a song saved before the tuplet lengths keeps its lengths, speeds, lanes and curves") {
+    // Schema 16: note devices' lengths were 20 choices (1/8 was 8, 1/16 5), synced rates 22 (1 bar was 16), a playhead's
+    // Rate 27 (1x was 13, 32x 26, 4x 20) and its Fixed length 19 (1/16 was 5).
+    Song song = songWithTrack();
+    TrackId track = song.tracks[0].id;
+    applyUndoable(song, addDevice(song, track, DeviceType::Echo, -1, idsOf(song)));
+    applyUndoable(song, addDevice(song, track, DeviceType::Playheads, -1, idsOf(song)));
+    auto of = [](Song& s, DeviceType type) -> Device& {
+        return *std::find_if(s.tracks[0].devices.begin(), s.tracks[0].devices.end(),
+                             [&](const Device& d) { return d.type == type; });
+    };
+    Device& echo = of(song, DeviceType::Echo);
+    echo.params[chain::knob::kTime] = 8.f / 19;
+    Playhead& p = of(song, DeviceType::Playheads).playheads[0];
+    p.params[knob::kRate] = 1;
+    p.params[knob::kFixedLength] = 5.f / 18;
+    ParamRef time{ParamRef::Kind::Device, echo.id.value, uint16_t(chain::knob::kTime)};
+    ParamRef rate{ParamRef::Kind::Playhead, p.id.value, uint16_t(knob::kRate)};
+    AutomationEnvelope lane = makeKnobLane(AutomationId(song.nextId++), time, "Time", 8.f / 19, true, 0);
+    lane.points = {{0, 5.f / 19, CurveType::Hold, 0}, {960, 1, CurveType::Hold, 0}};
+    song.tracks[0].automation.push_back(lane);
+    Modulator lfo = devices::makeModulator(ModulatorType::Lfo, ModulatorId(song.nextId++));
+    lfo.params[mods::knob::kSyncedRate] = 16.f / 21;
+    // A curve on Rate: as set (1x set below), then seven choices up (4x).
+    Modulator curve = devices::makeModulator(ModulatorType::Curve, ModulatorId(song.nextId++));
+    curve.points = {{0, 0.5f, CurveType::Hold, 0}, {960, 0.5f + 7.f / 26 / 2, CurveType::Hold, 0}};
+    Modulation route;
+    route.target = rate;
+    route.amount = 1;
+    curve.routes.push_back(route);
+    song.tracks[0].modulators = {lfo, curve};
+    p.params[knob::kRate] = 13.f / 26;
+
+    json::Ref j(songToJson(song));
+    Song loaded = songFromJson(j.get(), 16);
+    const devices::TypeInfo& echoInfo = devices::deviceInfo(DeviceType::Echo);
+    const devices::TypeInfo& info = devices::playheadInfo();
+    auto shownTime = [&](float v) { return devices::format(echoInfo.params[size_t(chain::knob::kTime)], v); };
+    auto shownRate = [&](float v) { return devices::format(info.params[size_t(knob::kRate)], v); };
+    CHECK(shownTime(of(loaded, DeviceType::Echo).params[chain::knob::kTime]) == "1/8");
+    const Playhead& q = of(loaded, DeviceType::Playheads).playheads[0];
+    CHECK(shownRate(q.params[knob::kRate]) == "1x");
+    CHECK(devices::format(info.params[size_t(knob::kFixedLength)], q.params[knob::kFixedLength]) == "1/16");
+    const AutomationEnvelope& l = loaded.tracks[0].automation.back();
+    CHECK(shownTime(l.points[0].value) == "1/16");
+    CHECK(shownTime(l.points[1].value) == "8 bars");
+    const devices::TypeInfo& lfoInfo = devices::modulatorInfo(ModulatorType::Lfo);
+    CHECK(devices::format(lfoInfo.params[size_t(mods::knob::kSyncedRate)],
+                          loaded.tracks[0].modulators[0].params[mods::knob::kSyncedRate]) == "1 bar");
+    const Modulator& c = loaded.tracks[0].modulators[1];
+    REQUIRE(c.points.size() == 2);
+    CHECK(shownRate(q.params[knob::kRate] + (c.points[1].value - 0.5f) * 2) == "4x");
+    json::Ref again(songToJson(loaded));
+    CHECK(songFromJson(again.get(), Song::kSchemaVersion) == loaded);
+}
+
+TEST_CASE("a septuplet Arpeggiator keeps to the beat") {
+    // Seven steps of 1/16 7:4 make exactly one beat, however many beats go by.
+    int index = playheads::choiceIndex(devices::rateNames(), "1/16 7:4");
+    REQUIRE(index >= 0);
+    double step = devices::rateTicks(index, TimeSig());
+    CHECK(step * 7 == doctest::Approx(double(kPpq)));
+    CHECK(step * 7 * 1000 == doctest::Approx(1000.0 * kPpq));
+}
+
 TEST_CASE("a new playhead reads as 1x forward from the clip's start") {
     const devices::TypeInfo& info = devices::playheadInfo();
     Playhead p = devices::makePlayhead(PlayheadId(1), 0);
@@ -773,6 +839,65 @@ TEST_CASE("each playhead has a branch of its own devices, sharing the track's li
     CHECK(dup->branch.size() == 2);
     CHECK(dup->branch[0].id != firstDevice(song).playheads[1].branch[0].id);
     CHECK(savedAndLoaded(song) == song);
+}
+
+TEST_CASE("a device in a playhead's branch takes modulators of its own") {
+    Song song = songWithTrack();
+    applyUndoable(song, addDevice(song, song.tracks[0].id, DeviceType::Playheads, -1, idsOf(song)));
+    PlayheadId second = firstDevice(song).playheads[1].id;
+    applyUndoable(song, addBranchDevice(song, second, DeviceType::Transpose, -1, idsOf(song)));
+    DeviceId transpose = firstDevice(song).playheads[1].branch[0].id;
+
+    ModulatorPlace place{ModLevel::Device, song.tracks[0].id, transpose, ClipId()};
+    ModulatorId lfo;
+    applyUndoable(song, addModulator(song, place, ModulatorType::Lfo, idsOf(song), &lfo));
+    REQUIRE(firstDevice(song).playheads[1].branch[0].modulators.size() == 1);
+    ModulatorPlace found;
+    REQUIRE(findModulator(song, lfo, &found) != nullptr);
+    CHECK(found.level == ModLevel::Device);
+    CHECK(found.device == transpose);
+    CHECK(found.track == song.tracks[0].id);
+
+    Modulation route;
+    route.target = {ParamRef::Kind::Device, transpose.value, uint16_t(chain::knob::kOctaves)};
+    route.amount = 0.5f;
+    applyUndoable(song, addRoute(song, lfo, route));
+    REQUIRE(findModulator(song, lfo)->routes.size() == 1);
+    applyUndoable(song, renameModulator(song, lfo, "Wobble"));
+    CHECK(findModulator(song, lfo)->name == "Wobble");
+
+    // It runs: the engine gives it a slot and moves the branch device's knob.
+    ModulatorSlots slots;
+    slots.sync(song);
+    CHECK(slots.slotOf(lfo) >= 0);
+    BusSlots buses;
+    buses.sync(song);
+    std::unique_ptr<Snapshot> snap = buildSnapshot(song, buses);
+    CHECK(std::any_of(snap->modulators.begin(), snap->modulators.end(),
+                      [&](const ModulatorPlayback& m) { return m.id == lfo.value; }));
+    CHECK(snap->knobIndex(route.target) >= 0);
+    CHECK(savedAndLoaded(song) == song);
+
+    // Copies get their own modulators, routed to the copy's device.
+    applyUndoable(song, duplicateDevice(song, transpose, idsOf(song)));
+    const Device& copied = firstDevice(song).playheads[1].branch[1];
+    REQUIRE(copied.modulators.size() == 1);
+    CHECK(copied.modulators[0].id != lfo);
+    REQUIRE(copied.modulators[0].routes.size() == 1);
+    CHECK(copied.modulators[0].routes[0].target.owner == copied.id.value);
+
+    PlayheadId copy;
+    applyUndoable(song, duplicatePlayhead(song, second, idsOf(song), &copy));
+    const Playhead* dup = findPlayhead(song, copy);
+    REQUIRE(dup != nullptr);
+    REQUIRE(dup->branch[0].modulators.size() == 1);
+    CHECK(dup->branch[0].modulators[0].id != lfo);
+    REQUIRE(dup->branch[0].modulators[0].routes.size() == 1);
+    CHECK(dup->branch[0].modulators[0].routes[0].target.owner == dup->branch[0].id.value);
+
+    applyUndoable(song, removeModulator(song, lfo));
+    CHECK(findModulator(song, lfo) == nullptr);
+    CHECK(firstDevice(song).playheads[1].branch[0].modulators.empty());
 }
 
 TEST_CASE("a drawn path takes the playhead where its points say, and repeats every cycle") {

@@ -102,7 +102,7 @@ class ArrangerLanes : public TimelineView {
                            const arrange::IdSource& newId);
     ClipId newClipId();
     /// The grid step at this zoom (0 when snapping is off).
-    Tick snapStep();
+    double snapStep();
     /// Snaps `tick` to the grid, or to a nearby clip edge, marker, loop edge or the playhead (within 8 px).
     /// `exclude` are the clips being dragged. `free` (Alt) turns all snapping off.
     Tick snapTick(double tick, bool free, const arrange::IdSet& exclude);

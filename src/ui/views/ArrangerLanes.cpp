@@ -422,7 +422,7 @@ void ArrangerLanes::commit(const std::string& name, const arrange::Layout& befor
 ArrangementId ArrangerLanes::newInstanceId() { return ctx.module()->newId<ArrangementId>(); }
 ClipId ArrangerLanes::newClipId() { return ctx.module()->newId<ClipId>(); }
 
-Tick ArrangerLanes::snapStep() {
+double ArrangerLanes::snapStep() {
     return tessera::snapStep(ctx.state().snap, time().pxPerTick(), owner.source.timeSig());
 }
 
@@ -517,7 +517,7 @@ bool ArrangerLanes::clipAction(Action action) {
     for (auto it = sel.begin(); it != sel.end();)
         it = arrange::find(committed(), *it) ? std::next(it) : sel.erase(it);
     bool any = !sel.empty();
-    Tick step = std::max<Tick>(snapStep(), 1);
+    Tick step = std::max<Tick>(Tick(std::llround(snapStep())), 1);
     Tick bar = ticksPerBar(owner.source.timeSig());
     switch (action) {
     case Action::LoopToSelection: {

@@ -180,7 +180,7 @@ Pointer behaviors in detail:
 
 ### 4.4 Snap and grid
 
-- Snap dropdown: Off, Adaptive (default; grid follows zoom), Bar, 1/2, 1/4, 1/8, 1/16, 1/32, 1/64, each with straight / triplet / dotted variants, plus "Events" (snap to other notes' starts and ends — magnetic snap).
+- Snap dropdown: Off, Adaptive (default; grid follows zoom), Bar, 1/2, 1/4, 1/8, 1/16, 1/32, 1/64, each straight, dotted, or as a tuplet (a Tuplet submenu: 3, 5, 6, 7, 9, 11, 13 or any number 3–32 typed; N steps in the time of the power of two below N, so 1/16 with 7 is seven a beat; the chip reads "1/16 7:4"), plus "Events" (snap to other notes' starts and ends — magnetic snap). A tuplet step can be a fraction of a tick: every grid line is rounded on its own (DECISIONS §204).
 - Keyboard: `Ctrl/Cmd+1` narrows the grid, `Ctrl/Cmd+2` widens it, `Ctrl/Cmd+3` toggles triplet, `Ctrl/Cmd+4` toggles snap on/off.
 - The grid's visual density and the snap value are linked by default; a lock icon decouples them.
 - Swing preview: when the global swing is above zero, grid sub-lines that are swung are drawn at their swung positions (thin) to show where notes will actually fall.

@@ -82,7 +82,7 @@ class ClipGesture : public DragGesture {
     }
     const Song& song() { return lanes.context().module()->song(); }
     TimeSig timeSig() { return song().timeSig; }
-    Tick minLength() { return std::max<Tick>(1, lanes.snapStep()); }
+    Tick minLength() { return std::max<Tick>(1, Tick(std::llround(lanes.snapStep()))); }
     void preview(Layout layout) {
         result = std::move(layout);
         lanes.setPreview(result);
@@ -462,9 +462,9 @@ class FadeGesture : public SelectionGesture {
         double dt = tickAt(pos) - pressTick;
         Tick from = in ? anchor.fadeIn.length : anchor.fadeOut.length;
         double raw = double(from) + (in ? dt : -dt);
-        Tick step = lanes.snapStep();
-        if (!mods.alt && step > 0 && raw >= double(step))
-            raw = std::round(raw / double(step)) * double(step);
+        double step = lanes.snapStep();
+        if (!mods.alt && step > 0 && raw >= step)
+            raw = std::round(raw / step) * step;
         length = std::clamp<Tick>(Tick(std::llround(raw)), 0, anchor.length - (in ? anchor.fadeOut.length : anchor.fadeIn.length));
         Layout after = before;
         for (arrange::Placed& p : after)
@@ -569,9 +569,9 @@ class CrossfadeGesture : public ClipGesture {
         if (!a || !b)
             return;
         double raw = double(start) + 2 * (tickAt(pos) - pressTick);
-        Tick step = lanes.snapStep();
-        if (!mods.alt && step > 0 && raw >= double(step))
-            raw = std::round(raw / double(step)) * double(step);
+        double step = lanes.snapStep();
+        if (!mods.alt && step > 0 && raw >= step)
+            raw = std::round(raw / step) * step;
         // As far as both clips have audio, and never past the other clip's far end.
         Tick grow = std::max<Tick>(0, Tick(std::llround(raw)) - start);
         Tick shrink = std::max<Tick>(0, start - Tick(std::llround(raw)));

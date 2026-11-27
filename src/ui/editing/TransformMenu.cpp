@@ -39,6 +39,24 @@ auto ofSixteenth = [](double v) { return printf1("%.0f%% of 1/16", v); };
 auto plain = [](double v) { return printf1("%.0f", v); };
 
 Tick gridTicks(double v) { return kGridTicks[std::clamp(int(v), 0, 5)]; }
+
+// Quantize and select-by-grid also offer quintuplets and septuplets (five or seven in the time of four). Only these:
+// the other transforms lay notes one step after another, which a step of 137.14 ticks would let drift.
+const char* const kTupletGridNames[] = {"1/8 quintuplet", "1/16 quintuplet", "1/8 septuplet", "1/16 septuplet"};
+const double kTupletGridTicks[] = {kPpq / 2 * 4.0 / 5, kPpq / 4 * 4.0 / 5, kPpq / 2 * 4.0 / 7, kPpq / 4 * 4.0 / 7};
+
+/// A grid choice with the tuplets after the usual ones, so earlier choices keep their place.
+Param tupletGrid(std::string name, int value) {
+    std::vector<std::string> names(std::begin(kGridNames), std::end(kGridNames));
+    names.insert(names.end(), std::begin(kTupletGridNames), std::end(kTupletGridNames));
+    return choice(std::move(name), names, value);
+}
+
+/// The ticks of tupletGrid() choice `v`, a fraction for septuplets.
+double tupletGridTicks(double v) {
+    int k = std::clamp(int(v), 0, int(std::size(kGridTicks) + std::size(kTupletGridTicks)) - 1);
+    return k < int(std::size(kGridTicks)) ? double(kGridTicks[k]) : kTupletGridTicks[k - int(std::size(kGridTicks))];
+}
 Tick sixteenths(double percentOfSixteenth) { return Tick(std::llround(percentOfSixteenth / 100 * kSixteenth)); }
 
 /// What a transform works on.
@@ -143,16 +161,16 @@ void applyNow(PianoRollView& view, const std::string& name,
 
 Transform quantize() {
     return {"Quantize",
-            {grid("Grid", 2), number("Strength", 0, 100, 5, 100, percent), number("Swing", 0, 100, 5, 0, percent),
+            {tupletGrid("Grid", 2), number("Strength", 0, 100, 5, 100, percent), number("Swing", 0, 100, 5, 0, percent),
              choice("Move", {"Starts", "Ends", "Starts and ends"}, 0),
              number("Leave notes closer than", 0, 50, 5, 0, [](double v) { return printf1("%.0f%% of grid", v); })},
             [](const Context& c, const std::vector<double>& v) {
                 tf::QuantizeOptions o;
-                o.grid = gridTicks(v[0]);
+                o.grid = tupletGridTicks(v[0]);
                 o.strength = float(v[1] / 100);
                 o.swing = float(v[2] / 100);
                 o.ends = tf::Ends(int(v[3]));
-                o.range = Tick(std::llround(double(o.grid) * v[4] / 100));
+                o.range = Tick(std::llround(o.grid * v[4] / 100));
                 return tf::quantize(c.notes, c.ids, o);
             }};
 }
@@ -356,11 +374,11 @@ void addSelectItems(rack::ui::Menu* menu, PianoRollView& view) {
     }));
     for (bool off : {true, false})
         menu->addChild(rack::createMenuItem(off ? "Off the grid…" : "On the grid…", "", [v, off] {
-            openPanel(*v, selectBy(off ? "Select off the grid" : "Select on the grid", {grid("Grid", 0)},
+            openPanel(*v, selectBy(off ? "Select off the grid" : "Select on the grid", {tupletGrid("Grid", 0)},
                                    [off](const std::vector<double>& x) {
                                        tf::SelectOptions o;
                                        o.by = off ? tf::SelectBy::OffBeats : tf::SelectBy::OnBeats;
-                                       o.grid = gridTicks(x[0]);
+                                       o.grid = tupletGridTicks(x[0]);
                                        return o;
                                    }));
         }));
@@ -438,11 +456,11 @@ void quantizeNow(PianoRollView& view) {
         values = it->second;
     Context c = contextOf(view);
     tf::QuantizeOptions o;
-    o.grid = view.snapStep() > 0 ? view.snapStep() : kSixteenth;
+    o.grid = view.snapStep() > 0 ? view.snapStep() : double(kSixteenth);
     o.strength = float(values[1] / 100);
     o.swing = float(values[2] / 100);
     o.ends = tf::Ends(int(values[3]));
-    o.range = Tick(std::llround(double(o.grid) * values[4] / 100));
+    o.range = Tick(std::llround(o.grid * values[4] / 100));
     NoteList after = tf::quantize(c.notes, c.ids, o);
     if (!(after == c.notes))
         view.commit("Quantize " + countNotes(c.ids.size()), c.notes, after, view.selectedIds());

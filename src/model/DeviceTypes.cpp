@@ -423,9 +423,7 @@ const std::vector<std::string>& rateNames() {
     return names;
 }
 
-Tick rateTicks(int index, TimeSig ts) {
-    return std::max<Tick>(1, Tick(std::llround(lengths::ticksAt(lengths::noteValues(), index, ts))));
-}
+double rateTicks(int index, TimeSig ts) { return std::max(1.0, lengths::ticksAt(lengths::noteValues(), index, ts)); }
 
 const std::vector<std::string>& slowRateNames() {
     static const std::vector<std::string> names = slowRates();
@@ -434,8 +432,8 @@ const std::vector<std::string>& slowRateNames() {
 
 int rateIndex(const std::string& name) { return playheads::choiceIndex(slowRateNames(), name); }
 
-Tick slowRateTicks(int index, TimeSig ts) {
-    return std::max<Tick>(1, Tick(std::llround(lengths::ticksAt(lengths::slowValues(), index, ts))));
+double slowRateTicks(int index, TimeSig ts) {
+    return std::max(1.0, lengths::ticksAt(lengths::slowValues(), index, ts));
 }
 
 } // namespace tessera::devices

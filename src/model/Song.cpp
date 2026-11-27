@@ -570,7 +570,7 @@ void normalizePlayheads(Device& d, IdRepair& ids, int& room) {
             ids.fix(b.id);
             b.type = DeviceType(std::clamp(int(b.type), 0, kDeviceTypeCount - 1));
             normalizeParams(b.params, devices::deviceInfo(b.type).params);
-            b.modulators.clear(); // branch devices have no modulators of their own (yet)
+            normalizeModulators(b.modulators, kMaxDeviceModulators, ids);
             b.playheads.clear();
         }
     }

@@ -7,14 +7,29 @@ namespace tessera::lengths {
 
 namespace {
 
-/// The whole scale, short to long.
+/// The whole scale, short to long: each note value from 1/64 to 1/2 straight, triplet (T) and dotted (D); from 1/64
+/// to 1/4 also as quintuplets (5:4, five in the time of four) and septuplets (7:4, seven in the time of four); then
+/// whole bars.
 const std::vector<Length>& scale() {
-    static const std::vector<Length> all = {
-        {"1/64", 1.0 / 64},    {"1/32 T", 1.0 / 48},  {"1/32", 1.0 / 32},   {"1/16 T", 1.0 / 24}, {"1/32 D", 3.0 / 64},
-        {"1/16", 1.0 / 16},    {"1/8 T", 1.0 / 12},   {"1/16 D", 3.0 / 32}, {"1/8", 1.0 / 8},     {"1/4 T", 1.0 / 6},
-        {"1/8 D", 3.0 / 16},   {"1/4", 1.0 / 4},      {"1/2 T", 1.0 / 3},   {"1/4 D", 3.0 / 8},   {"1/2", 1.0 / 2},
-        {"1/2 D", 3.0 / 4},    {"1 bar", 1, true},    {"2 bars", 2, true},  {"4 bars", 4, true},  {"8 bars", 8, true},
-        {"16 bars", 16, true}, {"32 bars", 32, true}, {"64 bars", 64, true}};
+    static const std::vector<Length> all = [] {
+        static const char* const kValues[] = {"1/64", "1/32", "1/16", "1/8", "1/4", "1/2"};
+        std::vector<Length> l;
+        for (int k = 0; k < 6; k++) {
+            double value = 1.0 / double(64 >> k);
+            std::string name = kValues[k];
+            l.push_back({name, value});
+            l.push_back({name + " T", value * 2 / 3});
+            l.push_back({name + " D", value * 3 / 2});
+            if (value <= 0.25) {
+                l.push_back({name + " 5:4", value * 4 / 5});
+                l.push_back({name + " 7:4", value * 4 / 7});
+            }
+        }
+        for (int bars : {1, 2, 4, 8, 16, 32, 64})
+            l.push_back({bars == 1 ? std::string("1 bar") : std::to_string(bars) + " bars", double(bars), true});
+        std::stable_sort(l.begin(), l.end(), [](const Length& a, const Length& b) { return a.wholes < b.wholes; });
+        return l;
+    }();
     return all;
 }
 
@@ -51,12 +66,12 @@ double ticksAt(const std::vector<Length>& list, int index, TimeSig ts) {
 }
 
 const std::vector<Length>& noteValues() {
-    static const std::vector<Length> list = range("1/64", "8 bars");
+    static const std::vector<Length> list = range(kShortest, "8 bars");
     return list;
 }
 
 const std::vector<Length>& slowValues() {
-    static const std::vector<Length> list = range("1/64", "32 bars");
+    static const std::vector<Length> list = range(kShortest, "32 bars");
     return list;
 }
 

@@ -123,11 +123,21 @@ Click **Snap ▾** to choose the grid:
 - **Off**: no snapping (**Ctrl+4** turns snap on and off).
 - **Adaptive** (default): the grid follows the zoom. Zoom in for finer steps.
 - **Bar**, **1/2**, **1/4**, **1/8**, **1/16**, **1/32**, **1/64**: a fixed grid. The grid lines follow it.
-- **Triplet** (**Ctrl+3**) and **Dotted**: change the feel of the grid.
+- **Tuplet ▸**: fits a number of steps in the time of fewer straight ones, so you can draw quintuplets, septuplets and
+  other odd groups straight onto the grid. With **1/16** and **7**, a beat has seven equal steps instead of four; with
+  **1/8** and **5**, five steps fill a half note. Pick **3** (the triplet, **Ctrl+3** turns it on and off), **5**, **6**,
+  **7**, **9**, **11** or **13**, or type any number from 3 to 32 in the box at the bottom. **Off** goes back to the
+  straight grid. The chip shows the group as a ratio: **1/16 7:4** is seven in the time of four.
+- **Dotted**: makes each step half as long again.
 - **Snap to other notes**: notes also snap to the starts and ends of other notes.
 
 **Ctrl+1** makes the grid finer and **Ctrl+2** makes it coarser. Hold **Alt** while dragging to ignore snapping
 once.
+
+A tuplet grid works everywhere the grid does: drawing, moving, resizing, the arrow keys, step input, **Q** (quantize)
+and the automation lanes. Sevens and elevens don't divide a beat into whole ticks, so each line sits on the nearest
+tick, never more than a third of a millisecond off at 120 BPM. The lines always meet the beats exactly, however long
+the song.
 
 ## The lower lane
 

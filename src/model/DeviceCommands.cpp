@@ -418,12 +418,15 @@ CommandPtr duplicateDevice(const Song& song, DeviceId id, const NextId& nextId) 
         const Playhead* p = findPlayhead(song, inBranch);
         if (int(p->branch.size()) >= kMaxBranchDevices || deviceCount(*devicesOf(song, owner)) >= kMaxDevices)
             return nullptr;
-        Device copy = *original;
-        copy.id = DeviceId(nextId());
+        std::vector<Device> copy = {*original};
+        std::vector<Modulator> none;
+        ChainRemap remap;
+        renewIds(copy, none, nextId, remap);
+        retargetRoutes(copy, none, remap);
         return chainEdit(song, "Duplicate " + original->name, [&](Song& work) {
             std::vector<Device>& branch = *chainOf(work, id);
             auto at = std::find_if(branch.begin(), branch.end(), [&](const Device& d) { return d.id == id; });
-            branch.insert(at + 1, copy);
+            branch.insert(at + 1, copy.front());
             return true;
         });
     }
@@ -491,9 +494,14 @@ CommandPtr pasteChainItems(const Song& song, ChainOwner to, int index, std::vect
                                       }),
                        m.routes.end());
     };
-    for (Device& d : devices)
+    for (Device& d : devices) {
         for (Modulator& m : d.modulators)
             curveKeepsOnlyCopies(m, remap);
+        for (Playhead& p : d.playheads)
+            for (Device& b : p.branch)
+                for (Modulator& m : b.modulators)
+                    curveKeepsOnlyCopies(m, remap);
+    }
     for (Modulator& m : modulators)
         curveKeepsOnlyCopies(m, remap);
     for (Modulator& m : songModulators)
@@ -865,16 +873,18 @@ CommandPtr duplicatePlayhead(const Song& song, PlayheadId id, const NextId& next
     if (deviceCount(*song.findTrack(trackOfPlayhead(song, id))) + int(source->branch.size()) > kMaxDevices)
         return nullptr;
     PlayheadId fresh(nextId());
-    std::vector<DeviceId> branchIds;
-    for (size_t k = 0; k < source->branch.size(); k++)
-        branchIds.push_back(DeviceId(nextId()));
+    // The branch's devices and their modulators renew together, so the modulators move the copies.
+    std::vector<Device> branch = source->branch;
+    std::vector<Modulator> none;
+    ChainRemap remap;
+    renewIds(branch, none, nextId, remap);
+    retargetRoutes(branch, none, remap);
     if (added)
         *added = fresh;
     return playheadEdit(song, id, "Duplicate " + playheadName(song, id), [&](Device& d, Playhead& original) {
         Playhead copy = original;
         copy.id = fresh;
-        for (size_t k = 0; k < copy.branch.size(); k++)
-            copy.branch[k].id = branchIds[k];
+        copy.branch = branch;
         copy.name = original.name + " copy";
         copy.color = uint8_t(d.playheads.size() % 16);
         auto at = std::find_if(d.playheads.begin(), d.playheads.end(), [&](const Playhead& p) { return p.id == id; });
@@ -1251,8 +1261,11 @@ void renewIds(std::vector<Device>& devices, std::vector<Modulator>& modulators, 
             renew(m.id);
         for (Playhead& p : d.playheads) {
             renew(p.id);
-            for (Device& b : p.branch)
+            for (Device& b : p.branch) {
                 renew(b.id);
+                for (Modulator& m : b.modulators)
+                    renew(m.id);
+            }
         }
     }
     for (Modulator& m : modulators)
@@ -1271,9 +1284,14 @@ void retargetRoutes(std::vector<Device>& devices, std::vector<Modulator>& modula
             if (r.kind == Modulation::Kind::Param)
                 retarget(r.target, remap);
     };
-    for (Device& d : devices)
+    for (Device& d : devices) {
         for (Modulator& m : d.modulators)
             fix(m);
+        for (Playhead& p : d.playheads)
+            for (Device& b : p.branch)
+                for (Modulator& m : b.modulators)
+                    fix(m);
+    }
     for (Modulator& m : modulators)
         fix(m);
 }

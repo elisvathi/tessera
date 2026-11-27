@@ -869,13 +869,13 @@ void PianoRollView::commit(const std::string& name, const NoteList& before, cons
         ctx.state().selection = selection;
 }
 
-Tick PianoRollView::snapStep() { return tessera::snapStep(ctx.state().snap, viewport.time.pxPerTick(), timeSig()); }
+double PianoRollView::snapStep() { return tessera::snapStep(ctx.state().snap, viewport.time.pxPerTick(), timeSig()); }
 
-Tick PianoRollView::drawStep(int pitchValue) {
+double PianoRollView::drawStep(int pitchValue) {
     const SnapSetting& snap = ctx.state().snap;
     if (snap.enabled && snap.adaptive)
         if (const DrumLane* lane = laneOf(pitchValue); lane && lane->stepLength > 0)
-            return lane->stepLength;
+            return double(lane->stepLength);
     return snapStep();
 }
 
@@ -1178,8 +1178,16 @@ bool PianoRollView::editAction(Action action) {
     default:
         break;
     }
-    Tick grid = snapStep() > 0 ? snapStep() : kPpq / 16;
+    double grid = snapStep() > 0 ? snapStep() : double(kPpq / 16);
+    Tick gridTicks = std::max<Tick>(1, Tick(std::llround(grid)));
     Tick bar = ticksPerBar(timeSig());
+    // One grid step from where the selection starts (or ends), so on a tuplet grid, whose step is a fraction of a
+    // tick, the notes land on its lines; the others keep their distance from the first.
+    auto gridMove = [&](bool fromEnd, int direction) -> Tick {
+        auto [lo, hi] = edits::span(committedNotes(), selectedIds());
+        Tick at = fromEnd ? hi : lo;
+        return direction > 0 ? nextGridLine(at, grid) - at : gridLineBefore(double(at - 1), grid) - at;
+    };
     auto auditionSelection = [&] {
         for (const Note& n : committedNotes())
             if (isSelected(n.id)) {
@@ -1264,7 +1272,8 @@ bool PianoRollView::editAction(Action action) {
             return true;
         NoteList before = committedNotes();
         // Stamp the copy right after the selection, on the grid, so repeated Ctrl+D keeps stamping.
-        Tick offset = edits::duplicateOffset(before, ids, grid, timeSig());
+        Tick lo = edits::span(before, ids).first;
+        Tick offset = snapPosition(double(lo + edits::duplicateOffset(before, ids, gridTicks, timeSig())), grid) - lo;
         IdSet added;
         NoteList after = edits::duplicate(before, ids, offset, [this] { return newNoteId(); }, &added);
         // Like paste, a copy lands on top of what is there and removes nothing (DECISIONS §191).
@@ -1284,16 +1293,16 @@ bool PianoRollView::editAction(Action action) {
         moveBy("Transpose", 0, -12);
         return true;
     case Action::NudgeLeft:
-        moveBy("Nudge", -grid, 0);
+        moveBy("Nudge", gridMove(false, -1), 0);
         return true;
     case Action::NudgeRight:
-        moveBy("Nudge", grid, 0);
+        moveBy("Nudge", gridMove(false, 1), 0);
         return true;
     case Action::NudgeFineLeft:
-        moveBy("Nudge", -std::max<Tick>(1, grid / 10), 0);
+        moveBy("Nudge", -std::max<Tick>(1, gridTicks / 10), 0);
         return true;
     case Action::NudgeFineRight:
-        moveBy("Nudge", std::max<Tick>(1, grid / 10), 0);
+        moveBy("Nudge", std::max<Tick>(1, gridTicks / 10), 0);
         return true;
     case Action::NudgeBarLeft:
         moveBy("Nudge", -bar, 0);
@@ -1303,11 +1312,15 @@ bool PianoRollView::editAction(Action action) {
         return true;
     case Action::LengthShorter:
         editSelection("Shorten",
-                      [=](const NoteList& n, const IdSet& ids) { return edits::resizeEnd(n, ids, -grid, grid); });
+                      [dt = gridMove(true, -1), gridTicks](const NoteList& n, const IdSet& ids) {
+                          return edits::resizeEnd(n, ids, dt, gridTicks);
+                      });
         return true;
     case Action::LengthLonger:
         editSelection("Lengthen",
-                      [=](const NoteList& n, const IdSet& ids) { return edits::resizeEnd(n, ids, grid, grid); });
+                      [dt = gridMove(true, 1), gridTicks](const NoteList& n, const IdSet& ids) {
+                          return edits::resizeEnd(n, ids, dt, gridTicks);
+                      });
         return true;
     case Action::VelocityUp:
         velocityBy(kVelocityStep);

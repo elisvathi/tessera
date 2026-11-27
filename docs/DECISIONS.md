@@ -2059,7 +2059,7 @@ Design: `docs/design/PLAYHEADS.md`.
 - **Branches** (added the same day): branch devices run as the first stages of the track's chain, each marked with
   its playhead's place (a "lane"); a note carries the lane of the playhead that read it and skips other lanes'
   stages. So one chain and one message queue per track still serve every branch. The strip shows only the selected
-  playhead's branch, on a band in its colour; branch cards can't be dragged and have no modulators of their own yet.
+  playhead's branch, on a band in its colour; branch cards can't be dragged (their own modulators came later, §203).
 - **Rate is applied before bend, and the engine counts each playhead's own time** (added the same day): a bend cycle
   is counted in the playhead's time, and the engine adds up rate × time sample by sample, so a modulated or
   automated Rate changes speed from where the playhead is. A jump (launch, seek, restart, a new timeline clip)
@@ -3488,3 +3488,45 @@ Design: docs/design/TIES_VOICES.md, agreed with the user on the canvas boards "T
   holds them now; the others (free LFO, LFO restarting per note, Envelope, Note) give their output now.
 - A new modulator type must be sorted into one of those groups in movesWithSong / mods::perPass; the test "the piano
   roll moves a Motion's note as the engine does, whatever moves its settings" walks through every type.
+
+## 203. Branch devices have modulators of their own (27 Nov)
+
+- **User**: "I can't add modulators to a device inside a playhead's chain". The branch card already drew a DEVICE
+  section with a **+**, but the modulator it added could not be found, never ran, and was dropped on load.
+- A branch device's modulators are Device-level modulators like any other: they reach only that device's knobs and
+  restart with the track's notes. Every walk over a chain's modulators (lookup, forEachModulator, the song's repair,
+  copies, paste, export with devices applied) now visits each device's playheads' branches too.
+- Copying a branch device or a playhead renews its modulators' ids and points their routes at the copy.
+
+## 204. Tuplet grids, and quintuplet and septuplet lengths in devices (27 Nov)
+
+- **User**: a GitHub user asked for a grid "based on an arbitrary subdivision of any tuplet" (5s and 7s, even 11s),
+  since writing tuplet grooves otherwise means chopping or squashing notes. The user also missed speeds and
+  divisions in devices (a playhead's Rate). Asked to research other apps and "do your best on both".
+- **What other apps do** (researched, not named here): the usual shape is a note value plus a fixed group of 3, 5 or 7;
+  only one lets you type any number. None keeps the grid per clip. So the tuplet is part of the editor's one snap
+  setting, and any number 3–32 can be typed.
+- **Snap: a Tuplet submenu** replaces the Triplet switch (3, 5, 6, 7, 9, 11, 13, a typed number). N steps fit in the
+  time of the power of two below N, as written music counts (3:2, 5:4, 7:4, 9:8), so 1/16 with 7 is seven a beat and
+  1/8 with 3 is the old triplet grid. Triplet stays its own feel (GridFeel::Triplet), with Ctrl+3 and saved patches.
+- **Fractional steps, not a finer tick.** A beat is 960 ticks; 3s and 5s divide it, 7s and 11s don't. Changing kPpq
+  would touch every saved song. Instead the grid step is a double and line k sits at round(k × step) (gridLine,
+  snapPosition, nextGridLine, gridLineBefore): under half a tick off (0.26 ms at 120 BPM), never growing, and every
+  beat exact. Anything that walked the grid by adding the step (drawing, painting, step input, nudges, the grid lines,
+  automation steps) now walks line by line; a note one step long ends on the next line, so notes in a row meet.
+  Nudge and Lengthen move the selection's first note to the next line and keep the others' distance from it.
+- **Quantize and select by grid** take a fractional grid too; their dialog adds 1/8 and 1/16 quintuplets and
+  septuplets after the old choices. Arpeggiate, Connect and Euclidean keep whole-tick grids (they lay notes one after
+  another, which a fractional step would let drift without the per-line rounding).
+- **The length scale** (§156) gains quintuplets (5:4) and septuplets (7:4) from 1/64 to 1/4, and 1/64 T and 1/64 D. The
+  picker shows them as two more rows; typing "1/16 7:4", "1/16 sept" or "1/28" finds them. Note devices' and modulators'
+  rates are no longer rounded to whole ticks (rateTicks returns a double), so a 1/16 7:4 Arpeggiator stays on the beat.
+- **A playhead's Rate** gains fives (1/5x and 5x, 2/5x and 5/2x, 3/5x and 5/3x), sevens (1/7x and 7x, 4/7x and 7/4x),
+  and 1/48x, 48x, 1/64x, 64x. Long rows wrap onto a second row in the picker. Reading a step of the song at 64x can
+  wrap a short Piece hundreds of times, so MIDI export and the heard-notes check read up to 256 sweeps a step
+  (the engine reads one sample at a time and stays at 16).
+- **Drum lanes** offer only steps that are whole ticks: quintuplets yes, septuplets no (a lane saves its step in ticks
+  and its loop would drift). Septuplet hits can be drawn with the tuplet snap grid.
+- **Schema 17.** Saved choices keep their length by name (growTupletLengths), lanes and curves on them too, in track and
+  clip chains and branches. Songs before 11 already map into today's lists in unifyLengths.
+

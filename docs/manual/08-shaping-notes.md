@@ -164,7 +164,7 @@ keeps it as one undo step; **Cancel** (or Esc) leaves the notes alone.
 
 | Group | Transform | What it does |
 |---|---|---|
-| Timing | **Quantize…** | Pulls notes to the grid, with a strength. **Q** quantizes at once with the last settings. |
+| Timing | **Quantize…** | Pulls notes to a grid, with a strength. The grids include quintuplets and septuplets (five or seven in the time of four). **Q** quantizes at once to the snap grid, a tuplet grid too. |
 | | **Humanize…** | Small random changes to timing, velocity and length, for a looser feel. |
 | | **Legato…** | Each note lasts until the next one. |
 | | **Strum…** | Spreads the notes of each chord in time, like a guitar strum. |

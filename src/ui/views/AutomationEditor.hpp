@@ -17,7 +17,7 @@ struct LaneFrame {
     AutomationId lane;
     rack::math::Rect rect;          // in the host view's coordinates
     const TimeAxis* time = nullptr; // lane ticks (timeline or clip) to x
-    Tick snap = 0;                  // grid step for snapping, 0 = off
+    double snap = 0;                // grid step for snapping in ticks (a fraction on a tuplet grid), 0 = off
     double playhead = NAN;          // lane ticks, NaN when not playing
     NVGcolor color;
 };
@@ -41,7 +41,7 @@ class AutomationEditor {
     void leave() { hovered = Hover(); }
 
     /// Keyboard edits on the selected points. `pasteAt` is where Paste puts points (lane ticks).
-    bool handleAction(Action action, Tick grid, double pasteAt);
+    bool handleAction(Action action, double grid, double pasteAt);
 
     /// The lane menu: settings, functions, shape stamps, delete. Shared with the lane header.
     /// Makes a menu action that changes a copy of a lane and records it as one undo step.

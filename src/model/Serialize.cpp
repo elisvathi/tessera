@@ -1789,6 +1789,76 @@ void unifyLengths(Song& s, bool playheadsToo) {
     growChoices(s, settings);
 }
 
+/// Before schema 17 the length scale had no quintuplets, septuplets, 1/64 T or 1/64 D, and a playhead's Rate stopped
+/// at 1/32x and 32x without fives and sevens (§204). Each saved choice keeps its length by name, as in unifyLengths.
+/// Songs before schema 11 already found theirs in today's lists there.
+void growTupletLengths(Song& s) {
+    static const std::vector<std::string> scale16 = {
+        "1/64",   "1/32 T", "1/32",   "1/16 T", "1/32 D", "1/16", "1/8 T",  "1/16 D",  "1/8",     "1/4 T",   "1/8 D", "1/4",
+        "1/2 T",  "1/4 D",  "1/2",    "1/2 D",  "1 bar",  "2 bars", "4 bars", "8 bars", "16 bars", "32 bars", "64 bars"};
+    auto range = [](const std::string& from, const std::string& to) {
+        auto a = std::find(scale16.begin(), scale16.end(), from), b = std::find(scale16.begin(), scale16.end(), to);
+        return std::vector<std::string>(a, b + 1);
+    };
+    static const std::vector<std::string> rates = range("1/64", "8 bars"), slowRates = range("1/64", "32 bars");
+    static const std::vector<std::string> pieces = [&] {
+        std::vector<std::string> l = rates;
+        l.insert(l.begin(), "Off");
+        return l;
+    }();
+    namespace ck = chain::knob;
+    namespace mk = mods::knob;
+    namespace pk = playheads::knob;
+    auto rate = [](int knob) { return GrownChoice{knob, rates, devices::rateNames()}; };
+    auto slowRate = [](int knob) { return GrownChoice{knob, slowRates, devices::slowRateNames()}; };
+    static const std::vector<GrownChoice> noteLength = {rate(ck::kLength)}, arp = {rate(ck::kRate)},
+                                          noteRepeat = {rate(ck::kRepeatRate)}, echo = {rate(ck::kTime)},
+                                          lfo = {slowRate(mk::kSyncedRate)}, steps = {slowRate(mk::kStepRate)},
+                                          random = {slowRate(mk::kRandomRate)};
+    static const std::vector<GrownChoice> playhead = {
+        {pk::kRate,
+         {"1/32x", "1/24x", "1/16x", "1/12x", "1/8x", "1/6x", "1/4x", "1/3x", "3/8x", "1/2x", "2/3x", "3/4x", "4/5x", "1x",
+          "5/4x",  "4/3x",  "3/2x",  "2x",    "8/3x", "3x",   "4x",   "6x",   "8x",   "12x",  "16x",  "24x",  "32x"},
+         playheads::rateNames()},
+        {pk::kRepeatSize, pieces, playheads::repeatNames()},
+        {pk::kOrderStep, range("1/32", "4 bars"), playheads::orderStepNames()},
+        {pk::kFixedLength, range("1/64", "4 bars"), playheads::fixedLengthNames()},
+        {pk::kSpeedOver, range("1/16", "16 bars"), playheads::speedOverNames()}};
+    std::vector<GrownSettings> settings;
+    auto one = [&](Device& d) {
+        const std::vector<GrownChoice>* grown = d.type == DeviceType::NoteLength    ? &noteLength
+                                                : d.type == DeviceType::Arpeggiator ? &arp
+                                                : d.type == DeviceType::NoteRepeat  ? &noteRepeat
+                                                : d.type == DeviceType::Echo        ? &echo
+                                                                                    : nullptr;
+        if (grown)
+            settings.push_back({ParamRef::Kind::Device, d.id.value, &d.params, grown});
+    };
+    auto device = [&](Device& d) {
+        one(d);
+        for (Playhead& p : d.playheads) {
+            settings.push_back({ParamRef::Kind::Playhead, p.id.value, &p.params, &playhead});
+            for (Device& b : p.branch)
+                one(b);
+        }
+    };
+    for (Track& t : s.tracks)
+        for (Device& d : t.devices)
+            device(d);
+    for (auto& [id, clip] : s.clips)
+        for (Device& d : clip.devices)
+            device(d);
+    forEachModulator(s, [&](Modulator& m, const ModulatorPlace&) {
+        const std::vector<GrownChoice>* grown = m.type == ModulatorType::Lfo      ? &lfo
+                                                : m.type == ModulatorType::Steps  ? &steps
+                                                : m.type == ModulatorType::Random ? &random
+                                                                                  : nullptr;
+        if (grown)
+            settings.push_back({ParamRef::Kind::Modulator, m.id.value, &m.params, grown});
+    });
+    growChoices(s, settings);
+}
+
 /// Before schema 10 the Note Filter's Channel was one choice: Any, or 1 to 16. It is now a set of channels: Any
 /// becomes the empty set (any channel), channel n the set with only channel n. A set is only picked by hand, so the
 /// lanes and modulations that moved the old choice are dropped.
@@ -2127,6 +2197,8 @@ Song songFromJson(const json_t* songJ, int schemaVersion) {
     // Songs before 8 already found their playhead choices by name in today's lists.
     if (schemaVersion < 11)
         unifyLengths(s, schemaVersion >= 8);
+    else if (schemaVersion < 17)
+        growTupletLengths(s);
     normalize(s);
     return s;
 }

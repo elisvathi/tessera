@@ -18,6 +18,17 @@ void forEachChain(SongT& song, F&& f) {
             f(c.devices, ChainOwner(id));
 }
 
+/// Calls `f(device)` for every device of a chain: each one, then the devices in its playheads' branches.
+template <typename DevicesT, typename F>
+void forEachDeviceIn(DevicesT& chain, F&& f) {
+    for (auto& d : chain) {
+        f(d);
+        for (auto& p : d.playheads)
+            for (auto& b : p.branch)
+                f(b);
+    }
+}
+
 /// The track a chain plays on: the track itself, or the first track using the clip.
 TrackId trackOfOwner(const Song& song, ChainOwner owner) {
     return owner.isClip() ? trackUsing(song, owner.clip) : owner.track;
@@ -67,13 +78,14 @@ ModT* findModulatorIn(SongT& song, ModulatorId id, ModulatorPlace* place) {
             }
     ModT* found = nullptr;
     forEachChain(song, [&](auto& chain, ChainOwner o) {
-        for (auto& d : chain)
+        forEachDeviceIn(chain, [&](auto& d) {
             for (auto& m : d.modulators)
                 if (!found && m.id == id) {
                     found = &m;
                     if (place)
                         *place = {ModLevel::Device, trackOfOwner(song, o), d.id, o.clip};
                 }
+        });
     });
     return found;
 }
@@ -315,9 +327,10 @@ void forEachModulator(Song& song, const std::function<void(Modulator&, const Mod
     for (Track& t : song.tracks) {
         for (Modulator& m : t.modulators)
             f(m, {ModLevel::Track, t.id, DeviceId(), ClipId()});
-        for (Device& d : t.devices)
+        forEachDeviceIn(t.devices, [&](Device& d) {
             for (Modulator& m : d.modulators)
                 f(m, {ModLevel::Device, t.id, d.id, ClipId()});
+        });
     }
     for (auto& [id, c] : song.clips) {
         if (c.modulators.empty() && c.devices.empty())
@@ -325,9 +338,10 @@ void forEachModulator(Song& song, const std::function<void(Modulator&, const Mod
         TrackId track = trackUsing(song, id);
         for (Modulator& m : c.modulators)
             f(m, {ModLevel::Clip, track, DeviceId(), id});
-        for (Device& d : c.devices)
+        forEachDeviceIn(c.devices, [&](Device& d) {
             for (Modulator& m : d.modulators)
                 f(m, {ModLevel::Device, track, d.id, id});
+        });
     }
 }
 

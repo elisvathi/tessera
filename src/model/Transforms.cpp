@@ -42,15 +42,22 @@ std::vector<std::vector<size_t>> chords(const NoteList& notes, const IdSet& ids)
     return out;
 }
 
+/// Line `k` of a grid with steps of `grid` ticks. A tuplet's step is a fraction, so each line is rounded on its own
+/// and the lines never drift off the beats.
+Tick gridLineAt(int64_t k, double grid) { return Tick(std::llround(double(k) * grid)); }
+
+/// Whether `t` sits on a line of the grid.
+bool onGrid(Tick t, double grid) { return grid > 0 && gridLineAt(std::llround(double(t) / grid), grid) == t; }
+
 /// Where a tick lands on a swung grid: every second step is pushed later by up to half a step.
-Tick nearestGrid(Tick t, Tick grid, float swing) {
+Tick nearestGrid(Tick t, double grid, float swing) {
     if (grid <= 0)
         return t;
-    Tick swingShift = Tick(std::llround(double(grid) * 0.5 * std::clamp(double(swing), 0.0, 1.0)));
+    Tick swingShift = Tick(std::llround(grid * 0.5 * std::clamp(double(swing), 0.0, 1.0)));
     Tick best = t, bestDistance = -1;
-    Tick k0 = t / grid - 1;
-    for (Tick k = std::max<Tick>(0, k0); k <= k0 + 2; k++) {
-        Tick at = k * grid + (k % 2 == 1 ? swingShift : 0);
+    int64_t k0 = int64_t(std::floor(double(t) / grid)) - 1;
+    for (int64_t k = std::max<int64_t>(0, k0); k <= k0 + 2; k++) {
+        Tick at = gridLineAt(k, grid) + (k % 2 == 1 ? swingShift : 0);
         Tick d = std::llabs(at - t);
         if (bestDistance < 0 || d < bestDistance) {
             best = at;
@@ -85,7 +92,8 @@ NoteList quantize(const NoteList& notes, const IdSet& ids, const QuantizeOptions
             Tick target = nearestGrid(end, o.grid, o.swing);
             // An end never snaps back onto or before its start: it takes the first grid line after it.
             if (target <= n.start && o.grid > 0)
-                target = nearestGrid((n.start / o.grid + 1) * o.grid, o.grid, o.swing);
+                target = nearestGrid(gridLineAt(int64_t(std::floor(double(n.start) / o.grid)) + 1, o.grid), o.grid,
+                                     o.swing);
             if (std::llabs(target - end) > o.range)
                 end = toward(end, target, o.strength);
         } else {
@@ -526,10 +534,10 @@ IdSet select(const NoteList& notes, const IdSet& ids, const SelectOptions& o) {
             match = n.velocity >= o.low - 1e-6f && n.velocity <= o.high + 1e-6f;
             break;
         case SelectBy::OnBeats:
-            match = o.grid > 0 && n.start % o.grid == 0;
+            match = onGrid(n.start, o.grid);
             break;
         case SelectBy::OffBeats:
-            match = o.grid > 0 && n.start % o.grid != 0;
+            match = o.grid > 0 && !onGrid(n.start, o.grid);
             break;
         case SelectBy::EveryNth:
             match = o.every > 0 && (k - o.offset) % o.every == 0 && k >= o.offset;

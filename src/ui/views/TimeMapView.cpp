@@ -158,12 +158,12 @@ std::unique_ptr<DragGesture> TimeMapView::startGesture(Vec pos, int button, Modi
     Row r = *row;
     const Playhead& p = *r.playhead;
     double cycle = cycleOf(p), rate = rateOf(p);
-    Tick snap = std::max<Tick>(1, owner.snapStep());
+    double snap = std::max(1.0, owner.snapStep());
     auto place = [this, r, cycle, rate, snap](Vec at, Modifiers m) {
         double own = std::max(0.0, ownAt(at.x) * rate);
         double t = std::fmod(own, cycle);
         if (!m.alt)
-            t = std::round(t / double(snap)) * double(snap);
+            t = std::round(t / snap) * snap;
         AutoPoint pt;
         pt.t = std::clamp<Tick>(Tick(t), 0, Tick(cycle) - 1);
         pt.value = valueAt(r, at.y);

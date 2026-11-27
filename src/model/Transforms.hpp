@@ -18,7 +18,7 @@ using edits::NoteList;
 enum class Ends { Start, End, Both };
 
 struct QuantizeOptions {
-    Tick grid = kPpq / 4;
+    double grid = kPpq / 4; // a fraction on a tuplet grid (1/16 7:4 is 137.14 ticks); each line is rounded on its own
     float strength = 1; // 0..1: how far notes move toward the grid
     float swing = 0;    // 0..1: every second grid step moves later, up to half a step
     Ends ends = Ends::Start;
@@ -112,7 +112,7 @@ struct SelectOptions {
     SelectBy by = SelectBy::SamePitch;
     int pitch = 60;            // SamePitch
     float low = 0, high = 1;   // VelocityRange
-    Tick grid = kPpq;          // On/OffBeats: positions on (or off) this grid
+    double grid = kPpq;        // On/OffBeats: positions on (or off) this grid, which may be a tuplet's
     int every = 2, offset = 0; // EveryNth, in time order
 };
 /// The notes among `ids` (all notes when empty) that match.

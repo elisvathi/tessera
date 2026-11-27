@@ -227,10 +227,12 @@ an arpeggio plays on C E G, the notes of a chord on C, "A fifth up", "A canon, 1
 
 The settings sit on the pictures as **tags**, pill-shaped labels with the value; the first tag on each picture is
 tinted. A short word comes before the value only where the number alone would be unclear ("Gate 50%", "× 3").
-Lengths read as fractions, with a small **T** for triplet and **D** for dotted. Every length setting uses the same
-lengths, short to long: the straight ones from 1/64 to whole bars, and the triplet and dotted ones from 1/32 to 1/2.
-Each setting offers the stretch that makes sense for it: note devices (Note Length, Arpeggiator, Note Repeat, Echo) go
-from 1/64 to 8 bars, the LFO, Steps and Random modulators on to 32 bars. A setting that does nothing right now is
+Lengths read as fractions, with a small **T** for triplet, **D** for dotted, **5:4** for quintuplet (five in the time
+of four) and **7:4** for septuplet (seven in the time of four). So **1/16 7:4** is seven steps a beat. Every length
+setting uses the same lengths, short to long: the straight ones from 1/64 to whole bars, the triplet and dotted ones
+from 1/64 to 1/2, and the quintuplets and septuplets from 1/64 to 1/4. Each setting offers the stretch that makes sense
+for it: note devices (Note Length, Arpeggiator, Note Repeat, Echo) go up to 8 bars, the LFO, Steps and Random
+modulators on to 32 bars. A setting that does nothing right now is
 faint (Times and Curve while Piece is Off); one that doesn't apply is left out (Note Length shows only the setting its
 Mode uses).
 
@@ -247,11 +249,13 @@ Mode uses).
 
 Click or right-click a tag to open its panel: the setting's name, a box to type in, and every choice.
 
-![The panel of Echo's Time: a box to type in, and the lengths in rows of straight, triplet and dotted](images/tag-panel.png)
+![The panel of Echo's Time: a box to type in, and the lengths in rows of straight, triplet, dotted, quintuplet and septuplet](images/tag-panel.png)
 
-- **Type** to find the closest choice: "1/8t", "3/16", "1 bar", "1.5", "reverse", "ease out". **Enter** picks it.
-- Lengths are laid out in rows: straight, triplet and dotted. A playhead's Rate is laid out as faster, normal and slower,
-  its Curve as drawn shapes, its Direction with small pictures.
+- **Type** to find the closest choice: "1/8t", "3/16", "1 bar", "1.5", "7x", "reverse", "ease out". **Enter** picks
+  it. Tuplets can be typed by their mark ("1/16 7:4"), by name ("1/16 sept", "1/8 quint") or as the part of a whole
+  note they are ("1/28" is seven a beat, "1/20" five).
+- Lengths are laid out in rows: straight, triplet, dotted, quintuplet and septuplet. A playhead's Rate is laid out as
+  faster, normal and slower, its Curve as drawn shapes, its Direction with small pictures.
 - **Hover** a choice to see it in the picture; nothing changes until you click it. **Esc** or a click outside closes
   the panel and leaves the setting as it was.
 - **Back to …** sets the default.
@@ -362,12 +366,12 @@ repeats):
 | Setting | What it does |
 |---|---|
 | **On** | Whether it plays: the dot on its chip. Right-click the chip › **On**: like every setting it has **Modulate, automate…**, for a lane or a modulator that switches it (a Curve to bring the playhead in and drop it out as the song plays, see **Curves** below, or a Random or Steps). |
-| **Rate** | Speed against the song, from 1/32x to 32x, each speed with its opposite: halves and doubles, thirds (1/3x, 2/3x, 4/3x, 3x…), 1/24x and 24x, dotted speeds (3/8x and 8/3x, 3/4x, 3/2x) and fives (4/5x, 5/4x). |
+| **Rate** | Speed against the song, from 1/64x to 64x, each speed with its opposite: halves and doubles, thirds (1/3x, 2/3x, 4/3x, 3x…), 1/24x and 24x, 1/48x and 48x, dotted speeds (3/8x and 8/3x, 3/4x, 3/2x), fives (1/5x and 5x, 2/5x and 5/2x, 3/5x and 5/3x, 4/5x and 5/4x) and sevens (1/7x and 7x, 4/7x and 7/4x). Type any speed in the tag's panel to jump to the closest. |
 | **Direction** | Forward, Backward, Ping-pong (turns at the ends) or Freeze (stands still); or read the segment's steps in another order: **Outside in** (first, last, second, second-last…), **Inside out**, **Odd then even** or **Shuffle** (a new order each pass), with the step size (1/32 to 4 bars, triplets and dotted too). |
 | **Speed curve** | Makes the playhead speed up and slow down as it goes, then catch up: over each **Over** length it follows the curve, and at the end of that length it is back where a steady playhead would be (see [Bending the speed](#bending-the-speed)). **Straight** keeps a steady speed. |
-| **Over** | How long one speed curve lasts, in the song's time: 1/16 to 16 bars, triplets and dotted too. Faint while the Speed curve is Straight. |
+| **Over** | How long one speed curve lasts, in the song's time: 1/16 to 16 bars, triplets, dotted values and tuplets too. Faint while the Speed curve is Straight. |
 | **Offset** | Plays this playhead's notes later (+) or earlier (−) than it reads them, by a note value: 1/64 up to a bar either way, with triplet (T) and dotted (D) values, and every 1/16 between (+5/16, +7/16…). Its line over the notes trails or leads by as much, so it crosses each note when you hear it. Two playheads on the same segment, one at **+1/4**, make a round. Double-click it to set it back to **0**. At the very start of a clip, a late playhead waits for its offset, and an early one skips the notes that would have come before the clip started. When the clip loops, notes carry over the loop as usual. A clip's end is a hard stop: a late note that would sound after the clip ends doesn't play, and an early playhead doesn't play notes from past the end. That holds for a timeline clip, and for a launched clip that doesn't loop. When a curve or a lane moves Offset later while the clip plays, the playhead waits until the new time catches up. It never plays the same notes twice. Moved earlier, it skips ahead. |
-| **Piece** | The size of the piece it plays again: Off, or 1/64 up to 8 bars, with triplet (T) and dotted (D) sizes between. With **Times**, it plays each piece that many times, then moves on one piece: Piece 1/4, Times 2 plays beat 1, 1, 2, 2, 3, 3… |
+| **Piece** | The size of the piece it plays again: Off, or 1/64 up to 8 bars, with triplet (T), dotted (D), quintuplet (5:4) and septuplet (7:4) sizes between. With **Times**, it plays each piece that many times, then moves on one piece: Piece 1/4, Times 2 plays beat 1, 1, 2, 2, 3, 3… |
 | **Times** | How many times each piece plays, 2 to 16. |
 | **Curve** | How the repeats are spaced in time (see [Spacing the repeats](#spacing-the-repeats)). **Straight** spaces them evenly. |
 | **Rarer settings** | Right-click a playhead's chip: Notes (all, or only the **Lowest** or **Highest** of the notes that start together: a bass and a melody out of one piano roll, one playhead on Lowest with a Transpose of −2 octaves in its own chain, one on Highest), On a jump, Invert (mirrors its notes inside the clip's range, in the key), note Length (follows the playhead, the default: a note sounds while the playhead is on it, so at ½× it lasts twice as long; or as written; or fixed, 1/64 to 4 bars, triplets and dotted too), Path (from the settings, or drawn in the time map), and rename, channel, solo, duplicate, delete. Each of these settings' lists (and On's) ends with **Modulate, automate…**, the same link as a setting's tag, so the rarer settings can move in time too. |
@@ -547,6 +551,10 @@ add the first one.
  Give the slow reversed playhead an
 Echo, or move the fast one up an octave with Transpose, while the devices after them still shape every playhead. Click another chip to see its branch. Branch devices count toward the
 track's 16 devices; their cards stay in their branch (they can't be dragged out).
+
+Each of these cards has its own DEVICE section on its left edge, like any other card. Click its **+** to add a
+modulator: for example, an LFO on the Transpose that only the fast playhead goes through. A modulator here moves only
+that card's knobs. Duplicating the card or the playhead copies its modulators too, set to move the copy.
 
 ### A sound for each playhead
 

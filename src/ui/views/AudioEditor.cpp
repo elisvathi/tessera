@@ -284,7 +284,7 @@ class PartsGesture : public DragGesture {
     }
     /// `tick` on the grid, unless Alt frees it.
     Tick snapped(double tick, Modifiers mods) const {
-        Tick step = mods.alt ? 0 : view.gridStep();
+        double step = mods.alt ? 0 : view.gridStep();
         return step > 0 ? snapPosition(tick, step) : Tick(std::llround(tick));
     }
     /// Shows `list` until the drag ends.
@@ -322,7 +322,7 @@ class MoveGesture : public PartsGesture {
     }
     void update(Vec pos, Modifiers mods) override {
         double d = dragged(pos, mods);
-        Tick step = mods.alt ? 0 : view.gridStep();
+        double step = mods.alt ? 0 : view.gridStep();
         delta = step > 0 ? snapMoveDelta(anchor, d, step) : Tick(std::llround(d));
         show(regions::settle(regions::move(before, ids, delta, clipLength), ids, audio, files, previewIds()));
     }
@@ -570,7 +570,7 @@ class RangeGesture : public DragGesture {
         moved = moved || std::fabs(pos.x - press.x) > 3;
         if (!moved)
             return;
-        Tick step = mods.alt ? 0 : view.gridStep();
+        double step = mods.alt ? 0 : view.gridStep();
         auto snap = [&](double t) { return step > 0 ? snapPosition(t, step) : Tick(std::llround(t)); };
         Tick a = snap(view.xToTick(press.x)), b = snap(view.xToTick(pos.x));
         Tick length = 0;
@@ -720,7 +720,7 @@ void AudioEditor::pasteAt(Tick at) {
 void AudioEditor::appendRangeItems(rack::ui::Menu* menu) {
     bool has = activeRange().has_value();
     menu->addChild(rack::createMenuItem("Copy", shortcutLabel(Action::Copy), [this] { copyActive(); }, !has));
-    Tick step = gridStep();
+    double step = gridStep();
     double tick = xToTick(localMouse().x);
     Tick at = step > 0 ? snapPosition(tick, step) : Tick(std::llround(tick));
     menu->addChild(rack::createMenuItem("Paste", shortcutLabel(Action::Paste), [this, at] { pasteAt(at); },
@@ -797,7 +797,7 @@ double AudioEditor::framesPerClipTick() {
     return c && src ? framesPerTick(*c->audio, src->sampleRate) : 1;
 }
 
-Tick AudioEditor::gridStep() {
+double AudioEditor::gridStep() {
     TesseraModule* m = ctx.module();
     return m ? tessera::snapStep(ctx.state().snap, 1 / ticksPerPx, m->song().timeSig) : 0;
 }
@@ -1265,7 +1265,7 @@ void AudioEditor::click(Vec pos, int button, Modifiers mods) {
     if (!m || !source())
         return;
     Hit hit = hitTest(pos);
-    Tick step = mods.alt ? 0 : gridStep();
+    double step = mods.alt ? 0 : gridStep();
     Tick at = step > 0 ? snapPosition(xToTick(pos.x), step) : Tick(std::llround(xToTick(pos.x)));
     if (button == GLFW_MOUSE_BUTTON_RIGHT) {
         const Clip* c = shownClip();
@@ -1401,7 +1401,7 @@ bool AudioEditor::handleAction(Action action) {
     case Action::Paste:
     case Action::PasteAtMouse: {
         Vec mouse = localMouse();
-        Tick step = gridStep();
+        double step = gridStep();
         std::optional<std::pair<Tick, Tick>> active = activeRange();
         double tick = box.zeroPos().contains(mouse) || !active ? xToTick(mouse.x) : double(active->second);
         pasteAt(step > 0 ? snapPosition(tick, step) : Tick(std::llround(tick)));
@@ -1457,7 +1457,7 @@ bool AudioEditor::handleAction(Action action) {
             selected.insert(r.id);
         return true;
     case Action::Split: {
-        Tick step = gridStep();
+        double step = gridStep();
         double tick = xToTick(localMouse().x);
         cutAt(step > 0 ? snapPosition(tick, step) : Tick(std::llround(tick)));
         return true;
@@ -1954,7 +1954,7 @@ void AudioEditor::drawView(const DrawArgs& args) {
     if (ctx.state().tool == Tool::Slice && !hasGesture()) {
         Vec mouse = localMouse();
         if (box.zeroPos().contains(mouse) && mouse.y >= kRulerHeight && hitTest(mouse).part != Part::None) {
-            Tick step = gridStep();
+            double step = gridStep();
             double tick = step > 0 ? double(snapPosition(xToTick(mouse.x), step)) : xToTick(mouse.x);
             nvgBeginPath(vg);
             nvgRect(vg, float(tickToX(tick)) - 0.5f, wave.pos.y, 1, wave.size.y);

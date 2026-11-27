@@ -26,6 +26,11 @@ using namespace tessera::json;
 
 namespace {
 
+// How many sweeps one step of reading may have. The engine reads one sample at a time and never needs more than
+// playheads::kMaxSweeps, but these read 1/8 of a beat at once: at 64x a short Piece wraps a couple of hundred times.
+// About 15 KB of stack, off the audio thread.
+constexpr int kRenderSweeps = 256;
+
 const char* const kTimingNames[] = {"written", "played"};
 const char* const kOperatorNames[] = {"written", "rendered"};
 const char* const kAutomationNames[] = {"off", "cc", "cc14"};
@@ -129,8 +134,12 @@ void knobsAt(const Song& song, const Track& track, ParamRef::Kind kind, uint64_t
     add(song.modulators);
     clock.sinceClip = sinceClip;
     add(track.modulators);
-    for (const Device& d : track.devices)
+    for (const Device& d : track.devices) {
         add(d.modulators);
+        for (const Playhead& p : d.playheads)
+            for (const Device& b : p.branch)
+                add(b.modulators);
+    }
     for (size_t i = 0; i < count; i++)
         out[i] = std::clamp(out[i], 0.f, 1.f);
 }
@@ -196,8 +205,12 @@ MovedBy movedFrom(const Song& song, const Track& track, const Device& motion, st
     };
     add(song.modulators);
     add(track.modulators);
-    for (const Device& d : track.devices)
+    for (const Device& d : track.devices) {
         add(d.modulators);
+        for (const Playhead& p : d.playheads)
+            for (const Device& b : p.branch)
+                add(b.modulators);
+    }
     auto value = [&](int k) {
         return devices::display(devices::motionInfo().params[size_t(k)], std::clamp(knobs[size_t(k)], 0.f, 1.f));
     };
@@ -492,8 +505,8 @@ std::vector<Played> playheadNotes(const Song& song, const Track& t, const Device
                     double ownA = ownTime;
                     ownTime += rate * (segB - segA);
                     readUntil = segB;
-                    playheads::Sweep sweeps[playheads::kMaxSweeps];
-                    int count = playheads::sweeps(ownM, ownA, ownTime, sweeps, playheads::kMaxSweeps, lastPos);
+                    playheads::Sweep sweeps[kRenderSweeps];
+                    int count = playheads::sweeps(ownM, ownA, ownTime, sweeps, kRenderSweeps, lastPos);
                     if (count > 0)
                         lastPos = sweeps[count - 1].to;
                     for (int i = 0; i < count && on; i++)
@@ -1166,8 +1179,8 @@ std::vector<int> heardPitches(const Song& song, const Track& track, const Device
         if (playheads::wantsDrawnPath(knobs.data()))
             m.path = &p.path;
         playheads::NoteShape shape = playheads::noteShapeFrom(knobs.data());
-        playheads::Sweep sweeps[playheads::kMaxSweeps];
-        int count = playheads::sweeps(m, e, e + kStep, sweeps);
+        playheads::Sweep sweeps[kRenderSweeps];
+        int count = playheads::sweeps(m, e, e + kStep, sweeps, kRenderSweeps);
         for (int i = 0; i < count; i++)
             playheads::crossed(sweeps[i], notes, byEnd, [&](const Readable& n, double) {
                 if (heard[n.index] >= 0 || !playheads::picked(shape.pick, n.role))

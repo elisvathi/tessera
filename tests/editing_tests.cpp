@@ -59,6 +59,54 @@ TEST_CASE("snap: fixed divisions, triplets and dotted values") {
     CHECK(snapPosition(130.4, 0) == 130);
 }
 
+TEST_CASE("snap: a tuplet grid fits N steps in the time of the power of two below N") {
+    TimeSig ts{4, 4};
+    CHECK(tupletSpace(3) == 2);
+    CHECK(tupletSpace(5) == 4);
+    CHECK(tupletSpace(7) == 4);
+    CHECK(tupletSpace(9) == 8);
+    CHECK(tupletSpace(11) == 8);
+    CHECK(validTuplet(5));
+    CHECK_FALSE(validTuplet(8));
+    CHECK_FALSE(validTuplet(2));
+    CHECK_FALSE(validTuplet(33));
+    // 1/16 with 5 or 7: five or seven a beat. 1/8 with 3 is the triplet grid.
+    CHECK(divisionTicks(GridDivision::Sixteenth, GridFeel::Tuplet, ts, 5) == doctest::Approx(192));
+    CHECK(divisionTicks(GridDivision::Sixteenth, GridFeel::Tuplet, ts, 7) == doctest::Approx(960.0 / 7));
+    CHECK(divisionTicks(GridDivision::Eighth, GridFeel::Tuplet, ts, 3) ==
+          doctest::Approx(divisionTicks(GridDivision::Eighth, GridFeel::Triplet, ts)));
+    CHECK(divisionTicks(GridDivision::Eighth, GridFeel::Tuplet, ts, 9) == doctest::Approx(480.0 * 8 / 9));
+
+    SnapSetting s;
+    s.adaptive = false;
+    s.feel = GridFeel::Tuplet;
+    s.tuplet = 7;
+    CHECK(snapLabel(s) == "1/16 7:4");
+    s.adaptive = true;
+    CHECK(snapLabel(s) == "Adaptive 7:4");
+}
+
+TEST_CASE("snap: septuplet lines are rounded one by one and meet every beat") {
+    double step = 960.0 / 7;
+    // The lines of the first beat, each the nearest tick, then the next beat exactly.
+    std::vector<Tick> beat;
+    for (int k = 0; k <= 7; k++)
+        beat.push_back(gridLine(k, step));
+    CHECK(beat == std::vector<Tick>{0, 137, 274, 411, 549, 686, 823, 960});
+    // A thousand beats in, the grid still meets the beat.
+    CHECK(gridLine(7000, step) == 960000);
+    CHECK(snapPosition(960000 + 140, step) == 960137);
+    CHECK(snapPosition(960000 - 80, step) == 960000 - 960 + 823);
+    // A note one step long ends on the next line, so notes drawn in a row meet with no gap.
+    CHECK(nextGridLine(411, step) == 549);
+    CHECK(nextGridLine(412, step) == 549);
+    CHECK(nextGridLine(823, step) == 960);
+    CHECK(nextGridLine(5, 0) == 6);
+    // Moves land on the lines too.
+    CHECK(snapMoveDelta(0, 140, step) == 137);
+    CHECK(snapMoveDelta(137, 270, step) == 411 - 137);
+}
+
 TEST_CASE("snap: moved notes land on the grid, and never move against the drag") {
     CHECK(snapMoveDelta(480, 250, 240) == 240);   // on grid: lands on grid
     CHECK(snapMoveDelta(500, 250, 240) == 220);   // off grid by 20: lands on 720

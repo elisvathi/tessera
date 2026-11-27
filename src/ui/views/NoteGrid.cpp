@@ -1306,9 +1306,9 @@ void NoteGrid::drawHoverGuide(NVGcontext* vg) {
     float row = float(owner.pitch.rowHeight());
     int hoveredPitch = owner.pitch.yToPitch(hoverPos.y);
     float rowY = float(owner.pitch.pitchToY(hoveredPitch));
-    Tick step = owner.snapStep() > 0 ? owner.snapStep() : kPpq / 4;
-    Tick col = Tick(std::floor(time().xToTick(hoverPos.x) / double(step))) * step;
-    float cx0 = float(time().tickToX(double(col))), cx1 = float(time().tickToX(double(col + step)));
+    double step = owner.snapStep() > 0 ? owner.snapStep() : double(kPpq / 4);
+    Tick col = gridLineBefore(time().xToTick(hoverPos.x), step);
+    float cx0 = float(time().tickToX(double(col))), cx1 = float(time().tickToX(double(nextGridLine(col, step))));
     nvgBeginPath(vg);
     nvgRect(vg, 0, rowY, box.size.x, row);
     nvgRect(vg, cx0, 0, cx1 - cx0, rowY);
@@ -2331,8 +2331,8 @@ void NoteGrid::drawLivePlay(NVGcontext* vg) {
         nvgRect(vg, x - 1, 0, 2, box.size.y);
         nvgFillColor(vg, c.record);
         nvgFill(vg);
-        Tick step = owner.snapStep() > 0 ? owner.snapStep() : kPpq / 4;
-        float x1 = float(time().tickToX(double(state.stepCursor + step)));
+        double step = owner.snapStep() > 0 ? owner.snapStep() : double(kPpq / 4);
+        float x1 = float(time().tickToX(double(nextGridLine(state.stepCursor, step))));
         nvgBeginPath(vg);
         nvgRect(vg, x, 0, std::max(1.f, x1 - x), box.size.y);
         nvgFillColor(vg, nvgTransRGBAf(c.record, 0.08f));
