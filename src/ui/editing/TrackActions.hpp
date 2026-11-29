@@ -37,6 +37,9 @@ void groupSelected(EditorContext& ctx);
 /// (`pan` false) or pan lane, starting at the strip's current value, and opens its lanes. A track that has one already
 /// just opens it.
 void automateMix(EditorContext& ctx, TrackId track, bool pan, SendFrom part = {});
+/// Adds the song's Tempo lane under the Master row (flat at the TEMPO knob, so nothing changes until points are
+/// drawn) and opens it; a song that has one just opens it.
+void automateTempo(EditorContext& ctx);
 
 void toggleMute(EditorContext& ctx, TrackId clicked);
 /// Toggles solo, keeping the other soloed tracks with `additive` (a click on S) or un-soloing them (Shift+click).

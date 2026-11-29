@@ -65,6 +65,8 @@ class ArrangerView : public EditorPane {
     bool timelineFolded() const;
     /// The pane's maximise button, in this view's coordinates.
     rack::math::Rect maximizeRect() const;
+    /// The corner's top row of tools, in this view's coordinates: the in-panel editor lines its transport up with it.
+    rack::math::Rect cornerTopRow() const;
 
   private:
     void syncFromState();
@@ -86,6 +88,9 @@ class ArrangerView : public EditorPane {
     ToolSwitch toolSwitch;
     ToolButton* quantizeButton; // "Launch 1 bar": launch quantize, and recording the clips into the timeline
     ToolButton* stopAllButton;
+    // The corner's second row: the song pane's own grid, and the song's key.
+    ToolButton* snapButton;
+    ToolButton* keyButton;
     PaintedButton* edgeTab;     // on the clips' right edge: › widens them across the song pane, ‹ narrows (F2)
     PaintedButton* timelineTab; // the whole timeline strip while the clips are widened past it: brings it back
     /// Paints the folded timeline tab: an arrow back and the word TIMELINE.

@@ -115,6 +115,7 @@ adding tracks last.
 | **Bounce audio to a new track…** | Records what the track sounds like onto a new audio track. Shown when the track makes sound. See [Audio](17-audio.md). |
 | **Bounce notes to a new track…** | Note and drum tracks. Makes a new track from the notes, at once. See below. |
 | **Import audio file…** | Audio tracks. Puts a file on this track. See [Audio](17-audio.md). |
+| **Import MIDI file…** | Note and drum tracks. Puts a MIDI file on this track's timeline, in the first empty space long enough for it, starting on a bar line. With nothing on the track it goes at bar 1. A message says which bar. See [Importing MIDI files](14-files.md#importing-midi-files). |
 | **Link identical clips** | Shown when timeline clips on this track play exactly the same thing: they become linked. |
 | **Group** | Groups the selected tracks. |
 | **Add track ▸** | **Instrument track**, **Drum track** or **Audio track**, added after this one. |

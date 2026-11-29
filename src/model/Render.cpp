@@ -1,4 +1,5 @@
 #include "Render.hpp"
+#include "TempoMap.hpp"
 
 #include "Arrangement.hpp"
 #include "Automation.hpp"
@@ -1127,8 +1128,14 @@ Song soloSong(const Song& song, const Track& t, const Clip& clip) {
 smf::Track conductor(const Song& song, const Context& ctx, Tick from, Tick to) {
     smf::Track c;
     c.events.push_back(smf::trackName(0, ctx.title.empty() ? "Tessera" : ctx.title));
-    c.events.push_back(smf::tempo(0, ctx.tempo));
-    c.events.push_back(smf::timeSignature(0, song.timeSig.num, song.timeSig.den));
+    // Ramps go in as a step every 1/16 note.
+    for (const TempoMap::Step& step : TempoMap(ctx.tempo, song).steps(from, std::max(to, from + 1), kPpq / 4))
+        c.events.push_back(smf::tempo(step.at - from, step.bpm));
+    Meter meter = song.meter();
+    c.events.push_back(smf::timeSignature(0, meter.at(from).num, meter.at(from).den));
+    for (const Meter::Section& section : meter.all())
+        if (section.start > from && section.start < to)
+            c.events.push_back(smf::timeSignature(section.start - from, section.sig.num, section.sig.den));
     for (const Marker& m : song.markers)
         if (m.position >= from && m.position < to)
             c.events.push_back(smf::marker(m.position - from, m.name.empty() ? "Marker" : m.name));

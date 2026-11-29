@@ -3530,3 +3530,86 @@ Design: docs/design/TIES_VOICES.md, agreed with the user on the canvas boards "T
 - **Schema 17.** Saved choices keep their length by name (growTupletLengths), lanes and curves on them too, in track and
   clip chains and branches. Songs before 11 already map into today's lists in unifyLengths.
 
+## 205. Tempo changes, time signature changes, and the song pane's grid and key (27 Nov)
+
+- **User**: asked for tempo automation, checked against DAWproject, and time signature changes in the same piece of
+  work; and noticed the grid and the key chip were only in the piano roll ("in the timeline the scale selector should
+  pick the scale for the whole song"). Chose: turning the TEMPO knob shifts the lane; the timeline gets its own grid,
+  as other apps give each panel its own; the chips go where they look best.
+- **The tempo lane is a Master lane** (LaneDrive::Tempo), beside the master's Volume lane, so drawing, curves, steps,
+  copy, undo and saving come from automation lanes. Its range is BPM added to the TEMPO knob (±5 to ±160, symmetric,
+  so the lane's middle adds nothing). DECISIONS §1 stands: tempo stays a Rack param, CV and MIDI mapping still work,
+  and the lane rides on top. A master with a tempo lane shows its row even in a song without sound.
+- **The engine reads the lane at the control rate** (every 32 samples) at the song position, only in Timeline mode
+  and with no CLOCK cable (setTempoLaneOn). No allocation: the points come in the snapshot. Clips mode and scene
+  tempos work as before. The BPM field shows the tempo playing; a drag still turns the knob.
+- **TempoMap** (model) turns ticks into seconds exactly for files: straight lines in BPM between nodes, curves traced
+  every 1/32. MIDI export writes steps, a ramp as one every 1/16 lasting exactly that stretch's time; DAWproject
+  writes TempoAutomation (RealPoints in beats, unit bpm, hold or linear, Target = Transport Tempo). Both importers
+  read every change back (tempoLaneOf: the knob takes the first tempo, the range the smallest that holds them).
+  Envelopes and hertz LFOs in exported notes still time at the knob's tempo.
+- **Audio clips** need no new code: renders already follow the tempo once it has held for half a second (§5.2 of the
+  audio design), so steady stretches play clean and ramps play the quick, tape-like version.
+- **Time signature changes** are `Song::meterChanges` (tick, signature), after `Song::timeSig`. A change starts a new
+  bar where it is (one inside a bar cuts it short), so later edits never leave a change off a bar line. `Meter` reads
+  the bars. Only the song's timeline follows them: the ruler, the grid, bar snapping, the metronome, launch lines
+  (a grid of N bars counts N bars of each section), song positions, MIDI (time signature events) and DAWproject
+  (TimeSignatureAutomation). Clips, devices and lengths in bars keep counting in the first signature, so a clip looks
+  the same wherever it plays.
+- **On the ruler**: right-click → "Time signature from bar N" (common ones, or beats and unit); a chip per change
+  (and one at bar 1 while there are changes) to click for its menu or drag to another bar line.
+- **The song pane's grid** is `EditorState::songSnap` with a chip in the corner. TimeGrid snaps each stretch of one
+  signature from its own start, and every change is a line. Ctrl+1–4 act on the pane under the mouse. "Snap to other
+  notes" isn't offered there: clips always stick to edges, markers and the loop.
+- **The corner gets a second row** (it is 54 px tall and the tools are 18): **Snap ▾** and the **song key** chip,
+  which opens the key picker for the song alone (no clip tab, no row switches: those are about the piano roll's
+  rows). The piano roll's key chip stays: it shows the key the clip plays in.
+- **Revised the same day: the chips moved to the top bar** in the full editor, after 4/4 (**Key A Minor ▾**,
+  **Snap Adaptive ▾**). In the corner nobody found them; the bar already holds the song's tempo and meter. They hide
+  after undo and redo when the window is narrow.
+- **The in-panel editor** has no bar. A second corner row was tried and rejected; it shows them as two icons after
+  the tools (a grid, a sharp sign), one row, with the current setting in the tooltip. To make room its transport
+  buttons are 16 px like the tools, and the panel's default track column is 168 px (patches saved with the old
+  150 get 168). A column dragged narrower puts them in the ▾ menu.
+
+## 206. More drum kits, and imported drum lanes named by the kit that fits (28 Nov)
+
+- **User** asked for more industry-standard drum kits, after exporting a large library of played drum grooves to
+  MIDI for use in Tessera.
+- **Five kits join Standard 8 and 16 GM-ish**, all on General MIDI notes so files and samplers line up: Acoustic 16
+  (a rock kit with articulations, the e-drum and acoustic-sampler layout: two rack toms, two floor toms, rimshot,
+  side stick, pedal hat, two crashes, China, ride and bell), Classic machine 16 and Dance machine 11 (the voices of
+  the two classic drum machines, on the notes their MIDI versions use), Pads 36-51 (a 4×4 pad grid, one lane per
+  pad) and Percussion 16 (the General MIDI Latin percussion). Each fits the 16-lane limit. The names describe the
+  sound, never a product. Kits stay lane lists, so nothing is saved differently.
+- **MIDI import** used to name lanes from 16 GM-ish only and call the rest "Note N". Now the kit with lanes for the
+  most of the file's notes gives the names, order and choke groups (Acoustic 16 on a tie, since grooves are mostly
+  played on a kit), the rest get General MIDI names (`gmDrumName`, notes 27-87 with the GM2 extras), every hat
+  chokes the others, and each lane gets its own colour as kits do.
+
+## 207. Import MIDI into a track's first empty space (28 Nov)
+
+- **User** asked for "Import MIDI" on a track's right-click menu that puts the file in the earliest empty space of
+  that track, for dropping grooves in one after another.
+- **Import MIDI file…** in the track menu (note and drum tracks, one track clicked). `arrange::firstFreeBar` finds
+  the first bar line from bar 1 where the whole clip fits without touching another clip; after the last clip when no
+  gap is long enough. Bar lines follow the song's time signature changes. A file with several parts asks which, as
+  the other imports do. A toast names the bar, since the spot may be off screen. One undo step.
+- The empty-row item **Import MIDI file here…** stays: it places at the click.
+
+## 208. The time signature is two numbers to drag, scroll or type; swing gets its own chip (28 Nov)
+
+- **User** asked for a better way to change the time signature than nested menus, as other apps do it. Chose, from a
+  mockup: two number cells in the top bar, the same cells on the ruler's chips, and swing on its own chip.
+- **Top bar** (`MeterField`): **4 / 4** with no menu. Up or down on the top number steps the beats (1-32), on the
+  bottom one the beat unit (1, 2, 4, 8, 16, 32), one step per 10 px; the wheel steps once per notch; double-click
+  types ("7/8", "7 8", or a lone number for the beats; `parseTimeSig`). A drag previews and commits on release, so
+  each drag, notch or typed value is one undo step. The half under the pointer is lit.
+- **Ruler chips** work the same way: a press that goes up or down changes the number pressed, one that goes sideways
+  moves the change (the song's own chip at bar 1 never moves); the wheel steps; double-click types; right-click has
+  **Type a time signature…** and **Remove this change**. Double-click in the time row stays "play from here", so a
+  new change comes from the ruler's right-click: one flat item, **Time signature from bar N…**, which opens the typed
+  field at the pointer, like renaming a marker.
+- **Swing ▾** is a chip of its own after the time signature, with the same menu as before, saying **Swing 66%** when
+  on. One control per idea: the old chip mixed both.
+

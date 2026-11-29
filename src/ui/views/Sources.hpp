@@ -16,6 +16,9 @@ class ArrangerSource : public TimelineSource {
     Tick fitEnd();
 
     TimeSig timeSig() override;
+    Meter meter() override;
+    bool hasMeterChanges() override { return true; }
+    void setMeter(TimeSig first, std::vector<MeterChange> changes, const std::string& undoName) override;
     double contentEnd() override;
     Tick loopStart() override;
     Tick loopEnd() override;

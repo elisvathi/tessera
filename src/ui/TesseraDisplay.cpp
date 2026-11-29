@@ -433,7 +433,7 @@ void TesseraDisplay::drawFooter(NVGcontext* vg, Rect r) {
     float base = r.getBottom() - 5;
     const Song& s = song();
     double position = module ? module->playheadTicks() : 0;
-    BarBeatTick bbt = toBarBeatTick(Tick(position), s.timeSig);
+    BarBeatTick bbt = s.meter().barBeatTick(Tick(position));
     char positionText[48];
     snprintf(positionText, sizeof(positionText), "%lld.%d.%d", (long long)bbt.bar, bbt.beat,
              int(bbt.tick / (kPpq / 4)) + 1);

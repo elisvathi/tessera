@@ -18,21 +18,28 @@ There is also a smaller editor inside the panel itself. See [The editor inside t
 ![The editor with numbered parts](images/editor-overview-numbered.png)
 
 1. **Transport bar.** From the left: the **Roll ▾** menu (files and colour schemes), play ▶, stop ■, record ●
-   with its settings ▾, loop ⟳, the song position, the tempo, and **4/4 ▾** (time signature and swing). In its menu,
-   **Beats per bar** (1 to 16) and **Beat unit** (1/2, 1/4, 1/8, 1/16) are picked on their own, so 7/8 or 11/16 is two
-   clicks away. **Swing** uses the usual scale: 50% is straight, 66% the triplet feel, 75% the hardest; type any value
-   or pick one, and choose the **Swing grid** (1/16 or 1/8). Turning swing on picks the grid for you: the one most
-   off-beat notes sit on, since a pattern of 1/8s wouldn't move on 1/16s. A **Groove** device swings one track its
-   own way. Notes stay where you wrote them; in the piano roll and drum editor a note that swing moves gets a small
-   tick where it really starts, and the grid lines between beats are drawn swung. Turn **Show swing in the editor**
-   off in the same menu to see everything straight; swing still plays.
+   with its settings ▾, loop ⟳, the song position, the tempo (right-click it for the
+   [Tempo lane](06-timeline.md#tempo-changes)), the time signature (**4 / 4**), **Swing ▾**, the song's **Key ▾**,
+   and the timeline's **Snap ▾** (see [The song pane's grid and key](06-timeline.md#the-song-panes-grid-and-key)).
 
-   ![The time signature and swing menu](images/time-signature-menu.png)
+   The **time signature** is two numbers you change like the tempo. Drag the top number up or down to set the beats
+   in a bar (1 to 32). Drag the bottom number to set the beat unit: it steps 1, 2, 4, 8, 16, 32. The mouse wheel
+   over a number moves it one step. Double-click to type one, such as **7/8**, then press **Enter**. A lone number
+   changes only the beats. Each drag, wheel step or typed value is one undo step.
+
+   **Swing ▾** uses the usual scale: 50% is straight, 66% the triplet feel, 75% the hardest; type any value or pick
+   one, and choose the **Swing grid** (1/16 or 1/8). The chip says how much swing plays, such as **Swing 66%**.
+   Turning swing on picks the grid for you: the one most off-beat notes sit on, since a pattern of 1/8s wouldn't move
+   on 1/16s. A **Groove** device swings one track its own way. Notes stay where you wrote them; in the piano roll and
+   drum editor a note that swing moves gets a small tick where it really starts, and the grid lines between beats are
+   drawn swung. Turn **Show swing in the editor** off in the same menu to see everything straight; swing still plays.
+
+   ![The swing menu](images/swing-menu.png)
 
 2. **Plays switch.** What the tracks play: the **Clips** you launch or the **Timeline**. The half that plays is
    lit. See [Clips and scenes](05-clips-and-scenes.md#what-plays-clips-or-timeline).
 3. **Undo and redo**, **follow the playhead**, **show the inspector**, and **close**.
-4. **Track headers.** One row per track: number and colour, the arrow that opens its lanes, parts and sends, name,
+4. **Track headers.** Above them, the song pane's tools, **Launch 1 bar ▾** and stop. One row per track: number and colour, the arrow that opens its lanes, parts and sends, name,
    arm for recording, mute (M) and solo (S). See [Tracks](04-tracks.md).
 5. **Clips.** Each column is a scene, each row a track. Click ▶ in a slot to launch that clip. See
    [Clips and scenes](05-clips-and-scenes.md).
@@ -191,7 +198,8 @@ about 40 HP and it folds back to 30 HP. One undo restores the width and the neig
   device strip sizes stay separate, since the windows differ.
 - The lower pane is short there, so the devices take its place instead of sitting above the notes: switch with
   **Notes · Devices · Mixer** at the left of its header, as in the full editor.
-- Play, stop, record and loop sit at the top left. **Full editor** (a window with an arrow) and **maximize** sit at
+- Play, stop, record and loop sit at the top left, then the song pane's tools and two icons: the timeline's grid
+  and the song's key (see [The song pane's grid and key](06-timeline.md#the-song-panes-grid-and-key)). **Full editor** (a window with an arrow) and **maximize** sit at
   the top right.
 - When the song pane is narrower than 600 px and the timeline plays, the clips fold into a **CLIPS** tab. Click it to
   open them.

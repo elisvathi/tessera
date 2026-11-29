@@ -22,20 +22,95 @@ DrumLane lane(const char* name, int pitch, int output, int choke = 0) {
 } // namespace
 
 std::vector<DrumLane> drumKit(DrumKitPreset preset) {
-    if (preset == DrumKitPreset::Standard8)
+    switch (preset) {
+    case DrumKitPreset::Standard8:
         return {lane("Kick", 36, 0),          lane("Snare", 38, 1),       lane("Clap", 39, 2),
                 lane("Closed hat", 42, 3, 1), lane("Open hat", 46, 4, 1), lane("Low tom", 45, 5),
                 lane("High tom", 50, 6),      lane("Rim", 37, 7)};
-    return {lane("Kick", 36, 0),        lane("Rim", 37, 1),           lane("Snare", 38, 2),
-            lane("Clap", 39, 3),        lane("Closed hat", 42, 4, 1), lane("Pedal hat", 44, 5, 1),
-            lane("Open hat", 46, 6, 1), lane("Low tom", 45, 7),       lane("Mid tom", 47, 8),
-            lane("High tom", 50, 9),    lane("Crash", 49, 10),        lane("Ride", 51, 11),
-            lane("Snare 2", 40, 12),    lane("Cowbell", 56, 13),      lane("Shaker", 70, 14),
-            lane("Tambourine", 54, 15)};
+    case DrumKitPreset::Gm16:
+        return {lane("Kick", 36, 0),        lane("Rim", 37, 1),           lane("Snare", 38, 2),
+                lane("Clap", 39, 3),        lane("Closed hat", 42, 4, 1), lane("Pedal hat", 44, 5, 1),
+                lane("Open hat", 46, 6, 1), lane("Low tom", 45, 7),       lane("Mid tom", 47, 8),
+                lane("High tom", 50, 9),    lane("Crash", 49, 10),        lane("Ride", 51, 11),
+                lane("Snare 2", 40, 12),    lane("Cowbell", 56, 13),      lane("Shaker", 70, 14),
+                lane("Tambourine", 54, 15)};
+    case DrumKitPreset::Acoustic16:
+        // A rock kit with two rack toms and two floor toms, laid out like e-drum modules and acoustic drum samplers.
+        return {lane("Kick", 36, 0),        lane("Snare", 38, 1),         lane("Rimshot", 40, 2),
+                lane("Side stick", 37, 3),  lane("Closed hat", 42, 4, 1), lane("Pedal hat", 44, 5, 1),
+                lane("Open hat", 46, 6, 1), lane("Tom 1", 48, 7),         lane("Tom 2", 47, 8),
+                lane("Floor tom", 43, 9),   lane("Floor tom 2", 41, 10),  lane("Crash", 49, 11),
+                lane("Crash 2", 57, 12),    lane("China", 52, 13),        lane("Ride", 51, 14),
+                lane("Ride bell", 53, 15)};
+    case DrumKitPreset::Machine16:
+        // The sixteen voices of the classic analog drum machine, on the notes its MIDI versions use.
+        return {lane("Kick", 36, 0),      lane("Rim", 37, 1),           lane("Snare", 38, 2),
+                lane("Clap", 39, 3),      lane("Closed hat", 42, 4, 1), lane("Open hat", 46, 5, 1),
+                lane("Low tom", 45, 6),   lane("Mid tom", 47, 7),       lane("High tom", 50, 8),
+                lane("Low conga", 64, 9), lane("Mid conga", 63, 10),    lane("High conga", 62, 11),
+                lane("Claves", 75, 12),   lane("Maracas", 70, 13),      lane("Cowbell", 56, 14),
+                lane("Cymbal", 49, 15)};
+    case DrumKitPreset::Machine11:
+        // The eleven voices of the classic dance-music drum machine.
+        return {lane("Kick", 36, 0),     lane("Rim", 37, 1),           lane("Snare", 38, 2),
+                lane("Clap", 39, 3),     lane("Low tom", 45, 4),       lane("Mid tom", 47, 5),
+                lane("High tom", 50, 6), lane("Closed hat", 42, 7, 1), lane("Open hat", 46, 8, 1),
+                lane("Crash", 49, 9),    lane("Ride", 51, 10)};
+    case DrumKitPreset::Pads16: {
+        // A 4x4 pad grid's notes, 36 to 51 from the bottom left, as pad controllers and samplers send them.
+        std::vector<DrumLane> pads;
+        for (int i = 0; i < 16; i++)
+            pads.push_back(lane(gmDrumName(36 + i), 36 + i, i, (36 + i == 42 || 36 + i == 44 || 36 + i == 46) ? 1 : 0));
+        return pads;
+    }
+    case DrumKitPreset::Percussion16:
+        return {lane("High bongo", 60, 0),  lane("Low bongo", 61, 1),  lane("Mute conga", 62, 2),
+                lane("Open conga", 63, 3),  lane("Low conga", 64, 4),  lane("High timbale", 65, 5),
+                lane("Low timbale", 66, 6), lane("High agogo", 67, 7), lane("Low agogo", 68, 8),
+                lane("Cabasa", 69, 9),      lane("Maracas", 70, 10),   lane("Guiro", 73, 11),
+                lane("Claves", 75, 12),     lane("Woodblock", 76, 13), lane("Cowbell", 56, 14),
+                lane("Tambourine", 54, 15)};
+    }
+    return {};
 }
 
 const char* drumKitName(DrumKitPreset preset) {
-    return preset == DrumKitPreset::Standard8 ? "Standard 8" : "16 GM-ish";
+    switch (preset) {
+    case DrumKitPreset::Standard8:
+        return "Standard 8";
+    case DrumKitPreset::Gm16:
+        return "16 GM-ish";
+    case DrumKitPreset::Acoustic16:
+        return "Acoustic 16";
+    case DrumKitPreset::Machine16:
+        return "Classic machine 16";
+    case DrumKitPreset::Machine11:
+        return "Dance machine 11";
+    case DrumKitPreset::Pads16:
+        return "Pads 36-51";
+    case DrumKitPreset::Percussion16:
+        return "Percussion 16";
+    }
+    return "";
+}
+
+const char* gmDrumName(int pitch) {
+    static const char* const kNames[] = {
+        "High Q",        "Slap",           "Scratch push",  "Scratch pull", "Sticks",         "Square click",
+        "Click",         "Click bell",     "Kick 2",        "Kick",         "Side stick",     "Snare",
+        "Clap",          "Snare 2",        "Low floor tom", "Closed hat",   "High floor tom", "Pedal hat",
+        "Low tom",       "Open hat",       "Low-mid tom",   "High-mid tom", "Crash",          "High tom",
+        "Ride",          "China",          "Ride bell",     "Tambourine",   "Splash",         "Cowbell",
+        "Crash 2",       "Vibraslap",      "Ride 2",        "High bongo",   "Low bongo",      "Mute conga",
+        "Open conga",    "Low conga",      "High timbale",  "Low timbale",  "High agogo",     "Low agogo",
+        "Cabasa",        "Maracas",        "Short whistle", "Long whistle", "Short guiro",    "Long guiro",
+        "Claves",        "High woodblock", "Low woodblock", "Mute cuica",   "Open cuica",     "Mute triangle",
+        "Open triangle", "Shaker",         "Jingle bell",   "Bell tree",    "Castanets",      "Mute surdo",
+        "Open surdo"};
+    constexpr int kFirst = 27;
+    static_assert(sizeof(kNames) / sizeof(kNames[0]) == 87 - kFirst + 1, "a name for every note from 27 to 87");
+    int i = pitch - kFirst;
+    return i >= 0 && i < int(sizeof(kNames) / sizeof(kNames[0])) ? kNames[i] : nullptr;
 }
 
 int laneOfPitch(const std::vector<DrumLane>& lanes, int pitch) {

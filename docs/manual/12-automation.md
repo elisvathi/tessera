@@ -17,6 +17,9 @@ Each lane uses an **AUTO channel** from 1 to 8. AUTO channel 3 comes out of:
 
 A track and a clip can each have up to 8 lanes.
 
+The Master row has two lanes of its own, which use no AUTO channel: **Volume** (its fader) and **Tempo** (the song's
+tempo changes, see [Tempo changes](06-timeline.md#tempo-changes)).
+
 ## Adding a track lane
 
 1. Click the arrow (▸) after the track's number, or choose **Show lanes, parts and sends** in the track menu. The

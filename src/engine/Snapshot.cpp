@@ -1,5 +1,7 @@
 #include "Snapshot.hpp"
 
+#include "../model/TempoMap.hpp"
+
 #include "../model/Arrangement.hpp"
 #include "../model/ArrangementEdits.hpp"
 #include "../model/DeviceLookup.hpp"
@@ -803,6 +805,12 @@ std::unique_ptr<Snapshot> SnapshotBuilder::build(const Song& song, const BusSlot
 
     auto snap = std::make_unique<Snapshot>();
     snap->timeSig = song.timeSig;
+    snap->meter = song.meter();
+    if (const AutomationEnvelope* tempo = playingTempoLane(song)) {
+        snap->tempoLane = tempo->points;
+        snap->tempoMin = tempo->rangeMin;
+        snap->tempoMax = tempo->rangeMax;
+    }
     snap->loopStart = song.loopStart;
     snap->loopEnd = song.loopEnd;
     snap->launchQuantize = launchQuantizeTicks(song.launchQuantize, song.timeSig);

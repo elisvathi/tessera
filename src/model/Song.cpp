@@ -1,4 +1,5 @@
 #include "Song.hpp"
+#include "TempoMap.hpp"
 
 #include "Chord.hpp"
 #include "DeviceLookup.hpp"
@@ -323,8 +324,6 @@ void clampValue(T& v, T lo, T hi) {
     v = std::clamp(v, lo, hi);
 }
 
-bool validDenominator(int den) { return den == 1 || den == 2 || den == 4 || den == 8 || den == 16 || den == 32; }
-
 /// Hands out fresh IDs for missing or repeated ones. Collects every ID first so new ones never collide.
 class IdRepair {
   public:
@@ -394,6 +393,9 @@ void normalizeClip(Clip& clip, TimeSig ts, IdRepair& ids) {
     }
     clip.sortNotes();
     normalizeAutomation(clip.automation, ids);
+    for (AutomationEnvelope& lane : clip.automation)
+        if (lane.drive == LaneDrive::Tempo)
+            lane.drive = LaneDrive::Auto; // only the master has a tempo
     if (clip.scaleOverride)
         clampValue<int8_t>(clip.scaleOverride->root, 0, 11);
     if (clip.audio) {
@@ -675,6 +677,9 @@ void normalizeTrack(Track& track, const Song& song, IdRepair& ids) {
     });
 
     normalizeAutomation(track.automation, ids);
+    for (AutomationEnvelope& lane : track.automation)
+        if (lane.drive == LaneDrive::Tempo)
+            lane.drive = LaneDrive::Auto;
     normalizeDevices(track.devices, track.modulators, ids);
 }
 
@@ -797,6 +802,7 @@ void normalize(Song& song) {
     clampValue(song.timeSig.num, 1, 32);
     if (!validDenominator(song.timeSig.den))
         song.timeSig.den = 4;
+    normalizeMeterChanges(song.meterChanges, song.timeSig);
     clampValue(song.swing, 0.f, 1.f);
     if (song.swingStep != kPpq / 2)
         song.swingStep = kPpq / 4;
@@ -874,14 +880,30 @@ void normalize(Song& song) {
                                : 0.f;
     normalizeSourceLevel(song.master.mix);
     normalizeSends(song);
-    // The master plays only a Volume lane.
+    // The master plays one Volume lane and one Tempo lane.
     auto& masterLanes = song.master.automation;
+    bool volume = false, tempo = false;
     masterLanes.erase(std::remove_if(masterLanes.begin(), masterLanes.end(),
-                                     [](const AutomationEnvelope& l) { return l.drive != LaneDrive::Volume || l.part != 0; }),
+                                     [&](const AutomationEnvelope& l) {
+                                         bool& seen = l.drive == LaneDrive::Tempo ? tempo : volume;
+                                         bool keep = (l.drive == LaneDrive::Volume && l.part == 0) ||
+                                                     l.drive == LaneDrive::Tempo;
+                                         if (!keep || seen)
+                                             return true;
+                                         seen = true;
+                                         return false;
+                                     }),
                       masterLanes.end());
-    if (masterLanes.size() > 1)
-        masterLanes.resize(1);
     normalizeAutomation(masterLanes, ids);
+    for (AutomationEnvelope& l : masterLanes)
+        if (l.drive == LaneDrive::Tempo) {
+            // Symmetric, so the lane's middle adds nothing to the knob.
+            float span = std::clamp(std::fabs(l.rangeMax), 1.f, float(kMaxTempo - kMinTempo));
+            l.rangeMin = -span;
+            l.rangeMax = span;
+            l.bipolar = true;
+            l.part = 0;
+        }
     std::stable_sort(song.markers.begin(), song.markers.end(),
                      [](const Marker& a, const Marker& b) { return a.position < b.position; });
 }

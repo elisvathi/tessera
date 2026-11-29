@@ -301,6 +301,8 @@ std::string laneOutputLabel(const AutomationEnvelope& lane) {
         return "send";
     case LaneDrive::Pan:
         return "pan";
+    case LaneDrive::Tempo:
+        return "tempo";
     case LaneDrive::Auto:
     default:
         return "AUTO " + std::to_string(lane.outputIndex + 1);

@@ -181,7 +181,8 @@ Pointer behaviors in detail:
 ### 4.4 Snap and grid
 
 - Snap dropdown: Off, Adaptive (default; grid follows zoom), Bar, 1/2, 1/4, 1/8, 1/16, 1/32, 1/64, each straight, dotted, or as a tuplet (a Tuplet submenu: 3, 5, 6, 7, 9, 11, 13 or any number 3–32 typed; N steps in the time of the power of two below N, so 1/16 with 7 is seven a beat; the chip reads "1/16 7:4"), plus "Events" (snap to other notes' starts and ends — magnetic snap). A tuplet step can be a fraction of a tick: every grid line is rounded on its own (DECISIONS §204).
-- Keyboard: `Ctrl/Cmd+1` narrows the grid, `Ctrl/Cmd+2` widens it, `Ctrl/Cmd+3` toggles triplet, `Ctrl/Cmd+4` toggles snap on/off.
+- Keyboard: `Ctrl/Cmd+1` narrows the grid, `Ctrl/Cmd+2` widens it, `Ctrl/Cmd+3` toggles triplet, `Ctrl/Cmd+4` toggles snap on/off. They act on the pane under the mouse.
+- Two grids (DECISIONS §205): the song pane (timeline, its lanes, the loop and markers) has its own snap setting and chip (in the top bar; in the in-panel editor, a grid icon after the song pane's tools); the lower pane's editors share the other. On the song timeline every stretch of one time signature counts its own grid lines from where it starts (TimeGrid).
 - The grid's visual density and the snap value are linked by default; a lock icon decouples them.
 - Swing preview: when the global swing is above zero, grid sub-lines that are swung are drawn at their swung positions (thin) to show where notes will actually fall.
 
@@ -330,7 +331,7 @@ instead of pitch rows (DESIGN.md §9). Differences:
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────┐
-│ Toolbar: tools │ snap ▾ │ edit mode (normal/ripple) │ follow │ ⋯           │
+│ Corner: tools ▾ │ Launch 1 bar ▾ │ stop   (in-panel: tools ▾ ▦ grid ♯ key) │
 ├────────────────┬─────────────────────────────────────────────────────────┤
 │                │ markers / loop strip / ruler / overview                  │
 │ track headers  ├─────────────────────────────────────────────────────────┤

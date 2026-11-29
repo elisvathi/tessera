@@ -960,3 +960,21 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
       strip, the FROM row of a send from it and the sources list say Synth. Undo brings back IN 1. Right-click the
       other Track Out module → Input name → "Mic": the mixer follows. Clear it: back to IN 2. Save and reopen.
 - [ ] Mixer with tracks filling the width and a note-only track: "1 track plays notes only" never overlaps Master.
+
+## Tempo and time signature changes, the song pane's grid and key, 27 Nov (docs/DECISIONS.md §205)
+
+- [ ] Right-click the BPM field → Draw tempo changes: the Master row shows (also in a song with no audio), with a flat
+      Tempo lane at the knob's tempo. Draw a ramp from 120 to 140 over 4 bars and a held step down at bar 8. Plays =
+      Timeline, play: the BPM field climbs, holds, steps down; the metronome follows. Turn TEMPO up 10: every part of
+      the lane plays 10 faster. Plays = Clips: the knob's tempo. Patch CLOCK: the clock's tempo; the lane waits.
+- [ ] Lane menu → Range ±10: the points keep their tempo, the scale is finer. Mute: the knob's tempo.
+- [ ] An audio loop on the timeline: steady stretches sound clean after half a second; the ramp plays like tape.
+- [ ] Right-click the ruler at bar 5 → Time signature from bar 5 → 7/8: a 7/8 chip at bar 5 and a 4/4 chip at bar 1;
+      bar lines and numbers follow; Snap Bar moves clips to the new bar lines; the metronome accents bar 5's start.
+      Drag the chip to bar 7; click it → Remove this change. Each is one undo step.
+- [ ] The top bar shows Key ▾ and Snap ▾ after 4/4 (the in-panel editor: grid and ♯ icons after its tools,
+      with the setting in the tooltip). Set the song pane to Bar and the notes to
+      1/16: clips move by bars, notes by sixteenths. Ctrl+1 over each pane changes only that pane's grid. The key chip
+      sets the song key: the piano roll's key chip follows (unless the clip has its own).
+- [ ] Export MIDI and DAWproject from a song with both kinds of change; open them in another program: the tempo and
+      the bars line up. Import them back: the Tempo lane and the chips come back.

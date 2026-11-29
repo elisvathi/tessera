@@ -88,7 +88,8 @@ Click **Export…**, choose where to save, and a message tells you what was writ
 patch.
 
 **What is in the file:** a MIDI file of type 1 at 960 ticks per beat. The first track holds the song name, tempo,
-time signature, markers and the loop (as "Loop start" and "Loop end" cue points). Then one track per Roll track, in
+time signature, their changes (a tempo ramp as a step every 1/16), markers and the loop (as "Loop start" and "Loop
+end" cue points). Then one track per Roll track, in
 order, named after it. Clips are written as they play on the timeline: with their loops, stretch, transpose and
 velocity.
 
@@ -101,14 +102,14 @@ writes:
 - the timeline clips where they are, with their notes (as MIDI export plays them, using the same Timing, Note
   operators and Devices choices);
 - the clips panel's clips as scenes (looping);
-- tempo, time signature and markers;
+- tempo and time signature, with their changes along the song, and markers;
 - AUTO lanes as automation (with Automation set to As CC);
 - audio tracks as audio tracks, with their volume and pan: each timeline clip plays its part of its file at the
   clip's tempo, with its fades and loop, and every audio file goes inside the project so it opens with its sound.
   Audio clips in the clips panel, reversed clips, clip gain and pitch don't go across yet.
 
 - each note's own **Pitch**, **Timbre** and **Pressure** curves, inside the note (pitch in semitones, timbre and
-  pressure from 0 to 1, as Bitwig Studio writes them);
+  pressure from 0 to 1, as other programs write them);
 - pitch bend and pressure lanes as the track's pitch bend and channel pressure (with Automation set to As CC).
 
 Ties go across as notes that overlap by a 1/128, with each glide written into the two notes' pitch curves, so an
@@ -123,6 +124,7 @@ replaces the current song (Roll asks first); **Undo** (Ctrl+Z) brings the old on
 | In the project | In Roll |
 |---|---|
 | Tempo, time signature, markers | the same; Plays switches to **Timeline** when the project has clips on its timeline |
+| Tempo changes, time signature changes | the [Tempo lane](06-timeline.md#tempo-changes), with the TEMPO knob at the first tempo, and [time signature changes](06-timeline.md#time-signature-changes) |
 | Note tracks, audio tracks, effect tracks | instrument, audio and audio tracks; an effect track keeps the sends coming to it |
 | Group tracks | groups, with their level and pan (a group inside a group: its tracks go in the outer one) |
 | Volume, pan, mute, solo, sends, the master's level | the same in the mixer (sends that send nothing are left out) |
@@ -138,7 +140,8 @@ message lists it:
 - **Instruments and effects** are plugins Roll can't play: each track keeps its notes, and the message names the
   instrument it used, so you can rebuild the sound in Rack.
 - Automation of instrument or effect knobs, mute automation, and gain, pan or formant curves on notes.
-- **Tempo and time signature changes**: Roll plays one tempo and one time signature, the project's first.
+- Tempo changes more than 160 BPM away from the first tempo: the Tempo lane reaches 160 BPM either way, so they stop
+  there.
 - Anything past 64 tracks or 64 scenes, a track's ninth controller lane, and a second audio part inside one clip.
 - An audio file the project names but doesn't hold: its clips show the file as missing, and **Find in a folder…**
   in the clip's menu brings it back.
@@ -151,12 +154,14 @@ There are three ways in. Each is one undo step.
 |---|---|
 | Right-click an **empty slot** → **Import MIDI file…** | One clip in that slot. |
 | Right-click **empty timeline space** → **Import MIDI file here…** | One clip placed where you clicked. |
-| **Roll ▾ → Import MIDI file as tracks…** | A new track for each part, with its clip on the timeline at bar 1 and in its first slot. The file's time signature and tempo are used too. |
+| Right-click a **track's name** → **Import MIDI file…** | One clip on that track's timeline, in the first empty space long enough for it (from bar 1, on a bar line). |
+| **Roll ▾ → Import MIDI file as tracks…** | A new track for each part, with its clip on the timeline at bar 1 and in its first slot. The file's time signature and tempo are used too, and its tempo and time signature changes become the Tempo lane and the ruler's changes. |
 
 - Each MIDI track's channels are its parts. A file with several parts asks which one to import, or all of them as one
   clip. An MPE part (each note on its own channel) is one part.
-- Channel 10 becomes a drum track, with a lane for each drum sound used (General MIDI names where known, up to 16
-  lanes).
+- Channel 10 becomes a drum track, with a lane for each drum sound used, up to 16 lanes. The [kit](09-drums.md#kits)
+  that has the most of those sounds names the lanes and puts them in its order; other sounds get their General MIDI
+  names. The hi-hats cut each other off, as in the kits.
 - Notes keep their timing, velocity and release velocity. Clips are whole bars long and loop.
 - A part that plays one line, whose notes only overlap where one hands over to the next (as playing legato on a mono
   keyboard writes them), comes in with those notes [tied](08-shaping-notes.md#ties-and-glides). Chords stay chords.

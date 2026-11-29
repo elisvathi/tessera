@@ -40,6 +40,43 @@ void drawGrid(NVGcontext* vg, const TimeAxis& axis, TimeSig ts, float height, do
     }
 }
 
+void drawGrid(NVGcontext* vg, const TimeAxis& axis, const TimeGrid& grid, float height) {
+    constexpr double kMinSnapLinePx = 4;
+    const Meter& meter = grid.meter();
+    const theme::Palette& c = theme::colors();
+    const NVGcolor colors[3] = {c.line0, c.line1, c.line2};
+    double left = axis.left(), right = axis.right();
+    for (int strength = 0; strength < 3; strength++) {
+        nvgBeginPath(vg);
+        for (const Meter::Section& s : meter.all()) {
+            double origin = double(std::max<Tick>(s.start, 0));
+            double end = s.end == Meter::kNever ? INFINITY : double(s.end);
+            if (end < left || origin > right)
+                continue;
+            double line = double(gridSpacing(axis.pxPerTick(), s.sig).line);
+            double snap = grid.stepAt(origin);
+            if (snap > 0 && snap * axis.pxPerTick() >= kMinSnapLinePx)
+                line = snap;
+            int64_t first = std::max<int64_t>(0, int64_t(std::floor((left - origin) / line)));
+            for (int64_t k = first;; k++) {
+                double t = origin + double(gridLine(k, line));
+                if (t > right || t >= end)
+                    break;
+                Tick at = Tick(t);
+                int is = meter.isBarLine(at) ? 2 : meter.isBeatLine(at) ? 1 : 0;
+                if (is != strength)
+                    continue;
+                float x = std::round(float(axis.tickToX(t))) + 0.5f;
+                nvgMoveTo(vg, x, 0);
+                nvgLineTo(vg, x, height);
+            }
+        }
+        nvgStrokeColor(vg, colors[strength]);
+        nvgStrokeWidth(vg, 1);
+        nvgStroke(vg);
+    }
+}
+
 void drawPlayhead(NVGcontext* vg, float x, float height, bool cap) {
     drawPlayhead(vg, x, height, cap, theme::colors().accent);
 }
@@ -62,8 +99,9 @@ void drawPlayhead(NVGcontext* vg, float x, float height, bool cap, NVGcolor colo
     }
 }
 
-std::string positionLabel(Tick tick, Tick labelStep, TimeSig ts) {
-    BarBeatTick bbt = toBarBeatTick(tick, ts);
+std::string positionLabel(Tick tick, Tick labelStep, const Meter& meter) {
+    BarBeatTick bbt = meter.barBeatTick(tick);
+    TimeSig ts = meter.at(tick);
     std::string s = std::to_string(bbt.bar);
     if (labelStep < ticksPerBar(ts))
         s += "." + std::to_string(bbt.beat);
@@ -72,8 +110,8 @@ std::string positionLabel(Tick tick, Tick labelStep, TimeSig ts) {
     return s;
 }
 
-std::string positionText(double tick, TimeSig ts) {
-    BarBeatTick bbt = toBarBeatTick(Tick(std::floor(tick)), ts);
+std::string positionText(double tick, const Meter& meter) {
+    BarBeatTick bbt = meter.barBeatTick(Tick(std::floor(tick)));
     return std::to_string(bbt.bar) + "." + std::to_string(bbt.beat) + "." + std::to_string(bbt.tick / (kPpq / 4) + 1);
 }
 

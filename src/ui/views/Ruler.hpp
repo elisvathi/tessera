@@ -3,6 +3,7 @@
 #include "../../model/Song.hpp"
 #include "../Theme.hpp"
 #include "../widgets/HoverTooltip.hpp"
+#include "../widgets/MeterField.hpp"
 #include "TimelineView.hpp"
 #include <cmath>
 
@@ -21,6 +22,12 @@ class TimelineSource {
     virtual ~TimelineSource() = default;
 
     virtual TimeSig timeSig() = 0;
+    /// The bars this timeline counts: the song's has time signature changes, a clip's has its one signature.
+    virtual Meter meter() { return Meter(timeSig()); }
+    /// Whether time signature changes are placed on this ruler.
+    virtual bool hasMeterChanges() { return false; }
+    /// Sets the song's own time signature and its changes, as one undo step.
+    virtual void setMeter(TimeSig first, std::vector<MeterChange> changes, const std::string& undoName) {}
     /// The overview minimap spans [0, contentEnd).
     virtual double contentEnd() = 0;
 
@@ -90,6 +97,8 @@ class Ruler : public InteractiveView {
 
     /// Grid step for snapping at the current zoom.
     Tick snapStep();
+    /// `tick` on the nearest line the zoom shows, bar lines following the time signature changes; as is when `free`.
+    double snapped(double tick, bool free);
 
   protected:
     void drawView(const DrawArgs& args) override;
@@ -153,6 +162,28 @@ class Ruler : public InteractiveView {
     void drawTimeLabels(NVGcontext* vg);
     void drawOverview(NVGcontext* vg);
 
+    /// A time signature chip on the song's ruler, where its bars start: one per change, and the song's own at the
+    /// start while there are changes. Kept from the last draw, for clicks.
+    struct MeterChip {
+        int change; // index in the song's changes; -1 for the song's own
+        Tick at;
+        TimeSig sig;
+        rack::math::Rect rect;
+        float split; // x of the slash: the beats are left of it, the unit right
+        MeterPart partAt(float x) const { return x < split ? MeterPart::Beats : MeterPart::Unit; }
+    };
+    std::vector<MeterChip> meterChips;
+    /// The chip under `pos`, or null.
+    const MeterChip* meterChipAt(rack::math::Vec pos) const;
+    /// A chip's right-click menu: where it starts, and Remove for a change.
+    void openMeterMenu(int change);
+    /// Opens a field to type the signature from the bar line at or before `at` (0: the song's own); Enter sets it.
+    void startMeterTyping(Tick at);
+    /// Sets the signature from bar line `at` (0: the song's own), as one undo step.
+    void setMeterAt(Tick at, TimeSig sig);
+    /// The song's meter with the signature from bar line `at` set to `sig`.
+    Meter withMeterAt(const Meter& meter, Tick at, TimeSig sig) const;
+
     TimeViewport& viewport;
     TimelineSource& source;
 
@@ -160,14 +191,18 @@ class Ruler : public InteractiveView {
     std::optional<std::pair<Tick, Tick>> loopPreview;
     std::optional<TimelineSource::PlayheadSegment> segmentPreview; // a playhead segment being dragged
     std::optional<std::vector<Marker>> markersPreview;
+    std::optional<Meter> meterPreview; // the time signatures while a chip is dragged
+    // The chip number under the pointer, lit while hovered: the chip's `at` and which number.
+    std::optional<std::pair<Tick, MeterPart>> meterHover;
     // Explains a locked loop while the pointer rests on it.
     HoverTooltip tip{""};
-    enum class Tip { None, LockedLoop, Segment } tipOn = Tip::None; // which tooltip shows
+    enum class Tip { None, LockedLoop, Segment, Meter } tipOn = Tip::None; // which tooltip shows
 
     friend class LoopGesture;
     friend class PlayheadSegmentGesture;
     friend class InstanceEndGesture;
     friend class MarkerGesture;
+    friend class MeterGesture;
     friend class OverviewGesture;
     friend class RulerTimeGesture;
 };

@@ -1455,6 +1455,7 @@ void TesseraModule::process(const ProcessArgs& args) {
     uiPlayTick.store(engine.playPosition(), std::memory_order_relaxed);
     uiPlaying.store(engine.isPlaying(), std::memory_order_relaxed);
     uiTempo.store(engine.tempo(), std::memory_order_relaxed);
+    uiTempoLane.store(engine.tempoFromLane(), std::memory_order_relaxed);
     uiActiveTracks.store(engine.activeTracks(), std::memory_order_relaxed);
     uiRecording.store(engine.recording(), std::memory_order_relaxed);
     uiCountingIn.store(engine.countingIn(), std::memory_order_relaxed);
@@ -1508,6 +1509,7 @@ void TesseraModule::followClock(const ProcessArgs& args, bool slowTick) {
     bool external = inputs[CLOCK_INPUT].isConnected();
     if (slowTick)
         uiExternalClock.store(external, std::memory_order_relaxed);
+    engine.setTempoLaneOn(!external);
     if (!external) {
         if (slowTick)
             engine.setTempo(params[BPM_PARAM].getValue());

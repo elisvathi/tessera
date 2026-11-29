@@ -84,7 +84,7 @@ struct ViewState {
     /// Starting layout for the in-panel editor, which is only 380 px tall at 100% rack zoom.
     static ViewState compact() {
         ViewState v;
-        v.headerWidth = 150;
+        v.headerWidth = 168; // room for the transport, the tools and the song's grid and key icons
         v.launcherPanelWidth = 160; // two scenes: the panel editor is small and the timeline needs room
         return v;
     }
@@ -193,7 +193,10 @@ struct EditorState {
 
     // Editing, shared by both surfaces
     Tool tool = Tool::Pointer;
-    SnapSetting snap;
+    SnapSetting snap;     // the notes, drums, audio and lower-pane editors
+    SnapSetting songSnap; // the song pane: the timeline and its lanes
+    /// The grid a pane edits with: the song pane has its own.
+    SnapSetting& snapOf(Pane pane) { return pane == Pane::Top ? songSnap : snap; }
     Tick lastLength = kPpq / 4; // the Draw tool uses the length and velocity of the last note touched
     float lastVelocity = 0.8f;
     uint8_t lastChannel = 1;  // ...and its channel

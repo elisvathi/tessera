@@ -38,6 +38,8 @@ enum class Icon {
     ScaleHighlight,
     ScaleSnap,
     Fold,
+    KeySign, // a sharp sign: the song's key
+    Grid,    // a lattice: a snap grid
     // Arranger edit modes
     Range,
     Ripple,
@@ -76,6 +78,8 @@ class ToolButton : public rack::widget::OpaqueWidget {
     explicit ToolButton(Options options);
 
     void setText(const std::string& text) { opts.text = text; }
+    /// Changes the tooltip, for buttons whose tooltip names the current setting.
+    void setTooltip(const std::string& text) { tip.setText(text); }
     const std::string& getText() const { return opts.text; }
     void setIcon(Icon icon) { opts.icon = icon; }
     /// True when a caret button currently shows an icon (its dynamic icon is set).

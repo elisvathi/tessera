@@ -387,6 +387,29 @@ void ToolButton::drawIcon(NVGcontext* vg, NVGcolor color, rack::math::Vec center
         nvgLineTo(vg, cx + s * 0.45f, cy + s * 0.6f);
         nvgStroke(vg);
         break;
+    case Icon::KeySign:
+        // A sharp sign: two upright strokes crossed by two rising ones.
+        nvgMoveTo(vg, cx - s * 0.35f, cy - s);
+        nvgLineTo(vg, cx - s * 0.45f, cy + s);
+        nvgMoveTo(vg, cx + s * 0.45f, cy - s);
+        nvgLineTo(vg, cx + s * 0.35f, cy + s);
+        nvgMoveTo(vg, cx - s, cy - s * 0.25f);
+        nvgLineTo(vg, cx + s, cy - s * 0.5f);
+        nvgMoveTo(vg, cx - s, cy + s * 0.5f);
+        nvgLineTo(vg, cx + s, cy + s * 0.25f);
+        nvgStroke(vg);
+        break;
+    case Icon::Grid:
+        // A frame with two lines each way.
+        nvgRect(vg, cx - s, cy - s, s * 2, s * 2);
+        for (float f : {-1.f / 3, 1.f / 3}) {
+            nvgMoveTo(vg, cx + f * s, cy - s);
+            nvgLineTo(vg, cx + f * s, cy + s);
+            nvgMoveTo(vg, cx - s, cy + f * s);
+            nvgLineTo(vg, cx + s, cy + f * s);
+        }
+        nvgStroke(vg);
+        break;
     case Icon::Range:
         // A band between two edges.
         nvgMoveTo(vg, cx - s, cy - s);

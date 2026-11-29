@@ -3,6 +3,7 @@
 #include "AudioRegions.hpp"
 
 #include "Arrangement.hpp"
+#include "TempoMap.hpp"
 #include "AudioSource.hpp"
 #include "AutomationEdits.hpp"
 #include "NoteOperators.hpp"
@@ -359,6 +360,42 @@ void automationPoints(Xml& x, const Song& song, const Track& t, const Options& o
     }
 }
 
+/// The tempo lane as the project's tempo over time, in BPM: each bend of the tempo a point, ramps "linear" and steady
+/// stretches "hold", so a step is one held point and the next one.
+void tempoAutomation(Xml& x, const TempoMap& map, const std::string& tempoId) {
+    if (map.steady())
+        return;
+    const std::vector<TempoMap::Node>& n = map.shape();
+    x.open("TempoAutomation", {{"id", x.id()}, {"name", "Tempo"}, {"unit", "bpm"}, {"timeUnit", "beats"}});
+    x.leaf("Target", {{"parameter", tempoId}});
+    bool held = false;
+    double heldBpm = 0;
+    for (size_t i = 0; i < n.size(); i++) {
+        bool stepNext = i + 1 < n.size() && n[i + 1].tick == n[i].tick;
+        // The first half of a step after a steady stretch: the held point before already says it.
+        if (stepNext && held && heldBpm == n[i].bpm)
+            continue;
+        bool hold = i + 1 == n.size() || stepNext || n[i + 1].bpm == n[i].bpm;
+        x.leaf("RealPoint", {{"time", beats(n[i].tick)}, {"value", num(n[i].bpm)}, {"interpolation", hold ? "hold" : "linear"}});
+        held = hold;
+        heldBpm = n[i].bpm;
+    }
+    x.close("TempoAutomation");
+}
+
+/// The time signature changes, the song's own first, at time 0.
+void signatureAutomation(Xml& x, const Meter& meter, const std::string& signatureId) {
+    if (!meter.changes())
+        return;
+    x.open("TimeSignatureAutomation", {{"id", x.id()}, {"name", "Time signature"}, {"timeUnit", "beats"}});
+    x.leaf("Target", {{"parameter", signatureId}});
+    for (const Meter::Section& s : meter.all())
+        x.leaf("TimeSignaturePoint", {{"time", beats(double(std::max<Tick>(0, s.start)))},
+                                      {"numerator", std::to_string(s.sig.num)},
+                                      {"denominator", std::to_string(s.sig.den)}});
+    x.close("TimeSignatureAutomation");
+}
+
 } // namespace
 
 std::string projectXml(const Song& song, const Options& o, const render::Context& ctx, const std::string& version) {
@@ -366,13 +403,15 @@ std::string projectXml(const Song& song, const Options& o, const render::Context
     x.open("Project", {{"version", "1.0"}});
     x.leaf("Application", {{"name", "Tessera"}, {"version", version}});
     x.open("Transport");
-    x.leaf("Tempo", {{"id", x.id()},
+    std::string tempoId = x.id();
+    x.leaf("Tempo", {{"id", tempoId},
                      {"name", "Tempo"},
                      {"unit", "bpm"},
                      {"value", num(ctx.tempo)},
                      {"min", "20.0"},
                      {"max", "300.0"}});
-    x.leaf("TimeSignature", {{"id", x.id()},
+    std::string signatureId = x.id();
+    x.leaf("TimeSignature", {{"id", signatureId},
                              {"numerator", std::to_string(song.timeSig.num)},
                              {"denominator", std::to_string(song.timeSig.den)}});
     x.close("Transport");
@@ -428,6 +467,8 @@ std::string projectXml(const Song& song, const Options& o, const render::Context
         }
         x.close("Markers");
     }
+    tempoAutomation(x, TempoMap(ctx.tempo, song), tempoId);
+    signatureAutomation(x, song.meter(), signatureId);
     x.close("Arrangement");
 
     x.open("Scenes");

@@ -205,7 +205,7 @@ class MoveGesture : public SelectionGesture {
         if (slotTrack.valid())
             return "Put in slot " + std::to_string(slotScene + 1);
         const Song& s = lanes.context().module()->song();
-        std::string text = timeline::positionText(double(anchor.position + delta), s.timeSig);
+        std::string text = timeline::positionText(double(anchor.position + delta), s.meter());
         if (trackDelta != 0 && pressIndex + trackDelta >= 0 && pressIndex + trackDelta < int(order.size()))
             if (const Track* t = s.findTrack(order[size_t(pressIndex + trackDelta)]))
                 text += "  " + t->name;
@@ -331,7 +331,8 @@ class EdgeGesture : public SelectionGesture {
             return std::string(text) + "  " + beatsText(double(now.length), ts);
         }
         if (kind == Kind::Start)
-            return (fileEnd ? "Start of file  " : "") + timeline::positionText(double(now.position), ts);
+            return (fileEnd ? "Start of file  " : "") +
+                   timeline::positionText(double(now.position), lanes.context().module()->song().meter());
         return (fileEnd ? "End of file  " : "") + beatsText(double(now.length), ts);
     }
     CursorShape cursor() const override { return CursorShape::ResizeH; }
@@ -661,7 +662,8 @@ class DrawGesture : public ClipGesture {
     }
     std::string readout() const override {
         TimeSig ts = lanes.context().module()->song().timeSig;
-        return timeline::positionText(double(start), ts) + "  " + beatsText(double(length), ts);
+        return timeline::positionText(double(start), lanes.context().module()->song().meter()) + "  " +
+               beatsText(double(length), ts);
     }
     CursorShape cursor() const override { return CursorShape::Crosshair; }
 

@@ -12,6 +12,7 @@
 #include "../src/model/NoteOperators.hpp"
 #include "../src/model/Recording.hpp"
 #include "../src/model/Render.hpp"
+#include "../src/model/TempoMap.hpp"
 #include "../src/model/Zip.hpp"
 
 #include <algorithm>
@@ -188,6 +189,57 @@ TEST_CASE("export: the arrangement as tracks with tempo, names and channels") {
     auto drum = notesOf(f.tracks[2]);
     REQUIRE(drum.size() == 1);
     CHECK(drum[0].channel == 9); // MIDI channel 10
+}
+
+TEST_CASE("export: tempo and time signature changes, and reading them back") {
+    Song song;
+    TrackId lead = addTrack(song);
+    Clip& c = addClip(song, 3 * kBar, {makeNote(song, 0, kBeat, 60)});
+    place(song, lead, c.id, 0, 3 * kBar);
+    song.master.id = song.newId<TrackId>();
+    song.meterChanges = {{kBar, TimeSig{3, 4}}};
+    AutomationEnvelope lane = makeTempoLane(song.newId<AutomationId>());
+    lane.rangeMin = -80;
+    lane.rangeMax = 80;
+    AutoPoint a, b;
+    a.t = 0;
+    a.value = 0.5f; // 100 BPM, ramping
+    b.t = kBar;
+    b.value = 0.75f; // to 140 at bar 2, then 140
+    lane.points = {a, b};
+    song.master.automation.push_back(lane);
+    TempoMap map(100, &lane);
+
+    smf::File f = roundTrip(renderSong(song, Options(), Context{100, "T"}));
+    std::vector<const smf::Event*> tempos = metas(f.tracks[0], smf::kTempo);
+    // A step every 1/16 through the ramp, then the held tempo.
+    REQUIRE(tempos.size() == 17);
+    CHECK(tempos[16]->tick == kBar);
+    double seconds = 0;
+    for (size_t i = 0; i < 16; i++) {
+        uint32_t micros = uint32_t(tempos[i]->bytes[2]) << 16 | uint32_t(tempos[i]->bytes[3]) << 8 | tempos[i]->bytes[4];
+        seconds += double(micros) / 1e6 / 4; // a sixteenth of a quarter note each
+    }
+    CHECK(seconds == doctest::Approx(map.secondsAt(kBar)).epsilon(1e-5));
+    std::vector<const smf::Event*> meters = metas(f.tracks[0], smf::kTimeSignature);
+    REQUIRE(meters.size() == 2);
+    CHECK(meters[1]->tick == kBar);
+    CHECK(meters[1]->bytes[2] == 3);
+
+    midiImport::Imported in;
+    REQUIRE(midiImport::read(smf::write(f), in));
+    Song into;
+    into.master.id = into.newId<TrackId>();
+    uint64_t next = 1000;
+    CommandPtr cmd = midiImport::importTracks(into, in, [&next] { return next++; }, "t.mid");
+    REQUIRE(cmd);
+    cmd->apply(into);
+    CHECK(into.meterChanges == song.meterChanges);
+    const AutomationEnvelope* back = tempoLane(into);
+    REQUIRE(back != nullptr);
+    TempoMap after(*in.tempo, back);
+    CHECK(after.secondsAt(2 * kBar) == doctest::Approx(map.secondsAt(2 * kBar)).epsilon(1e-4));
+    CHECK(after.bpmAt(double(2 * kBar)) == doctest::Approx(140).epsilon(1e-4));
 }
 
 TEST_CASE("export: instance transpose and loop repeats are what plays") {

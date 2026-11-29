@@ -106,9 +106,12 @@ Give each Roll its own **Instance name** (module menu). Output modules show the 
 
 | Looking for | Find it in |
 |---|---|
-| Swing | **4/4 ▾** in the transport bar |
-| Time signature | **4/4 ▾** in the transport bar |
-| The key | The key chip in the notes header |
+| Swing | **Swing ▾** in the transport bar |
+| Time signature | The **4 / 4** numbers in the transport bar: drag, scroll or double-click to type |
+| A time signature change later in the song | Right-click the song ruler → **Time signature from bar…**, then type it |
+| Tempo changes | Right-click the BPM field → **Draw tempo changes (tempo lane)** |
+| The key | The key chip in the notes header, or the song's key under the song pane's tools |
+| The timeline's grid | **Snap ▾** under the song pane's tools |
 | Count-in | The ▾ next to the record button |
 | Devices for one clip only | **CLIP** on the upright switch at the left of the device strip, or a clip's menu › **Devices** |
 | Ghost notes | **View ▾** in the notes header |

@@ -1,4 +1,5 @@
 #include "DawImport.hpp"
+#include "TempoMap.hpp"
 
 #include "AutomationEdits.hpp"
 #include "Recording.hpp"
@@ -294,6 +295,55 @@ class Reader {
     double beatsOf(double v, bool seconds) const { return seconds ? v * tempo / 60 : v; }
     static Tick ticksOf(double beats) { return Tick(std::llround(beats * double(kPpq))); }
 
+    // ---- Tempo and time signatures -------------------------------------------------------------------------------
+
+    /// The project's tempo over time becomes the master's tempo lane: the knob takes the first tempo, and the lane
+    /// adds the rest, with a range that holds every change.
+    void readTempo(const Node& p, bool seconds, double offset) {
+        std::vector<TempoPoint> pts;
+        for (const Node& c : p.children)
+            if (c.name == "RealPoint") {
+                const std::string* interp = c.attr("interpolation");
+                pts.push_back({std::max<Tick>(0, ticksOf(offset + beatsOf(c.number("time"), seconds))),
+                               std::clamp(c.number("value", tempo), kMinTempo, kMaxTempo), !interp || *interp == "hold"});
+            }
+        std::stable_sort(pts.begin(), pts.end(), [](const TempoPoint& a, const TempoPoint& b) { return a.t < b.t; });
+        if (pts.empty())
+            return;
+        out.tempo = pts.front().bpm;
+        bool cut = false;
+        AutomationEnvelope lane = tempoLaneOf(pts, song.newId<AutomationId>(), &cut);
+        tempoCut |= cut;
+        auto& lanes = song.master.automation;
+        lanes.erase(std::remove_if(lanes.begin(), lanes.end(),
+                                   [](const AutomationEnvelope& l) { return l.drive == LaneDrive::Tempo; }),
+                    lanes.end());
+        if (!lane.points.empty())
+            lanes.push_back(lane);
+    }
+
+    /// The project's time signature changes: one at the start is the song's own, the later ones are its changes.
+    void readSignatures(const Node& p, bool seconds) {
+        std::vector<MeterChange> changes;
+        for (const Node& c : p.children)
+            if (c.name == "TimeSignaturePoint") {
+                MeterChange m;
+                m.at = std::max<Tick>(0, ticksOf(beatsOf(c.number("time"), seconds)));
+                m.sig.num = int(c.number("numerator", 4));
+                m.sig.den = int(c.number("denominator", 4));
+                changes.push_back(m);
+            }
+        std::stable_sort(changes.begin(), changes.end(),
+                         [](const MeterChange& a, const MeterChange& b) { return a.at < b.at; });
+        song.meterChanges.clear();
+        for (const MeterChange& m : changes) {
+            if (m.at == 0)
+                song.timeSig = m.sig;
+            else
+                song.meterChanges.push_back(m);
+        }
+    }
+
     // ---- Lanes of values ----------------------------------------------------------------------------------------
 
     std::vector<AutoPoint> pointsOf(const Node& p, bool seconds, double offset, const std::function<float(double)>& map) {
@@ -362,14 +412,10 @@ class Reader {
             l.points = pointsOf(p, seconds, offset, [lo, hi](double v) { return hi > lo ? float((v - lo) / (hi - lo)) : 0.5f; });
             break;
         }
-        case Param::Kind::Tempo: {
-            std::set<double> values;
-            for (const Node& c : p.children)
-                if (c.name == "RealPoint")
-                    values.insert(c.number("value"));
-            tempoChanges |= values.size() > 1;
+        case Param::Kind::Tempo:
+            if (!inClip)
+                readTempo(p, seconds, offset);
             return std::nullopt;
-        }
         default:
             otherMixLanes++;
             return std::nullopt;
@@ -773,16 +819,9 @@ class Reader {
                         song.markers.push_back(marker);
                     }
             } else if (c.name == "TempoAutomation") {
-                std::set<double> values;
-                for (const Node& p : c.children)
-                    if (p.name == "RealPoint")
-                        values.insert(p.number("value"));
-                tempoChanges |= values.size() > 1;
+                readTempo(c, inSeconds(c, false), 0);
             } else if (c.name == "TimeSignatureAutomation") {
-                int points = 0;
-                for (const Node& p : c.children)
-                    points += p.name == "TimeSignaturePoint" ? 1 : 0;
-                signatureChanges |= points > 1;
+                readSignatures(c, inSeconds(c, false));
             }
         }
         std::sort(song.markers.begin(), song.markers.end(),
@@ -874,12 +913,8 @@ class Reader {
               "extra audio parts inside clips (the first plays in each)");
         count(audioOnNoteTracks, "1 audio clip on a note track", "audio clips on note tracks");
         count(notesOnAudioTracks, "1 note clip on an audio track", "note clips on audio tracks");
-        char bpm[64];
-        snprintf(bpm, sizeof bpm, "Tempo changes: the song plays at %.4g BPM throughout", tempo);
-        if (tempoChanges)
-            l.push_back(bpm);
-        if (signatureChanges)
-            l.push_back("Time signature changes: the first one is kept");
+        if (tempoCut)
+            l.push_back("Tempo changes more than 160 BPM from the first tempo: they stop at 160");
     }
 
     Imported& out;
@@ -899,7 +934,7 @@ class Reader {
     int pluginLanes = 0, otherMixLanes = 0, otherExpressions = 0, otherNoteCurves = 0, ccDropped = 0;
     int droppedTracks = 0, droppedScenes = 0, nestedGroups = 0, audioPartsDropped = 0, audioOnNoteTracks = 0;
     int notesOnAudioTracks = 0;
-    bool tempoChanges = false, signatureChanges = false;
+    bool tempoCut = false;
 };
 
 } // namespace

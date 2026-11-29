@@ -84,7 +84,7 @@ Keys act on the pane under the mouse. Keys marked *song pane* or *notes pane* on
 | Home / End | Go to the start / end |
 | Page Up / Page Down | Scroll one screen left / right |
 | Shift+F | Fit all tracks (*song pane*) |
-| Ctrl+1 / Ctrl+2 | Finer / coarser grid |
+| Ctrl+1 / Ctrl+2 | Finer / coarser grid (of the pane under the mouse: the song pane has its own) |
 | Ctrl+3 | Triplet grid |
 | Ctrl+4 | Snap on / off |
 | Ctrl+Shift+F | Fold to the key's rows (*notes pane*) |

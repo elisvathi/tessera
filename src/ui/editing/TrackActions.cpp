@@ -1,10 +1,13 @@
 #include "TrackActions.hpp"
+
+#include "../../model/TempoMap.hpp"
 #include "SendActions.hpp"
 
 #include "../Theme.hpp"
 #include "../widgets/MenuTextField.hpp"
 #include "AudioActions.hpp"
 #include "BounceActions.hpp"
+#include "ImportMidi.hpp"
 #include "Sources.hpp"
 
 #include "../../model/TrackColors.hpp"
@@ -356,6 +359,22 @@ void automateMix(EditorContext& ctx, TrackId track, bool pan, SendFrom part) {
     }
     lane.points = {{0, pan ? (now.pan + 1) / 2 : faderPosOfDb(now.volumeDb)}};
     m->perform(addLane(song, LaneOwner::ofTrack(track), lane));
+}
+
+void automateTempo(EditorContext& ctx) {
+    TesseraModule* m = ctx.module();
+    if (!m)
+        return;
+    const Song& song = m->song();
+    ctx.state().showLaneRows(song.master.id.value, true);
+    ctx.state().focus = Pane::Top;
+    if (tempoLane(song))
+        return;
+    AutomationEnvelope lane = makeTempoLane(m->newId<AutomationId>());
+    lane.color = 0;
+    lane.points = {{0, 0.5f}};
+    m->perform(addLane(song, LaneOwner::ofTrack(song.master.id), lane));
+    ctx.toast("Tempo lane: draw tempo changes; the TEMPO knob moves the whole lane");
 }
 
 void automateKnob(EditorContext& ctx, TrackId track) {
@@ -724,6 +743,9 @@ void appendTrackMenu(rack::ui::Menu* menu, EditorContext& ctx, TrackId clicked, 
     if (track->type == TrackType::Audio)
         menu->addChild(
             rack::createMenuItem("Import audio file…", "", [c, clicked] { audioActions::importToTrack(*c, clicked); }));
+    else if (ids.size() == 1)
+        menu->addChild(rack::createMenuItem("Import MIDI file…", "first empty bars",
+                                            [c, clicked] { importMidi::toTrack(*c, clicked); }));
     // Shown only when the track has copies to link: greyed out, it was noise in nearly every menu.
     if (arrange::linkIdenticalClips(song, clicked))
         menu->addChild(rack::createMenuItem("Link identical clips", "", [c, clicked] {

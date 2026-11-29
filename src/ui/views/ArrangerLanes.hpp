@@ -103,6 +103,8 @@ class ArrangerLanes : public TimelineView {
     ClipId newClipId();
     /// The grid step at this zoom (0 when snapping is off).
     double snapStep();
+    /// The song pane's grid now, with the time signature changes.
+    const TimeGrid& timeGrid();
     /// Snaps `tick` to the grid, or to a nearby clip edge, marker, loop edge or the playhead (within 8 px).
     /// `exclude` are the clips being dragged. `free` (Alt) turns all snapping off.
     Tick snapTick(double tick, bool free, const arrange::IdSet& exclude);
@@ -136,6 +138,7 @@ class ArrangerLanes : public TimelineView {
     void drawForeground(const DrawArgs& args) override;
 
   private:
+    TimeGrid songGrid; // rebuilt by grid(); automation lanes keep a pointer to it
     void paintGrid(NVGcontext* vg, rack::math::Vec size);
     void paintClips(NVGcontext* vg, rack::math::Vec size);
     void drawInstance(NVGcontext* vg, const Song& song, const Track& track, const ArrangerClip& a, float top,

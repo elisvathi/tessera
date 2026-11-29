@@ -37,9 +37,9 @@ ToolSwitch makeToolSwitchOf(EditorContext& ctx, const std::vector<Tool>& buttons
                             std::function<Tool(Tool)> acting = nullptr,
                             std::function<bool()> deleteSelection = nullptr);
 /// The snap grid's choices, for a Snap button's menu or a narrow header's overflow menu.
-void appendSnapItems(rack::ui::Menu* menu, EditorContext* c);
+void appendSnapItems(rack::ui::Menu* menu, EditorContext* c, Pane pane = Pane::Detail);
 /// Opens the Snap menu under the mouse.
-void openSnapMenu(EditorContext* c);
+void openSnapMenu(EditorContext* c, Pane pane = Pane::Detail);
 /// The caret's width now: wider while it shows a tool's icon.
 float toolSwitchCaretWidth(const ToolSwitch& s, float size);
 

@@ -1,5 +1,7 @@
 #include "AutomationEditor.hpp"
 
+#include "../../model/TempoMap.hpp"
+
 #include "../../module/TesseraModule.hpp"
 #include "../Theme.hpp"
 #include "../editing/DeviceActions.hpp"
@@ -43,6 +45,13 @@ Tick snapped(double tick, double step, bool free) {
     return free || step <= 0 ? Tick(std::llround(tick)) : snapPosition(tick, step);
 }
 
+/// A tick on the lane's grid: the song's, with its time signature changes, or the plain step.
+Tick snapped(double tick, const LaneFrame& frame, bool free) {
+    if (frame.grid && !free && frame.snap > 0)
+        return frame.grid->snap(tick);
+    return snapped(tick, frame.snap, free);
+}
+
 /// Shared by the gestures below: the starting points and the press in lane terms.
 class LaneGesture : public DragGesture {
   public:
@@ -74,7 +83,7 @@ class MovePoints : public LaneGesture {
             else
                 dt = 0, dv *= kFineFactor;
         }
-        delta = snapped(double(anchor.t) + dt, frame.snap, mods.alt) - anchor.t;
+        delta = snapped(double(anchor.t) + dt, frame, mods.alt) - anchor.t;
         value = dv;
         result = autoEdits::movePoints(before, selected, delta, value, &moved);
         editor.setPreview(frame, result);
@@ -213,7 +222,7 @@ class DrawCurve : public LaneGesture {
     void update(Vec pos, Modifiers mods) override {
         line = mods.alt;
         if (line) {
-            Tick a = snapped(pressTick, frame.snap, false), b = snapped(editor.tickAt(frame, pos.x), frame.snap, false);
+            Tick a = snapped(pressTick, frame, false), b = snapped(editor.tickAt(frame, pos.x), frame, false);
             AutoPoint p0, p1;
             p0.t = std::min(a, b);
             p1.t = std::max(a, b);
@@ -338,8 +347,8 @@ class StampShape : public LaneGesture {
         : LaneGesture(e, f), shape(shape), pressTick(e.tickAt(f, press.x)), pressValue(e.valueAt(f, press.y)),
           pressY(press.y) {}
     void update(Vec pos, Modifiers mods) override {
-        Tick a = snapped(pressTick, frame.snap, mods.alt),
-             b = snapped(editor.tickAt(frame, pos.x), frame.snap, mods.alt);
+        Tick a = snapped(pressTick, frame, mods.alt),
+             b = snapped(editor.tickAt(frame, pos.x), frame, mods.alt);
         from = std::min(a, b);
         to = std::max(a, b);
         float depth = std::clamp(0.25f + (pressY - pos.y) / std::max(1.f, frame.rect.size.y), 0.02f, 1.f);
@@ -391,7 +400,7 @@ class BoxEdit : public LaneGesture {
     }
     void update(Vec pos, Modifiers mods) override {
         float v = editor.valueAt(frame, pos.y);
-        Tick t = snapped(editor.tickAt(frame, pos.x), frame.snap, mods.alt);
+        Tick t = snapped(editor.tickAt(frame, pos.x), frame, mods.alt);
         float span = std::max(1e-4f, hi - lo);
         switch (handle) {
         case Handle::Top:
@@ -558,6 +567,12 @@ std::string AutomationEditor::valueText(const LaneFrame& f, float value) const {
             ctx.module() ? deviceActions::infoOf(ctx.module()->song(), l->paramTarget) : nullptr;
         return info ? devices::format(*info, value) : "Target missing";
     }
+    if (l && l->drive == LaneDrive::Tempo) {
+        double knob = ctx.module() ? double(ctx.module()->params[TesseraModule::BPM_PARAM].getValue()) : 120;
+        char bpm[32];
+        snprintf(bpm, sizeof(bpm), "%.1f BPM", std::clamp(knob + tempoShift(*l, value), kMinTempo, kMaxTempo));
+        return bpm;
+    }
     if (l)
         if (std::string mix = audioDraw::mixLaneText(*l, value); !mix.empty())
             return mix;
@@ -678,7 +693,7 @@ std::unique_ptr<DragGesture> AutomationEditor::startGesture(const LaneFrame& f, 
         if (!l)
             return;
         Points p = l->points;
-        Tick t = snapped(tickAt(frame, pos.x), frame.snap, alt);
+        Tick t = snapped(tickAt(frame, pos.x), frame, alt);
         CurveType curve = stepped(frame) ? CurveType::Hold : CurveType::Linear;
         size_t i = alt ? autoEdits::insertOnCurve(p, t, restValue(*l))
                        : autoEdits::addPoint(p, t, valueAt(frame, pos.y), curve);
@@ -1001,7 +1016,27 @@ void AutomationEditor::appendLaneMenu(rack::ui::Menu* menu, EditorContext& ctx, 
     }));
     // A knob lane turns a device knob: it has no output, voltage range or slew.
     bool knob = lane->paramTarget.valid();
-    if (knob) {
+    if (lane->drive == LaneDrive::Tempo) {
+        // The lane adds to the knob, so its range is how far it reaches either way.
+        menu->addChild(rack::createMenuLabel("Adds to the TEMPO knob: turning it moves the whole lane"));
+        char now[24];
+        snprintf(now, sizeof(now), "±%g BPM", double(lane->rangeMax));
+        menu->addChild(rack::createSubmenuItem("Range", now, [edit, lane](rack::ui::Menu* sub) {
+            for (float span : kTempoSpans) {
+                char name[24];
+                snprintf(name, sizeof(name), "±%g BPM", double(span));
+                // The points keep their tempo: only the scale changes.
+                sub->addChild(rack::createCheckMenuItem(
+                    name, "", [span, cur = lane->rangeMax] { return cur == span; },
+                    edit(std::string("Tempo range ") + name, [span](AutomationEnvelope& l) {
+                        for (AutoPoint& p : l.points)
+                            p.value = std::clamp(0.5f + (p.value - 0.5f) * l.rangeMax / span, 0.f, 1.f);
+                        l.rangeMin = -span;
+                        l.rangeMax = span;
+                    })));
+            }
+        }));
+    } else if (knob) {
         std::string turns = deviceActions::infoOf(m->song(), lane->paramTarget)
                                 ? "Turns " + deviceActions::paramName(m->song(), lane->paramTarget)
                                 : "Its knob was deleted (target missing)";

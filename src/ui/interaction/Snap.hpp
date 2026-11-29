@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../../model/Meter.hpp"
 #include "../../model/Types.hpp"
 
 #include <string>
@@ -62,6 +63,33 @@ Tick snapMoveDelta(Tick start, double delta, double step);
 
 /// Magnetic snap: the nearest of `targets` within `tolerance` ticks, else the grid.
 Tick snapToEvents(double tick, const std::vector<Tick>& targets, double tolerance, double step);
+
+/// The grid of a timeline whose time signature can change (the song's): each stretch of one signature has the snap
+/// step of that signature, counted from where the stretch starts, and every change is a line. With one signature it is
+/// the plain grid above.
+class TimeGrid {
+  public:
+    TimeGrid() = default;
+    TimeGrid(const SnapSetting& snap, double pxPerTick, Meter meter);
+    /// The step at `tick`, or 0 with snapping off.
+    double stepAt(double tick) const;
+    /// The step at the song's start: for code that wants one number (nudges, paint steps).
+    double step() const { return stepAt(0); }
+    bool on() const { return setting.enabled; }
+    Tick snap(double tick) const;
+    Tick lineBefore(double tick) const;
+    Tick nextLine(Tick tick) const;
+    /// As snapMoveDelta.
+    Tick moveDelta(Tick start, double delta) const;
+    const Meter& meter() const { return bars; }
+
+  private:
+    /// Where the stretch around `tick` counts its lines from, and where it ends.
+    void stretch(double tick, double& origin, double& end, double& step) const;
+    SnapSetting setting;
+    double pxPerTick = 1;
+    Meter bars;
+};
 
 // Ctrl/Cmd+1..4: narrower and wider grid, triplet on/off, snap on/off.
 SnapSetting narrower(SnapSetting s);

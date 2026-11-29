@@ -423,7 +423,12 @@ ArrangementId ArrangerLanes::newInstanceId() { return ctx.module()->newId<Arrang
 ClipId ArrangerLanes::newClipId() { return ctx.module()->newId<ClipId>(); }
 
 double ArrangerLanes::snapStep() {
-    return tessera::snapStep(ctx.state().snap, time().pxPerTick(), owner.source.timeSig());
+    return tessera::snapStep(ctx.state().songSnap, time().pxPerTick(), owner.source.timeSig());
+}
+
+const TimeGrid& ArrangerLanes::timeGrid() {
+    songGrid = TimeGrid(ctx.state().songSnap, time().pxPerTick(), owner.source.meter());
+    return songGrid;
 }
 
 namespace {
@@ -466,7 +471,10 @@ std::optional<Tick> nearestMagnet(double tick, const std::vector<Tick>& targets,
 Tick ArrangerLanes::snapTick(double tick, bool free, const arrange::IdSet& exclude) {
     if (free)
         return Tick(std::llround(tick));
-    return snapToEvents(tick, magnets(*this, exclude), kMagnetPx / time().pxPerTick(), snapStep());
+    std::vector<Tick> targets = magnets(*this, exclude);
+    if (std::optional<Tick> m = nearestMagnet(tick, targets, kMagnetPx / time().pxPerTick()))
+        return *m;
+    return timeGrid().snap(tick);
 }
 
 Tick ArrangerLanes::snapMove(Tick anchor, double delta, Tick length, bool free, const arrange::IdSet& exclude) {
@@ -481,7 +489,7 @@ Tick ArrangerLanes::snapMove(Tick anchor, double delta, Tick length, bool free, 
         return *atStart;
     if (atEnd)
         return *atEnd - length;
-    return anchor + snapMoveDelta(anchor, delta, snapStep());
+    return anchor + timeGrid().moveDelta(anchor, delta);
 }
 
 arrange::IdSet& ArrangerLanes::selection() { return ctx.state().clipSelection; }
@@ -890,6 +898,7 @@ std::optional<LaneFrame> ArrangerLanes::laneFrame(int row) {
     f.rect = Rect(0, rowTop(row) + 1, box.size.x, rowHeight(row) - 2);
     f.time = &time();
     f.snap = snapStep();
+    f.grid = &timeGrid();
     f.playhead = m->playing() ? playhead() : NAN;
     f.color = theme::track(lane->color ? lane->color : track ? track->color : theme::kMasterColor);
     return f;
@@ -908,8 +917,8 @@ class RangeGesture : public DragGesture {
     bool autoScrollX() const override { return true; }
     std::string readout() const override {
         const ArrangerRange& r = ctx.state().range;
-        TimeSig ts = ctx.module() ? ctx.module()->song().timeSig : TimeSig();
-        return timeline::positionText(double(r.from), ts) + " – " + timeline::positionText(double(r.to), ts);
+        Meter meter = ctx.module() ? ctx.module()->song().meter() : Meter();
+        return timeline::positionText(double(r.from), meter) + " – " + timeline::positionText(double(r.to), meter);
     }
 
   private:
@@ -1149,6 +1158,8 @@ void ArrangerLanes::step() {
         key = hashMix(key, time().pxPerTick());
         key = hashMix(key, owner.tracks.scroll());
         key = hashMix(key, double(song.timeSig.num * 64 + song.timeSig.den));
+        for (const MeterChange& mc : song.meterChanges)
+            key = hashMix(key, double(mc.at) * 4096 + double(mc.sig.num * 64 + mc.sig.den));
         key = hashMix(key, double(snapStep()));
         key = hashMix(key, double(ctx.state().selectedTrack.value));
         for (double h : owner.tracks.heights())
@@ -1164,7 +1175,6 @@ void ArrangerLanes::paintGrid(NVGcontext* vg, Vec size) {
     if (!m)
         return;
     const theme::Palette& c = theme::colors();
-    const Song& song = m->song();
     for (size_t i = 0; i < owner.rows.size() && i < owner.tracks.heights().size(); i++) {
         float top = rowTop(int(i));
         float h = rowHeight(int(i));
@@ -1185,7 +1195,7 @@ void ArrangerLanes::paintGrid(NVGcontext* vg, Vec size) {
         nvgFillColor(vg, c.line0);
         nvgFill(vg);
     }
-    timeline::drawGrid(vg, time(), song.timeSig, size.y, snapStep());
+    timeline::drawGrid(vg, time(), timeGrid(), size.y);
 }
 
 void ArrangerLanes::paintClips(NVGcontext* vg, Vec size) {

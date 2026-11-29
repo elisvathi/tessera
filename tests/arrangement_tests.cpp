@@ -564,3 +564,29 @@ TEST_CASE("scaleClip: x2 and x1/2 rewrite notes, loop, automation and every time
 
     CHECK_FALSE(arrange::scaleClip(f.song, f.clip, 1));
 }
+
+TEST_CASE("an import into a track lands on the first bar line with room for it, between or after its clips") {
+    Song song = makeDefaultSong();
+    TrackId track = song.tracks[0].id;
+    Clip c = beatClip(song);
+    song.clips.emplace(c.id, c);
+    Track& t = *song.findTrack(track);
+    t.arrangement.clear();
+    CHECK(firstFreeBar(song, track, 2 * kBar) == 0);
+
+    t.arrangement = {instance(song, c.id, kBar, kBar), instance(song, c.id, 3 * kBar, kBar),
+                     instance(song, c.id, 6 * kBar, 2 * kBar)};
+    CHECK(firstFreeBar(song, track, kBar) == 0);            // bar 1 is empty
+    CHECK(firstFreeBar(song, track, 2 * kBar) == 4 * kBar); // the gap at bar 3 is one bar; bars 5-6 fit
+    CHECK(firstFreeBar(song, track, 3 * kBar) == 8 * kBar); // nothing fits before the last clip ends
+
+    // A clip that ends inside a bar pushes the import to the next bar line, and overlapping clips count as one.
+    t.arrangement = {instance(song, c.id, 0, kBar + kBeat), instance(song, c.id, kBeat, kBar)};
+    CHECK(firstFreeBar(song, track, kBar) == 2 * kBar);
+
+    // Bar lines follow the song's time signature changes: from bar 2 on, bars are 3/4.
+    song.meterChanges = {{kBar, TimeSig{3, 4}}};
+    t.arrangement = {instance(song, c.id, 0, kBar + kBeat)};
+    CHECK(firstFreeBar(song, track, kBar) == kBar + 3 * kBeat);
+    CHECK(firstFreeBar(song, TrackId(999999), kBar) == 0);
+}

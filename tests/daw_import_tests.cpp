@@ -2,6 +2,7 @@
 
 #include "../src/model/DawImport.hpp"
 #include "../src/model/DawProject.hpp"
+#include "../src/model/TempoMap.hpp"
 #include "../src/model/Zip.hpp"
 
 #include <cstdlib>
@@ -229,8 +230,10 @@ TEST_CASE("dawproject import: note clips with their curves, lanes and loop, on t
     }
     CHECK(volume);
     CHECK(bend);
-    REQUIRE(song.master.automation.size() == 1);
+    // The master's Volume lane, and the project's tempo change as its Tempo lane.
+    REQUIRE(song.master.automation.size() == 2);
     CHECK(song.master.automation[0].drive == LaneDrive::Volume);
+    CHECK(song.master.automation[1].drive == LaneDrive::Tempo);
 }
 
 TEST_CASE("dawproject import: a clip that plays another clip's content by reference keeps its notes") {
@@ -312,7 +315,43 @@ TEST_CASE("dawproject import: scenes, slots, markers, and a report of what didn'
     CHECK(report.find("Keys: Diva") != std::string::npos);
     CHECK(report.find("1 lane moving an instrument or effect knob") != std::string::npos);
     CHECK(report.find("1 note curve of gain, pan or formant") != std::string::npos);
-    CHECK(report.find("Tempo changes") != std::string::npos);
+    CHECK(report.find("Tempo changes") == std::string::npos);
+    // The tempo change comes in as the tempo lane: the knob at the first tempo, then a step to 160 at beat 16.
+    CHECK(in.tempo == doctest::Approx(150));
+    const AutomationEnvelope* tempo = tempoLane(song);
+    REQUIRE(tempo != nullptr);
+    TempoMap map(in.tempo, tempo);
+    CHECK(map.bpmAt(16 * kPpq - 1) == doctest::Approx(150));
+    CHECK(map.bpmAt(16 * kPpq) == doctest::Approx(160));
+}
+
+TEST_CASE("dawproject import: time signature changes and a ramped tempo") {
+    const char* project = R"(<Project version="1.0">
+      <Transport><Tempo unit="bpm" value="100.0" id="t"/><TimeSignature numerator="4" denominator="4" id="s"/></Transport>
+      <Structure><Track contentType="notes" id="a" name="A"><Channel id="c" role="regular"/></Track></Structure>
+      <Arrangement><Lanes timeUnit="beats"/>
+        <TempoAutomation timeUnit="beats" unit="bpm"><Target parameter="t"/>
+          <RealPoint time="0" value="100" interpolation="linear"/><RealPoint time="8" value="130" interpolation="hold"/>
+        </TempoAutomation>
+        <TimeSignatureAutomation timeUnit="beats"><Target parameter="s"/>
+          <TimeSignaturePoint time="0" numerator="3" denominator="4"/>
+          <TimeSignaturePoint time="12" numerator="7" denominator="8"/>
+        </TimeSignatureAutomation>
+      </Arrangement></Project>)";
+    dawImport::Imported in;
+    REQUIRE(dawImport::readProject(project, "", 1, in));
+    CHECK(in.song.timeSig == TimeSig{3, 4});
+    REQUIRE(in.song.meterChanges.size() == 1);
+    CHECK(in.song.meterChanges[0].at == 12 * kPpq);
+    CHECK(in.song.meterChanges[0].sig == TimeSig{7, 8});
+    const AutomationEnvelope* tempo = tempoLane(in.song);
+    REQUIRE(tempo != nullptr);
+    CHECK(tempo->rangeMax == 40); // the smallest range that holds +30
+    TempoMap map(in.tempo, tempo);
+    CHECK(map.bpmAt(4 * kPpq) == doctest::Approx(115));
+    CHECK(map.bpmAt(20 * kPpq) == doctest::Approx(130));
+    for (const std::string& l : in.leftOut)
+        CHECK(l.find("signature") == std::string::npos);
 }
 
 TEST_CASE("dawproject import: times in seconds count at the project tempo") {
@@ -445,4 +484,43 @@ TEST_CASE("dawproject import: what Tessera exports comes back") {
     REQUIRE(in.song.markers.size() == 1);
     CHECK(in.song.markers[0].name == "Verse");
     CHECK(in.leftOut.empty());
+}
+
+TEST_CASE("dawproject: tempo and time signature changes go out and come back") {
+    Song song;
+    song.scenes.resize(1);
+    Track t;
+    t.id = song.newId<TrackId>();
+    t.name = "A";
+    t.slots.resize(1);
+    song.tracks.push_back(t);
+    song.master.id = song.newId<TrackId>();
+    song.meterChanges = {{8 * kPpq, TimeSig{6, 8}}};
+    AutomationEnvelope lane = makeTempoLane(song.newId<AutomationId>());
+    AutoPoint a, b, c;
+    a.t = 0;
+    a.value = 0.5f; // 120, ramping
+    b.t = 4 * kPpq;
+    b.value = 0.75f; // to 140, then held
+    b.curve = CurveType::Hold;
+    c.t = 8 * kPpq;
+    c.value = 0.25f; // a step down to 100
+    lane.points = {a, b, c};
+    song.master.automation.push_back(lane);
+    TempoMap before(120, &lane);
+
+    std::string xml = dawproject::projectXml(song, render::Options(), render::Context{120, "T"}, "2.0.0");
+    CHECK(xml.find("<TempoAutomation") != std::string::npos);
+    CHECK(xml.find("interpolation=\"linear\"") != std::string::npos);
+    dawImport::Imported in;
+    std::string error;
+    REQUIRE_MESSAGE(dawImport::readProject(xml, "", 100, in, &error), error);
+    CHECK(in.tempo == doctest::Approx(120));
+    CHECK(in.song.meterChanges == song.meterChanges);
+    const AutomationEnvelope* back = tempoLane(in.song);
+    REQUIRE(back != nullptr);
+    TempoMap after(in.tempo, back);
+    for (Tick at : {Tick(0), 2 * kPpq, 4 * kPpq, 6 * kPpq, 8 * kPpq - 1, 8 * kPpq, 12 * kPpq})
+        CHECK(after.bpmAt(double(at)) == doctest::Approx(before.bpmAt(double(at))));
+    CHECK(after.secondsAt(12 * kPpq) == doctest::Approx(before.secondsAt(12 * kPpq)));
 }

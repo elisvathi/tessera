@@ -68,7 +68,7 @@ const char* const kRecordInputs[] = {"any", "cv", "midi", "rollIn", "track"};
 const char* const kListenSources[] = {"none", "external", "trackAfter", "trackBefore"};
 const char* const kAutoSources[] = {"knob", "cv"};
 const char* const kAutoRecordModes[] = {"touch", "latch", "write"};
-const char* const kLaneDrives[] = {"auto", "pitch", "pressure", "volume", "pan", "send"};
+const char* const kLaneDrives[] = {"auto", "pitch", "pressure", "volume", "pan", "send", "tempo"};
 const char* const kMidiControls[] = {"none", "bend", "pressure", "cc"};
 const char* const kLoopModes[] = {"off", "loop"};
 const char* const kAllocations[] = {"rotate", "reuse", "reset", "channel"};
@@ -1250,6 +1250,12 @@ void motionGroupsToDevices(const json_t* clips, Song& s) {
 json_t* songToJson(const Song& s) {
     json_t* j = json_object();
     set(j, "timeSig", json_pack("[ii]", s.timeSig.num, s.timeSig.den));
+    if (!s.meterChanges.empty()) {
+        json_t* meters = json_array();
+        for (const MeterChange& c : s.meterChanges)
+            json_array_append_new(meters, json_pack("[Iii]", json_int_t(c.at), c.sig.num, c.sig.den));
+        set(j, "meterChanges", meters);
+    }
     setNumber(j, "swing", s.swing);
     if (s.swingStep != kPpq / 4)
         setInt(j, "swingGrid", s.swingStep == kPpq / 2 ? 8 : 16);
@@ -2123,6 +2129,13 @@ Song songFromJson(const json_t* songJ, int schemaVersion) {
     const json_t* ts = get(j, "timeSig");
     s.timeSig.num = saturate<int>(intAt(ts, 0, s.timeSig.num));
     s.timeSig.den = saturate<int>(intAt(ts, 1, s.timeSig.den));
+    forEach(get(j, "meterChanges"), [&](const json_t* mj) {
+        MeterChange c;
+        c.at = intAt(mj, 0, 0);
+        c.sig.num = saturate<int>(intAt(mj, 1, 4));
+        c.sig.den = saturate<int>(intAt(mj, 2, 4));
+        s.meterChanges.push_back(c);
+    });
     s.swing = getFloat(j, "swing", s.swing);
     s.swingStep = getInt(j, "swingGrid", 16) == 8 ? kPpq / 2 : kPpq / 4;
     if (json_is_object(get(j, "scale")))

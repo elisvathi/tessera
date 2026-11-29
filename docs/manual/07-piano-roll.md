@@ -134,6 +134,10 @@ Click **Snap ▾** to choose the grid:
 **Ctrl+1** makes the grid finer and **Ctrl+2** makes it coarser. Hold **Alt** while dragging to ignore snapping
 once.
 
+This grid is for the notes, drums, audio and lanes in the lower pane. The timeline has its own **Snap ▾**, in the top
+bar (see [The song pane's grid and key](06-timeline.md#the-song-panes-grid-and-key)). The keys change the grid
+of the pane under the mouse.
+
 A tuplet grid works everywhere the grid does: drawing, moving, resizing, the arrow keys, step input, **Q** (quantize)
 and the automation lanes. Sevens and elevens don't divide a beat into whole ticks, so each line sits on the nearest
 tick, never more than a third of a millisecond off at 120 BPM. The lines always meet the beats exactly, however long

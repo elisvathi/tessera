@@ -29,7 +29,9 @@ class TransportBar : public rack::widget::Widget {
     rack::widget::Widget* positionSlot;
     ToolButton* nameButton;
     std::vector<rack::widget::Widget*> collapsible; // hidden in this order when the bar is too narrow
-    ToolButton* timeSigButton;
+    ToolButton* swingButton;
+    ToolButton* keyButton;
+    ToolButton* snapButton;
     ToolButton* followButton;
     FollowMode lastFollow = FollowMode::Page; // what the follow icon turns back on
     float nameWidth = 110;

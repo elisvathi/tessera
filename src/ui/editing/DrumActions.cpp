@@ -426,7 +426,7 @@ void appendKitMenu(rack::ui::Menu* menu, EditorContext& ctx, TrackId track) {
         return;
     EditorContext* c = &ctx;
     menu->addChild(rack::createMenuLabel("Drum kit"));
-    for (DrumKitPreset preset : {DrumKitPreset::Standard8, DrumKitPreset::Gm16})
+    for (DrumKitPreset preset : kDrumKits)
         menu->addChild(rack::createMenuItem(std::string("Load ") + drumKitName(preset), "", [c, track, preset] {
             setLanes(*c, track, drumKit(preset), std::string("Load ") + drumKitName(preset));
         }));

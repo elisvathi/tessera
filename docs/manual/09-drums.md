@@ -147,7 +147,22 @@ instead of hitting step 1 again right after step 16. The other tools work on the
 The **Kit** button in the header loads a set of lanes:
 
 - **Standard 8**: Kick, Snare, Clap, Closed hat, Open hat, Low tom, High tom, Rim. New drum tracks start with it.
-- **16 GM-ish**: 16 lanes on General MIDI drum notes.
+- **16 GM-ish**: 16 common sounds: the drum kit plus cowbell, shaker and tambourine.
+- **Acoustic 16**: a rock kit. Kick, Snare, Rimshot, Side stick, three hi-hat sounds (closed, pedal, open), two rack
+  toms, two floor toms, two crashes, China, Ride and Ride bell. E-drum kits and acoustic drum samplers use this
+  layout, and drum grooves made for a kit play on it as recorded.
+- **Classic machine 16**: the sixteen voices of the classic analog drum machine: Kick, Rim, Snare, Clap, two hats,
+  three toms, three congas, Claves, Maracas, Cowbell and Cymbal.
+- **Dance machine 11**: the eleven voices of the classic dance-music drum machine: Kick, Rim, Snare, Clap, three
+  toms, two hats, Crash and Ride.
+- **Pads 36-51**: one lane per pad of a 4×4 pad grid, notes 36 to 51 from the bottom left. Pad controllers and
+  samplers send these notes, so each lane plays one pad.
+- **Percussion 16**: bongos, congas, timbales, agogos, Cabasa, Maracas, Guiro, Claves, Woodblock, Cowbell and
+  Tambourine.
+
+Every kit uses the General MIDI drum notes (36 is the kick, 38 the snare, 42 the closed hat…). So a drum module or
+sampler set up for General MIDI plays the right sound on each lane. In every kit the hi-hats cut each other off: a
+closed hat stops an open one that is still ringing.
 
 Loading a kit changes the lanes only. Notes stay, so lanes with the same notes pick them up again.
 

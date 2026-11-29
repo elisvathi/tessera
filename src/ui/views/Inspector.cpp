@@ -1040,7 +1040,7 @@ void Inspector::drawAudioClipFacts(NVGcontext* vg, float y, const Track& t) {
     if (instance) {
         y += kSectionGap;
         y = section(vg, y, "INSTANCE");
-        y = row(vg, y, "Start", timeline::positionText(double(instance->position), song.timeSig));
+        y = row(vg, y, "Start", timeline::positionText(double(instance->position), song.meter()));
         y = row(vg, y, "Length", bars(instance->length, song.timeSig));
         y = row(vg, y, "Offset", bars(instance->offset, song.timeSig));
         double bpm = m->tempo() > 0 ? m->tempo() : 120;
@@ -1198,7 +1198,7 @@ void Inspector::drawFacts(NVGcontext* vg, float y) {
     if (instance) {
         y += kSectionGap;
         y = section(vg, y, "INSTANCE");
-        y = row(vg, y, "Start", timeline::positionText(double(instance->position), song.timeSig));
+        y = row(vg, y, "Start", timeline::positionText(double(instance->position), song.meter()));
         y = row(vg, y, "Length", bars(instance->length, song.timeSig));
         y = row(vg, y, "Offset", bars(instance->offset, song.timeSig));
         y = row(vg, y, "Transpose", (instance->transpose > 0 ? "+" : "") + std::to_string(instance->transpose));

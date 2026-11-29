@@ -118,6 +118,67 @@ Click the **▾** next to Select and Draw (top left of the song pane):
 - **Automation follows clips** (on by default): moving or copying a clip takes the track's automation under it
   along.
 
+## The song pane's grid and key
+
+In the top bar, after the time signature and **Swing ▾**, are two chips:
+
+- **Key ▾** (**No key ▾**, **Key A Minor ▾**): the song's key. It opens the key picker for the whole song. The
+  piano roll's key chip shows the key of the clip you edit, and a clip can have its own key there (see
+  [Keys, scales and chords](10-scales-and-chords.md)).
+- **Snap ▾** (it reads **Snap Adaptive**, **Snap Bar**, **Snap 1/4** and so on): the grid for clips, the loop, markers and lanes on
+  the timeline. The song pane has its own grid, apart from the piano roll's. So you can move clips by bars while you
+  draw notes on 1/16. The menu is the same as the piano roll's, tuplets too (see
+  [Snap and grid](07-piano-roll.md#snap-and-grid)). **Ctrl+1 / 2 / 3 / 4** change the grid of the pane under the
+  mouse.
+
+The editor inside the panel has no top bar. There they are two small icons after Select, Draw and **▾**, top left: a
+grid for **Snap** and a sharp sign (♯) for the **song key**. Point at one to see the current setting, and click it to
+change it. If you drag the track column too narrow for them, the **▾** next to Select and Draw holds **Snap ▸** and
+**Song key** instead.
+
+## Time signature changes
+
+The song starts in the time signature shown in the transport bar (**4 / 4**). To change it later in the song:
+
+1. Right-click the ruler at the bar where it should change.
+2. Choose **Time signature from bar 9…** (the bar you clicked), type the new one, such as **7/8**, and press
+   **Enter**.
+
+A chip such as **7/8** shows on the ruler, right of the bar number where the change starts. A chip at bar 1 shows the
+song's own time signature. A chip works like the time signature in the transport bar:
+
+- Drag its top or bottom number up or down, or turn the mouse wheel over it, to change that number.
+- Double-click it to type a new one.
+- Drag it sideways to move the change to another bar line.
+- Right-click it to **Remove this change**.
+
+What follows the changes: the bar lines and bar numbers on the ruler and the grid, snapping to bars, the metronome,
+launch quantize (**Launch 1 bar** waits for the next bar line), the song position, and the files you export. Clips
+don't move when you add a change: their place is counted in beats. A clip counts its own bars in the song's first time
+signature, so its piano roll looks the same wherever it plays.
+
+## Tempo changes
+
+Draw tempo changes in the **Tempo** lane under the Master row:
+
+![A 7/8 bar from bar 9 on the ruler, and a Tempo lane under the Master row: up to a faster tempo, held, then slower](images/tempo-lane.png)
+
+- Right-click the **BPM** field in the transport bar and choose **Draw tempo changes (tempo lane)**. Or right-click
+  the Master row's level bar and choose **Tempo lane: draw tempo changes**.
+- The lane starts flat at the TEMPO knob's tempo. Draw points as on any lane (see [Automation](12-automation.md)). A
+  held point makes a step, and a straight or bent line between two points makes a ramp.
+- The lane's scale reads in BPM. **Range** in the lane's menu sets how far above and below the knob it reaches, from
+  ±5 to ±160 BPM. A small range gives finer control.
+- The lane is added to the knob: turning **TEMPO** moves the whole lane up or down.
+- While the lane plays, the BPM field shows the tempo it plays.
+- The lane plays only while **Plays** is set to **Timeline**. In **Clips**, the knob sets the tempo, and scene tempos
+  work as before. With a cable in **CLOCK**, the clock sets the tempo and the lane waits. **Mute** the lane to play
+  at the knob's tempo.
+- Audio clips: a stretched clip sounds clean once the tempo has held still for half a second. While the tempo ramps,
+  it plays its quick version, like tape, so its pitch moves with the speed.
+- Exports: a MIDI file gets the tempo changes, with a ramp as a step every 1/16, and the time signature changes. A
+  DAWproject file gets both as you drew them. Importing either file reads them back.
+
 ## Working with time: the range tool
 
 To change a stretch of time across tracks, select a **range**: **Alt+drag** in empty space on the timeline, or use

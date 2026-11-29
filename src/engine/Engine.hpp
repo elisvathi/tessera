@@ -153,7 +153,10 @@ class Engine {
     Engine();
 
     void setSampleRate(double sampleRate);
+    /// The TEMPO knob's tempo, or the external clock's. While the timeline plays, the tempo lane adds to it.
     void setTempo(double bpm);
+    /// Off while an external clock sets the tempo: the tempo lane then waits.
+    void setTempoLaneOn(bool on) { tempoLaneOn = on; }
     /// External clock: the song moves this many ticks on the next sample instead of following the tempo.
     void setStep(double ticks) { stepOverride = ticks; }
     void setLoopEnabled(bool on) {
@@ -209,6 +212,10 @@ class Engine {
 
     bool isPlaying() const { return playing; }
     double tempo() const { return bpm; }
+    /// Whether the tempo lane sets the tempo now.
+    bool tempoFromLane() const {
+        return tempoLaneOn && mode == PlayMode::Arranger && snapshot && !snapshot->tempoLane.empty();
+    }
     double position() const { return songTick; }
     /// Ticks played since the last reset; clips loop relative to this.
     double playPosition() const { return playTick; }
@@ -683,6 +690,11 @@ class Engine {
     /// Points the track's cursors at where it plays at play tick `play`.
     void seekTrackAt(const TrackPlayback& track, TrackState& state, double play);
     /// Ticks until the song is at `phase` within the launch grid `q` (0 when it is there now).
+    /// The tempo now: the knob's, plus the tempo lane at the song position when it plays.
+    void updateTempo();
+    /// Ticks from the song position to the next launch line of a grid `q` long (0 on a line): bar grids count bars
+    /// of each time signature on the timeline.
+    double untilLaunchLine(double q) const;
     double waitForPhase(double phase, double q) const;
     void seekAll();
     void writeFrame(const TrackPlayback& track, const TrackState& state, TrackFrame& frame) const;
@@ -819,7 +831,10 @@ class Engine {
     static constexpr int kMaxForwardDepth = 4;
 
     double sampleRate = 48000;
-    double bpm = 120;
+    double bpm = 120;     // the tempo playing now
+    double knobBpm = 120; // what setTempo gave: bpm without the tempo lane
+    bool tempoLaneOn = true;
+    size_t tempoCursor = 0;
     double ticksPerSample = 0;
     double stepOverride = -1;                     // set for one sample by setStep
     static constexpr uint64_t kControlBlock = 32; // samples between automation updates (a power of two)

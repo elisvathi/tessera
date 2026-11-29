@@ -10,6 +10,32 @@ using namespace json;
 
 namespace {
 
+/// A snap setting as saved with the editor.
+json_t* snapToJson(const SnapSetting& snap) {
+    json_t* j = json_object();
+    setBool(j, "enabled", snap.enabled);
+    setBool(j, "adaptive", snap.adaptive);
+    setInt(j, "division", int(snap.division));
+    setInt(j, "feel", int(snap.feel));
+    setInt(j, "tuplet", snap.tuplet);
+    setBool(j, "events", snap.events);
+    return j;
+}
+
+/// A saved snap setting, keeping `s` where something is missing or out of range.
+SnapSetting snapFromJson(const json_t* j, SnapSetting s) {
+    s.enabled = getBool(j, "enabled", s.enabled);
+    s.adaptive = getBool(j, "adaptive", s.adaptive);
+    s.division =
+        GridDivision(std::clamp<int64_t>(getInt(j, "division", int(s.division)), 0, int(GridDivision::SixtyFourth)));
+    s.feel = GridFeel(std::clamp<int64_t>(getInt(j, "feel", int(s.feel)), 0, int(GridFeel::Tuplet)));
+    int tuplet = int(std::clamp<int64_t>(getInt(j, "tuplet", s.tuplet), kMinTuplet, kMaxTuplet));
+    if (validTuplet(tuplet))
+        s.tuplet = tuplet;
+    s.events = getBool(j, "events", s.events);
+    return s;
+}
+
 json_t* pair(double a, double b) { return json_pack("[ff]", a, b); }
 
 const char* const kPaneNames[] = {"top", "detail", "mixer"};
@@ -161,14 +187,8 @@ json_t* EditorState::toJson() const {
     setNumber(j, "uiScale", uiScale);
     setInt(j, "panelHp", panelHp);
     setString(j, "tool", kToolNames[int(tool)]);
-    json_t* snapJ = json_object();
-    setBool(snapJ, "enabled", snap.enabled);
-    setBool(snapJ, "adaptive", snap.adaptive);
-    setInt(snapJ, "division", int(snap.division));
-    setInt(snapJ, "feel", int(snap.feel));
-    setInt(snapJ, "tuplet", snap.tuplet);
-    setBool(snapJ, "events", snap.events);
-    set(j, "snap", snapJ);
+    set(j, "snap", snapToJson(snap));
+    set(j, "songSnap", snapToJson(songSnap));
     setInt(j, "lastLength", lastLength);
     setNumber(j, "lastVelocity", lastVelocity);
     setInt(j, "lastChannel", lastChannel);
@@ -226,17 +246,10 @@ EditorState EditorState::fromJson(const json_t* j) {
     s.uiScale = std::clamp(getFloat(j, "uiScale", s.uiScale), 0.f, 2.f);
     s.panelHp = int(std::clamp<int64_t>(getInt(j, "panelHp", s.panelHp), kPanelMinHp, kPanelMaxHp));
     s.tool = fromName(get(j, "tool"), kToolNames, s.tool);
-    if (const json_t* snapJ = get(j, "snap")) {
-        s.snap.enabled = getBool(snapJ, "enabled", s.snap.enabled);
-        s.snap.adaptive = getBool(snapJ, "adaptive", s.snap.adaptive);
-        s.snap.division = GridDivision(
-            std::clamp<int64_t>(getInt(snapJ, "division", int(s.snap.division)), 0, int(GridDivision::SixtyFourth)));
-        s.snap.feel = GridFeel(std::clamp<int64_t>(getInt(snapJ, "feel", int(s.snap.feel)), 0, int(GridFeel::Tuplet)));
-        int tuplet = int(std::clamp<int64_t>(getInt(snapJ, "tuplet", s.snap.tuplet), kMinTuplet, kMaxTuplet));
-        if (validTuplet(tuplet))
-            s.snap.tuplet = tuplet;
-        s.snap.events = getBool(snapJ, "events", s.snap.events);
-    }
+    if (const json_t* snapJ = get(j, "snap"))
+        s.snap = snapFromJson(snapJ, s.snap);
+    if (const json_t* snapJ = get(j, "songSnap"))
+        s.songSnap = snapFromJson(snapJ, s.songSnap);
     s.lastLength = std::max<int64_t>(1, getInt(j, "lastLength", s.lastLength));
     s.lastVelocity = std::clamp(getFloat(j, "lastVelocity", s.lastVelocity), 0.f, 1.f);
     s.lastChannel = uint8_t(std::clamp<int64_t>(getInt(j, "lastChannel", s.lastChannel), 1, kMaxNoteChannel));
@@ -264,6 +277,10 @@ EditorState EditorState::fromJson(const json_t* j) {
     viewsFromJson(j, s);
     s.overlay = viewFromJson(json_is_object(get(j, "overlay")) ? get(j, "overlay") : j);
     s.panel = viewFromJson(get(j, "panel"), ViewState::compact());
+    // 150 was the default before the grid and key icons joined the corner: a patch that kept it gets the new one,
+    // so the icons show. A width the user dragged to stays.
+    if (s.panel.headerWidth == 150)
+        s.panel.headerWidth = ViewState::compact().headerWidth;
     return s;
 }
 

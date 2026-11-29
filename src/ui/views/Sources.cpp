@@ -44,6 +44,21 @@ CommandPtr setLoopCommand(CommandPtr start, CommandPtr end, const std::string& n
 
 TimeSig ArrangerSource::timeSig() { return ctx.module()->song().timeSig; }
 
+Meter ArrangerSource::meter() { return ctx.module()->song().meter(); }
+
+void ArrangerSource::setMeter(TimeSig first, std::vector<MeterChange> changes, const std::string& undoName) {
+    TesseraModule* m = ctx.module();
+    const Song& song = m->song();
+    normalizeMeterChanges(changes, first);
+    auto both = std::make_unique<CompoundCommand>(undoName);
+    if (CommandPtr c = setSongField(song, &Song::timeSig, first, undoName))
+        both->add(std::move(c));
+    if (CommandPtr c = setSongField(song, &Song::meterChanges, std::move(changes), undoName))
+        both->add(std::move(c));
+    if (!both->empty())
+        m->perform(std::move(both));
+}
+
 Tick ArrangerSource::songEnd() {
     const Song& song = ctx.module()->song();
     Tick end = song.loopEnd;

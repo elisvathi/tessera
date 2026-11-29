@@ -1,5 +1,6 @@
 #include "ImportMidi.hpp"
 
+#include "../../model/ArrangementEdits.hpp"
 #include "../../model/LauncherCommands.hpp"
 #include "../../model/MidiImport.hpp"
 #include "../../module/TesseraModule.hpp"
@@ -73,6 +74,26 @@ void toSlot(EditorContext& ctx, TrackId track, int slot) {
         const Track* t = m->song().findTrack(track);
         if (t && slot >= 0 && slot < int(t->slots.size()) && t->slots[size_t(slot)].clip)
             clipActions::select(*c, track, *t->slots[size_t(slot)].clip);
+    });
+}
+
+void toTrack(EditorContext& ctx, TrackId track) {
+    std::string path = pickFile(); // the dialog blocks; the module may be gone when it returns
+    if (path.empty() || !ctx.module())
+        return;
+    EditorContext* c = &ctx;
+    chooseClip(ctx, path, [c, track](Clip clip) {
+        TesseraModule* m = c->module();
+        if (!m || !m->song().findTrack(track))
+            return;
+        Tick at = arrange::firstFreeBar(m->song(), track, clip.playEnd() - clip.playStart());
+        ClipId id = clip.id;
+        std::string name = clip.name;
+        m->perform(arrange::placeNewClip(
+            m->song(), track, at, std::move(clip), m->newId<ArrangementId>(), [m] { return m->newId<ArrangementId>(); },
+            false, "Import MIDI file"));
+        clipActions::select(*c, track, id);
+        c->toast("Imported " + name + " at bar " + std::to_string(m->song().meter().barIndex(at) + 1));
     });
 }
 

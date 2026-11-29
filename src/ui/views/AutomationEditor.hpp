@@ -7,6 +7,8 @@
 
 #include <cmath>
 #include <memory>
+#include "../interaction/Snap.hpp"
+
 #include <optional>
 
 namespace tessera {
@@ -18,6 +20,7 @@ struct LaneFrame {
     rack::math::Rect rect;          // in the host view's coordinates
     const TimeAxis* time = nullptr; // lane ticks (timeline or clip) to x
     double snap = 0;                // grid step for snapping in ticks (a fraction on a tuplet grid), 0 = off
+    const TimeGrid* grid = nullptr; // on the song's timeline: its grid, which follows time signature changes
     double playhead = NAN;          // lane ticks, NaN when not playing
     NVGcolor color;
 };

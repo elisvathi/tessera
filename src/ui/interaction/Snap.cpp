@@ -113,6 +113,60 @@ Tick snapMoveDelta(Tick start, double delta, double step) {
     return moved;
 }
 
+TimeGrid::TimeGrid(const SnapSetting& snap, double pxPerTick, Meter meter)
+    : setting(snap), pxPerTick(pxPerTick), bars(std::move(meter)) {}
+
+void TimeGrid::stretch(double tick, double& origin, double& end, double& step) const {
+    const Meter::Section& s = bars.sectionAt(Tick(std::floor(tick)));
+    origin = double(std::max<Tick>(s.start, 0));
+    end = s.end == Meter::kNever ? INFINITY : double(s.end);
+    step = snapStep(setting, pxPerTick, s.sig);
+}
+
+double TimeGrid::stepAt(double tick) const {
+    return snapStep(setting, pxPerTick, bars.at(Tick(std::floor(tick))));
+}
+
+Tick TimeGrid::snap(double tick) const {
+    double origin, end, step;
+    stretch(tick, origin, end, step);
+    if (step <= 0)
+        return Tick(std::llround(tick));
+    double line = origin + double(snapPosition(tick - origin, step));
+    // The next stretch starts on a line of its own, which may be nearer than this stretch's last.
+    if (line > end || std::fabs(end - tick) < std::fabs(line - tick))
+        line = end;
+    return Tick(line);
+}
+
+Tick TimeGrid::lineBefore(double tick) const {
+    double origin, end, step;
+    stretch(tick, origin, end, step);
+    if (step <= 0)
+        return Tick(std::floor(tick));
+    return Tick(origin) + gridLineBefore(tick - origin, step);
+}
+
+Tick TimeGrid::nextLine(Tick tick) const {
+    double origin, end, step;
+    stretch(double(tick), origin, end, step);
+    if (step <= 0)
+        return tick + 1;
+    double line = origin + double(nextGridLine(tick - Tick(origin), step));
+    return Tick(std::min(line, end));
+}
+
+Tick TimeGrid::moveDelta(Tick start, double delta) const {
+    if (!bars.changes())
+        return snapMoveDelta(start, delta, step());
+    if (stepAt(double(start) + delta) <= 0)
+        return Tick(std::llround(delta));
+    Tick moved = snap(double(start) + delta) - start;
+    if ((delta > 0 && moved < 0) || (delta < 0 && moved > 0))
+        return 0;
+    return moved;
+}
+
 Tick snapToEvents(double tick, const std::vector<Tick>& targets, double tolerance, double step) {
     Tick best = 0;
     double bestDistance = tolerance;

@@ -4,6 +4,7 @@
 #include "../src/engine/Engine.hpp"
 #include "../src/engine/SpscQueue.hpp"
 #include "../src/engine/TapTempo.hpp"
+#include "../src/model/TempoMap.hpp"
 
 #include <array>
 #include <atomic>
@@ -1178,4 +1179,56 @@ TEST_CASE("a stopped engine sleeps once its lanes settle, and a seek wakes it to
     CHECK(volts() == doctest::Approx(8.f));
     run(48000);
     CHECK(volts() == doctest::Approx(8.f));
+}
+
+TEST_CASE("time signature changes move the metronome's bar clicks") {
+    Song song = songWith({}, 4 * kPpq, 1);
+    // One bar of 4/4, then 3/4.
+    song.meterChanges = {{4 * kPpq, TimeSig{3, 4}}};
+    Harness h(song);
+    const int64_t beat = kPpq * kSamplesPerTick;
+    std::vector<int64_t> bars;
+    while (h.sample < 11 * beat - 1) {
+        h.step();
+        if (h.events.bar)
+            bars.push_back(h.sample);
+    }
+    CHECK(bars == std::vector<int64_t>{0, 4 * beat, 7 * beat, 10 * beat});
+}
+
+TEST_CASE("the tempo lane sets the tempo while the timeline plays, on top of the knob") {
+    Song song = songWith({}, 4 * kPpq, 1);
+    AutomationEnvelope lane = makeTempoLane(song.newId<AutomationId>());
+    // The knob's tempo for a bar, then 20 BPM faster (the lane reaches 40 each way).
+    AutoPoint a, b;
+    a.t = 0;
+    a.value = 0.5f;
+    a.curve = CurveType::Hold;
+    b.t = 4 * kPpq;
+    b.value = 0.75f;
+    lane.points = {a, b};
+    song.master.automation.push_back(lane);
+    Harness h(song);
+    const int64_t bar = 4 * kPpq * kSamplesPerTick;
+
+    // The clips play: the lane waits.
+    h.runTo(bar + 100);
+    CHECK(h.engine.tempo() == doctest::Approx(kBpm));
+
+    h.engine.setPlayMode(PlayMode::Arranger);
+    h.engine.seek(0);
+    h.runTo(h.sample + 100);
+    CHECK(h.engine.tempo() == doctest::Approx(kBpm));
+    // A bar at the knob's tempo, then the faster one.
+    h.runTo(h.sample + bar);
+    CHECK(h.engine.position() > 4 * kPpq);
+    CHECK(h.engine.tempo() == doctest::Approx(kBpm + 20));
+    // Turning the knob shifts the lane.
+    h.engine.setTempo(100);
+    CHECK(h.engine.tempo() == doctest::Approx(120));
+    // An external clock sets the tempo alone.
+    h.engine.setTempoLaneOn(false);
+    h.engine.setTempo(100);
+    h.runTo(h.sample + 64);
+    CHECK(h.engine.tempo() == doctest::Approx(100));
 }

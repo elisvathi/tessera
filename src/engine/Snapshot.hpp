@@ -364,6 +364,12 @@ class ModulatorSlots {
 struct Snapshot {
     uint64_t generation = 0; // set by SnapshotExchange
     TimeSig timeSig;
+    Meter meter; // the timeline's bars, with its time signature changes
+    // The master's tempo lane (none: empty), played while the timeline plays: the knob's tempo plus
+    // tempoMin + value * (tempoMax - tempoMin) BPM.
+    std::vector<AutoPoint> tempoLane;
+    float tempoMin = 0;
+    float tempoMax = 0;
     Tick loopStart = 0;
     Tick loopEnd = 0;
     Tick launchQuantize = 0;                                  // the song's launch grid in ticks (0 = immediate)

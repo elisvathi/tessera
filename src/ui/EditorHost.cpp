@@ -375,16 +375,16 @@ void EditorHost::runAction(Action action) {
         state.audition = !state.audition;
         return;
     case Action::GridNarrower:
-        state.snap = narrower(state.snap);
+        state.snapOf(state.focus) = narrower(state.snapOf(state.focus));
         return;
     case Action::GridWider:
-        state.snap = wider(state.snap);
+        state.snapOf(state.focus) = wider(state.snapOf(state.focus));
         return;
     case Action::GridTriplet:
-        state.snap = toggledTriplet(state.snap);
+        state.snapOf(state.focus) = toggledTriplet(state.snapOf(state.focus));
         return;
     case Action::SnapToggle:
-        state.snap = toggledSnap(state.snap);
+        state.snapOf(state.focus) = toggledSnap(state.snapOf(state.focus));
         return;
     case Action::TransformBox:
         state.transformBox = !state.transformBox;

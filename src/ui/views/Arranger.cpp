@@ -9,6 +9,7 @@
 #include "../widgets/CachedLayer.hpp"
 #include "../widgets/Draw.hpp"
 #include "../widgets/EditTools.hpp"
+#include "../editing/KeyActions.hpp"
 #include "../widgets/ToolButton.hpp"
 #include "ArrangerLanes.hpp"
 #include "LauncherPanel.hpp"
@@ -109,6 +110,19 @@ ArrangerView::ArrangerView(EditorContext& ctx) : EditorPane(ctx, Pane::Top), sou
     addChild(quantizeButton);
     addChild(stopAllButton);
 
+    // The in-panel editor has no top bar: the song's key and the timeline's grid are two icons after its tools.
+    ToolButton::Options snap;
+    snap.icon = Icon::Grid;
+    snap.action = [c] { openSnapMenu(c, Pane::Top); };
+    snapButton = new ToolButton(snap);
+    addChild(snapButton);
+
+    ToolButton::Options key;
+    key.icon = Icon::KeySign;
+    key.action = [c] { keyActions::openKeyPicker(*c, std::nullopt, false); };
+    keyButton = new ToolButton(key);
+    addChild(keyButton);
+
     ToolButton::Options fold;
     fold.tooltip = "Clips: open or fold them. A narrow song pane folds them while the timeline plays";
     fold.action = [c] { c->clipsOpenNarrow = !c->clipsOpenNarrow; };
@@ -203,9 +217,10 @@ void ArrangerView::layoutCorner(float rulerHeight) {
     float headerWidth = ctx.view().headerWidth;
     // The in-panel editor's corner also holds the transport, so its tools are a little smaller.
     float tool = ctx.surface == Surface::Panel ? kToolSizePanel : kToolSize;
-    float y = (rulerHeight - tool) / 2;
     // After the in-panel editor's transport, a gap and a divider (drawCornerLabels) keep the two groups apart.
     float x = cornerInset + (cornerInset > 0 ? 7 : theme::metrics::kSpacing);
+    float right = headerWidth - 6;
+    float y = (rulerHeight - tool) / 2;
     float caret = toolSwitchCaretWidth(toolSwitch, tool);
     toolSwitch.select->box = rack::math::Rect(x, y, tool, tool);
     toolSwitch.draw->box = rack::math::Rect(x + tool + 1, y, tool, tool);
@@ -214,7 +229,24 @@ void ArrangerView::layoutCorner(float rulerHeight) {
     for (ToolButton* b : {toolSwitch.select, toolSwitch.draw, toolSwitch.more})
         b->visible = b->box.getRight() <= headerWidth - 2;
 
-    float right = headerWidth - 6;
+    // The full editor has the song's key and grid in its top bar. The in-panel editor shows them as two icons after
+    // the tools, when they fit; otherwise the ▾ menu holds them.
+    snapButton->box = rack::math::Rect(switchRight + 3, y, tool, tool);
+    keyButton->box = rack::math::Rect(snapButton->box.getRight() + 1, y, tool, tool);
+    bool iconsFit = ctx.surface == Surface::Panel && keyButton->box.getRight() <= headerWidth - 2;
+    snapButton->visible = iconsFit;
+    keyButton->visible = iconsFit;
+    if (iconsFit) {
+        switchRight = keyButton->box.getRight();
+        if (TesseraModule* m = ctx.module()) {
+            snapButton->setTooltip("Timeline snap: " + snapLabel(ctx.state().songSnap) +
+                                   ". Where clips, the loop and lane points land; the notes have their own grid. Alt "
+                                   "bypasses it while dragging");
+            keyButton->setTooltip("Song key: " + keyActions::keyLabel(m->song(), m->song().scale) +
+                                  ". The piano roll, devices that follow the song key and playheads use it");
+        }
+    }
+
     stopAllButton->box.pos = rack::math::Vec(right - kToolSize, y);
     quantizeButton->box.pos = rack::math::Vec(stopAllButton->box.pos.x - 2 - kQuantizeWidth, y);
     bool clipsFit = quantizeButton->box.pos.x >= switchRight + 6;
@@ -225,8 +257,20 @@ void ArrangerView::layoutCorner(float rulerHeight) {
     rippleTagX = ctx.module() && ctx.state().ripple && tagRight - switchRight >= 46 ? switchRight + 6 : -1;
 }
 
+rack::math::Rect ArrangerView::cornerTopRow() const { return toolSwitch.select->box; }
+
 void ArrangerView::appendSongMenu(rack::ui::Menu* menu) {
     EditorContext* c = &ctx;
+    // In the in-panel editor, on a corner too narrow for the grid and key icons, they live here instead.
+    if (ctx.surface == Surface::Panel && (!snapButton->visible || !keyButton->visible)) {
+        if (!snapButton->visible)
+            menu->addChild(rack::createSubmenuItem("Snap", snapLabel(c->state().songSnap),
+                                                   [c](rack::ui::Menu* sub) { appendSnapItems(sub, c, Pane::Top); }));
+        if (!keyButton->visible && c->module())
+            menu->addChild(rack::createMenuItem("Song key", keyActions::keyLabel(c->module()->song(), c->module()->song().scale),
+                                                [c] { keyActions::openKeyPicker(*c, std::nullopt, false); }));
+        menu->addChild(new rack::ui::MenuSeparator);
+    }
     menu->addChild(rack::createCheckMenuItem(
         "Range: select time across tracks", shortcutLabel(Action::ToolRange),
         [c] { return c->module() && c->state().rangeTool; }, [c] { c->state().rangeTool = !c->state().rangeTool; }));

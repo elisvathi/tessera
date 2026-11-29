@@ -362,3 +362,30 @@ TEST_CASE("hit testing: rubber band, paths and slice lines") {
     CHECK(cuts[0].first == NoteId(1));
     CHECK(cuts[0].second == doctest::Approx(500));
 }
+
+TEST_CASE("the song grid counts each time signature's lines from where it starts") {
+    // One bar of 4/4, a bar of 7/8, then 4/4 again.
+    constexpr Tick kBar44 = 4 * kPpq, kBar78 = 7 * kPpq / 2;
+    Meter meter(TimeSig{4, 4}, {{kBar44, TimeSig{7, 8}}, {kBar44 + kBar78, TimeSig{4, 4}}});
+    SnapSetting bars;
+    bars.adaptive = false;
+    bars.division = GridDivision::Bar;
+    TimeGrid byBar(bars, 0.05, meter);
+    CHECK(byBar.snap(kBar44 + 100) == kBar44);
+    CHECK(byBar.nextLine(kBar44) == kBar44 + kBar78);
+    CHECK(byBar.lineBefore(kBar44 + kBar78 + kBar44 - 1) == kBar44 + kBar78);
+
+    SnapSetting quarters = bars;
+    quarters.division = GridDivision::Quarter;
+    TimeGrid byQuarter(quarters, 0.05, meter);
+    // Quarters in the 7/8 bar: three and a half fit, so the next bar line is the nearest line here.
+    CHECK(byQuarter.snap(kBar44 + 3 * kPpq + 280) == kBar44 + kBar78);
+    CHECK(byQuarter.snap(kBar44 + 3 * kPpq + 200) == kBar44 + 3 * kPpq);
+    // After it the quarters start again on the bar line.
+    CHECK(byQuarter.nextLine(kBar44 + kBar78) == kBar44 + kBar78 + kPpq);
+    CHECK(byQuarter.moveDelta(0, double(kBar44 + kBar78 + kPpq + 10)) == kBar44 + kBar78 + kPpq);
+
+    // With one signature it is the plain grid.
+    TimeGrid plain(quarters, 0.05, Meter(TimeSig{4, 4}));
+    CHECK(plain.snap(1500) == snapPosition(1500, double(kPpq)));
+}

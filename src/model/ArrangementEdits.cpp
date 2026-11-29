@@ -626,6 +626,28 @@ CommandPtr drawClip(const Song& song, TrackId track, Tick position, Tick length,
     return placeNewClip(song, track, position, std::move(c), instance, newId, stack, "Draw clip");
 }
 
+Tick firstFreeBar(const Song& song, TrackId track, Tick length) {
+    const Track* t = song.findTrack(track);
+    if (!t)
+        return 0;
+    std::vector<std::pair<Tick, Tick>> taken;
+    for (const ArrangerClip& a : t->arrangement)
+        taken.push_back({a.position, instanceEnd(a)});
+    std::sort(taken.begin(), taken.end());
+    Meter meter = song.meter();
+    Tick at = 0;
+    length = std::max<Tick>(1, length);
+    // In order of start, the first clip still running at `at` either leaves room before it or pushes `at` past it.
+    for (const auto& [start, end] : taken) {
+        if (end <= at)
+            continue;
+        if (start >= at + length)
+            break;
+        at = meter.barLineAtOrAfter(end);
+    }
+    return at;
+}
+
 CommandPtr placeNewClip(const Song& song, TrackId track, Tick position, Clip clip, ArrangementId instance,
                         const IdSource& newId, bool stack, const std::string& name) {
     if (!song.findTrack(track) || !clip.id.valid())

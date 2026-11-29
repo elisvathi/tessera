@@ -47,7 +47,9 @@ Opens the full editor over the whole Rack window. See [The editor](03-editor.md)
 
 ### 5. TEMPO
 
-Sets the tempo, from 20 to 300 BPM. You can also map it to MIDI or modulate it, like any Rack knob.
+Sets the tempo, from 20 to 300 BPM. You can also map it to MIDI or modulate it, like any Rack knob. With a
+[Tempo lane](06-timeline.md#tempo-changes), the lane's changes are added to it while the timeline plays, so turning
+the knob moves the whole lane.
 
 ### 6. PLAYS
 

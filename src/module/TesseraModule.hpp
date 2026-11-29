@@ -485,6 +485,8 @@ class TesseraModule : public rack::engine::Module {
     double playTicks() const { return uiPlayTick.load(std::memory_order_relaxed); }
     bool playing() const { return uiPlaying.load(std::memory_order_relaxed); }
     double tempo() const { return uiTempo.load(std::memory_order_relaxed); }
+    /// Whether the tempo lane sets the tempo now (the timeline is the one playing, with no clock patched).
+    bool tempoFromLane() const { return uiTempoLane.load(std::memory_order_relaxed); }
     /// A cable on CLOCK: the tempo is the clock's, and the song follows its pulses.
     bool externalClock() const { return uiExternalClock.load(std::memory_order_relaxed); }
     int clockInputPpqn() const { return clockInPpqn.load(); }
@@ -815,6 +817,7 @@ class TesseraModule : public rack::engine::Module {
     std::atomic<double> uiPlayTick{0};
     std::atomic<bool> uiPlaying{false};
     std::atomic<double> uiTempo{120};
+    std::atomic<bool> uiTempoLane{false};
     std::atomic<uint64_t> uiActiveTracks{0};
     std::atomic<bool> uiRecording{false};
     std::atomic<bool> uiCountingIn{false};

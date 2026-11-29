@@ -113,14 +113,14 @@ ToolSwitch makeToolSwitchOf(EditorContext& ctx, const std::vector<Tool>& buttons
 }
 
 /// The snap grid's choices, for the Snap chip's menu or the narrow header's "⋯".
-void appendSnapItems(rack::ui::Menu* menu, EditorContext* c) {
-    auto set = [c](std::function<void(SnapSetting&)> change) {
-        return [c, change] {
+void appendSnapItems(rack::ui::Menu* menu, EditorContext* c, Pane pane) {
+    auto set = [c, pane](std::function<void(SnapSetting&)> change) {
+        return [c, pane, change] {
             if (c->module())
-                change(c->state().snap);
+                change(c->state().snapOf(pane));
         };
     };
-    auto snap = [c]() -> const SnapSetting& { return c->state().snap; };
+    auto snap = [c, pane]() -> const SnapSetting& { return c->state().snapOf(pane); };
     menu->addChild(rack::createCheckMenuItem(
         "Off", shortcutLabel(Action::SnapToggle), [snap] { return !snap().enabled; },
         set([](SnapSetting& s) { s.enabled = !s.enabled; })));
@@ -146,7 +146,7 @@ void appendSnapItems(rack::ui::Menu* menu, EditorContext* c) {
     std::string tupletNow = snap().feel == GridFeel::Triplet  ? "3:2"
                             : snap().feel == GridFeel::Tuplet ? tupletLabel(snap().tuplet)
                                                               : "";
-    menu->addChild(rack::createSubmenuItem("Tuplet", tupletNow, [c, set, snap, tupletOn](rack::ui::Menu* sub) {
+    menu->addChild(rack::createSubmenuItem("Tuplet", tupletNow, [c, pane, set, snap, tupletOn](rack::ui::Menu* sub) {
         sub->addChild(rack::createMenuLabel("Steps in the time of fewer straight ones"));
         sub->addChild(rack::createCheckMenuItem(
             "Off", "", [tupletOn] { return !tupletOn(); }, set([](SnapSetting& s) {
@@ -169,11 +169,11 @@ void appendSnapItems(rack::ui::Menu* menu, EditorContext* c) {
         sub->addChild(new rack::ui::MenuSeparator);
         sub->addChild(rack::createMenuLabel("Any number, 3 to 32"));
         std::string typed = snap().feel == GridFeel::Tuplet ? std::to_string(snap().tuplet) : "";
-        sub->addChild(new MenuTextField(typed, [c](const std::string& text) {
+        sub->addChild(new MenuTextField(typed, [c, pane](const std::string& text) {
             int n = std::atoi(text.c_str());
             if (!c->module() || n < kMinTuplet || n > kMaxTuplet)
                 return;
-            SnapSetting& s = c->state().snap;
+            SnapSetting& s = c->state().snapOf(pane);
             if (n == 3) {
                 s.feel = GridFeel::Triplet;
             } else if (validTuplet(n)) {
@@ -187,15 +187,17 @@ void appendSnapItems(rack::ui::Menu* menu, EditorContext* c) {
     menu->addChild(rack::createCheckMenuItem(
         "Dotted", "", [snap] { return snap().feel == GridFeel::Dotted; },
         set([](SnapSetting& s) { s.feel = s.feel == GridFeel::Dotted ? GridFeel::Straight : GridFeel::Dotted; })));
-    menu->addChild(rack::createCheckMenuItem(
-        "Snap to other notes", "", [snap] { return snap().events; },
-        set([](SnapSetting& s) { s.events = !s.events; })));
+    // Clips always stick to other clips' edges, markers and the loop, so only the notes have this switch.
+    if (pane != Pane::Top)
+        menu->addChild(rack::createCheckMenuItem(
+            "Snap to other notes", "", [snap] { return snap().events; },
+            set([](SnapSetting& s) { s.events = !s.events; })));
 }
 
-void openSnapMenu(EditorContext* c) {
+void openSnapMenu(EditorContext* c, Pane pane) {
     rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel("Snap"));
-    appendSnapItems(menu, c);
+    menu->addChild(rack::createMenuLabel(pane == Pane::Top ? "Snap (the song pane)" : "Snap"));
+    appendSnapItems(menu, c, pane);
 }
 
 float toolSwitchCaretWidth(const ToolSwitch& s, float size) { return s.more->isShowingIcon() ? size + 8 : 13; }

@@ -1,5 +1,7 @@
 #include "TrackHeaders.hpp"
 
+#include "../../model/TempoMap.hpp"
+
 #include "../../model/AudioEdits.hpp"
 #include "AudioClipDraw.hpp"
 #include "MixerPane.hpp"
@@ -289,7 +291,8 @@ Rect TrackHeaders::addRowRect() {
 
 bool TrackHeaders::showsMaster() const {
     TesseraModule* m = ctx.module();
-    return m && m->makesSound();
+    // The tempo lane lives under it, also in a song that only sends notes and CV.
+    return m && (m->makesSound() || tempoLane(m->song()));
 }
 
 Rect TrackHeaders::masterRowRect() {
@@ -827,6 +830,8 @@ void TrackHeaders::click(Vec pos, int button, Modifiers mods) {
             rack::ui::Menu* menu = rack::createMenu();
             menu->addChild(rack::createMenuItem("Automate in the timeline", "",
                                                 [c, id] { trackActions::automateMix(*c, id, false); }));
+            menu->addChild(rack::createMenuItem("Tempo lane: draw tempo changes", "",
+                                                [c] { trackActions::automateTempo(*c); }));
             menu->addChild(rack::createMenuItem("Reset to 0 dB", "double-click", [c] {
                 TesseraModule* m = c->module();
                 if (m->song().master.volumeDb != 0)
@@ -1061,7 +1066,7 @@ std::string TrackHeaders::tipFor(const Hit& hit) {
         return "Master: every track that makes sound, on its way to MAIN. Click to open the mixer";
     if (hit.row >= 0 && hit.row < int(owner.rows.size()) &&
         owner.rows[size_t(hit.row)].kind == TrackRow::Kind::Master && hit.part == Part::Automation)
-        return "The Master's Volume lane: right-click its level bar to add one";
+        return "The Master's lanes: Volume and Tempo. Right-click its level bar to add one";
     if (hit.row >= 0 && hit.row < int(owner.rows.size()) && (hit.part == Part::MixFold ||
                                                               owner.rows[size_t(hit.row)].kind == TrackRow::Kind::Mix))
         return mixTip(owner.rows[size_t(hit.row)], hit.part);
@@ -1360,6 +1365,12 @@ void TrackHeaders::drawLaneRow(NVGcontext* vg, int index, float top, float h) {
                 text = "Target missing";
                 detail.color = c.record;
             }
+        } else if (lane->drive == LaneDrive::Tempo) {
+            double knob = double(m->params[TesseraModule::BPM_PARAM].getValue());
+            char bpm[48];
+            snprintf(bpm, sizeof(bpm), "tempo  ·  %.1f BPM",
+                     std::clamp(knob + tempoShift(*lane, evaluate(*lane, now)), kMinTempo, kMaxTempo));
+            text = bpm;
         } else if (std::string mix = audioDraw::mixLaneText(*lane, evaluate(*lane, now)); !mix.empty()) {
             text = laneOutputLabel(*lane) + "  ·  " + mix;
         } else {

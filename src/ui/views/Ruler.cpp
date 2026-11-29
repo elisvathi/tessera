@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 
 namespace tessera {
 
@@ -20,8 +21,6 @@ constexpr double kClickSlopPx = 3;
 constexpr double kRulerZoomPerPx = 0.01; // drag down 100 px = zoom in ×e
 constexpr float kMarkerFlagWidth = 6;
 constexpr float kMinOverviewWindow = 6;
-
-double snapped(double tick, Tick step, bool free) { return free ? tick : snapTick(tick, step); }
 
 std::string lengthText(Tick length, TimeSig ts) {
     double bars = double(length) / double(ticksPerBar(ts));
@@ -51,13 +50,13 @@ class InstanceEndGesture : public DragGesture {
 
     void update(rack::math::Vec pos, Modifiers mods) override {
         double tick = ruler.viewport.time.xToTick(pos.x);
-        end = std::max(1.0, snapped(tick, ruler.snapStep(), mods.alt));
+        end = std::max(1.0, ruler.snapped(tick, mods.alt));
         ruler.source.previewInstanceEnd(end);
     }
     void commit() override { ruler.source.setInstanceEnd(end); }
     void cancel() override { ruler.source.previewInstanceEnd(NAN); }
     std::string readout() const override {
-        return "Ends " + timeline::positionText(end, ruler.source.timeSig()) + " on the timeline";
+        return "Ends " + timeline::positionText(end, ruler.source.meter()) + " on the timeline";
     }
     CursorShape cursor() const override { return CursorShape::ResizeH; }
     bool autoScrollX() const override { return true; }
@@ -130,8 +129,8 @@ class LoopGesture : public DragGesture {
         Tick a = start, b = end;
         switch (mode) {
         case Mode::Create: {
-            Tick t0 = Tick(snapped(pressTick, step, mods.alt));
-            Tick t1 = Tick(snapped(tick, step, mods.alt));
+            Tick t0 = Tick(ruler.snapped(pressTick, mods.alt));
+            Tick t1 = Tick(ruler.snapped(tick, mods.alt));
             a = std::max<Tick>(0, std::min(t0, t1));
             b = std::max(t0, t1);
             if (b <= a)
@@ -139,17 +138,18 @@ class LoopGesture : public DragGesture {
             break;
         }
         case Mode::Move: {
-            Tick delta = Tick(snapped(tick - pressTick, step, mods.alt));
+            // The loop's start lands on a line; its length stays.
+            Tick delta = Tick(ruler.snapped(double(start) + tick - pressTick, mods.alt)) - start;
             delta = std::max(delta, -start);
             a = start + delta;
             b = end + delta;
             break;
         }
         case Mode::ResizeStart:
-            a = std::clamp<Tick>(Tick(snapped(tick, step, mods.alt)), 0, end - 1);
+            a = std::clamp<Tick>(Tick(ruler.snapped(tick, mods.alt)), 0, end - 1);
             break;
         case Mode::ResizeEnd:
-            b = std::max<Tick>(Tick(snapped(tick, step, mods.alt)), start + 1);
+            b = std::max<Tick>(Tick(ruler.snapped(tick, mods.alt)), start + 1);
             break;
         }
         ruler.loopPreview = std::make_pair(a, b);
@@ -165,10 +165,10 @@ class LoopGesture : public DragGesture {
     std::string readout() const override {
         if (!ruler.loopPreview)
             return {};
-        TimeSig ts = ruler.source.timeSig();
+        Meter meter = ruler.source.meter();
         auto [a, b] = *ruler.loopPreview;
-        return "Loop " + timeline::positionText(double(a), ts) + " – " + timeline::positionText(double(b), ts) + "  (" +
-               lengthText(b - a, ts) + ")";
+        return "Loop " + timeline::positionText(double(a), meter) + " – " + timeline::positionText(double(b), meter) +
+               "  (" + lengthText(b - a, meter.at(a)) + ")";
     }
     CursorShape cursor() const override { return mode == Mode::Move ? CursorShape::Move : CursorShape::ResizeH; }
     bool autoScrollX() const override { return true; }
@@ -192,7 +192,7 @@ class MarkerGesture : public DragGesture {
         if (!moved)
             return;
         std::vector<Marker> m = original;
-        double tick = snapped(ruler.viewport.time.xToTick(pos.x), ruler.snapStep(), mods.alt);
+        double tick = ruler.snapped(ruler.viewport.time.xToTick(pos.x), mods.alt);
         m[size_t(index)].position = std::max<Tick>(0, Tick(tick));
         ruler.markersPreview = m;
     }
@@ -210,7 +210,7 @@ class MarkerGesture : public DragGesture {
     std::string readout() const override {
         if (!ruler.markersPreview)
             return {};
-        return timeline::positionText(double((*ruler.markersPreview)[size_t(index)].position), ruler.source.timeSig());
+        return timeline::positionText(double((*ruler.markersPreview)[size_t(index)].position), ruler.source.meter());
     }
     CursorShape cursor() const override { return moved ? CursorShape::ResizeH : CursorShape::Hand; }
     bool autoScrollX() const override { return moved; }
@@ -221,6 +221,85 @@ class MarkerGesture : public DragGesture {
     int index;
     rack::math::Vec press;
     bool moved = false;
+};
+
+/// A press on a time signature chip. Up or down changes the number pressed, like the top bar's time signature;
+/// sideways moves the change to another bar line (not the song's own, which always starts at bar 1). One undo step on
+/// release; a click without movement does nothing.
+class MeterGesture : public DragGesture {
+  public:
+    MeterGesture(Ruler& ruler, int change, MeterPart part, rack::math::Vec press)
+        : ruler(ruler), original(ruler.source.meter()), change(change), part(part), press(press) {
+        changes = changesOf(original);
+        Tick from = change < 0 ? 0 : changes[size_t(change)].at;
+        startSig = original.at(from);
+        at = from;
+    }
+
+    void update(rack::math::Vec pos, Modifiers mods) override {
+        rack::math::Vec d = pos.minus(press);
+        if (mode == Mode::None && d.norm() > kClickSlopPx)
+            mode = std::fabs(d.y) >= std::fabs(d.x) || change < 0 ? Mode::Value : Mode::Move;
+        if (mode == Mode::Value) {
+            sig = meterDragged(startSig, part, -d.y);
+            ruler.meterPreview = ruler.withMeterAt(original, at, sig);
+            return;
+        }
+        if (mode != Mode::Move)
+            return;
+        std::vector<MeterChange> rest = changes;
+        MeterChange dragged = rest[size_t(change)];
+        rest.erase(rest.begin() + change);
+        // Onto the nearest bar line of the bars without this change, never onto the first.
+        Meter without(original.base(), rest);
+        Tick tick = Tick(std::llround(ruler.viewport.time.xToTick(pos.x)));
+        Tick a = without.barLineAtOrBefore(tick), b = without.nextBarLine(a);
+        dragged.at = std::max(tick - a < b - tick ? a : b, without.barStart(1));
+        rest.push_back(dragged);
+        std::stable_sort(rest.begin(), rest.end(),
+                         [](const MeterChange& x, const MeterChange& y) { return x.at < y.at; });
+        ruler.meterPreview = Meter(original.base(), rest);
+        movedTo = dragged.at;
+    }
+    void commit() override {
+        std::optional<Meter> m = ruler.meterPreview;
+        ruler.meterPreview.reset();
+        if (mode == Mode::Value && sig != startSig)
+            ruler.setMeterAt(at, sig);
+        else if (mode == Mode::Move && m)
+            ruler.source.setMeter(m->base(), changesOf(*m), "Move time signature change");
+    }
+    void cancel() override { ruler.meterPreview.reset(); }
+    std::string readout() const override {
+        if (mode == Mode::Value)
+            return meterText(sig);
+        if (mode == Mode::Move && ruler.meterPreview)
+            return "Bar " + std::to_string(ruler.meterPreview->barIndex(movedTo) + 1);
+        return {};
+    }
+    CursorShape cursor() const override { return mode == Mode::Move ? CursorShape::ResizeH : CursorShape::ResizeV; }
+    bool autoScrollX() const override { return mode == Mode::Move; }
+
+  private:
+    enum class Mode { None, Value, Move };
+    /// The changes a meter was built from, in order.
+    static std::vector<MeterChange> changesOf(const Meter& m) {
+        std::vector<MeterChange> out;
+        for (size_t i = 1; i < m.all().size(); i++)
+            out.push_back({m.all()[i].start, m.all()[i].sig});
+        return out;
+    }
+    Ruler& ruler;
+    Meter original;
+    std::vector<MeterChange> changes;
+    int change;
+    MeterPart part;
+    rack::math::Vec press;
+    Mode mode = Mode::None;
+    Tick at = 0;      // where the pressed signature starts
+    TimeSig startSig; // and what it was
+    TimeSig sig;      // what a drag up or down makes it
+    Tick movedTo = 0;
 };
 
 /// The minimap: drag the window to scroll, drag its edges to zoom, press elsewhere to jump there.
@@ -281,7 +360,7 @@ class RulerTimeGesture : public DragGesture {
         if (zooming || !ruler.source.canSeek())
             return;
         double tick = ruler.viewport.time.xToTick(press.x);
-        ruler.source.seek(std::max(0.0, snapped(tick, ruler.snapStep(), free)), false);
+        ruler.source.seek(std::max(0.0, ruler.snapped(tick, free)), false);
     }
     void cancel() override {
         if (zooming)
@@ -317,6 +396,13 @@ float Ruler::loopRow(TimelineSource& source, const Strips& s) {
 }
 
 Tick Ruler::snapStep() { return gridSpacing(viewport.time.pxPerTick(), source.timeSig()).line; }
+
+double Ruler::snapped(double tick, bool free) {
+    if (free)
+        return tick;
+    SnapSetting zoom; // the ruler snaps to the lines the zoom shows
+    return double(TimeGrid(zoom, viewport.time.pxPerTick(), source.meter()).snap(tick));
+}
 
 Ruler::Zone Ruler::zoneAt(float y) {
     if (y < segmentsBottom())
@@ -391,6 +477,8 @@ std::unique_ptr<DragGesture> Ruler::startGesture(rack::math::Vec pos, int button
         return std::make_unique<LoopGesture>(*this, mode, t.xToTick(pos.x));
     }
     case Zone::Time:
+        if (const MeterChip* chip = meterChipAt(pos))
+            return std::make_unique<MeterGesture>(*this, chip->change, chip->partAt(pos.x), pos);
         return std::make_unique<RulerTimeGesture>(*this, pos);
     case Zone::Overview: {
         rack::math::Rect w = overviewWindow();
@@ -418,6 +506,11 @@ void Ruler::click(rack::math::Vec pos, int button, Modifiers mods) {
     }
     if (button != GLFW_MOUSE_BUTTON_RIGHT)
         return;
+    if (zoneAt(pos.y) == Zone::Time)
+        if (const MeterChip* chip = meterChipAt(pos); chip && chip->change >= 0) {
+            openMeterMenu(chip->change);
+            return;
+        }
     if (zoneAt(pos.y) == Zone::Markers) {
         std::vector<Marker> m = source.markers();
         if (int i = markerAt(m, pos.x); i >= 0) {
@@ -442,9 +535,9 @@ void Ruler::sectionAround(Tick at, Tick& start, Tick& end) {
 
 void Ruler::openRulerMenu(rack::math::Vec pos) {
     TimeAxis& t = viewport.time;
-    Tick at = std::max<Tick>(0, Tick(snapped(t.xToTick(pos.x), snapStep(), false)));
+    Tick at = std::max<Tick>(0, Tick(snapped(t.xToTick(pos.x), false)));
     rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel(timeline::positionText(double(at), source.timeSig())));
+    menu->addChild(rack::createMenuLabel(timeline::positionText(double(at), source.meter())));
     if (source.canSeek())
         menu->addChild(rack::createMenuItem("Play from here", "double-click in the time row",
                                             [this, at] { source.seek(double(at), true); }));
@@ -460,6 +553,13 @@ void Ruler::openRulerMenu(rack::math::Vec pos) {
                              [](const Marker& a, const Marker& b) { return a.position < b.position; });
             source.setMarkers(std::move(m), "Add marker");
         }));
+    if (source.hasMeterChanges()) {
+        Meter meter = source.meter();
+        Tick bar = meter.barLineAtOrBefore(at);
+        std::string label =
+            bar <= 0 ? "Time signature…" : "Time signature from bar " + std::to_string(meter.barIndex(bar) + 1) + "…";
+        menu->addChild(rack::createMenuItem(label, meterText(meter.at(bar)), [this, bar] { startMeterTyping(bar); }));
+    }
     // The loop is set by playheads or a drum clip's lanes in some views; then it is shown, not set here.
     bool fixed = loopByPlayheads() || source.loopLocked();
     menu->addChild(new rack::ui::MenuSeparator);
@@ -558,7 +658,7 @@ void Ruler::doubleClick(rack::math::Vec pos, Modifiers mods) {
         }
         Marker marker;
         marker.id = source.newMarkerId();
-        marker.position = std::max<Tick>(0, Tick(snapped(t.xToTick(pos.x), snapStep(), mods.alt)));
+        marker.position = std::max<Tick>(0, Tick(snapped(t.xToTick(pos.x), mods.alt)));
         marker.name = "Marker " + std::to_string(m.size() + 1);
         m.push_back(marker);
         std::stable_sort(m.begin(), m.end(), [](const Marker& a, const Marker& b) { return a.position < b.position; });
@@ -570,8 +670,12 @@ void Ruler::doubleClick(rack::math::Vec pos, Modifiers mods) {
             source.toggleLoop();
         break;
     case Zone::Time:
+        if (const MeterChip* chip = meterChipAt(pos)) {
+            startMeterTyping(chip->at);
+            return;
+        }
         if (source.canSeek())
-            source.seek(std::max(0.0, snapped(t.xToTick(pos.x), snapStep(), mods.alt)), true);
+            source.seek(std::max(0.0, snapped(t.xToTick(pos.x), mods.alt)), true);
         break;
     case Zone::Overview: {
         TimeAxis copy = t;
@@ -590,7 +694,11 @@ CursorShape Ruler::hoverCursor(rack::math::Vec pos, Modifiers mods) {
                         pos.x >= float(t.tickToX(double(source.loopStart()))) &&
                         pos.x <= float(t.tickToX(double(source.loopEnd())));
     bool onSegment = zoneAt(pos.y) == Zone::Segments && segmentGrabAt(pos.x, nullptr) != SegmentGrab::None;
-    Tip want = onLockedLoop ? Tip::LockedLoop : onSegment ? Tip::Segment : Tip::None;
+    const MeterChip* chip = zoneAt(pos.y) == Zone::Time ? meterChipAt(pos) : nullptr;
+    meterHover.reset();
+    if (chip)
+        meterHover = std::make_pair(chip->at, chip->partAt(pos.x));
+    Tip want = onLockedLoop ? Tip::LockedLoop : onSegment ? Tip::Segment : chip ? Tip::Meter : Tip::None;
     if (want != tipOn) {
         tipOn = want;
         tip.leave();
@@ -599,9 +707,15 @@ CursorShape Ruler::hoverCursor(rack::math::Vec pos, Modifiers mods) {
                         ": set by the lane lengths. It runs until every lane lines up again");
         else if (tipOn == Tip::Segment)
             tip.setText("Where this playhead plays: drag it, or a grip. Right-click to move or resize it in time");
+        else if (tipOn == Tip::Meter)
+            tip.setText(chip->change < 0
+                            ? std::string(kMeterTip)
+                            : std::string(kMeterTip) + ". Drag sideways to move it; right-click to remove");
         if (tipOn != Tip::None)
             tip.enter();
     }
+    if (chip)
+        return CursorShape::ResizeV;
     switch (zoneAt(pos.y)) {
     case Zone::Markers:
         return markerAt(source.markers(), pos.x) >= 0 ? CursorShape::Hand : CursorShape::Arrow;
@@ -641,11 +755,21 @@ void Ruler::step() {
 
 void Ruler::onLeave(const LeaveEvent& e) {
     tipOn = Tip::None;
+    meterHover.reset();
     tip.leave();
     InteractiveView::onLeave(e);
 }
 
 void Ruler::wheel(rack::math::Vec pos, rack::math::Vec delta, Modifiers mods) {
+    // On a time signature chip the wheel steps the number under it, as on the top bar.
+    if (zoneAt(pos.y) == Zone::Time && delta.y != 0)
+        if (const MeterChip* chip = meterChipAt(pos)) {
+            TimeSig next =
+                meterDragged(chip->sig, chip->partAt(pos.x), delta.y > 0 ? kMeterPxPerStep : -kMeterPxPerStep);
+            if (next != chip->sig)
+                setMeterAt(chip->at, next);
+            return;
+        }
     ctx.touchNavigation();
     viewport.time.scrollByPx(-delta.x);
     if (delta.y != 0)
@@ -831,31 +955,142 @@ rack::math::Rect Ruler::instanceTag() {
 void Ruler::drawTimeLabels(NVGcontext* vg) {
     const theme::Palette& c = theme::colors();
     TimeAxis& t = viewport.time;
-    TimeSig ts = source.timeSig();
-    GridSpacing g = gridSpacing(t.pxPerTick(), ts);
+    Meter meter = meterPreview ? *meterPreview : source.meter();
     float top = loopBottom();
     float h = strips().time;
+    double left = t.left(), right = t.right();
+
+    // Each stretch of one signature counts its own lines from where it starts.
+    auto eachLine = [&](bool labels, const std::function<void(Tick, Tick)>& f) {
+        for (const Meter::Section& s : meter.all()) {
+            Tick origin = std::max<Tick>(s.start, 0);
+            double end = s.end == Meter::kNever ? INFINITY : double(s.end);
+            if (end < left || double(origin) > right)
+                continue;
+            GridSpacing g = gridSpacing(t.pxPerTick(), s.sig);
+            Tick step = labels ? g.label : g.line;
+            Tick first = origin + std::max<Tick>(0, Tick(std::floor((left - double(origin)) / double(step)))) * step;
+            for (Tick tick = first; double(tick) <= right && double(tick) < end; tick += step)
+                f(tick, step);
+        }
+    };
 
     nvgBeginPath(vg);
-    Tick first = Tick(std::floor(t.left() / double(g.line))) * g.line;
-    for (Tick tick = first; tick <= t.right(); tick += g.line) {
+    eachLine(false, [&](Tick tick, Tick) {
         float x = std::round(float(t.tickToX(double(tick)))) + 0.5f;
-        float len = lineStrength(tick, ts) == LineStrength::Bar    ? h
-                    : lineStrength(tick, ts) == LineStrength::Beat ? h * 0.45f
-                                                                   : h * 0.25f;
+        float len = meter.isBarLine(tick) ? h : meter.isBeatLine(tick) ? h * 0.45f : h * 0.25f;
         nvgMoveTo(vg, x, top + h - len);
         nvgLineTo(vg, x, top + h);
-    }
+    });
     nvgStrokeColor(vg, c.line2);
     nvgStrokeWidth(vg, 1);
     nvgStroke(vg);
 
     draw::TextStyle label{theme::fonts::ui(), theme::metrics::kTextRuler, c.text1, NVG_ALIGN_LEFT | NVG_ALIGN_TOP};
-    Tick firstLabel = Tick(std::floor(t.left() / double(g.label))) * g.label;
-    for (Tick tick = firstLabel; tick <= t.right(); tick += g.label) {
+    eachLine(true, [&](Tick tick, Tick step) {
         float x = float(t.tickToX(double(tick)));
-        draw::text(vg, label, x + 3, top + 2, timeline::positionLabel(tick, g.label, ts));
+        draw::text(vg, label, x + 3, top + 2, timeline::positionLabel(tick, step, meter));
+    });
+
+    // The signature chips, right of the bar number where each signature starts.
+    meterChips.clear();
+    if (!source.hasMeterChanges() || !meter.changes())
+        return;
+    draw::TextStyle chipText{theme::fonts::ui(), theme::metrics::kTextRuler, c.text0, NVG_ALIGN_LEFT | NVG_ALIGN_TOP};
+    float lastRight = -INFINITY;
+    const std::vector<Meter::Section>& sections = meter.all();
+    for (size_t i = 0; i < sections.size(); i++) {
+        Tick at = std::max<Tick>(sections[i].start, 0);
+        float x = float(t.tickToX(double(at)));
+        std::string beats = std::to_string(sections[i].sig.num), unit = std::to_string(sections[i].sig.den);
+        float bar = draw::textWidth(vg, label, std::to_string(meter.barIndex(at) + 1));
+        float wb = draw::textWidth(vg, chipText, beats), ws = draw::textWidth(vg, chipText, "/");
+        float w = wb + ws + draw::textWidth(vg, chipText, unit) + 6;
+        rack::math::Rect r(x + 3 + bar + 3, top + 1, w, std::min(h - 2, 12.f));
+        if (r.getRight() < 0 || r.pos.x > box.size.x || r.pos.x < lastRight + 2)
+            continue;
+        lastRight = r.getRight();
+        float split = r.pos.x + 3 + wb + ws / 2;
+        draw::roundedRect(vg, r, 2, c.bg2);
+        draw::roundedRectStroke(vg, r.shrink(rack::math::Vec(0.5f, 0.5f)), 2, c.line2, 1);
+        // The number under the pointer is lit: it is the one a drag or the wheel changes.
+        MeterPart lit = meterHover && meterHover->first == at ? meterHover->second : MeterPart::None;
+        draw::TextStyle beatsText = chipText, unitText = chipText;
+        (lit == MeterPart::Beats ? beatsText : unitText).color = lit == MeterPart::None ? c.text0 : c.accent;
+        draw::text(vg, beatsText, r.pos.x + 3, r.pos.y + 1, beats);
+        draw::text(vg, {chipText.font, chipText.size, c.text2, chipText.align}, r.pos.x + 3 + wb, r.pos.y + 1, "/");
+        draw::text(vg, unitText, r.pos.x + 3 + wb + ws, r.pos.y + 1, unit);
+        meterChips.push_back({int(i) - 1, at, sections[i].sig, r, split});
     }
+}
+
+const Ruler::MeterChip* Ruler::meterChipAt(rack::math::Vec pos) const {
+    for (const MeterChip& chip : meterChips)
+        if (chip.rect.grow(rack::math::Vec(2, 2)).contains(pos))
+            return &chip;
+    return nullptr;
+}
+
+Meter Ruler::withMeterAt(const Meter& now, Tick at, TimeSig sig) const {
+    TimeSig first = now.base();
+    std::vector<MeterChange> changes;
+    for (size_t i = 1; i < now.all().size(); i++)
+        changes.push_back({now.all()[i].start, now.all()[i].sig});
+    if (at <= 0) {
+        first = sig;
+    } else {
+        changes.erase(std::remove_if(changes.begin(), changes.end(), [at](const MeterChange& m) { return m.at == at; }),
+                      changes.end());
+        changes.push_back({at, sig});
+        std::stable_sort(changes.begin(), changes.end(),
+                         [](const MeterChange& a, const MeterChange& b) { return a.at < b.at; });
+    }
+    return Meter(first, changes);
+}
+
+void Ruler::setMeterAt(Tick at, TimeSig sig) {
+    Meter now = source.meter();
+    Meter next = withMeterAt(now, at, sig);
+    std::vector<MeterChange> changes;
+    for (size_t i = 1; i < next.all().size(); i++)
+        changes.push_back({next.all()[i].start, next.all()[i].sig});
+    std::string bar = at <= 0 ? "" : " from bar " + std::to_string(now.barIndex(at) + 1);
+    source.setMeter(next.base(), std::move(changes), "Set time signature to " + meterText(sig) + bar);
+}
+
+void Ruler::startMeterTyping(Tick at) {
+    Meter meter = source.meter();
+    Tick bar = meter.barLineAtOrBefore(at);
+    TimeSig now = meter.at(bar);
+    rack::ui::Menu* menu = rack::createMenu();
+    menu->addChild(rack::createMenuLabel(bar <= 0 ? "Time signature (e.g. 7/8)"
+                                                  : "Time signature from bar " +
+                                                        std::to_string(meter.barIndex(bar) + 1) + " (e.g. 7/8)"));
+    auto* field = new MenuTextField(meterText(now), [this, bar, now](const std::string& text) {
+        applyTypedMeter(ctx, text, now, [this, bar](TimeSig ts) { setMeterAt(bar, ts); });
+    });
+    menu->addChild(field);
+    APP->event->setSelectedWidget(field);
+}
+
+void Ruler::openMeterMenu(int change) {
+    Meter meter = source.meter();
+    if (change + 1 >= int(meter.all().size()))
+        return;
+    const Meter::Section& s = meter.all()[size_t(change + 1)];
+    Tick at = std::max<Tick>(s.start, 0);
+    rack::ui::Menu* menu = rack::createMenu();
+    menu->addChild(rack::createMenuLabel(meterText(s.sig) + " from bar " + std::to_string(meter.barIndex(at) + 1)));
+    menu->addChild(
+        rack::createMenuItem("Type a time signature…", "double-click", [this, at] { startMeterTyping(at); }));
+    menu->addChild(rack::createMenuItem("Remove this change", "", [this, at] {
+        Meter now = source.meter();
+        std::vector<MeterChange> changes;
+        for (size_t i = 1; i < now.all().size(); i++)
+            if (now.all()[i].start != at)
+                changes.push_back({now.all()[i].start, now.all()[i].sig});
+        source.setMeter(now.base(), std::move(changes), "Remove time signature change");
+    }));
 }
 
 void Ruler::drawOverview(NVGcontext* vg) {

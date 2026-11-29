@@ -1,5 +1,8 @@
 #include "TransportBar.hpp"
 
+#include "../../model/TempoMap.hpp"
+#include "../editing/TrackActions.hpp"
+
 #include "../editing/ClipControlMenu.hpp"
 #include "../../module/TesseraModule.hpp"
 #include "../Theme.hpp"
@@ -12,6 +15,7 @@
 #include "../widgets/EditTools.hpp"
 #include "../widgets/HoverTooltip.hpp"
 #include "../widgets/MenuTextField.hpp"
+#include "../widgets/MeterField.hpp"
 #include "../widgets/ToolButton.hpp"
 #include "SlotDraw.hpp"
 #include "TimelineDraw.hpp"
@@ -51,7 +55,7 @@ struct Spacer : rack::widget::Widget {
 /// Tempo readout you drag up or down to change. One undo step per drag.
 class BpmField : public rack::widget::OpaqueWidget {
   public:
-    explicit BpmField(EditorContext& ctx) : ctx(ctx), tip("Tempo: drag up or down (Shift: fine)") {}
+    explicit BpmField(EditorContext& ctx) : ctx(ctx), tip("Tempo: drag up or down (Shift: fine). Right-click for the tempo lane") {}
 
     void draw(const DrawArgs& args) override {
         const theme::Palette& c = theme::colors();
@@ -62,8 +66,11 @@ class BpmField : public rack::widget::OpaqueWidget {
         draw::roundedRect(args.vg, rack::math::Rect(rack::math::Vec(), box.size), theme::metrics::kRadiusControl, bg);
         char text[24];
         // With a clock patched the tempo is the clock's ("EXT 120.3") and can't be dragged.
+        // With the tempo lane playing it shows the tempo the lane makes; a drag still turns the knob under it.
         if (m->externalClock())
             snprintf(text, sizeof(text), "EXT %.1f", m->tempo());
+        else if (m->tempoFromLane())
+            snprintf(text, sizeof(text), "%.2f", m->tempo());
         else
             snprintf(text, sizeof(text), "%.2f", m->params[TesseraModule::BPM_PARAM].getValue());
         draw::TextStyle value{theme::fonts::mono(), 15, m->externalClock() ? c.accent : c.text0,
@@ -89,6 +96,14 @@ class BpmField : public rack::widget::OpaqueWidget {
         OpaqueWidget::onHover(e);
         ctx.cursor = CursorShape::ResizeV;
     }
+    void onButton(const ButtonEvent& e) override {
+        if (e.action == GLFW_PRESS && e.button == GLFW_MOUSE_BUTTON_RIGHT) {
+            e.consume(this);
+            openMenu();
+            return;
+        }
+        OpaqueWidget::onButton(e);
+    }
     void onDragStart(const DragStartEvent& e) override {
         if (TesseraModule* m = ctx.module(); m && !m->externalClock()) {
             dragging = true;
@@ -112,6 +127,25 @@ class BpmField : public rack::widget::OpaqueWidget {
     }
 
   private:
+    /// The right-click menu: the knob's own tempo, and the tempo lane.
+    void openMenu() {
+        TesseraModule* m = ctx.module();
+        if (!m)
+            return;
+        EditorContext* c = &ctx;
+        rack::ui::Menu* menu = rack::createMenu();
+        char knob[48];
+        snprintf(knob, sizeof(knob), "TEMPO knob: %.2f BPM", double(m->params[TesseraModule::BPM_PARAM].getValue()));
+        menu->addChild(rack::createMenuLabel(knob));
+        const AutomationEnvelope* lane = tempoLane(m->song());
+        menu->addChild(rack::createMenuItem(lane ? "Show the tempo lane" : "Draw tempo changes (tempo lane)", "",
+                                            [c] { trackActions::automateTempo(*c); }));
+        if (lane)
+            menu->addChild(rack::createMenuLabel(m->externalClock() ? "The clock sets the tempo: the lane waits"
+                                                 : lane->mute      ? "The tempo lane is muted"
+                                                                   : "The lane plays while the timeline plays"));
+    }
+
     EditorContext& ctx;
     HoverTooltip tip;
     bool hovered = false;
@@ -223,8 +257,6 @@ constexpr int kSwingPicks[] = {50, 54, 58, 62, 66, 70, 75};
 
 /// A swing amount (0..1) as the percent people know it.
 int swingPercent(float swing) { return int(std::lround(50 + 25 * swing)); }
-constexpr int kMaxBeatsShown = 16;
-const int kBeatUnits[] = {2, 4, 8, 16};
 
 } // namespace
 
@@ -296,34 +328,28 @@ TransportBar::TransportBar(EditorContext& ctx, std::function<void()> onClose) : 
     left.push_back(bpm);
     left.push_back(new Spacer(kGap));
 
-    // The time signature and swing: set once per song, so one chip with a menu.
-    auto meter = options(Icon::None, "4/4", "Time signature and swing", [c] {
+    // The time signature: two numbers to drag, scroll or type, like the tempo beside it. No menu (DECISIONS §208).
+    auto* meter = new MeterField(
+        ctx,
+        [c]() -> std::optional<TimeSig> {
+            if (TesseraModule* m = c->module())
+                return m->song().timeSig;
+            return std::nullopt;
+        },
+        [c](TimeSig ts) {
+            if (TesseraModule* mod = c->module())
+                mod->perform(setSongField(mod->song(), &Song::timeSig, ts, "Set time signature to " + meterText(ts)));
+        });
+    meter->box.size = rack::math::Vec(56, kButton);
+    left.push_back(meter);
+    left.push_back(new Spacer(kGap));
+
+    // Swing has its own chip: it is a separate idea from the time signature.
+    auto swing = options(Icon::None, "Swing off", "Swing: how late the off-beats play", [c] {
         TesseraModule* m = c->module();
         if (!m)
             return;
         rack::ui::Menu* menu = rack::createMenu();
-        // Beats and the beat's length are picked on their own, so any meter (7/8, 11/16, 5/2) is two clicks away.
-        TimeSig now = m->song().timeSig;
-        auto setTo = [c](TimeSig ts) {
-            if (TesseraModule* mod = c->module())
-                mod->perform(setSongField(mod->song(), &Song::timeSig, ts,
-                                          "Set time signature to " + std::to_string(ts.num) + "/" +
-                                              std::to_string(ts.den)));
-        };
-        menu->addChild(rack::createMenuLabel("Time signature"));
-        menu->addChild(rack::createSubmenuItem("Beats per bar", std::to_string(now.num), [now, setTo](rack::ui::Menu* sub) {
-            for (int n = 1; n <= kMaxBeatsShown; n++)
-                sub->addChild(rack::createCheckMenuItem(
-                    std::to_string(n), "", [now, n] { return now.num == n; }, [now, n, setTo] { setTo({n, now.den}); }));
-        }));
-        menu->addChild(
-            rack::createSubmenuItem("Beat unit", "1/" + std::to_string(now.den), [now, setTo](rack::ui::Menu* sub) {
-                for (int d : kBeatUnits)
-                    sub->addChild(rack::createCheckMenuItem(
-                        "1/" + std::to_string(d), "", [now, d] { return now.den == d; },
-                        [now, d, setTo] { setTo({now.num, d}); }));
-            }));
-        menu->addChild(new rack::ui::MenuSeparator);
         menu->addChild(rack::createMenuLabel("Swing: 50% straight, 66% triplet feel, 75% hardest"));
         auto setSwing = [c](int percent) {
             percent = std::clamp(percent, 50, 75);
@@ -376,9 +402,30 @@ TransportBar::TransportBar(EditorContext& ctx, std::function<void()> onClose) : 
         menu->addChild(rack::createBoolPtrMenuItem("Show swing in the editor", "ticks on moved notes, swung grid",
                                                    &c->state().showSwing));
     });
-    meter.caret = true;
-    timeSigButton = button(meter, 56);
-    left.push_back(timeSigButton);
+    swing.caret = true;
+    swingButton = button(swing, 80);
+    left.push_back(swingButton);
+
+    // The song's key and the timeline's grid sit with the song's other settings, where they are easy to find. The
+    // piano roll keeps its own grid, and its key chip shows the key of the clip being edited.
+    left.push_back(new Spacer(kGap));
+    auto key = options(Icon::None, "No key",
+                       "The song's key: the piano roll, devices that follow the song key and playheads use it. A clip "
+                       "can have its own (in the piano roll)",
+                       [c] { keyActions::openKeyPicker(*c, std::nullopt, false); });
+    key.caret = true;
+    key.leftAligned = true;
+    keyButton = button(key, 80);
+    left.push_back(keyButton);
+    left.push_back(new Spacer(kGroupGap));
+    auto snap = options(Icon::None, "Snap Adaptive",
+                        "The timeline's grid: where clips, the loop and lane points land. The notes have their own. "
+                        "Alt bypasses it while dragging",
+                        [c] { openSnapMenu(c, Pane::Top); });
+    snap.caret = true;
+    snap.leftAligned = true;
+    snapButton = button(snap, 110);
+    left.push_back(snapButton);
 
     right.push_back(button(options(Icon::Close, "", withShortcut("Close editor", Action::Close), onClose)));
 
@@ -413,7 +460,7 @@ TransportBar::TransportBar(EditorContext& ctx, std::function<void()> onClose) : 
     ToolButton* undoButton = button(undo);
     right.push_back(undoButton);
     // What gives way first when the window is narrow. Undo and redo stay on Ctrl/Cmd+Z.
-    collapsible = {undoButton, redoButton};
+    collapsible = {undoButton, redoButton, snapButton, keyButton};
 
     for (rack::widget::Widget* w : left)
         addChild(w);
@@ -457,15 +504,19 @@ void TransportBar::layout() {
 void TransportBar::step() {
     // Buttons whose text follows state: time signature, follow mode and the top view.
     if (TesseraModule* m = ctx.module()) {
-        TimeSig ts = m->song().timeSig;
-        std::string meter = std::to_string(ts.num) + "/" + std::to_string(ts.den);
-        float swing = m->song().swing;
-        if (swing > 0.005f)
-            meter += "  ·  swing " + std::to_string(swingPercent(swing)) + "%" +
-                     (m->song().swingStep == kPpq / 2 ? " 1/8" : "");
-        timeSigButton->setText(meter);
-        timeSigButton->box.size.x = swing <= 0.005f ? 56 : m->song().swingStep == kPpq / 2 ? 150 : 132;
         nameButton->setText(m->instanceName());
+        draw::TextStyle chip{theme::fonts::uiStrong(), theme::metrics::kTextUi, nvgRGB(0, 0, 0), NVG_ALIGN_LEFT};
+        auto fit = [&chip](ToolButton* b, const std::string& text) {
+            b->setText(text);
+            b->box.size.x = draw::textWidth(APP->window->vg, chip, text) + 25;
+        };
+        float swing = m->song().swing;
+        fit(swingButton, swing <= 0.005f ? "Swing off"
+                                         : "Swing " + std::to_string(swingPercent(swing)) + "%" +
+                                               (m->song().swingStep == kPpq / 2 ? " 1/8" : ""));
+        std::string key = keyActions::keyLabel(m->song(), m->song().scale);
+        fit(keyButton, key == "No key" ? key : "Key " + key);
+        fit(snapButton, "Snap " + snapLabel(ctx.state().songSnap));
     }
     layout();
     Widget::step();
@@ -489,7 +540,7 @@ void TransportBar::draw(const DrawArgs& args) {
         draw::TextStyle pos{theme::fonts::mono(), 15, m->playing() ? c.text0 : c.text1,
                             NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE};
         draw::text(vg, pos, slot.getCenter().x, box.size.y / 2,
-                   timeline::positionText(m->playheadTicks(), m->song().timeSig));
+                   timeline::positionText(m->playheadTicks(), m->song().meter()));
     }
     Widget::draw(args);
 }

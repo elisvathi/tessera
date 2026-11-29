@@ -3,6 +3,7 @@
 #include "Commands.hpp"
 #include "Recording.hpp"
 #include "Song.hpp"
+#include "TempoMap.hpp"
 #include "TrackCommands.hpp"
 
 #include <cstdint>
@@ -28,6 +29,8 @@ struct Imported {
     std::vector<Part> parts;        // only the ones with notes, in file order
     std::optional<double> tempo;    // the first tempo in the file, in BPM
     std::optional<TimeSig> timeSig; // the first time signature
+    std::vector<TempoPoint> tempos;  // every tempo change, in time order (steps)
+    std::vector<MeterChange> meters; // every time signature, in time order
 };
 
 /// Reads a file's notes. False when the bytes are not a Standard MIDI File Tessera can place on a beat grid (SMPTE

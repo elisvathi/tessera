@@ -59,15 +59,26 @@ MidiControl controlOf(const MidiEvent& e) {
     }
 }
 
-/// A drum lane for each pitch the part uses: General MIDI names where the kit knows the pitch, in the kit's order,
-/// then the others by pitch. At most kMaxDrumLanes; notes past that have no lane and stay silent.
+/// A drum lane for each pitch the part uses. The kit that has lanes for the most of them gives their names, order and
+/// choke groups ("Acoustic 16" on a tie, since drum grooves are mostly played on a kit); the other pitches follow by
+/// pitch, with their General MIDI names. At most kMaxDrumLanes; notes past that have no lane and stay silent.
 std::vector<DrumLane> lanesFor(const Part& part) {
     std::vector<int> used;
     for (const Note& n : part.notes)
         if (std::find(used.begin(), used.end(), int(n.pitch)) == used.end())
             used.push_back(n.pitch);
+    auto covered = [&used](DrumKitPreset preset) {
+        int count = 0;
+        for (const DrumLane& l : drumKit(preset))
+            count += std::find(used.begin(), used.end(), int(l.pitch)) != used.end();
+        return count;
+    };
+    DrumKitPreset best = DrumKitPreset::Acoustic16;
+    for (DrumKitPreset preset : kDrumKits)
+        if (covered(preset) > covered(best))
+            best = preset;
     std::vector<DrumLane> lanes;
-    for (const DrumLane& known : drumKit(DrumKitPreset::Gm16)) {
+    for (const DrumLane& known : drumKit(best)) {
         auto it = std::find(used.begin(), used.end(), int(known.pitch));
         if (it != used.end()) {
             lanes.push_back(known);
@@ -77,14 +88,19 @@ std::vector<DrumLane> lanesFor(const Part& part) {
     std::sort(used.begin(), used.end());
     for (int pitch : used) {
         DrumLane lane;
-        lane.name = "Note " + std::to_string(pitch);
+        const char* name = gmDrumName(pitch);
+        lane.name = name ? name : "Note " + std::to_string(pitch);
         lane.pitch = int8_t(pitch);
+        if (pitch == 42 || pitch == 44 || pitch == 46)
+            lane.chokeGroup = 1;
         lanes.push_back(lane);
     }
     if (lanes.size() > size_t(kMaxDrumLanes))
         lanes.resize(size_t(kMaxDrumLanes));
-    for (size_t i = 0; i < lanes.size(); i++)
+    for (size_t i = 0; i < lanes.size(); i++) {
         lanes[i].outputIndex = int(i);
+        lanes[i].color = trackColorForIndex(int(i));
+    }
     return lanes;
 }
 
@@ -124,6 +140,14 @@ bool read(const std::vector<uint8_t>& bytes, Imported& out) {
                         tempoAt = e.tick;
                     }
                 }
+                if (type == smf::kTempo && size >= 3) {
+                    uint32_t micros = uint32_t(data[0]) << 16 | uint32_t(data[1]) << 8 | data[2];
+                    if (micros > 0)
+                        out.tempos.push_back(
+                            {ticks(e.tick), std::clamp(60e6 / double(micros), kMinTempo, kMaxTempo), true});
+                }
+                if (type == smf::kTimeSignature && size >= 2 && data[0] > 0 && data[1] <= 5)
+                    out.meters.push_back({ticks(e.tick), TimeSig{int(data[0]), 1 << data[1]}});
                 if (type == smf::kTimeSignature && size >= 2 && (!out.timeSig || e.tick < meterAt) && data[0] > 0 &&
                     data[1] <= 5) {
                     out.timeSig = TimeSig{int(data[0]), 1 << data[1]};
@@ -286,6 +310,27 @@ CommandPtr importTracks(const Song& song, const Imported& in, const NextId& next
     if (in.timeSig && *in.timeSig != song.timeSig)
         compound->add(
             std::make_unique<SetSongField<TimeSig>>("Set time signature", &Song::timeSig, song.timeSig, *in.timeSig));
+    // The file's later time signatures and tempos, when it has some: they replace the song's.
+    std::vector<MeterChange> meters = in.meters;
+    std::stable_sort(meters.begin(), meters.end(),
+                     [](const MeterChange& a, const MeterChange& b) { return a.at < b.at; });
+    normalizeMeterChanges(meters, timeSig);
+    if (!meters.empty() && meters != song.meterChanges)
+        compound->add(std::make_unique<SetSongField<std::vector<MeterChange>>>(
+            "Set time signature changes", &Song::meterChanges, song.meterChanges, meters));
+    std::vector<TempoPoint> tempos = in.tempos;
+    std::stable_sort(tempos.begin(), tempos.end(), [](const TempoPoint& a, const TempoPoint& b) { return a.t < b.t; });
+    AutomationEnvelope lane = tempoLaneOf(tempos, AutomationId(nextId()));
+    if (!lane.points.empty()) {
+        MasterChannel master = song.master;
+        auto& lanes = master.automation;
+        lanes.erase(std::remove_if(lanes.begin(), lanes.end(),
+                                   [](const AutomationEnvelope& l) { return l.drive == LaneDrive::Tempo; }),
+                    lanes.end());
+        lanes.push_back(lane);
+        compound->add(
+            std::make_unique<SetSongField<MasterChannel>>("Set tempo changes", &Song::master, song.master, master));
+    }
     int index = int(song.tracks.size());
     int count = std::min(room, int(in.parts.size()));
     for (int k = 0; k < count; k++) {

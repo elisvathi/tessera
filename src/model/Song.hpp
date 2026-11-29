@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Clip.hpp"
+#include "Meter.hpp"
 #include "ScaleRef.hpp"
 #include "Track.hpp"
 
@@ -62,7 +63,8 @@ struct Song {
     // 9: more Arpeggiator patterns.
     static constexpr int kSchemaVersion = 17;
 
-    TimeSig timeSig;
+    TimeSig timeSig;                      // from the song start; clips count their bars in it
+    std::vector<MeterChange> meterChanges; // later time signatures on the timeline, sorted
     float swing = 0;           // 0..1, shown as 50..75% (Swing.hpp)
     Tick swingStep = kPpq / 4; // the swung grid: a 1/16 or a 1/8
     ScaleRef scale;
@@ -127,12 +129,15 @@ struct Song {
     /// Whether any clip in the track's slots or on its timeline has a note: the track has something to play.
     bool hasNotes(const Track& track) const;
 
+    /// The timeline's bars: the time signature and its changes.
+    Meter meter() const { return Meter(timeSig, meterChanges); }
+
     bool anySolo() const;
     /// A track is heard when it isn't muted and either nothing is soloed or it is.
     bool isAudible(const Track& track) const;
 
     bool operator==(const Song& o) const {
-        return timeSig == o.timeSig && swing == o.swing && swingStep == o.swingStep && scale == o.scale &&
+        return timeSig == o.timeSig && meterChanges == o.meterChanges && swing == o.swing && swingStep == o.swingStep && scale == o.scale &&
                customScales == o.customScales && loopStart == o.loopStart && loopEnd == o.loopEnd && seed == o.seed &&
                launchQuantize == o.launchQuantize && tracks == o.tracks && groups == o.groups && scenes == o.scenes &&
                clips == o.clips && markers == o.markers && modulators == o.modulators &&

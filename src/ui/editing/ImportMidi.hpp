@@ -25,6 +25,10 @@ void chooseClip(EditorContext& ctx, const std::string& path, std::function<void(
 /// Asks for a file and puts its clip into an empty launcher slot.
 void toSlot(EditorContext& ctx, TrackId track, int slot);
 
+/// Asks for a file and puts its clip on the track's timeline, in the earliest empty space long enough for it
+/// (arrange::firstFreeBar), and says at which bar.
+void toTrack(EditorContext& ctx, TrackId track);
+
 /// Asks for a file and adds it as new tracks, with its tempo (its own undo step, when it differs) and time
 /// signature.
 void asTracks(TesseraModule* m, projectFile::Say say);

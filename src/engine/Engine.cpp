@@ -70,8 +70,26 @@ void Engine::setSampleRate(double sr) {
 }
 
 void Engine::setTempo(double newBpm) {
-    bpm = std::clamp(newBpm, kMinBpm, kMaxBpm);
+    knobBpm = std::clamp(newBpm, kMinBpm, kMaxBpm);
+    updateTempo();
+}
+
+void Engine::updateTempo() {
+    double b = knobBpm;
+    if (tempoFromLane()) {
+        float v = evaluateAt(snapshot->tempoLane, songTick, tempoCursor, 0.5f);
+        b += double(snapshot->tempoMin) + double(v) * double(snapshot->tempoMax - snapshot->tempoMin);
+    }
+    bpm = std::clamp(b, kMinBpm, kMaxBpm);
     ticksPerSample = bpm * kPpq / 60.0 / sampleRate;
+}
+
+double Engine::untilLaunchLine(double q) const {
+    if (q <= 0)
+        return 0;
+    if (!snapshot || !snapshot->meter.changes())
+        return std::ceil(songTick / q) * q - songTick;
+    return snapshot->meter.nextLine(songTick, q) - songTick;
 }
 
 namespace {
@@ -100,6 +118,8 @@ void Engine::setSnapshot(const Snapshot* s) {
     previous = tracks;
     size_t previousCount = trackCount;
     snapshot = s;
+    tempoCursor = 0;
+    updateTempo();
     trackCount = s ? std::min(s->tracks.size(), tracks.size()) : 0;
     slotUsed.fill(false);
     indexOfSlot.fill(-1);
@@ -486,7 +506,7 @@ void Engine::queueTimeline(const TrackPlayback& tp, TrackState& state, bool imme
     if (followsArrangement(state) && state.queued == kNothingQueued)
         return;
     double q = double(snapshot->launchQuantize);
-    double wait = q > 0 ? std::ceil(songTick / q) * q - songTick : 0;
+    double wait = untilLaunchLine(q);
     if (!playing || immediate || wait <= 0) {
         toTimeline(tp, state, playTick);
         return;
@@ -1100,7 +1120,7 @@ void Engine::launch(const LaunchEvent& e) {
             // The tempo changes with the scene's clips, so it waits for the same quantize line.
             double q = double(snapshot->launchQuantize);
             if (playing && !e.immediate && q > 0)
-                pendingTempoAt = playTick + (std::ceil(songTick / q) * q - songTick);
+                pendingTempoAt = playTick + untilLaunchLine(q);
         }
     }
     if (e.start && startsSomething && !playing)
@@ -1117,7 +1137,7 @@ void Engine::queueLaunch(const TrackPlayback& tp, TrackState& state, int slot, b
         return;
     }
     double q = double(clip && clip->launchQuantize >= 0 ? clip->launchQuantize : snapshot->launchQuantize);
-    double wait = q > 0 ? std::ceil(songTick / q) * q - songTick : 0;
+    double wait = untilLaunchLine(q);
     if (!playing || immediate || wait <= 0) {
         switchTo(tp, state, slot, playTick);
         return;
@@ -1279,6 +1299,8 @@ void Engine::process(TrackFrame* frames, TransportEvents& events) {
     bool controlTick = (sample & (kControlBlock - 1)) == 0 || controlNow;
     controlNow = false;
     if (controlTick) {
+        if (tempoFromLane() || bpm != knobBpm)
+            updateTempo();
         advanceKnobLanes();
         // Settled while stopped, with no modulator sending CV out, modulators only feed the strip's live graphs
         // and the knobs live notes would read (a live note wakes everything): an eighth of the rate does.
@@ -1467,10 +1489,19 @@ void Engine::advanceSong(double dt, TransportEvents& events) {
     // After a wrap the window continues from the loop start, unless that part of the window is still empty.
     windowStart = (spanCount == 2 && spans[1][1] > spans[1][0]) ? spans[1][0] : spans[0][0];
 
-    TimeSig ts = snapshot ? snapshot->timeSig : TimeSig();
-    for (int i = 0; i < spanCount; i++) {
-        events.bar |= crossesMultiple(spans[i][0], spans[i][1], double(ticksPerBar(ts)));
-        events.beat |= crossesMultiple(spans[i][0], spans[i][1], double(ticksPerBeat(ts)));
+    if (snapshot && snapshot->meter.changes()) {
+        const Meter& m = snapshot->meter;
+        for (int i = 0; i < spanCount; i++) {
+            Tick from = Tick(std::ceil(spans[i][0]));
+            events.bar |= double(m.barLineAtOrAfter(from)) < spans[i][1];
+            events.beat |= double(m.beatLineAtOrAfter(from)) < spans[i][1];
+        }
+    } else {
+        TimeSig ts = snapshot ? snapshot->timeSig : TimeSig();
+        for (int i = 0; i < spanCount; i++) {
+            events.bar |= crossesMultiple(spans[i][0], spans[i][1], double(ticksPerBar(ts)));
+            events.beat |= crossesMultiple(spans[i][0], spans[i][1], double(ticksPerBeat(ts)));
+        }
     }
 }
 

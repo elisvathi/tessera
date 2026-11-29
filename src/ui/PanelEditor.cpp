@@ -20,7 +20,7 @@ namespace {
 
 constexpr float kMinPaneHeight = 70;
 constexpr float kCornerButton = 20;    // the Full editor button in the top-right corner
-constexpr float kTransportButton = 18; // play, stop, record, loop: top-left, beside the song pane's tools
+constexpr float kTransportButton = 16; // play, stop, record, loop: top-left, beside the song pane's tools
 constexpr float kCornerGroupGap = 8;   // between the transport and Full editor
 
 /// Undo step for a panel width change. Neighbour moves are recorded next to it by Rack.
@@ -216,7 +216,7 @@ void PanelEditor::step() {
                                            kCornerButton);
     }
     x = notesOnTop ? x - kCornerGroupGap - transportWidth : 4;
-    float transportY = notesOnTop ? buttonY + 1 : (rulerHeight - kTransportButton) / 2;
+    float transportY = notesOnTop ? buttonY + 1 : song->cornerTopRow().getCenter().y - kTransportButton / 2;
     for (ToolButton* b : transport) {
         b->box = rack::math::Rect(x, transportY, kTransportButton, kTransportButton);
         x += kTransportButton + 2;
