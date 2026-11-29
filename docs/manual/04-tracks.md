@@ -165,9 +165,16 @@ The notes go through this track's own devices. So one melody can drive a second 
 arpeggio, with its own synth. The track's own clips keep playing too.
 
 - The track's header says where its notes come from: **← Arp** under its name, the arrow in Arp's colour.
+- On the timeline, the other track's clips show in this track's row as faint ghosts with a dashed border and their
+  notes, named **From Arp: Verse**. They show where notes come in. Where this track has a clip of its own, the
+  ghost is hidden under it. You can't select or move a ghost: clicks and drags work as on empty space, so you can
+  still draw this track's own clips over it. Double-click a ghost to open the clip it shows. To make a new clip
+  where a ghost is, draw it with **Draw**, or right-click → **Create clip here**.
 - A muted track still feeds the tracks that listen to it, like a MIDI send.
 - Tracks that already listen to this one are greyed out in the menu, so you can't make a loop.
 - If the source track is deleted, the menu shows **Missing track** and nothing plays until you undo.
+
+![Lead takes the notes of Chords: Chords' clips show as ghosts in Lead's row, Lead's own Hook on top](images/ghost-clips.png)
 
 Use a **Note Filter** device set to a MIDI channel to pick out one part of the other track. See
 [Shaping notes](08-shaping-notes.md#midi-channels).

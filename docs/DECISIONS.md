@@ -3613,3 +3613,17 @@ Design: docs/design/TIES_VOICES.md, agreed with the user on the canvas boards "T
 - **Swing ▾** is a chip of its own after the time signature, with the same menu as before, saying **Swing 66%** when
   on. One control per idea: the old chip mixed both.
 
+## 209. Ghost clips: a track that takes another track's notes shows that track's clips in its row (29 Nov)
+
+- **User** asked for an indicator on the timeline for a track whose Input is another track's notes. Chose, from a
+  mockup: a faint copy with notes, and double-click to open the source clip.
+- **Drawn** under the row's own clips and only where it has none (`drawGhost`, its `covered` spans): a faint body
+  and a dashed border in the source clip's colour, its notes at low strength, and "From <track>: <clip>" at the
+  start of the first stretch wide enough. Every timeline clip of the source shows, whether the track listens before
+  or after the source's devices, so after devices (an arpeggio) the notes drawn are the ones written. Only the
+  direct source shows, not what that track listens to in turn. Audio clips have no notes and draw no ghost.
+- **Not a clip**: not hit-tested, selected, moved or cut. Clicks and drags fall through to the empty row, so own
+  clips are drawn over a ghost as anywhere. A double-click opens the source clip (`ghostAt`) in place of creating a
+  one-bar clip there; Draw and **Create clip here** still make one. A tooltip says so.
+- The clip layer already redraws on every song change, so ghosts follow the source's edits.
+

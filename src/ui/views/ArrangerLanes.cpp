@@ -41,6 +41,32 @@ constexpr float kMinHeightForStrip = 36; // shorter rows get a thinner strip, so
 constexpr float kBodyAlpha = 0.28f;
 constexpr float kMutedAlpha = 0.35f;
 constexpr float kOverriddenAlpha = 0.45f;
+// A ghost clip, from the track a track takes its notes from: its body, border and notes.
+constexpr float kGhostBodyAlpha = 0.08f;
+constexpr float kGhostBorderAlpha = 0.6f;
+constexpr float kGhostNoteAlpha = 0.4f;
+constexpr float kGhostDash = 4, kGhostGap = 3;
+
+/// The track whose notes `t` plays besides its own clips (Input → another track), or null.
+const Track* noteSource(const Song& song, const Track& t) {
+    if (t.listen != ListenSource::TrackAfter && t.listen != ListenSource::TrackBefore)
+        return nullptr;
+    const Track* from = song.findTrack(t.listenTrack);
+    return from && from->type != TrackType::Audio && from->id != t.id ? from : nullptr;
+}
+
+/// A dashed line from (x0, y0) to (x1, y1), added to the current path.
+void dashedLine(NVGcontext* vg, float x0, float y0, float x1, float y1) {
+    float len = std::hypot(x1 - x0, y1 - y0);
+    if (len <= 0)
+        return;
+    float dx = (x1 - x0) / len, dy = (y1 - y0) / len;
+    for (float d = 0; d < len; d += kGhostDash + kGhostGap) {
+        float e = std::min(len, d + kGhostDash);
+        nvgMoveTo(vg, x0 + dx * d, y0 + dy * d);
+        nvgLineTo(vg, x0 + dx * e, y0 + dy * e);
+    }
+}
 constexpr float kSeamNotch = 4;
 
 float headerHeight(float rowHeight) {
@@ -823,6 +849,11 @@ void ArrangerLanes::doubleClick(Vec pos, Modifiers mods) {
         arrangeActions::openInEditor(*this, hit.id);
         return;
     }
+    // A ghost opens the clip it shows, on the track the notes come from.
+    if (std::optional<ArrangementId> ghost = ghostAt(pos)) {
+        arrangeActions::openInEditor(*this, *ghost);
+        return;
+    }
     TrackId track = trackOfRow(hit.row);
     if (!track.valid())
         return;
@@ -843,6 +874,15 @@ void ArrangerLanes::doubleClick(Vec pos, Modifiers mods) {
 CursorShape ArrangerLanes::hoverCursor(Vec pos, Modifiers mods) {
     CursorShape nav = TimelineView::hoverCursor(pos, mods);
     hover = hitTest(pos);
+    std::optional<ArrangementId> ghost = ghostAt(pos);
+    if (ghost != ghostHover) {
+        ghostHover = ghost;
+        ghostTip.leave();
+        if (ghost) {
+            ghostTip.setText("Notes this track takes from another track's clip. Double-click to open that clip");
+            ghostTip.enter();
+        }
+    }
     if (nav != CursorShape::Arrow)
         return nav;
     int row = rowAt(pos.y);
@@ -1106,6 +1146,8 @@ void ArrangerLanes::onPathDrop(const PathDropEvent& e) {
 void ArrangerLanes::onLeave(const LeaveEvent& e) {
     automation.leave();
     hover = Hit();
+    ghostHover.reset();
+    ghostTip.leave();
     TimelineView::onLeave(e);
 }
 
@@ -1145,6 +1187,7 @@ uint64_t ArrangerLanes::clipsKey() {
 }
 
 void ArrangerLanes::step() {
+    ghostTip.step();
     // A just-dropped clip keeps its big title form only until the selection moves on (§5.5).
     EditorState& state = ctx.state();
     if (!state.freshAudio.empty() && state.freshAudio != state.clipSelection)
@@ -1236,6 +1279,18 @@ void ArrangerLanes::paintClips(NVGcontext* vg, Vec size) {
             overlaps[x.first].second = x.end - x.start;
             overlaps[x.second].first = x.end - x.start;
         }
+        // The clips of the track it takes notes from, as ghosts under its own: where those notes come in.
+        if (const Track* from = noteSource(song, *track)) {
+            ghostCovered.clear();
+            for (const arrange::Placed& p : layout)
+                if (p.track == row.track)
+                    ghostCovered.push_back(
+                        {float(time().tickToX(double(p.clip.position))), float(time().tickToX(shownEnd(p.clip)))});
+            std::sort(ghostCovered.begin(), ghostCovered.end());
+            for (const arrange::Placed& p : layout)
+                if (p.track == from->id)
+                    drawGhost(vg, song, *from, p.clip, top, h, ghostCovered);
+        }
         for (const arrange::Placed& p : layout)
             if (p.track == row.track) {
                 auto [subTop, subHeight] = instanceSpan(int(i), p);
@@ -1320,43 +1375,8 @@ void ArrangerLanes::drawInstance(NVGcontext* vg, const Song& song, const Track& 
                                             theme::track(color, 0.22f * alpha), alpha);
         }
         // The notes it plays, in miniature.
-        if (!readers && body.size.y >= 6 && !clip->notes.empty()) {
-            int lo = 127, hi = 0;
-            for (const Note& n : clip->notes) {
-                lo = std::min<int>(lo, n.pitch);
-                hi = std::max<int>(hi, n.pitch);
-            }
-            // Drum lanes keep their notes (no track transpose) and may loop on their own length.
-            bool drum = track.type == TrackType::Drum;
-            int trackTranspose = drum ? 0 : track.transpose;
-            lo = std::max(0, lo + a.transpose + trackTranspose);
-            hi = std::min(127, hi + a.transpose + trackTranspose);
-            scratch.clear();
-            renderInstance(*clip, a, scratch, trackTranspose, 1, drum ? &track.drumLanes : nullptr);
-            float pad = 2;
-            float rowH = std::min(4.f, (body.size.y - 2 * pad) / float(hi - lo + 1));
-            float span = rowH * float(hi - lo + 1);
-            float base = body.pos.y + pad + (body.size.y - 2 * pad - span) / 2;
-            NVGcolor noteColor = nvgLerpRGBA(theme::track(color), c.text0, 0.35f);
-            noteColor.a = alpha;
-            // Notes on one pitch less than a pixel apart are drawn as one bar: thousands of tiny rectangles would
-            // make every zoom frame slow to repaint.
-            noteSpans.clear();
-            for (const TimedNote& n : scratch) {
-                float nx0 = float(time().tickToX(double(n.start)));
-                float nx1 = float(time().tickToX(double(n.end)));
-                if (nx1 >= 0 && nx0 <= box.size.x)
-                    noteSpans.push_back({n.pitch, nx0, nx1});
-            }
-            mergeNoteBars(noteSpans, 1.5f, noteBars);
-            nvgBeginPath(vg);
-            for (const NoteBar& bar : noteBars) {
-                nvgRect(vg, bar.x0, base + float(hi - bar.pitch) * rowH, bar.x1 - bar.x0 - 0.5f,
-                        std::max(1.f, rowH - 0.5f));
-            }
-            nvgFillColor(vg, noteColor);
-            nvgFill(vg);
-        }
+        if (!readers)
+            drawNotePreview(vg, track, *clip, a, body, color, alpha);
 
         // Its level when changed from the default: a line across the body, which a double-click puts back.
         if (body.size.y >= theme::metrics::kLevelLineMinBody)
@@ -1433,6 +1453,122 @@ void ArrangerLanes::drawInstance(NVGcontext* vg, const Song& song, const Track& 
 
     if (selection().count(a.id))
         draw::roundedRectStroke(vg, r, radius, c.select, 1.5f);
+}
+
+void ArrangerLanes::drawGhost(NVGcontext* vg, const Song& song, const Track& source, const ArrangerClip& a, float top,
+                              float h, const std::vector<std::pair<float, float>>& covered) {
+    const theme::Palette& c = theme::colors();
+    float x0 = float(time().tickToX(double(a.position)));
+    float x1 = float(time().tickToX(shownEnd(a)));
+    if (x1 < 0 || x0 > box.size.x)
+        return;
+    const Clip* clip = song.findClip(a.clip);
+    if (!clip || clip->audio)
+        return;
+    Rect r(x0, top + 1.5f, std::max(2.f, x1 - x0), h - 3);
+    uint32_t color = clip->shownColor(source.color);
+    float muted = a.muted ? kMutedAlpha : 1.f;
+    float label = std::min(headerHeight(h), r.size.y);
+    std::string name = "From " + source.name + (clip->name.empty() ? "" : ": " + clip->name);
+    draw::TextStyle text{theme::fonts::ui(), theme::metrics::kTextRuler, c.text1, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
+    // Only where the row has no clip of its own (`covered`, sorted): the ghost reads as going on under them, and
+    // the track's own notes stay clear.
+    float from = r.pos.x;
+    bool named = false;
+    auto piece = [&](float p0, float p1) {
+        p0 = std::max(p0, std::max(r.pos.x, -1.f));
+        p1 = std::min(p1, std::min(r.getRight(), box.size.x + 1));
+        if (p1 - p0 < 1)
+            return;
+        nvgSave(vg);
+        nvgIntersectScissor(vg, p0, r.pos.y - 1, p1 - p0, r.size.y + 2);
+        draw::roundedRect(vg, r, theme::metrics::kRadiusItem, theme::track(color, kGhostBodyAlpha * muted));
+        nvgBeginPath(vg);
+        dashedLine(vg, r.pos.x, r.pos.y, r.getRight(), r.pos.y);
+        dashedLine(vg, r.getRight(), r.pos.y, r.getRight(), r.getBottom());
+        dashedLine(vg, r.getRight(), r.getBottom(), r.pos.x, r.getBottom());
+        dashedLine(vg, r.pos.x, r.getBottom(), r.pos.x, r.pos.y);
+        nvgStrokeColor(vg, theme::track(color, kGhostBorderAlpha * muted));
+        nvgStrokeWidth(vg, 1);
+        nvgStroke(vg);
+        nvgIntersectScissor(vg, r.pos.x, r.pos.y, r.size.x, r.size.y);
+        drawNotePreview(vg, source, *clip, a, Rect(r.pos.x, r.pos.y + label, r.size.x, r.size.y - label), color,
+                        kGhostNoteAlpha * muted);
+        // The name once, at the start of the first stretch wide enough to read it.
+        if (!named && label >= 9 && p1 - p0 > 40) {
+            draw::text(vg, text, p0 + 4, r.pos.y + label / 2, draw::ellipsize(vg, text, name, p1 - p0 - 8));
+            named = true;
+        }
+        nvgRestore(vg);
+    };
+    for (const auto& [c0, c1] : covered) {
+        if (c1 <= from)
+            continue;
+        if (c0 >= r.getRight())
+            break;
+        piece(from, c0);
+        from = std::max(from, c1);
+    }
+    piece(from, r.getRight());
+}
+
+std::optional<ArrangementId> ArrangerLanes::ghostAt(Vec pos) {
+    TesseraModule* m = ctx.module();
+    int row = rowAt(pos.y);
+    if (!m || row < 0 || !owner.rows[size_t(row)].isTrack() || hitTest(pos).id.valid())
+        return std::nullopt;
+    const Song& song = m->song();
+    const Track* track = song.findTrack(owner.rows[size_t(row)].track);
+    const Track* from = track ? noteSource(song, *track) : nullptr;
+    if (!from)
+        return std::nullopt;
+    double tick = time().xToTick(pos.x);
+    for (const arrange::Placed& p : shown())
+        if (p.track == from->id && tick >= double(p.clip.position) && tick < shownEnd(p.clip))
+            if (const Clip* clip = song.findClip(p.clip.clip); clip && !clip->audio)
+                return p.clip.id;
+    return std::nullopt;
+}
+
+void ArrangerLanes::drawNotePreview(NVGcontext* vg, const Track& track, const Clip& clip, const ArrangerClip& a,
+                                    Rect body, uint32_t color, float alpha) {
+    if (body.size.y < 6 || clip.notes.empty())
+        return;
+    const theme::Palette& c = theme::colors();
+    int lo = 127, hi = 0;
+    for (const Note& n : clip.notes) {
+        lo = std::min<int>(lo, n.pitch);
+        hi = std::max<int>(hi, n.pitch);
+    }
+    // Drum lanes keep their notes (no track transpose) and may loop on their own length.
+    bool drum = track.type == TrackType::Drum;
+    int trackTranspose = drum ? 0 : track.transpose;
+    lo = std::max(0, lo + a.transpose + trackTranspose);
+    hi = std::min(127, hi + a.transpose + trackTranspose);
+    scratch.clear();
+    renderInstance(clip, a, scratch, trackTranspose, 1, drum ? &track.drumLanes : nullptr);
+    float pad = 2;
+    float rowH = std::min(4.f, (body.size.y - 2 * pad) / float(hi - lo + 1));
+    float span = rowH * float(hi - lo + 1);
+    float base = body.pos.y + pad + (body.size.y - 2 * pad - span) / 2;
+    NVGcolor noteColor = nvgLerpRGBA(theme::track(color), c.text0, 0.35f);
+    noteColor.a = alpha;
+    // Notes on one pitch less than a pixel apart are drawn as one bar: thousands of tiny rectangles would
+    // make every zoom frame slow to repaint.
+    noteSpans.clear();
+    for (const TimedNote& n : scratch) {
+        float nx0 = float(time().tickToX(double(n.start)));
+        float nx1 = float(time().tickToX(double(n.end)));
+        if (nx1 >= 0 && nx0 <= box.size.x)
+            noteSpans.push_back({n.pitch, nx0, nx1});
+    }
+    mergeNoteBars(noteSpans, 1.5f, noteBars);
+    nvgBeginPath(vg);
+    for (const NoteBar& bar : noteBars) {
+        nvgRect(vg, bar.x0, base + float(hi - bar.pitch) * rowH, bar.x1 - bar.x0 - 0.5f, std::max(1.f, rowH - 0.5f));
+    }
+    nvgFillColor(vg, noteColor);
+    nvgFill(vg);
 }
 
 void ArrangerLanes::drawAudioBody(NVGcontext* vg, const Clip& clip, const ArrangerClip& a, Rect body,
