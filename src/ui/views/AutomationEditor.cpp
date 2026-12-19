@@ -1192,7 +1192,9 @@ void AutomationEditor::appendLaneMenu(rack::ui::Menu* menu, EditorContext& ctx, 
     // The engine plays track lanes only; the master's lane moves its fader and nothing else.
     if (owner.track.valid() && !knob && !masterLane) {
         menu->addChild(rack::createMenuLabel("Knobs this lane turns (no cable needed)"));
-        auto* learn = rack::createMenuItem("Map another knob: touch it in the rack", "", [c, owner, id] {
+        const char* mapLabel =
+            lane->targets.empty() ? "Map a knob: touch it in the rack" : "Map another knob: touch it in the rack";
+        auto* learn = rack::createMenuItem(mapLabel, "", [c, owner, id] {
             if (TesseraModule* m = c->module())
                 m->startLearn(owner.track, id);
         });

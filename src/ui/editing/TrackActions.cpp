@@ -402,27 +402,26 @@ void addModulatorLane(EditorContext& ctx, TrackId track, ModulatorType type) {
     // A Curve goes both ways around the line, so the lane rests in the middle.
     if (type == ModulatorType::Curve)
         lane.points = {{0, 0.5f, CurveType::Linear, 0}};
+    // The modulator first, so the lane can take its name ("LFO 2").
     Song work = m->song();
     auto all = std::make_unique<CompoundCommand>(std::string("Add ") + devices::modulatorInfo(type).name + " lane");
-    CommandPtr add = addLane(work, LaneOwner::ofTrack(track), lane);
-    if (!add)
-        return;
-    add->apply(work);
-    all->add(std::move(add));
     ModulatorId added;
     CommandPtr mod = addLaneModulator(work, track, output, type, m->ids(), &added);
     if (!mod) {
         ctx.toast("This track has " + std::to_string(kMaxTrackModulators) + " modulators, the most it can hold");
         return;
     }
+    mod->apply(work);
     all->add(std::move(mod));
+    if (const Modulator* made = findModulator(work, added))
+        lane.name = made->name;
+    CommandPtr add = addLane(work, LaneOwner::ofTrack(track), lane);
+    if (!add)
+        return;
+    all->add(std::move(add));
     m->perform(std::move(all));
     ctx.state().showLaneRows(track.value, false);
     deviceActions::showModulator(ctx, added);
-    m->startLearn(track, lane.id);
-    const Modulator* made = findModulator(m->song(), added);
-    ctx.toast("Touch a knob in the rack: " + (made ? made->name : std::string("the modulator")) +
-              " turns it through the new lane");
 }
 
 void automateKnob(EditorContext& ctx, TrackId track) {

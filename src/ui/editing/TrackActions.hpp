@@ -65,8 +65,8 @@ void appendAddLaneItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId track,
 /// A new lane that waits for a knob touched in the rack: it maps the knob, takes its name, and records it when the
 /// track records.
 void automateKnob(EditorContext& ctx, TrackId track);
-/// A new lane moved by a new track modulator of `type`, as one undo step: its settings open, and the next knob
-/// touched in the rack is mapped to the lane (docs/DECISIONS.md §211).
+/// A new lane moved by a new track modulator of `type` and named after it, as one undo step; the modulator's settings
+/// open (docs/DECISIONS.md §211). Mapping a knob to the lane is left to the lane menu.
 void addModulatorLane(EditorContext& ctx, TrackId track, ModulatorType type);
 /// Arm, input, MIDI channel and monitoring items for a track menu.
 void appendRecordMenu(rack::ui::Menu* menu, EditorContext& ctx, const std::vector<TrackId>& ids);

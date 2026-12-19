@@ -3650,7 +3650,9 @@ modulator set doesn't grow (no new kinds, panes or modules).
   (track lanes, not the Master). One undo step makes the lane on the next free AUTO channel and a track modulator
   routed to it (`addLaneModulator`: an LFO made unipolar at full amount, so it sweeps an empty lane; a Curve at half
   amount over a lane with one point in the middle, so a point's height is the channel's value). Its settings open
-  in the strip and the knob learn starts, as with "Automate a knob".
+  in the strip. The lane is named after the modulator. It does not start a knob learn: the user found being sent to
+  the rack unasked wrong (20 Dec), so mapping stays a choice, **Map a knob** in the lane menu (it says Map another
+  knob once the lane has one).
 - **No new link**: a lane's modulators are the ones with an AutoChannel route to its track and channel
   (`laneModulators`); the engine already added them onto the channel, and knobs a lane turns already followed the
   channel. Only fix: a lane with no points now turns its knobs when a modulator moves its channel.

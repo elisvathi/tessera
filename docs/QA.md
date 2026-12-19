@@ -984,10 +984,12 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 
 ## Modulators on automation lanes, 20 Dec (docs/DECISIONS.md §211)
 
-- [ ] Demo song, Chords: + Add automation lane → Modulator → LFO. A lane appears on the next free AUTO channel, the
-      device strip opens on the LFO's settings, and the editor shrinks to the banner. Touch a VCF's cutoff: the lane
-      is named after it and the knob gets the mapping mark. Play: the knob sweeps its whole range, once a bar. Auto
-      Out shows "~ LFO" under the lane's name with a moving bar. One Ctrl+Z removes both the lane and the LFO.
+- [ ] Demo song, Chords: + Add automation lane → Modulator → LFO. A lane called LFO appears on the next free AUTO
+      channel and the device strip opens on the LFO's settings; nothing asks for a knob. Auto Out shows "~ LFO" under
+      the lane's name with a moving bar while playing. One Ctrl+Z removes both the lane and the LFO.
+- [ ] Its lane menu says Map a knob: touch it in the rack (Map another knob once one is mapped). Touch a VCF's
+      cutoff: the knob gets the mapping mark, the lane keeps the name LFO, and the header shows "→ VCF · Cutoff".
+      Play: the knob sweeps its whole range, once a bar.
 - [ ] The lane header shows a "~ LFO" chip before "AUTO n · volts": click it, the strip opens on that LFO. Change
       its Rate to 4 bars: the wave drawn across the lane follows. No "Click to add a point" hint over the wave.
 - [ ] Draw two points on that lane: the wave rides on top of the line. LFO Bipolar on: it swings around the line.
