@@ -127,7 +127,7 @@ class CurveView : public InteractiveView {
     void openMovesMenu();
     /// The Moves button's text: what the curve is drawn in, and how many more it moves.
     std::string movesText();
-    /// The header row: Length, Shapes and Remove curve.
+    /// The header row: Length, Shapes, Moves and Delete modulator.
     void drawHeader(NVGcontext* vg, NVGcolor color);
     /// The curve's ruler: positions in the drawing on top, the segment that plays under them.
     void drawRuler(NVGcontext* vg, NVGcolor color, const CurveDrawing& d);

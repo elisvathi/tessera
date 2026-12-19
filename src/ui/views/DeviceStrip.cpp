@@ -4700,7 +4700,8 @@ bool drawMappingBanner(NVGcontext* vg, EditorContext& ctx, float x, float y, flo
                            NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
     draw::TextStyle text{theme::fonts::ui(), theme::metrics::kTextUi, c.text1, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
     std::string title = "Mapping " + mod->name;
-    std::string hint = "drag a lit tag up or down to set how far it moves it  ·  Esc to finish";
+    std::string hint =
+        "click a lit tag: " + mod->name + " moves it by 50%. Drag it up or down for more or less  ·  Esc when done";
     float w = std::min(maxWidth, 26 + draw::textWidth(vg, strong, title) + 10 + draw::textWidth(vg, text, hint) + 10);
     Rect pill(x, y, w, height);
     draw::roundedRect(vg, pill, 4, c.bg1);

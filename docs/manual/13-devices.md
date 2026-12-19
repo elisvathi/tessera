@@ -432,8 +432,9 @@ orders in the Direction panel, such as Outside in, stay as you pick them.) A Cur
   up under the notes; right-click for **Line up under the notes** or **Show the whole drawing**.
 - **Length** in the row on top says how much curve there is to draw: 1 to 256 bars. Next to it are ready **Shapes**
   (drawn across the segment and the rows shown), then **Moves ▾** with what the curve moves (click it to take a
-  setting off the curve, map it to more knobs, or send it out as CV), **Remove curve** and a close button that puts
-  the note lane back. Drag the pane's top edge to make it taller or shorter; it keeps the height you set. Double-click the edge to
+  setting off the curve, map it to more knobs, or send it out as CV), **Delete modulator** (the whole Curve, with
+  what it moves) and a close button that puts the note lane back. To start the drawing again, right-click it:
+  **Clear the drawing**. Drag the pane's top edge to make it taller or shorter; it keeps the height you set. Double-click the edge to
   go back to the default height.
 - **The segment says what plays.** On the curve's ruler, a bar drawn like a playhead's segment marks the part that
   plays, such as "plays 4 bars". Drag its grips to resize it, or the bar to move it; dragging past the drawing's
@@ -677,10 +678,10 @@ small upright fader up or down. While the track is armed and recording, a drag r
 ### Connecting a modulator to settings
 
 1. Open its section with the fold arrow, then click the modulator's **↗** (or **Map to knobs** in its settings column).
-2. The tags it can reach light up in its colour; the others fade. A message says "Mapping LFO · drag a lit tag up or
-   down".
-3. **Drag a lit tag** up for a positive amount, down for a negative one. The bar under the tag shows how far it will
-   reach. A click adds +50%.
+2. The tags it can reach light up in its colour; the others fade. A message says "Mapping LFO · click a lit tag: LFO
+   moves it by 50%".
+3. **Click a lit tag** and the modulator moves it by +50%. Or **drag** it up for a positive amount, down for a
+   negative one. The bar under the tag shows how far it will reach.
 4. Press **Esc**, or click empty strip space, to finish.
 
 ![Mapping an LFO: the tags it can reach are lit](images/device-mapping.png)

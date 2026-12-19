@@ -662,8 +662,8 @@ std::vector<CurveView::HeaderPart> CurveView::headerParts() {
     parts.push_back({HeaderPart::Kind::Close, Rect(box.size.x - kPad - 20, y, 20, h)});
     float right = box.size.x - kPad - 20 - 6;
     if (modulator()) {
-        parts.push_back({HeaderPart::Kind::Remove, Rect(right - 96, y, 96, h)});
-        right -= 96 + 6;
+        parts.push_back({HeaderPart::Kind::Remove, Rect(right - 112, y, 112, h)});
+        right -= 112 + 6;
     }
     // What it moves, where there is room after the shapes.
     float moves = std::min(220.f, right - shapesEnd - 12);
@@ -816,7 +816,12 @@ void CurveView::openMenu() {
     menu->addChild(rack::createMenuItem("Line up under the notes", "", [view] { view->fit(); }));
     if (const Modulator* mod = modulator()) {
         ModulatorId id = mod->id;
-        menu->addChild(rack::createMenuItem("Remove curve", "", [c, id] {
+        menu->addChild(rack::createMenuItem("Clear the drawing", "", [view] {
+            CurveDrawing d = view->shown();
+            d.points.clear();
+            view->commit(d);
+        }));
+        menu->addChild(rack::createMenuItem("Delete this modulator", "", [c, id] {
             if (TesseraModule* m = c->module())
                 m->perform(removeModulator(m->song(), id));
         }));
@@ -945,7 +950,7 @@ void CurveView::drawHeader(NVGcontext* vg, NVGcolor color) {
         case HeaderPart::Kind::Remove:
             draw::roundedRectStroke(vg, r, 3, c.line2, 1);
             choice.color = c.text1;
-            draw::text(vg, choice, r.getCenter().x, r.getCenter().y, "Remove curve");
+            draw::text(vg, choice, r.getCenter().x, r.getCenter().y, "Delete modulator");
             break;
         case HeaderPart::Kind::Moves: {
             draw::roundedRect(vg, r, 3, c.bg2);

@@ -508,7 +508,8 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
       point that kind, one undo step. Drag a picked point: all picked move together, staying between their
       neighbours and on the rows.
 - [ ] Drag the pane's top edge: it grows or shrinks and keeps the height (saved with the view). Double-click the
-      edge: back to the default height. The **×** beside **Remove curve** closes the pane back to the note lane.
+      edge: back to the default height. The **×** beside **Delete modulator** closes the pane back to the note lane. Right-click
+      the drawing ▸ Clear the drawing: the points go, the Curve stays with what it moves (one undo step).
 - [ ] Length → 16 bars, drag the segment to bars 5 to 8 (grips and bar): launched, the clip's first bar plays the
       curve's bar 5, and the curve's playhead runs from bar 5 and wraps at 8. On the timeline, each timeline clip
       starts the curve from the segment's start. A step drawn on a note's start changes that very note.
