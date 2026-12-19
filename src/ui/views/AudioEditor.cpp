@@ -20,6 +20,27 @@ using rack::math::Vec;
 
 namespace {
 
+/// Where the clip launcher plays `clip` now, in clip ticks, read the way the audio player reads it; NaN when no
+/// launched slot is playing it.
+double launchedPosition(TesseraModule& m, ClipId clip, const Clip& cl, const AudioContent& a) {
+    if (!m.playing())
+        return NAN;
+    for (const Track& t : m.song().tracks) {
+        LauncherStatus s = m.launcherStatus(t.id);
+        if (s.onTimeline || s.playing < 0 || s.playing >= int(t.slots.size()) ||
+            t.slots[size_t(s.playing)].clip != clip || !std::isfinite(s.elapsed) || s.elapsed < 0)
+            continue;
+        double u = s.elapsed / songTicksPerClipTick(a, m.tempo() > 0 ? m.tempo() : 120);
+        if (cl.loopMode == LoopMode::Loop && cl.loopEnd > cl.loopStart) {
+            double span = double(cl.loopEnd - cl.loopStart);
+            return double(cl.loopStart) + (u - span * std::floor(u / span));
+        }
+        double span = double(cl.length) - double(cl.loopStart);
+        return u < span ? double(cl.loopStart) + u : NAN;
+    }
+    return NAN;
+}
+
 constexpr float kRulerHeight = 22;
 constexpr float kTopStrip = 12;   // the strip along a part's top: gain, fade corners, seam handles
 constexpr float kEdgeHit = 6;     // px either side of a part's edge
@@ -1995,20 +2016,25 @@ void AudioEditor::drawView(const DrawArgs& args) {
         nvgFillColor(vg, c.play);
         nvgFill(vg);
     }
-    // Where playback is in the clip, while the timeline copy plays.
-    if (const ArrangerClip* inst = instance(); inst && m->playing() && m->playMode() == PlayMode::Arranger) {
+    // Where playback is in the clip: launched from its slot, or while the timeline copy plays.
+    double playing = launchedPosition(*m, clip, *cl, a);
+    if (const ArrangerClip* inst = instance();
+        !std::isfinite(playing) && inst && m->playing() && m->playMode() == PlayMode::Arranger) {
         double t = m->playheadTicks();
         double perClip = songTicksPerClipTick(a, m->tempo() > 0 ? m->tempo() : 120);
         if (t >= double(inst->position) && t < double(inst->position) + double(inst->length) * perClip) {
             double u = double(inst->offset) + (t - double(inst->position)) / perClip;
             if (cl->loopMode == LoopMode::Loop && cl->loopEnd > cl->loopStart && u >= double(cl->loopEnd))
                 u = double(cl->loopStart) + std::fmod(u - double(cl->loopStart), double(cl->loopEnd - cl->loopStart));
-            float x = float(tickToX(u));
-            nvgBeginPath(vg);
-            nvgRect(vg, x - 0.5f, 0, 1, box.size.y);
-            nvgFillColor(vg, c.play);
-            nvgFill(vg);
+            playing = u;
         }
+    }
+    if (std::isfinite(playing)) {
+        float x = float(tickToX(playing));
+        nvgBeginPath(vg);
+        nvgRect(vg, x - 0.5f, 0, 1, box.size.y);
+        nvgFillColor(vg, c.play);
+        nvgFill(vg);
     }
     nvgRestore(vg);
 }

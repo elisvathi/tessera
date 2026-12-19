@@ -159,7 +159,7 @@ clip's name and menu on the left, the maximize button on the right.
 - **The ruler sets the clip tempo.** Drag any beat line, low in the ruler, other than beat 1: the beats stretch from beat 1 so that the
   beat you hold lands where you let go ("112 → 103 BPM"). Use it to line the grid up with the drum hits.
 - **Click in the ruler** to play from there: the song plays from that point of the clip's timeline copy (the selected
-  copy, or the first). While the timeline plays it, a green line shows where it is.
+  copy, or the first). While it plays, from the timeline or launched from its slot, a green line shows where it is.
 - **Hear a clip alone while stopped:** **Alt+click** the ruler, or just click it on a clip that isn't on the timeline. The clip
   plays through its track's fader. Click again, or start the song, to stop.
 - A loop over part of the clip shows as two amber lines.

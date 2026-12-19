@@ -768,7 +768,8 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 - [ ] Select an audio clip: the notes pane becomes the audio editor under the same header. Drag the window (Start in
       file), its edges (they catch beat lines; Alt frees), and a beat line in the ruler ("112 → 103 BPM"). Ctrl+scroll
       zooms, double-click fits. Maximize and restore the pane: the waveform stays in view. Click the ruler between
-      beat lines: the song plays from there and a green line moves through the file.
+      beat lines: the song plays from there and a green line moves through the file. Launch the clip from its slot
+      in the launcher instead: the green line moves through it too, wrapping at its loop.
 - [ ] With the mixer showing, the lower pane keeps its maximize button, splitter and focus ring; Tab goes song ↔
       lower pane; Shift+Tab maximizes it; F4 switches notes/mixer and keeps it maximized. Note keys (Delete,
       Ctrl+A) do nothing while the mixer shows.
