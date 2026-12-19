@@ -199,7 +199,8 @@ on.
 | **Note** | 0..1 | follows the last note: velocity, pitch (key tracking), release velocity, timbre, pressure |
 
 - Song-level modulators run on the song position, so every track sees the same LFO phase; they restart with
-  the transport.
+  the transport. A synced LFO on Restart: Free counts the song loop's passes as if the loop never jumped back
+  (DECISIONS §210).
 - Modulators are **monophonic**: one value per modulator, not one per note. (Per-note modulation can come
   later.)
 - Modulators update every 32 samples (0.7 ms at 48 kHz), like automation; device knobs follow smoothly.

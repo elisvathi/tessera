@@ -440,6 +440,7 @@ void Engine::seek(double tick) {
         stopRecording();
     pendingSeekTo = NAN;
     songTick = std::max(0.0, tick);
+    loopShift = 0;
     windowStart = songTick;
     // Notes of the old position stop; the arrangement picks up from the new one.
     for (size_t i = 0; i < trackCount; i++)
@@ -1013,6 +1014,7 @@ void Engine::reset() {
     if (wasRecording)
         stopRecording();
     songTick = (loopOn && snapshot) ? double(snapshot->loopStart) : 0.0;
+    loopShift = 0;
     playTick = 0;
     pendingSeekTo = NAN;
     applyQueued();
@@ -1478,6 +1480,7 @@ void Engine::advanceSong(double dt, TransportEvents& events) {
         double loopEnd = double(snapshot->loopEnd);
         if (loopEnd > loopStart && prev < loopEnd && cur >= loopEnd) {
             cur = loopStart + (cur - loopEnd);
+            loopShift += loopEnd - loopStart;
             spans[0][1] = loopEnd;
             spans[1][0] = loopStart;
             spans[1][1] = cur;
@@ -2558,6 +2561,7 @@ void Engine::advanceModulation() {
         return;
     mods::Clock clock;
     clock.songTick = songTick;
+    clock.unlooped = songTick + loopShift;
     // Slowed while stopped, a modulator still moves by the time that passed, so a free LFO keeps its speed.
     clock.seconds = double(kControlBlock) * double(1 + skippedMods) / sampleRate;
     clock.timeSig = s.timeSig;

@@ -875,6 +875,7 @@ class Engine {
     uint64_t actionDraws = 0; // next actions' dice: how many were drawn
     bool resetPending = false;
     double songTick = 0;
+    double loopShift = 0;   // ticks the song loop has jumped back since the last reset or seek
     double windowStart = 0; // song tick where the current sample's window begins
     double playTick = 0;
     uint64_t activeMask = 0;

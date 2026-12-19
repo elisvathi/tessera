@@ -48,6 +48,9 @@ struct State {
 /// Where the song is for this block.
 struct Clock {
     double songTick = 0;
+    /// The song position as if the song loop never jumped back. A synced LFO left to run free counts from here, so a
+    /// wave longer than the loop goes on instead of starting over at each wrap. NaN: the same as songTick.
+    double unlooped = NAN;
     double seconds = 0; // length of this block
     TimeSig timeSig;
     uint32_t seed = 1;

@@ -31,11 +31,14 @@ double cycles(bool synced, double cycleTicks, double hz, Restart restart, State&
         // Synced: a function of the song position, so it lines up with the music and restarts with the transport.
         double rate = std::max(1.0, cycleTicks);
         double from = 0;
-        if (restart == Restart::EachBar)
+        double at = clock.songTick;
+        if (restart == Restart::Free && std::isfinite(clock.unlooped))
+            at = clock.unlooped;
+        else if (restart == Restart::EachBar)
             from = std::floor(clock.songTick / bar) * bar;
         else if (restart == Restart::EachNote && std::isfinite(state.noteAt))
             from = state.noteAt;
-        phase = (clock.songTick - from) / rate;
+        phase = (at - from) / rate;
     } else {
         if (restart == Restart::EachBar) {
             int64_t b = int64_t(std::floor(clock.songTick / bar));

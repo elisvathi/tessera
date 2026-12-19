@@ -663,6 +663,42 @@ TEST_CASE("engine: modulators drive AUTO outputs") {
     CHECK(h.engine.automationValue(0, 2) == doctest::Approx(0.5f));
 }
 
+TEST_CASE("engine: a synced free LFO longer than the song loop keeps going across the loop wrap") {
+    // Seen in 2.1.x: a 16-bar sine in a shorter loop jumped back at every wrap, though Restart was Free.
+    Song song = songWith({});
+    Modulator lfo = devices::makeModulator(ModulatorType::Lfo, song.newId<ModulatorId>());
+    lfo.params = knobsOf(ModulatorType::Lfo, {{mods::knob::kShape, float(mods::Shape::SawUp)},
+                                              {mods::knob::kSync, 1},
+                                              {mods::knob::kSyncedRate, float(devices::rateIndex("4 bars"))},
+                                              {mods::knob::kBipolar, 0},
+                                              {mods::knob::kRestart, float(mods::Restart::Free)}});
+    Modulation out;
+    out.kind = Modulation::Kind::AutoChannel;
+    out.track = song.tracks[0].id;
+    out.channel = 0;
+    out.amount = 1;
+    lfo.routes.push_back(out);
+    song.tracks[0].modulators.push_back(lfo);
+    song.loopStart = 0;
+    song.loopEnd = ticksPerBar(TimeSig{});
+    Harness h(song, false);
+    h.engine.setPlayMode(PlayMode::Arranger);
+    h.engine.setLoopEnabled(true);
+    h.engine.reset();
+    h.engine.play();
+    float before = 0;
+    bool wrapped = false;
+    while (!wrapped) {
+        before = h.engine.automationValue(0, 0);
+        h.step();
+        wrapped = h.events.loop;
+    }
+    h.runTo(h.sample + 2000);
+    // A quarter of the way up the 4-bar saw at the wrap, and still rising after it.
+    CHECK(before == doctest::Approx(0.25f).epsilon(0.02));
+    CHECK(h.engine.automationValue(0, 0) > before);
+}
+
 TEST_CASE("engine: a knob held by the user plays before the edit is committed") {
     Song song = songWith({{0, 100, 60}, {480, 100, 60}}, 4 * kPpq, 1);
     Device& t = addDevice(song, DeviceType::Transpose);

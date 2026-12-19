@@ -3627,3 +3627,14 @@ Design: docs/design/TIES_VOICES.md, agreed with the user on the canvas boards "T
   one-bar clip there; Draw and **Create clip here** still make one. A tooltip says so.
 - The clip layer already redraws on every song change, so ghosts follow the source's edits.
 
+## 210. A synced LFO on Restart: Free keeps going across the song loop (19 Dec)
+
+Seen in 2.1.x: a 16-bar synced sine in a shorter song loop jumped back to its start at every
+wrap, though Restart was Free. A synced LFO took its phase from the song position, which jumps back at the wrap.
+- **Free means free**: a synced LFO on Restart: Free counts from the song position as if the loop never jumped back
+  (`Clock::unlooped`, the engine's `loopShift`). A seek or reset starts the count again from the song position, so
+  it still lines up with the bars.
+- **Unchanged**: Each bar and Each note, free (Hz) LFOs, the other modulators, and offline renders (export, bounce),
+  which never loop. An LFO whose length divides the loop plays exactly as before.
+- Old songs: only a synced, Free LFO longer than the loop (or not dividing it) sounds different while the song loop
+  is on, and that difference is the jump this removes.

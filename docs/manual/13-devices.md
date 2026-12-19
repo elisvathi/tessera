@@ -642,6 +642,9 @@ but a device never gets narrower. To fold the whole card, modulators included, u
 | **Note** | Follows the last note. | Follows (Velocity, Pitch, Release, Timbre, Pressure), Smooth. |
 | **Curve** | A shape you draw, of any length; the part its segment marks plays and repeats. | None: Length and the segment sit over the drawing. |
 
+A synced **LFO** follows the song's bars. With **Restart: Free** it keeps going when the song loop jumps back, so a
+16-bar wave in a 4-bar loop takes four passes to go round once. **Each bar** starts it again on every bar.
+
 **Curve** opens its drawing in the piano roll's lower pane, and the same settings column as every modulator (what it
 moves with each amount, **Map to knobs**, **CV out**): click its row (click it again to close both and put the notes
 back), or pick it in the lower pane's menu under **Curves**. What it moves is also under **Moves ▾** in the pane's top
