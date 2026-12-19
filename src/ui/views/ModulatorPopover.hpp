@@ -10,7 +10,7 @@ namespace tessera {
 
 /// A modulator's settings, opened from its row in the device strip: a column right of the row's section, in room the
 /// strip makes for it (docs/DECISIONS.md §163). The modulator's settings (and the Steps editor for Steps), then
-/// "Moves": what it turns and how far, with Map to knobs and CV out. It scrolls when the strip is shorter.
+/// "Moves": what it turns and how far, with Map to settings and CV out. It scrolls when the strip is shorter.
 class ModulatorPopover : public InteractiveView {
   public:
     explicit ModulatorPopover(EditorContext& ctx) : InteractiveView(ctx) {}

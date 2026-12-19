@@ -634,20 +634,20 @@ but a device never gets narrower. To fold the whole card, modulators included, u
 
 | Modulator | What it makes | Settings |
 |---|---|---|
-| **LFO** | A wave that keeps moving. | Shape (Sine, Triangle, Saw up, Saw down, Square, Sample & hold, Smooth random), Sync, Rate, Phase, Bipolar, Restart (Free, Each bar, Each note). |
-| **Envelope** | Rises and falls with each note. | Attack, Decay, Sustain, Release. |
-| **Steps** | A pattern of values you draw (1 to 16 steps). | Steps, Rate, Smooth, Bipolar. |
-| **Random** | A new random value at a steady rate. | Rate, Smooth, Bipolar. |
-| **Ramp** | Rises or falls over several bars: builds and fades. | Length (bars), Direction, Then (Hold or Loop), Curve. |
-| **Macro** | One value you turn (or automate) that moves many settings at once. | Value. |
-| **Note** | Follows the last note. | Follows (Velocity, Pitch, Release, Timbre, Pressure), Smooth. |
-| **Curve** | A shape you draw, of any length; the part its segment marks plays and repeats. | None: Length and the segment sit over the drawing. |
+| **LFO** | A repeating wave. | Shape (Sine, Triangle, Saw up, Saw down, Square, Sample & hold, Smooth random), Sync, Rate, Phase, Bipolar, Restart (Free, Each bar, Each note). |
+| **Envelope** | A rise and fall started by each note. | Attack, Decay, Sustain, Release. |
+| **Steps** | A row of 1 to 16 values, played one step at a time. | Steps, Rate, Smooth, Bipolar. |
+| **Random** | A new random value at a set rate. | Rate, Smooth, Bipolar. |
+| **Ramp** | A rise or a fall over a set number of bars. | Length (bars), Direction, Then (Hold or Loop), Curve. |
+| **Macro** | One value, set by hand or by a lane, that moves several settings together. | Value. |
+| **Note** | A value of the last note played. | Follows (Velocity, Pitch, Release, Timbre, Pressure), Smooth. |
+| **Curve** | A drawn curve of a set length. The part its segment marks plays, on repeat. | None: Length and the segment sit over the drawing. |
 
 A synced **LFO** follows the song's bars. With **Restart: Free** it keeps going when the song loop jumps back, so a
 16-bar wave in a 4-bar loop takes four passes to go round once. **Each bar** starts it again on every bar.
 
 **Curve** opens its drawing in the piano roll's lower pane, and the same settings column as every modulator (what it
-moves with each amount, **Map to knobs**, **CV out**): click its row (click it again to close both and put the notes
+moves with each amount, **Map to settings**, **CV out**): click its row (click it again to close both and put the notes
 back), or pick it in the lower pane's menu under **Curves**. What it moves is also under **Moves ▾** in the pane's top
 row. It plays the part of the drawing its segment marks, from when its track's clip starts, round and round
 (a song modulator counts from the song's start). The pane works as described under [Curves](#playheads) above. For a
@@ -677,7 +677,8 @@ small upright fader up or down. While the track is armed and recording, a drag r
 
 ### Connecting a modulator to settings
 
-1. Open its section with the fold arrow, then click the modulator's **↗** (or **Map to knobs** in its settings column).
+1. Open its section with the fold arrow, then click the modulator's **↗** (or **Map to settings** in its settings
+   column).
 2. The tags it can reach light up in its colour; the others fade. A message says "Mapping LFO · click a lit tag: LFO
    moves it by 50%".
 3. **Click a lit tag** and the modulator moves it by +50%. Or **drag** it up for a positive amount, down for a
@@ -689,15 +690,25 @@ small upright fader up or down. While the track is armed and recording, a drag r
 A setting takes up to four modulations. Modulation adds to the setting's own value (or to its automation). The Note
 Filter's Channels are only ever picked by hand: modulators, lanes and curves can't move them.
 
-### Sending a modulator out as CV
+### Sending a modulator out through a lane
 
-In the settings column, **CV out ▾** sends the modulator out of Roll (for a Curve: **Moves ▾** › **CV out…**, or right-click
-its row):
+Everything that leaves Roll goes through an automation lane: the lane's AUTO jack, and the knobs in the rack it turns.
+In the settings column, **CV out ▾** sends the modulator onto a lane (for a Curve: **Moves ▾** › **CV out…**, or
+right-click its row):
 
-- To an **AUTO output** of a track: the value is added to that AUTO channel on its Track Out, Drum Out and Auto Out.
-- To **a knob in the rack**: touch any knob, as when mapping automation. Its range can be set.
+- **A lane of the track** (a song modulator: **Lane of** › a track): it adds onto that lane's AUTO channel, on its Track
+  Out, Drum Out and Auto Out, and onto any knob the lane turns. A tick marks the lanes it already moves.
+- **New lane**: a new lane on the first free AUTO channel, named after the modulator.
+- **A knob in the rack, through a new lane (touch it next)**: a new lane, and the knob you touch is mapped to it, as
+  in [Turning knobs without cables](12-automation.md#turning-knobs-without-cables). Set how far it turns the knob in
+  the lane menu.
 
-So one LFO can move an arpeggiator's gate and a filter in your patch together.
+The lane shows the modulator as a chip in its header, and draws it. So one LFO can move an arpeggiator's gate and a
+filter in your patch together. To start from the lane instead, see
+[A lane moved by a modulator](12-automation.md#a-lane-moved-by-a-modulator).
+
+Patches from before this change keep any modulator that turns a rack knob directly. It still works, and is listed
+under **Moves**; new ones go through a lane.
 
 ## Automating a device setting
 

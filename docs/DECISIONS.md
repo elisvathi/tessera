@@ -3638,3 +3638,29 @@ wrap, though Restart was Free. A synced LFO took its phase from the song positio
   which never loop. An LFO whose length divides the loop plays exactly as before.
 - Old songs: only a synced, Free LFO longer than the loop (or not dividing it) sounds different while the song loop
   is on, and that difference is the jump this removes.
+
+## 211. Modulators on automation lanes: every output goes through a lane (20 Dec)
+
+Seen in 2.1.x: a user looked for the LFOs ("Where is everything?"), gave up and used an automation lane with
+"Automate a knob", which worked well; finding modulators took much longer, and then
+"Map to knobs" turned out to mean Tessera's own settings, not their filter. Rack users move the patch through jacks,
+knob mapping and recordings, so the lane is where they look. Agreed with the user from a mockup; built so the
+modulator set doesn't grow (no new kinds, panes or modules).
+- **Add a lane moved by a modulator**: the add-lane menu has **Modulator ›** LFO, Steps, Random, Curve, Ramp
+  (track lanes, not the Master). One undo step makes the lane on the next free AUTO channel and a track modulator
+  routed to it (`addLaneModulator`: an LFO made unipolar at full amount, so it sweeps an empty lane; a Curve at half
+  amount over a lane with one point in the middle, so a point's height is the channel's value). Its settings open
+  in the strip and the knob learn starts, as with "Automate a knob".
+- **No new link**: a lane's modulators are the ones with an AutoChannel route to its track and channel
+  (`laneModulators`); the engine already added them onto the channel, and knobs a lane turns already followed the
+  channel. Only fix: a lane with no points now turns its knobs when a modulator moves its channel.
+- **Seen where it plays**: the lane header shows a chip per modulator that opens it (`showModulator`); the lane
+  draws the channel (points plus modulators that follow the song, `render::modulationAt`) every 3 px, live like the
+  rest of the lane; Auto Out says what drives each jack ("drawn", "~ LFO 1", both).
+- **Lane menu**: Modulators on this lane (open, delete, or take off this lane when it moves more), **Convert to
+  points** (samples lane plus modulators over the song, at least 16 bars, thins at 1%, deletes the modulators; clip
+  lanes on the channel stay out of it), **Add a modulator**.
+- **One way to the patch**: CV out lists the track's lanes and New lane, and reaches a Rack knob only through a new
+  lane. "Map to knobs" became **Map to settings**. Old songs keep any direct RackKnob route working and listed in
+  Moves; nothing is converted on load.
+- **Not now**: clip lanes with their own modulators; scenes that capture knob positions.

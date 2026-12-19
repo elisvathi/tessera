@@ -69,19 +69,21 @@ class TrackHeaders : public InteractiveView {
         AddLane,
         Level, // an audio track's level bar: its fader and meter in one (docs/design/AUDIO_MIXER.md §7.5)
         Pan,
-        Master,      // the Master row, outside its level bar
-        MasterLevel, // the Master row's level bar
-        MixFold,     // a track's or a part's fold for its mix rows, with a dot per row it hides
-        MixLevel,    // a mix row's level: a part's, or a send's
-        MixPan,      // a part's pan
-        MixMute,     // an input's M
-        MixSolo,     // an input's S
-        WidthEdge,   // the column's right edge: drag to widen the headers
-        From         // the words that say where the track's notes or sound come from: opens the menu that sets it
+        Master,       // the Master row, outside its level bar
+        MasterLevel,  // the Master row's level bar
+        MixFold,      // a track's or a part's fold for its mix rows, with a dot per row it hides
+        MixLevel,     // a mix row's level: a part's, or a send's
+        MixPan,       // a part's pan
+        MixMute,      // an input's M
+        MixSolo,      // an input's S
+        WidthEdge,    // the column's right edge: drag to widen the headers
+        From,         // the words that say where the track's notes or sound come from: opens the menu that sets it
+        LaneModulator // a lane's modulator chip: opens that modulator's settings (DECISIONS §211)
     };
     struct Hit {
         int row = -1;
         Part part = Part::None;
+        uint64_t modulator = 0; // LaneModulator: which one
     };
     Hit hitTest(rack::math::Vec pos);
     float lineY(float top, float height);
@@ -141,6 +143,14 @@ class TrackHeaders : public InteractiveView {
     void commitMix(const TrackRow& row, Channel value, const std::string& name);
 
   private:
+    /// A modulator chip as last drawn on a lane row, for clicks to find.
+    struct LaneChip {
+        int row;
+        rack::math::Rect rect;
+        uint64_t modulator;
+    };
+    std::vector<LaneChip> laneChips;
+
     MixGeometry mixGeometry(int row, float top, float height);
     /// The fold of a track row with mix rows to show, or an empty rect.
     rack::math::Rect trackMixFold(int row, float top, float height);

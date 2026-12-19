@@ -260,7 +260,8 @@ drum track with no output yet.
 ![The Auto Out module](images/auto-out.png)
 
 Auto Out sends a track's automation lanes on eight separate jacks, AUTO 1 to AUTO 8. Next to each jack it shows the
-lane's name and a bar with its value right now. It works with instrument and drum tracks.
+lane's name, a bar with its value right now, and what moves it: **drawn** for points, the name of a modulator such as
+**~ LFO**, or both (**drawn + ~ LFO**). It works with instrument and drum tracks.
 
 Use it when you want each curve on its own cable without a poly splitter. The poly **AUTO** jack on Track Out and
 Drum Out sends the same values.

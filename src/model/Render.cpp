@@ -1390,6 +1390,21 @@ bool modulatedOutput(const Song& song, TrackId track, int output) {
     return t && !routesTo(song, *t, output).empty();
 }
 
+bool followsSong(const Modulator& m) { return movesWithSong(m); }
+
+std::vector<float> modulationAt(const Song& song, TrackId track, int output, const std::vector<Tick>& ticks) {
+    std::vector<float> out(ticks.size(), 0.f);
+    const Track* t = song.findTrack(track);
+    if (!t)
+        return out;
+    std::vector<AutoRoute> routes = routesTo(song, *t, output);
+    if (routes.empty())
+        return out;
+    for (size_t i = 0; i < ticks.size(); i++)
+        out[i] = addedAt(song, routes, ticks[i]);
+    return out;
+}
+
 std::vector<std::pair<Tick, float>> controlSamples(const Song& song, const Track& t, LaneDrive drive,
                                                     const Options& o, Tick from, Tick to, int* range) {
     auto which = [drive](const AutomationEnvelope& lane) { return !lane.paramTarget.valid() && lane.drive == drive; };

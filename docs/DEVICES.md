@@ -75,7 +75,8 @@ Velocity · 3 modulators"; clicking it opens the strip. The in-panel editor star
   lives ("song", "track", or its device's name), a live mini graph, and the ↗ map arrow. "+ Add" asks for the
   level (the whole song, this track, or one of its devices) and the type. Clicking a row (or a device's dot)
   opens the modulator's settings in a column beside its section (DECISIONS §163; it used to be a **popover** over the notes): its settings, the Steps editor for Steps, and its "Moves"
-  list (target, amount, ×), with "Map to knobs" and "CV out ▾" (an AUTO output, or a Rack knob by learn).
+  list (target, amount, ×), with "Map to settings" and "CV out ▾" (a lane of the track, a new lane, or a Rack
+  knob through a new lane: everything that leaves Tessera goes through a lane, DECISIONS §211).
   Right-click a row: rename, remove.
 - **Mapping:** click a modulator's ↗; the pane header shows "Mapping LFO 1 · drag a lit knob up
   or down" in its colour, the knobs it may reach light up and the others dim (a device modulator lights only its

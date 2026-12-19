@@ -526,7 +526,7 @@ void ModulatorPopover::drawView(const DrawArgs& args) {
                 nvgStrokeWidth(vg, 1.4f);
                 nvgLineCap(vg, NVG_ROUND);
                 nvgStroke(vg);
-                draw::text(vg, button, tx + 13, mid.y, "Map to knobs");
+                draw::text(vg, button, tx + 13, mid.y, "Map to settings");
             } else {
                 draw::text(vg, button, tx, mid.y, "CV out");
                 float ax = tx + draw::textWidth(vg, button, "CV out") + 8;

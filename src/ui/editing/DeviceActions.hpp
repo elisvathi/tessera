@@ -94,6 +94,9 @@ std::string directionText(const Playhead& p);
 void drawCurveIcon(NVGcontext* vg, rack::math::Rect r, int index, NVGcolor color, float width);
 /// Shows a Curve modulator's shape in the piano roll's lower pane.
 void showCurve(EditorContext& ctx, ModulatorId id);
+/// Opens a modulator's settings beside its section in the device strip, selecting its track and opening the strip
+/// (a lane's modulator chip). A Curve also shows its drawing in the lower pane.
+void showModulator(EditorContext& ctx, ModulatorId id);
 /// Whether the lower pane shows Curve modulator `id` now.
 bool curveShown(EditorContext& ctx, ModulatorId id);
 /// The name a new Curve modulator on `target` gets: what it moves, such as "Echo Time" or "Melody Rate".
@@ -119,7 +122,7 @@ bool playheadPlaysNow(EditorContext& ctx, const Playhead& p);
 void openChoiceMenu(EditorContext& ctx, const ParamRef& ref);
 /// Type a value in the knob's units ("75", "1/16" for choices by name).
 void openTyping(EditorContext& ctx, const ParamRef& ref);
-/// "CV out": an AUTO output channel, or a Rack knob by learn.
+/// "CV out": an automation lane of a track (or a new one), or a Rack knob through a new lane.
 void openCvOutMenu(EditorContext& ctx, ModulatorId id);
 
 /// One undo step setting a knob (normalized).

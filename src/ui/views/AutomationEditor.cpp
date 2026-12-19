@@ -1,5 +1,7 @@
 #include "AutomationEditor.hpp"
 
+#include "../../model/LaneModulators.hpp"
+#include "../../model/Render.hpp"
 #include "../../model/TempoMap.hpp"
 
 #include "../../module/TesseraModule.hpp"
@@ -1121,6 +1123,71 @@ void AutomationEditor::appendLaneMenu(rack::ui::Menu* menu, EditorContext& ctx, 
         }
     }));
 
+    // The modulators adding onto the lane's AUTO channel (DECISIONS §211).
+    if (owner.track.valid() && drivesOutput(*lane) && !masterLane) {
+        menu->addChild(new rack::ui::MenuSeparator);
+        menu->addChild(rack::createMenuLabel("Modulators on this lane"));
+        TrackId track = owner.track;
+        int channel = lane->outputIndex;
+        std::vector<ModulatorId> mods = laneModulators(m->song(), track, channel);
+        for (ModulatorId modId : mods) {
+            const Modulator* mod = findModulator(m->song(), modId);
+            if (!mod)
+                continue;
+            int routes = 0, here = -1;
+            for (size_t i = 0; i < mod->routes.size(); i++) {
+                const Modulation& r = mod->routes[i];
+                routes++;
+                if (r.kind == Modulation::Kind::AutoChannel && r.track == track && r.channel == channel)
+                    here = int(i);
+            }
+            menu->addChild(rack::createSubmenuItem("~ " + mod->name, "", [c, modId, routes, here](rack::ui::Menu* sub) {
+                sub->addChild(rack::createMenuItem("Open its settings", "click its chip",
+                                                   [c, modId] { deviceActions::showModulator(*c, modId); }));
+                // One that moves other things too only leaves this lane.
+                if (routes > 1)
+                    sub->addChild(rack::createMenuItem("Take it off this lane", "", [c, modId, here] {
+                        if (TesseraModule* m2 = c->module())
+                            m2->perform(removeRoute(m2->song(), modId, here));
+                    }));
+                else
+                    sub->addChild(rack::createMenuItem("Delete modulator", "", [c, modId] {
+                        if (TesseraModule* m2 = c->module())
+                            m2->perform(removeModulator(m2->song(), modId));
+                    }));
+            }));
+        }
+        if (!mods.empty()) {
+            auto* convert = rack::createMenuItem("Convert to points", "", [c, track, id] {
+                TesseraModule* m2 = c->module();
+                if (!m2)
+                    return;
+                if (CommandPtr command = convertToPoints(m2->song(), track, id, convertEnd(m2->song())))
+                    m2->perform(std::move(command));
+            });
+            convert->disabled = !convertToPoints(m->song(), track, id, convertEnd(m->song()));
+            menu->addChild(convert);
+        }
+        menu->addChild(rack::createSubmenuItem("Add a modulator", "", [c, track, channel](rack::ui::Menu* sub) {
+            for (ModulatorType type : {ModulatorType::Lfo, ModulatorType::Steps, ModulatorType::Random,
+                                       ModulatorType::Curve, ModulatorType::Ramp})
+                sub->addChild(rack::createMenuItem(devices::modulatorInfo(type).name, "", [c, track, channel, type] {
+                    TesseraModule* m2 = c->module();
+                    if (!m2)
+                        return;
+                    ModulatorId added;
+                    CommandPtr command = addLaneModulator(m2->song(), track, channel, type, m2->ids(), &added);
+                    if (!command) {
+                        c->toast("This track has " + std::to_string(kMaxTrackModulators) +
+                                 " modulators, the most it can hold");
+                        return;
+                    }
+                    m2->perform(std::move(command));
+                    deviceActions::showModulator(*c, added);
+                }));
+        }));
+    }
+
     menu->addChild(new rack::ui::MenuSeparator);
     // The engine plays track lanes only; the master's lane moves its fader and nothing else.
     if (owner.track.valid() && !knob && !masterLane) {
@@ -1196,6 +1263,24 @@ void AutomationEditor::draw(NVGcontext* vg, const LaneFrame& f) {
         nvgFill(vg);
     }
 
+    // What the channel plays with the modulators sent to it added onto the points, every 3 px (DECISIONS §211). An
+    // empty lane adds nothing: the channel is the modulators alone.
+    std::vector<float> moved;
+    TesseraModule* m = ctx.module();
+    if (m && f.owner.track.valid() && drivesOutput(*l) &&
+        !laneModulators(m->song(), f.owner.track, l->outputIndex).empty()) {
+        std::vector<Tick> ticks;
+        for (float x = r.pos.x; x <= r.pos.x + r.size.x + 3; x += 3)
+            ticks.push_back(Tick(std::max(0.0, tickAt(f, x))));
+        moved = render::modulationAt(m->song(), f.owner.track, l->outputIndex, ticks);
+        size_t at = 0;
+        for (size_t i = 0; i < moved.size(); i++) {
+            float base = p.empty() ? 0.f : valueOf(p, double(ticks[i]), rest, at);
+            moved[i] = std::clamp(base + moved[i], 0.f, 1.f);
+        }
+    }
+    NVGcolor own = !moved.empty() && p.empty() ? nvgTransRGBAf(color, 0.35f) : color;
+
     // The curve, sampled every 2 px; the area under it (from the rest line) faintly filled.
     float zero = yOf(f, rest);
     size_t cursor = 0;
@@ -1211,7 +1296,7 @@ void AutomationEditor::draw(NVGcontext* vg, const LaneFrame& f) {
     }
     nvgLineTo(vg, r.pos.x + r.size.x + 2, zero);
     nvgClosePath(vg);
-    nvgFillColor(vg, nvgTransRGBAf(color, 0.12f));
+    nvgFillColor(vg, nvgTransRGBAf(own, 0.12f));
     nvgFill(vg);
 
     cursor = 0;
@@ -1222,9 +1307,21 @@ void AutomationEditor::draw(NVGcontext* vg, const LaneFrame& f) {
         first ? nvgMoveTo(vg, x, y) : nvgLineTo(vg, x, y);
         first = false;
     }
-    nvgStrokeColor(vg, color);
+    nvgStrokeColor(vg, own);
     nvgStrokeWidth(vg, 1.5f);
     nvgStroke(vg);
+
+    if (!moved.empty()) {
+        nvgBeginPath(vg);
+        for (size_t i = 0; i < moved.size(); i++) {
+            float x = r.pos.x + float(i) * 3, y = yOf(f, moved[i]);
+            i == 0 ? nvgMoveTo(vg, x, y) : nvgLineTo(vg, x, y);
+        }
+        nvgStrokeColor(vg, nvgLerpRGBA(color, c.text0, 0.35f));
+        nvgStrokeWidth(vg, 1.5f);
+        nvgLineJoin(vg, NVG_ROUND);
+        nvgStroke(vg);
+    }
 
     Selection selected = selection(f);
     for (size_t i = 0; i < p.size(); i++) {
@@ -1320,7 +1417,7 @@ void AutomationEditor::draw(NVGcontext* vg, const LaneFrame& f) {
         scale.align = NVG_ALIGN_LEFT | NVG_ALIGN_BOTTOM;
         draw::text(vg, scale, r.pos.x + 3, r.pos.y + r.size.y - 2, lo);
     }
-    if (p.empty() && r.size.y >= 24) {
+    if (p.empty() && moved.empty() && r.size.y >= 24) {
         draw::TextStyle hint{theme::fonts::ui(), theme::metrics::kTextRuler, c.text2,
                              NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE};
         draw::text(vg, hint, r.pos.x + r.size.x / 2, r.pos.y + r.size.y / 2,

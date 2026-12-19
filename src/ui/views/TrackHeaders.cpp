@@ -1,5 +1,8 @@
 #include "TrackHeaders.hpp"
 
+#include "../../model/DeviceLookup.hpp"
+#include "../../model/LaneModulators.hpp"
+#include "../../model/Render.hpp"
 #include "../../model/TempoMap.hpp"
 
 #include "../../model/AudioEdits.hpp"
@@ -378,6 +381,12 @@ TrackHeaders::Hit TrackHeaders::hitTest(Vec pos) {
         return hit;
     }
     if (row.kind == TrackRow::Kind::Lane) {
+        for (const LaneChip& chip : laneChips)
+            if (chip.row == hit.row && chip.rect.contains(pos)) {
+                hit.part = Part::LaneModulator;
+                hit.modulator = chip.modulator;
+                return hit;
+            }
         hit.part = pos.y >= top + h - kEdgeZone     ? Part::Edge
                    : soloRect(top, h).contains(pos) ? Part::LaneMute
                    : muteRect(top, h).contains(pos) ? Part::LaneState
@@ -867,6 +876,8 @@ void TrackHeaders::click(Vec pos, int button, Modifiers mods) {
         LaneOwner laneOwner = LaneOwner::ofTrack(row.track);
         if (button == GLFW_MOUSE_BUTTON_RIGHT) {
             AutomationEditor::appendLaneMenu(rack::createMenu(), ctx, laneOwner, row.lane);
+        } else if (button == GLFW_MOUSE_BUTTON_LEFT && hit.part == Part::LaneModulator) {
+            deviceActions::showModulator(ctx, ModulatorId(hit.modulator));
         } else if (button == GLFW_MOUSE_BUTTON_LEFT && hit.part == Part::LaneMute) {
             TesseraModule* m = ctx.module();
             if (const AutomationEnvelope* l = findLane(m->song(), laneOwner, row.lane)) {
@@ -1324,6 +1335,9 @@ void TrackHeaders::drawLaneRow(NVGcontext* vg, int index, float top, float h) {
     const AutomationEnvelope* lane = findLane(m->song(), LaneOwner::ofTrack(row.track), row.lane);
     if (!lane || (!track && row.track != m->song().master.id))
         return;
+    laneChips.erase(
+        std::remove_if(laneChips.begin(), laneChips.end(), [index](const LaneChip& chip) { return chip.row == index; }),
+        laneChips.end());
     bool hovered = hover.row == index && !hasGesture();
     // Lanes of a part or a send sit one step in, under the row they move.
     float indent = indentOf(row) + kIndent + float(std::max(0, row.depth - 1)) * kMixIndent;
@@ -1351,6 +1365,7 @@ void TrackHeaders::drawLaneRow(NVGcontext* vg, int index, float top, float h) {
                          NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
     float x = indent + 8;
     draw::text(vg, name, x, y, draw::ellipsize(vg, name, lane->name, arm.pos.x - x - 6));
+    std::vector<ModulatorId> modulators;
     if (h >= 34) {
         // The output it drives and the value now, in volts; for a knob lane, the knob's value.
         double now = m->playheadTicks();
@@ -1374,8 +1389,17 @@ void TrackHeaders::drawLaneRow(NVGcontext* vg, int index, float top, float h) {
         } else if (std::string mix = audioDraw::mixLaneText(*lane, evaluate(*lane, now)); !mix.empty()) {
             text = laneOutputLabel(*lane) + "  ·  " + mix;
         } else {
+            // With modulators on its channel, the value is the channel's: the lane's points and what they add.
+            modulators = laneModulators(m->song(), row.track, lane->outputIndex);
+            float value = evaluate(*lane, now);
+            if (!modulators.empty()) {
+                float base = lane->points.empty() ? 0.f : value;
+                value = std::clamp(base + render::modulationAt(m->song(), row.track, lane->outputIndex,
+                                                               {Tick(std::isfinite(now) ? now : 0)})[0],
+                                   0.f, 1.f);
+            }
             char volts[48];
-            snprintf(volts, sizeof(volts), "  ·  %.2f V", double(toVolts(*lane, evaluate(*lane, now))));
+            snprintf(volts, sizeof(volts), "  ·  %.2f V", double(toVolts(*lane, value)));
             text = laneOutputLabel(*lane) + volts;
             std::string source = laneSourceLabel(*lane);
             if (!source.empty())
@@ -1387,8 +1411,31 @@ void TrackHeaders::drawLaneRow(NVGcontext* vg, int index, float top, float h) {
             text = missing;
             detail.color = c.queue;
         }
-        draw::text(vg, detail, x, top + kRowTopPad + kButtonH + 12,
-                   draw::ellipsize(vg, detail, text, box.size.x - x - 6));
+        float detailY = top + kRowTopPad + kButtonH + 12;
+        if (modulators.empty()) {
+            draw::text(vg, detail, x, detailY, draw::ellipsize(vg, detail, text, box.size.x - x - 6));
+        } else {
+            // The modulators first, as chips that open their settings, then the output and value.
+            float cx = x;
+            draw::TextStyle chipText{theme::fonts::ui(), theme::metrics::kTextRuler, c.text0,
+                                     NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
+            for (ModulatorId id : modulators) {
+                const Modulator* mod = findModulator(m->song(), id);
+                if (!mod)
+                    continue;
+                std::string label = "~ " + mod->name;
+                float w = draw::textWidth(vg, chipText, label) + 10;
+                if (cx + w > box.size.x - 6)
+                    break;
+                Rect chip(cx, detailY - 7, w, 14);
+                bool hot = hovered && hover.part == Part::LaneModulator && hover.modulator == id.value;
+                draw::roundedRect(vg, chip, 3, nvgTransRGBAf(color, hot ? 0.38f : 0.2f));
+                draw::text(vg, chipText, cx + 5, detailY, label);
+                laneChips.push_back({index, chip, id.value});
+                cx += w + 4;
+            }
+            draw::text(vg, detail, cx + 2, detailY, draw::ellipsize(vg, detail, text, box.size.x - cx - 8));
+        }
     }
     if (h >= 50 && !lane->paramTarget.valid()) {
         // What it is mapped to, or that it is waiting for a knob.

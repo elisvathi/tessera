@@ -115,6 +115,12 @@ std::vector<std::pair<Tick, float>> clipLaneSamples(const Song& song, TrackId tr
                                                     const Options& o, Tick to);
 /// Whether a modulator that moves with the song is sent to AUTO channel `output` of `track`.
 bool modulatedOutput(const Song& song, TrackId track, int output);
+/// Whether a modulator's output follows the song position, so it can be drawn over a lane or turned into points. A
+/// free-running LFO, or one that starts again with each note, doesn't.
+bool followsSong(const Modulator& m);
+/// What the modulators sent to AUTO channel `output` of `track` that follow the song add to it at each of `ticks`
+/// (song ticks), as the engine adds them. All zeros when none are sent there.
+std::vector<float> modulationAt(const Song& song, TrackId track, int output, const std::vector<Tick>& ticks);
 /// A track's pitch or pressure lane (`drive` says which) over [from, to), sampled as laneSamples does.
 std::vector<std::pair<Tick, float>> driveSamples(const Song& song, TrackId track, LaneDrive drive, const Options& o,
                                                  Tick from, Tick to);

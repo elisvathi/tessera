@@ -59,12 +59,15 @@ std::string midiControlMenuName(MidiControl control);
 /// A new lane on `owner` (a track or one of `track`'s clips) that records `control`: pitch bend and pressure play
 /// into the voices, a CC on the next free AUTO channel. If the owner already has one, that lane is shown instead.
 void addMidiLane(EditorContext& ctx, TrackId track, LaneOwner owner, MidiControl control);
-/// The "add a lane" items: an empty lane to draw, a knob to automate (track lanes), and a MIDI control by name or
-/// CC number.
+/// The "add a lane" items: an empty lane to draw, a lane a modulator moves and a knob to automate (track lanes), and
+/// a MIDI control by name or CC number.
 void appendAddLaneItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId track, LaneOwner owner);
 /// A new lane that waits for a knob touched in the rack: it maps the knob, takes its name, and records it when the
 /// track records.
 void automateKnob(EditorContext& ctx, TrackId track);
+/// A new lane moved by a new track modulator of `type`, as one undo step: its settings open, and the next knob
+/// touched in the rack is mapped to the lane (docs/DECISIONS.md §211).
+void addModulatorLane(EditorContext& ctx, TrackId track, ModulatorType type);
 /// Arm, input, MIDI channel and monitoring items for a track menu.
 void appendRecordMenu(rack::ui::Menu* menu, EditorContext& ctx, const std::vector<TrackId>& ids);
 /// The voice counts (Auto, 1..16) for the track menu and the inspector.

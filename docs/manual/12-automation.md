@@ -27,6 +27,8 @@ tempo changes, see [Tempo changes](06-timeline.md#tempo-changes)).
    under that send.
 2. Click **+ Add automation lane** under the track (or **Add automation lane** in the track menu) and choose:
    - **Empty lane (draw it)**: takes the first free AUTO channel.
+   - **Modulator**: **LFO**, **Steps**, **Random**, **Curve** or **Ramp**: a lane that moves by itself, in time with
+     the song. See [A lane moved by a modulator](#a-lane-moved-by-a-modulator).
    - **Automate a knob: touch it in the rack**: see [Turning knobs without cables](#turning-knobs-without-cables).
    - **MIDI control**: **Pitch bend**, **Pressure**, **Mod wheel**, **Sustain** and other common controls by name,
      or any CC by typing its number. The lane is named, records that control when the track records, and plays
@@ -40,8 +42,8 @@ tempo changes, see [Tempo changes](06-timeline.md#tempo-changes)).
 ![A track automation lane called Cutoff, under the Chords track](images/automation-lane.png)
 
 The lane header shows the lane's name, where it plays (its AUTO channel, or **V/OCT** or **PRESS** for pitch bend and
-pressure lanes), its value right now in volts, what it records from, any knobs it turns, and mute (M). Drag the
-lane's bottom edge to make it taller.
+pressure lanes), its value right now in volts, what it records from, any knobs it turns, the modulators that move it,
+and mute (M). Drag the lane's bottom edge to make it taller.
 
 While its track is armed, a mark beside the lane says what the next take does to it:
 
@@ -92,6 +94,7 @@ Right-click the lane header.
 | **Records from**, **Learn**, **AUTO REC channel**, **Record mode**, **Don't record this lane** | See [Recording automation](#recording-automation). |
 | **Simplify (fewer points, same shape)**, **Quantize times to the beat**, **Invert**, **Reverse**, **Randomize (±10%)**, **Clear** | Act on the selected points, or all of them. Simplify removes points that barely change the line (a recorded lane often has hundreds), so it is easier to edit and the line looks the same. |
 | **Stamp a shape** | Pick a shape: Sine, Triangle, Saw up, Saw down, Square, Random steps, Smooth random, Exp rise or Exp fall. Then drag across the lane: one cycle per grid step, and dragging up or down sets the depth. |
+| **Modulators on this lane**: each modulator, **Convert to points**, **Add a modulator** | See [A lane moved by a modulator](#a-lane-moved-by-a-modulator). |
 | **Map another knob: touch it in the rack** | See below. |
 | **Delete lane** | Removes the lane. |
 
@@ -112,6 +115,51 @@ the lane turns it: **Full range**, **Lower half**, **Upper half**, **Middle half
 hand. If the knob is already mapped by another module, Roll asks before taking it over.
 
 Mappings are saved with the patch. They work even if no output module plays the track.
+
+## A lane moved by a modulator
+
+A lane can move by itself, in time with the song, instead of following points you draw, or as well as following them.
+For example: a slow LFO on a filter's cutoff, or three lanes with LFOs of different lengths, each turning one
+oscillator's knob.
+
+1. Click **+ Add automation lane** under the track, choose **Modulator**, then **LFO**, **Steps**, **Random**,
+   **Curve** or **Ramp**.
+2. The new lane takes the first free AUTO channel. The modulator's settings open in the device strip. A Curve also
+   opens its drawing in the lower pane.
+3. The editor shrinks to a banner: touch the knob in the rack that the lane should turn, as with **Automate a knob**.
+   The lane takes the knob's name. Or click the banner to skip this: the lane then only plays on its AUTO jack.
+
+![The Modulator item in the add-lane menu: LFO, Steps, Random, Curve, Ramp](images/add-lane-modulator.png)
+
+![A lane called VCF · Cutoff frequency, moved by an LFO: its chip in the header, the wave drawn across the lane](images/automation-lane-modulator.png)
+
+The lane header shows a chip for each modulator that moves the lane ("~ LFO"). Click the chip to open that
+modulator's settings: its shape, rate and the rest. It is the same modulator as the one in the TRACK section of the
+device strip, so a change in one place shows in the other. The lane draws what it plays: its points and its
+modulators added up. A modulator that follows notes instead of the song (an Envelope, or an LFO that starts again
+with each note) has a chip but isn't drawn.
+
+How the parts add up: the modulator adds onto the lane's points. An empty lane sits at the bottom of its range, so a
+new LFO, which only goes up, sweeps the whole range. Draw points to lift the line, and the modulator moves on top of
+it. Turn on **Bipolar** in the LFO's settings to make it move up and down around the line, and lower its amount
+under **Moves** to make it move less. The value never goes past the lane's range. A Curve goes both ways, so its lane
+starts with one point in the middle and the Curve adds at half amount: a point's height in the drawing is the lane's
+value.
+
+In the lane menu, under **Modulators on this lane**:
+
+- Each modulator by name: **Open its settings**, and **Delete modulator**. A modulator that also moves something else
+  offers **Take it off this lane** instead, which keeps it for the rest.
+- **Convert to points**: puts what the modulators play into the lane's own points, from the song's start to its end
+  (at least 16 bars), and deletes them, in one undo step. Then edit the points like any drawn lane. A modulator that
+  doesn't follow the song (a free LFO set in Hz, or one that starts again with each note) can't be converted and
+  stays.
+- **Add a modulator**: another one on the same lane, added onto it.
+
+![The lane menu's Modulators on this lane section: the LFO, Convert to points, Add a modulator](images/lane-modulator-menu.png)
+
+A modulator you made in the device strip can move a lane too: **CV out** in its settings lists the track's lanes. See
+[Sending a modulator out through a lane](13-devices.md#sending-a-modulator-out-through-a-lane).
 
 ## Clip automation
 

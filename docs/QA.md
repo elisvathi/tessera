@@ -487,8 +487,9 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
       note, Steps drawn in the popover, Random, Ramp over bars, Macro, Note). The row's little graph moves.
 - [ ] Mapping: click ↗, only reachable knobs light (a device modulator lights only its device), the message shows
       under the strip; drag a lit knob up / down: a ring in the modulator's colour; a click adds +50%; Esc ends.
-- [ ] Popover: settings in two columns (an LFO shows one Rate), Moves with amount bars and ×, Map to knobs,
-      CV out → AUTO output (a Track Out's AUTO jack moves) and → A knob in the rack (touch a knob: it moves).
+- [ ] Popover: settings in two columns (an LFO shows one Rate), Moves with amount bars and ×, Map to settings,
+      CV out → a lane of the track (its AUTO jack moves), → New lane, and → A knob in the rack, through a new lane
+      (touch a knob: a lane appears with the modulator's chip and the knob moves).
 - [ ] Stop, loop and mute while an arpeggiator or legato plays: no hanging notes. Remove a device while a note is
       held: it ends.
 - [ ] Save, reload the patch: devices, knob values, modulators and their routes come back; Rack knobs follow again.
@@ -980,3 +981,25 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
       sets the song key: the piano roll's key chip follows (unless the clip has its own).
 - [ ] Export MIDI and DAWproject from a song with both kinds of change; open them in another program: the tempo and
       the bars line up. Import them back: the Tempo lane and the chips come back.
+
+## Modulators on automation lanes, 20 Dec (docs/DECISIONS.md §211)
+
+- [ ] Demo song, Chords: + Add automation lane → Modulator → LFO. A lane appears on the next free AUTO channel, the
+      device strip opens on the LFO's settings, and the editor shrinks to the banner. Touch a VCF's cutoff: the lane
+      is named after it and the knob gets the mapping mark. Play: the knob sweeps its whole range, once a bar. Auto
+      Out shows "~ LFO" under the lane's name with a moving bar. One Ctrl+Z removes both the lane and the LFO.
+- [ ] The lane header shows a "~ LFO" chip before "AUTO n · volts": click it, the strip opens on that LFO. Change
+      its Rate to 4 bars: the wave drawn across the lane follows. No "Click to add a point" hint over the wave.
+- [ ] Draw two points on that lane: the wave rides on top of the line. LFO Bipolar on: it swings around the line.
+- [ ] Modulator → Curve: its drawing opens in the lower pane; the lane rests in the middle and the knob follows the
+      drawing's heights.
+- [ ] Lane menu → Modulators on this lane: the LFO's submenu (Open its settings, Delete modulator), Convert to
+      points: the lane gets points along the wave, the chip and the LFO go; the knob moves as before. Undo brings
+      the LFO back. Add a modulator → Random: a second chip; both add up.
+- [ ] A modulator that also moves a device setting: its lane submenu says Take it off this lane, which keeps the
+      other move.
+- [ ] Modulator → LFO with Restart: Each note: a chip but no drawn wave; Convert to points is greyed out.
+- [ ] An old patch with a modulator sent straight to a rack knob: the knob still moves, and the route still shows
+      in Moves; no lane is added.
+- [ ] All 8 AUTO channels used: Modulator says "All 8 AUTO channels have a lane"; 8 track modulators: it says the
+      track is full. The Master's add-lane menu has no Modulator item.

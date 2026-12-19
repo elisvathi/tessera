@@ -1,6 +1,10 @@
 #include "TrackActions.hpp"
 
+#include "../../model/DeviceCommands.hpp"
+#include "../../model/DeviceLookup.hpp"
+#include "../../model/DeviceTypes.hpp"
 #include "../../model/TempoMap.hpp"
+#include "DeviceActions.hpp"
 #include "SendActions.hpp"
 
 #include "../Theme.hpp"
@@ -298,6 +302,13 @@ void appendAddLaneItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId track,
         m->perform(addLane(m->song(), owner, lane));
         c->state().lowerLane = lane.id.value;
     }));
+    if (TesseraModule* m = ctx.module(); m && owner.track.valid() && track != m->song().master.id)
+        menu->addChild(rack::createSubmenuItem("Modulator", "", [c, track](rack::ui::Menu* sub) {
+            for (ModulatorType type : {ModulatorType::Lfo, ModulatorType::Steps, ModulatorType::Random,
+                                       ModulatorType::Curve, ModulatorType::Ramp})
+                sub->addChild(rack::createMenuItem(devices::modulatorInfo(type).name, "",
+                                                   [c, track, type] { addModulatorLane(*c, track, type); }));
+        }));
     if (owner.track.valid())
         menu->addChild(
             rack::createMenuItem("Automate a knob: touch it in the rack", "", [c, track] { automateKnob(*c, track); }));
@@ -375,6 +386,43 @@ void automateTempo(EditorContext& ctx) {
     lane.points = {{0, 0.5f}};
     m->perform(addLane(song, LaneOwner::ofTrack(song.master.id), lane));
     ctx.toast("Tempo lane: draw tempo changes; the TEMPO knob moves the whole lane");
+}
+
+void addModulatorLane(EditorContext& ctx, TrackId track, ModulatorType type) {
+    TesseraModule* m = ctx.module();
+    const Track* t = m ? m->song().findTrack(track) : nullptr;
+    if (!t)
+        return;
+    int output = freeOutput(t->automation);
+    if (output < 0) {
+        ctx.toast("All 8 AUTO channels have a lane");
+        return;
+    }
+    AutomationEnvelope lane = makeLane(m->newId<AutomationId>(), output, 0);
+    // A Curve goes both ways around the line, so the lane rests in the middle.
+    if (type == ModulatorType::Curve)
+        lane.points = {{0, 0.5f, CurveType::Linear, 0}};
+    Song work = m->song();
+    auto all = std::make_unique<CompoundCommand>(std::string("Add ") + devices::modulatorInfo(type).name + " lane");
+    CommandPtr add = addLane(work, LaneOwner::ofTrack(track), lane);
+    if (!add)
+        return;
+    add->apply(work);
+    all->add(std::move(add));
+    ModulatorId added;
+    CommandPtr mod = addLaneModulator(work, track, output, type, m->ids(), &added);
+    if (!mod) {
+        ctx.toast("This track has " + std::to_string(kMaxTrackModulators) + " modulators, the most it can hold");
+        return;
+    }
+    all->add(std::move(mod));
+    m->perform(std::move(all));
+    ctx.state().showLaneRows(track.value, false);
+    deviceActions::showModulator(ctx, added);
+    m->startLearn(track, lane.id);
+    const Modulator* made = findModulator(m->song(), added);
+    ctx.toast("Touch a knob in the rack: " + (made ? made->name : std::string("the modulator")) +
+              " turns it through the new lane");
 }
 
 void automateKnob(EditorContext& ctx, TrackId track) {

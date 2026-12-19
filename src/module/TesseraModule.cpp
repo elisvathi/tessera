@@ -8,6 +8,7 @@
 #include "../model/DeviceCommands.hpp"
 #include "../model/DeviceLookup.hpp"
 #include "../model/Json.hpp"
+#include "../model/LaneModulators.hpp"
 #include "../model/Sends.hpp"
 #include "../model/Serialize.hpp"
 #include "../ui/ModuleUndo.hpp"
@@ -1124,8 +1125,10 @@ void TesseraModule::syncMappings() {
     std::vector<Want> wanted;
     for (const Track& t : songData.tracks) {
         for (const AutomationEnvelope& lane : t.automation) {
-            // Without points anywhere on its channel, a fresh mapping mustn't yank the knob to the lane's rest.
-            bool active = !lane.points.empty();
+            // Without points anywhere on its channel, a fresh mapping mustn't yank the knob to the lane's rest. A
+            // modulator sent to the channel moves it all the same.
+            bool active = !lane.points.empty() ||
+                          (drivesOutput(lane) && !laneModulators(songData, t.id, lane.outputIndex).empty());
             auto clipHasPoints = [&](ClipId id) {
                 if (const Clip* c = songData.findClip(id))
                     for (const AutomationEnvelope& cl : c->automation)

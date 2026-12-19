@@ -958,6 +958,35 @@ CommandPtr addModulator(const Song& song, const ModulatorPlace& place, Modulator
     });
 }
 
+CommandPtr addLaneModulator(const Song& song, TrackId track, int channel, ModulatorType type, const NextId& nextId,
+                            ModulatorId* added) {
+    if (channel < 0 || channel >= kMaxAutomationLanes)
+        return nullptr;
+    ModulatorPlace place{ModLevel::Track, track, DeviceId(), ClipId()};
+    Song probe = chainsOf(song);
+    std::vector<Modulator>* list = modulatorsAt(probe, place);
+    if (!list || list->size() >= limitAt(place.level))
+        return nullptr;
+    Modulator mod = devices::makeModulator(type, ModulatorId(nextId()));
+    mod.name = freeName(*list, mod.name);
+    // An empty lane sits at the bottom of its range, so a modulator that only goes up uses all of it. A Curve always
+    // goes both ways: at half amount over a lane resting in the middle, a point's height is the channel's value.
+    if (type == ModulatorType::Lfo)
+        mod.params[size_t(mods::knob::kBipolar)] = 0;
+    Modulation route;
+    route.kind = Modulation::Kind::AutoChannel;
+    route.track = track;
+    route.channel = int8_t(channel);
+    route.amount = type == ModulatorType::Curve ? 0.5f : 1.f;
+    mod.routes.push_back(route);
+    if (added)
+        *added = mod.id;
+    return chainEdit(song, "Add " + mod.name, [&](Song& work) {
+        modulatorsAt(work, place)->push_back(mod);
+        return true;
+    });
+}
+
 CommandPtr removeModulator(const Song& song, ModulatorId id) {
     ModulatorPlace place;
     if (!findModulator(song, id, &place))

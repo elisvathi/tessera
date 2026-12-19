@@ -1,4 +1,6 @@
 #include "../model/Automation.hpp"
+#include "../model/DeviceLookup.hpp"
+#include "../model/LaneModulators.hpp"
 #include "../module/AutoOutModule.hpp"
 #include "../module/TesseraModule.hpp"
 #include "../plugin.hpp"
@@ -29,8 +31,8 @@ constexpr float kJackX = 32.6f;
 constexpr float kFirstRow = 54.5f;
 constexpr float kRowStep = 8.7f;
 
-/// The lanes' names beside their jacks, each with a bar showing its current value, so a patch reads at a
-/// glance: "Cutoff → this jack".
+/// The lanes' names beside their jacks, each with a bar showing its current value and a line saying what drives it
+/// (its drawn points, its modulators), so a patch reads at a glance: "Cutoff, moved by LFO 1 → this jack".
 class LaneScreen : public rack::widget::Widget {
   public:
     explicit LaneScreen(AutoOutModule* module) : module(module) {}
@@ -54,6 +56,7 @@ class LaneScreen : public rack::widget::Widget {
         uint32_t color = 0;
         float low = 0, high = 10;
         bool used = false;
+        std::string driver; // "drawn", "~ LFO 1", "drawn + ~ LFO 1"
     };
 
     std::array<Row, AutoOutModule::kLanes> gather() {
@@ -63,8 +66,8 @@ class LaneScreen : public rack::widget::Widget {
             src && module->status() == BindingStatus::Bound ? src->song().findTrack(module->binding().track) : nullptr;
         if (!module) {
             // The module browser's preview.
-            rows[0] = {"Cutoff", 0xFF8A3D, 0, 10, true};
-            rows[1] = {"Resonance", 0x7AA7FF, 0, 10, true};
+            rows[0] = {"Cutoff", 0xFF8A3D, 0, 10, true, "drawn"};
+            rows[1] = {"Resonance", 0x7AA7FF, 0, 10, true, "~ LFO 1"};
             return rows;
         }
         if (!t)
@@ -86,6 +89,20 @@ class LaneScreen : public rack::widget::Widget {
                 fromClip(*s.clip);
         for (const ArrangerClip& a : t->arrangement)
             fromClip(a.clip);
+        for (size_t o = 0; o < rows.size(); o++) {
+            std::string mods;
+            for (ModulatorId id : laneModulators(src->song(), t->id, int(o)))
+                if (const Modulator* m = findModulator(src->song(), id))
+                    mods += (mods.empty() ? "~ " : ", ") + m->name;
+            bool drawn = false;
+            for (const AutomationEnvelope& lane : t->automation)
+                drawn |= drivesOutput(lane) && lane.outputIndex == int(o) && !lane.points.empty();
+            Row& row = rows[o];
+            // A modulator sent to a channel with no lane still names it.
+            if (!row.used && !mods.empty())
+                row = {mods.substr(2), t->color, 0, 10, true};
+            row.driver = drawn && !mods.empty() ? "drawn + " + mods : drawn ? "drawn" : mods;
+        }
         return rows;
     }
 
@@ -116,6 +133,8 @@ class LaneScreen : public rack::widget::Widget {
             draw::roundedRect(vg, track, 1, c.line0);
             draw::roundedRect(vg, Rect(track.pos, Vec(track.size.x * std::clamp(f, 0.f, 1.f), track.size.y)), 1,
                               theme::rgb(row.color));
+            if (!row.driver.empty())
+                draw::text(vg, empty, pad, y + 14.5f, draw::ellipsize(vg, empty, row.driver, px - 2 * pad));
         }
     }
 

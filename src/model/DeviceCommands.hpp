@@ -172,6 +172,11 @@ CommandPtr useOwnChainForTrack(const Song& song, ClipId clip, TrackId track, con
 /// A new modulator at `place`, named "LFO", "LFO 2"... Null when that level is full.
 CommandPtr addModulator(const Song& song, const ModulatorPlace& place, ModulatorType type, const NextId& nextId,
                         ModulatorId* added = nullptr);
+/// A new track modulator of `type` that adds onto AUTO channel `channel` of `track`, filling the channel's range
+/// over an empty lane (an LFO made to go only up; a Curve at half amount, for a lane resting in the middle). Null
+/// when the track's modulators are full.
+CommandPtr addLaneModulator(const Song& song, TrackId track, int channel, ModulatorType type, const NextId& nextId,
+                            ModulatorId* added = nullptr);
 /// Removes a modulator, and every route that pointed at its settings.
 CommandPtr removeModulator(const Song& song, ModulatorId id);
 CommandPtr renameModulator(const Song& song, ModulatorId id, const std::string& name);

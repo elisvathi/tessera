@@ -508,6 +508,22 @@ void showCurve(EditorContext& ctx, ModulatorId id) {
     ctx.state().lowerLane = kCurveLane;
 }
 
+void showModulator(EditorContext& ctx, ModulatorId id) {
+    TesseraModule* m = moduleOf(ctx);
+    ModulatorPlace place;
+    const Modulator* mod = m ? findModulator(m->song(), id, &place) : nullptr;
+    if (!mod)
+        return;
+    if (place.track.valid())
+        ctx.state().selectedTrack = place.track;
+    if (ctx.state().maximized == Pane::Top)
+        ctx.state().maximized.reset();
+    setStripOpen(ctx, true);
+    ctx.state().openModulator = id.value;
+    if (mod->type == ModulatorType::Curve)
+        showCurve(ctx, id);
+}
+
 bool curveShown(EditorContext& ctx, ModulatorId id) {
     return id.valid() && ctx.state().lowerLane == kCurveLane && ctx.state().curveModulator == id.value;
 }
@@ -923,7 +939,7 @@ void openModulatorMenu(EditorContext& ctx, ModulatorId id, std::function<void(ra
         menu->addChild(rack::createMenuItem("Show its curve", "", [c, id] { showCurve(*c, id); }));
         menu->addChild(rack::createMenuItem("CV out…", "", [c, id] { openCvOutMenu(*c, id); }));
     }
-    menu->addChild(rack::createMenuItem("Map to knobs", "", [c, id] {
+    menu->addChild(rack::createMenuItem("Map to settings", "", [c, id] {
         c->mappingModulator = id.value;
         c->state().openModulator = 0;
     }));
@@ -1057,6 +1073,89 @@ void openTyping(EditorContext& ctx, const ParamRef& ref) {
     APP->event->setSelectedWidget(field);
 }
 
+namespace {
+
+/// Sends modulator `id` onto a new automation lane of `trackId`, as one undo step, and shows the lane. With `learn`,
+/// the next knob touched in the rack is mapped to the lane.
+void sendToNewLane(EditorContext& ctx, ModulatorId id, TrackId trackId, bool learn) {
+    TesseraModule* m = moduleOf(ctx);
+    const Track* t = m ? m->song().findTrack(trackId) : nullptr;
+    const Modulator* mod = m ? findModulator(m->song(), id) : nullptr;
+    if (!t || !mod)
+        return;
+    int output = freeOutput(t->automation);
+    if (output < 0) {
+        ctx.toast("All 8 AUTO channels of " + t->name + " have a lane");
+        return;
+    }
+    AutomationEnvelope lane = makeLane(m->newId<AutomationId>(), output, 0);
+    // A lane waiting for a knob keeps its plain name, so the knob can name it.
+    if (!learn)
+        lane.name = mod->name;
+    Song work = m->song();
+    auto all = std::make_unique<CompoundCommand>("Send " + mod->name + " to a new lane");
+    CommandPtr add = addLane(work, LaneOwner::ofTrack(trackId), lane);
+    if (!add)
+        return;
+    add->apply(work);
+    all->add(std::move(add));
+    Modulation route;
+    route.kind = Modulation::Kind::AutoChannel;
+    route.track = trackId;
+    route.channel = int8_t(output);
+    route.amount = 1;
+    CommandPtr send = addRoute(work, id, route);
+    if (!send) {
+        ctx.toast(routeProblem(work, id, route));
+        return;
+    }
+    all->add(std::move(send));
+    m->perform(std::move(all));
+    ctx.state().showLaneRows(trackId.value, false);
+    if (learn) {
+        m->startLearn(trackId, lane.id);
+        ctx.toast("Touch a knob in the rack: " + mod->name + " turns it through the new lane");
+    }
+}
+
+/// The lanes of `trackId` that go out on an AUTO channel, each sending modulator `id` onto it, then "New lane".
+void appendLaneItems(rack::ui::Menu* menu, EditorContext& ctx, ModulatorId id, TrackId trackId) {
+    TesseraModule* m = moduleOf(ctx);
+    const Track* t = m ? m->song().findTrack(trackId) : nullptr;
+    const Modulator* mod = m ? findModulator(m->song(), id) : nullptr;
+    if (!t || !mod)
+        return;
+    EditorContext* c = &ctx;
+    for (const AutomationEnvelope& lane : t->automation) {
+        if (!drivesOutput(lane))
+            continue;
+        int ch = lane.outputIndex;
+        bool sent = std::any_of(mod->routes.begin(), mod->routes.end(), [&](const Modulation& r) {
+            return r.kind == Modulation::Kind::AutoChannel && r.track == trackId && r.channel == ch;
+        });
+        std::string label = lane.name + "  (AUTO " + std::to_string(ch + 1) + ")";
+        menu->addChild(rack::createCheckMenuItem(
+            label, "", [sent] { return sent; },
+            [c, id, trackId, ch, sent] {
+                TesseraModule* m2 = c->module();
+                if (!m2 || sent)
+                    return;
+                Modulation route;
+                route.kind = Modulation::Kind::AutoChannel;
+                route.track = trackId;
+                route.channel = int8_t(ch);
+                route.amount = 1;
+                if (CommandPtr command = addRoute(m2->song(), id, route))
+                    m2->perform(std::move(command));
+                else
+                    c->toast(routeProblem(m2->song(), id, route));
+            }));
+    }
+    menu->addChild(rack::createMenuItem("New lane", "", [c, id, trackId] { sendToNewLane(*c, id, trackId, false); }));
+}
+
+} // namespace
+
 void openCvOutMenu(EditorContext& ctx, ModulatorId id) {
     TesseraModule* m = moduleOf(ctx);
     ModulatorPlace place;
@@ -1065,50 +1164,28 @@ void openCvOutMenu(EditorContext& ctx, ModulatorId id) {
         return;
     EditorContext* c = &ctx;
     rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel("Send " + mod->name + " out of the rack"));
-    auto channels = [c, id](rack::ui::Menu* sub, TrackId trackId) {
-        TesseraModule* m2 = c->module();
-        const Track* t = m2 ? m2->song().findTrack(trackId) : nullptr;
-        if (!t)
-            return;
-        for (int ch = 0; ch < kMaxAutomationLanes; ch++) {
-            std::string label = "AUTO " + std::to_string(ch + 1);
-            for (const AutomationEnvelope& lane : t->automation)
-                if (lane.outputIndex == ch && !lane.paramTarget.valid())
-                    label += "  (" + lane.name + ")";
-            sub->addChild(rack::createMenuItem(label, "", [c, id, trackId, ch] {
-                TesseraModule* m3 = c->module();
-                if (!m3)
-                    return;
-                Modulation route;
-                route.kind = Modulation::Kind::AutoChannel;
-                route.track = trackId;
-                route.channel = int8_t(ch);
-                route.amount = 1;
-                m3->perform(addRoute(m3->song(), id, route));
-            }));
-        }
-    };
+    // Everything that leaves Tessera goes through a lane: its AUTO jack, and the knobs it turns (DECISIONS §211).
+    menu->addChild(rack::createMenuLabel("Send " + mod->name + " out through an automation lane"));
+    TrackId knobTrack = place.level == ModLevel::Song ? (track(ctx) ? track(ctx)->id : TrackId()) : place.track;
     if (place.level == ModLevel::Song) {
-        menu->addChild(rack::createSubmenuItem("AUTO output of", "", [c, channels](rack::ui::Menu* sub) {
+        menu->addChild(rack::createSubmenuItem("Lane of", "", [c, id](rack::ui::Menu* sub) {
             TesseraModule* m2 = c->module();
             if (!m2)
                 return;
             for (const Track& t : m2->song().tracks) {
                 TrackId tid = t.id;
-                sub->addChild(
-                    rack::createSubmenuItem(t.name, "", [channels, tid](rack::ui::Menu* s) { channels(s, tid); }));
+                sub->addChild(rack::createSubmenuItem(
+                    t.name, "", [c, id, tid](rack::ui::Menu* s) { appendLaneItems(s, *c, id, tid); }));
             }
         }));
     } else {
-        TrackId tid = place.track;
-        menu->addChild(
-            rack::createSubmenuItem("AUTO output", "", [channels, tid](rack::ui::Menu* sub) { channels(sub, tid); }));
+        appendLaneItems(menu, ctx, id, place.track);
     }
-    menu->addChild(rack::createMenuItem("A knob in the rack (touch it next)", "", [c, id] {
-        if (TesseraModule* m2 = c->module())
-            m2->startLearn(id);
-    }));
+    menu->addChild(new rack::ui::MenuSeparator);
+    auto* knob = rack::createMenuItem("A knob in the rack, through a new lane (touch it next)", "",
+                                      [c, id, knobTrack] { sendToNewLane(*c, id, knobTrack, true); });
+    knob->disabled = !knobTrack.valid();
+    menu->addChild(knob);
 }
 
 NVGcolor laneColor(const Song& song, const FoundLane& found) {
