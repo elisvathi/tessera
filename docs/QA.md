@@ -1003,5 +1003,10 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 - [ ] Modulator → LFO with Restart: Each note: a chip but no drawn wave; Convert to points is greyed out.
 - [ ] An old patch with a modulator sent straight to a rack knob: the knob still moves, and the route still shows
       in Moves; no lane is added.
+- [ ] Add an LFO lane, Delete lane: the LFO goes from the TRACK section too. Add a Curve lane: only "~ Curve" shows
+      on it, and its Moves list names only that lane. Undo three times: the LFO lane comes back with its chip.
+- [ ] Lane menu → Output → AUTO channel 5 on a modulated lane: the chip stays, the modulator's Moves says AUTO 5 with
+      the same amount; Auto Out shows it beside jack 5. One Ctrl+Z puts both back.
+- [ ] A modulator that also moves a device setting: Delete lane keeps it and its device move.
 - [ ] All 8 AUTO channels used: Modulator says "All 8 AUTO channels have a lane"; 8 track modulators: it says the
       track is full. The Master's add-lane menu has no Modulator item.

@@ -9,16 +9,139 @@
 
 namespace tessera {
 
+namespace {
+
+/// Whether a route adds onto AUTO channel `channel` of `track`.
+bool onChannel(const Modulation& r, TrackId track, int channel) {
+    return r.kind == Modulation::Kind::AutoChannel && r.track == track && r.channel == channel;
+}
+
+/// Applies `command` to `work` and adds it to `all`, so each later step is built on the song as it will be.
+void step(Song& work, CompoundCommand& all, CommandPtr command) {
+    if (!command)
+        return;
+    command->apply(work);
+    all.add(std::move(command));
+}
+
+/// Stops modulator `id` adding onto AUTO channel `channel` of `track`; it is deleted when that was all it moved.
+void takeOff(Song& work, CompoundCommand& all, ModulatorId id, TrackId track, int channel) {
+    const Modulator* m = findModulator(work, id);
+    if (!m)
+        return;
+    if (std::all_of(m->routes.begin(), m->routes.end(),
+                    [&](const Modulation& r) { return onChannel(r, track, channel); })) {
+        step(work, all, removeModulator(work, id));
+        return;
+    }
+    for (int i = int(m->routes.size()) - 1; i >= 0; i--)
+        if (onChannel(findModulator(work, id)->routes[size_t(i)], track, channel))
+            step(work, all, removeRoute(work, id, i));
+}
+
+/// Whether a lane of `track` other than `except` plays on AUTO channel `channel`.
+bool otherLaneOn(const Song& song, TrackId track, AutomationId except, int channel) {
+    const Track* t = song.findTrack(track);
+    return t && std::any_of(t->automation.begin(), t->automation.end(), [&](const AutomationEnvelope& l) {
+               return l.id != except && drivesOutput(l) && l.outputIndex == channel;
+           });
+}
+
+} // namespace
+
 std::vector<ModulatorId> laneModulators(const Song& song, TrackId track, int channel) {
     std::vector<ModulatorId> out;
     forEachModulator(song, [&](const Modulator& m, const ModulatorPlace&) {
         for (const Modulation& r : m.routes)
-            if (r.kind == Modulation::Kind::AutoChannel && r.track == track && r.channel == channel) {
+            if (onChannel(r, track, channel)) {
                 out.push_back(m.id);
                 return;
             }
     });
     return out;
+}
+
+bool channelModulated(const Song& song, TrackId track, int channel) {
+    bool found = false;
+    forEachModulator(song, [&](const Modulator& m, const ModulatorPlace&) {
+        found = found || std::any_of(m.routes.begin(), m.routes.end(),
+                                     [&](const Modulation& r) { return onChannel(r, track, channel); });
+    });
+    return found;
+}
+
+int freeLaneOutput(const Song& song, TrackId track) {
+    const Track* t = song.findTrack(track);
+    if (!t)
+        return -1;
+    int first = -1;
+    for (int o = 0; o < kMaxAutomationLanes; o++) {
+        if (std::any_of(t->automation.begin(), t->automation.end(),
+                        [o](const AutomationEnvelope& l) { return drivesOutput(l) && l.outputIndex == o; }))
+            continue;
+        if (!channelModulated(song, track, o))
+            return o;
+        if (first < 0)
+            first = o;
+    }
+    return first;
+}
+
+CommandPtr deleteLane(const Song& song, LaneOwner owner, AutomationId laneId) {
+    const AutomationEnvelope* lane = findLane(song, owner, laneId);
+    if (!lane)
+        return nullptr;
+    std::string name = "Delete " + lane->name;
+    int channel = lane->outputIndex;
+    bool carries = owner.track.valid() && drivesOutput(*lane) && !otherLaneOn(song, owner.track, laneId, channel);
+    std::vector<ModulatorId> modulators;
+    if (carries)
+        modulators = laneModulators(song, owner.track, channel);
+    if (modulators.empty())
+        return removeLane(song, owner, laneId);
+    auto all = std::make_unique<CompoundCommand>(name);
+    Song work = song;
+    step(work, *all, removeLane(work, owner, laneId));
+    for (ModulatorId id : modulators)
+        takeOff(work, *all, id, owner.track, channel);
+    return all;
+}
+
+CommandPtr setLaneOutput(const Song& song, LaneOwner owner, AutomationId laneId, int output) {
+    const AutomationEnvelope* lane = findLane(song, owner, laneId);
+    if (!lane || output < 0 || output >= kMaxAutomationLanes || lane->outputIndex == output)
+        return nullptr;
+    int from = lane->outputIndex;
+    AutomationEnvelope moved = *lane;
+    moved.outputIndex = output;
+    bool carries = owner.track.valid() && drivesOutput(*lane) && !otherLaneOn(song, owner.track, laneId, from);
+    std::vector<ModulatorId> modulators;
+    if (carries)
+        modulators = laneModulators(song, owner.track, from);
+    if (modulators.empty())
+        return replaceLane(song, owner, moved, "Set lane output");
+    auto all = std::make_unique<CompoundCommand>("Set lane output");
+    Song work = song;
+    step(work, *all, replaceLane(work, owner, moved, "Set lane output"));
+    for (ModulatorId id : modulators) {
+        const Modulator* m = findModulator(work, id);
+        if (!m)
+            continue;
+        bool there = std::any_of(m->routes.begin(), m->routes.end(),
+                                 [&](const Modulation& r) { return onChannel(r, owner.track, output); });
+        // Each old route moves with its amount; one already on the new channel makes the old one go.
+        for (int i = int(m->routes.size()) - 1; i >= 0; i--) {
+            Modulation route = findModulator(work, id)->routes[size_t(i)];
+            if (!onChannel(route, owner.track, from))
+                continue;
+            step(work, *all, removeRoute(work, id, i));
+            route.channel = int8_t(output);
+            if (!there)
+                step(work, *all, addRoute(work, id, route));
+            there = true;
+        }
+    }
+    return all;
 }
 
 Tick convertEnd(const Song& song) {
@@ -49,10 +172,7 @@ CommandPtr convertToPoints(const Song& song, TrackId track, AutomationId laneId,
     forEachModulator(alone, [&](Modulator& m, const ModulatorPlace&) {
         if (std::find(converted.begin(), converted.end(), m.id) == converted.end())
             m.routes.erase(std::remove_if(m.routes.begin(), m.routes.end(),
-                                          [&](const Modulation& r) {
-                                              return r.kind == Modulation::Kind::AutoChannel && r.track == track &&
-                                                     r.channel == output;
-                                          }),
+                                          [&](const Modulation& r) { return onChannel(r, track, output); }),
                            m.routes.end());
     });
     render::Options options;
@@ -78,30 +198,9 @@ CommandPtr convertToPoints(const Song& song, TrackId track, AutomationId laneId,
 
     auto all = std::make_unique<CompoundCommand>("Convert to points");
     Song work = song;
-    auto step = [&](CommandPtr command) {
-        if (!command)
-            return;
-        command->apply(work);
-        all->add(std::move(command));
-    };
-    step(replaceLane(work, LaneOwner::ofTrack(track), next, "Convert to points"));
-    for (ModulatorId id : converted) {
-        const Modulator* m = findModulator(work, id);
-        if (!m)
-            continue;
-        bool movesMore = std::any_of(m->routes.begin(), m->routes.end(), [&](const Modulation& r) {
-            return !(r.kind == Modulation::Kind::AutoChannel && r.track == track && r.channel == output);
-        });
-        if (!movesMore) {
-            step(removeModulator(work, id));
-            continue;
-        }
-        for (int i = int(m->routes.size()) - 1; i >= 0; i--) {
-            const Modulation& r = findModulator(work, id)->routes[size_t(i)];
-            if (r.kind == Modulation::Kind::AutoChannel && r.track == track && r.channel == output)
-                step(removeRoute(work, id, i));
-        }
-    }
+    step(work, *all, replaceLane(work, LaneOwner::ofTrack(track), next, "Convert to points"));
+    for (ModulatorId id : converted)
+        takeOff(work, *all, id, track, output);
     if (all->empty())
         return nullptr;
     return all;

@@ -3,6 +3,7 @@
 #include "../../model/DeviceCommands.hpp"
 #include "../../model/DeviceLookup.hpp"
 #include "../../model/DeviceTypes.hpp"
+#include "../../model/LaneModulators.hpp"
 #include "../../model/TempoMap.hpp"
 #include "DeviceActions.hpp"
 #include "SendActions.hpp"
@@ -230,7 +231,7 @@ AutomationId addAutomationLane(EditorContext& ctx, TrackId track) {
     const Track* t = m ? m->song().findTrack(track) : nullptr;
     if (!t)
         return AutomationId();
-    int output = freeOutput(t->automation);
+    int output = freeLaneOutput(m->song(), track);
     if (output < 0)
         return AutomationId(); // all 8 AUTO channels have a lane
     AutomationEnvelope lane = makeLane(m->newId<AutomationId>(), output, 0);
@@ -393,7 +394,7 @@ void addModulatorLane(EditorContext& ctx, TrackId track, ModulatorType type) {
     const Track* t = m ? m->song().findTrack(track) : nullptr;
     if (!t)
         return;
-    int output = freeOutput(t->automation);
+    int output = freeLaneOutput(m->song(), track);
     if (output < 0) {
         ctx.toast("All 8 AUTO channels have a lane");
         return;

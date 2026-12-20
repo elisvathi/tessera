@@ -6,6 +6,7 @@
 #include "../src/model/DeviceTypes.hpp"
 #include "../src/model/LaneModulators.hpp"
 #include "../src/model/Modulators.hpp"
+#include "../src/model/Recording.hpp"
 #include "../src/model/Render.hpp"
 
 using namespace tessera;
@@ -136,4 +137,112 @@ TEST_CASE("lane modulators: an LFO that starts again with each note can't be dra
     CHECK_FALSE(render::followsSong(*lfo));
     CHECK_FALSE(convertToPoints(song, track, laneId, 4 * ticksPerBar(song.timeSig)));
     CHECK(laneModulators(song, track, 2).size() == 1);
+}
+
+TEST_CASE("lane modulators: deleting a lane deletes the modulators made for it, and undo brings both back") {
+    AutomationId laneId;
+    Song song = laneSong(&laneId);
+    TrackId track = song.tracks[0].id;
+    addLaneModulator(song, track, 2, ModulatorType::Lfo, idsOf(song))->apply(song);
+    addLaneModulator(song, track, 2, ModulatorType::Curve, idsOf(song))->apply(song);
+    Song before = song;
+
+    CommandPtr remove = deleteLane(song, LaneOwner::ofTrack(track), laneId);
+    REQUIRE(remove);
+    remove->apply(song);
+    CHECK(song.tracks[0].automation.empty());
+    CHECK(song.tracks[0].modulators.empty());
+    CHECK_FALSE(channelModulated(song, track, 2));
+
+    remove->revert(song);
+    CHECK(song.tracks[0].automation == before.tracks[0].automation);
+    CHECK(song.tracks[0].modulators == before.tracks[0].modulators);
+}
+
+TEST_CASE("lane modulators: deleting a lane keeps a modulator that moves more, without its move on the lane") {
+    AutomationId laneId;
+    Song song = laneSong(&laneId);
+    TrackId track = song.tracks[0].id;
+    ModulatorId added;
+    addLaneModulator(song, track, 2, ModulatorType::Random, idsOf(song), &added)->apply(song);
+    Modulation other;
+    other.kind = Modulation::Kind::AutoChannel;
+    other.track = track;
+    other.channel = 5;
+    other.amount = 0.3f;
+    findModulator(song, added)->routes.push_back(other);
+
+    deleteLane(song, LaneOwner::ofTrack(track), laneId)->apply(song);
+    const Modulator* left = findModulator(song, added);
+    REQUIRE(left);
+    REQUIRE(left->routes.size() == 1);
+    CHECK(left->routes[0].channel == 5);
+}
+
+TEST_CASE("lane modulators: a lane with no modulators deletes as before; a second lane on the channel keeps them") {
+    AutomationId laneId;
+    Song song = laneSong(&laneId);
+    TrackId track = song.tracks[0].id;
+    CommandPtr plain = deleteLane(song, LaneOwner::ofTrack(track), laneId);
+    REQUIRE(plain);
+    plain->apply(song);
+    CHECK(song.tracks[0].automation.empty());
+    plain->revert(song);
+
+    addLaneModulator(song, track, 2, ModulatorType::Lfo, idsOf(song))->apply(song);
+    AutomationEnvelope twin = makeLane(song.newId<AutomationId>(), 2, 0);
+    song.tracks[0].automation.push_back(twin);
+    deleteLane(song, LaneOwner::ofTrack(track), laneId)->apply(song);
+    CHECK(song.tracks[0].automation.size() == 1);
+    CHECK(laneModulators(song, track, 2).size() == 1);
+}
+
+TEST_CASE("lane modulators: moving a lane to another AUTO channel takes its modulators along") {
+    AutomationId laneId;
+    Song song = laneSong(&laneId);
+    TrackId track = song.tracks[0].id;
+    ModulatorId added;
+    addLaneModulator(song, track, 2, ModulatorType::Lfo, idsOf(song), &added)->apply(song);
+    findModulator(song, added)->routes[0].amount = 0.7f;
+    Song before = song;
+
+    CommandPtr move = setLaneOutput(song, LaneOwner::ofTrack(track), laneId, 6);
+    REQUIRE(move);
+    move->apply(song);
+    CHECK(findLane(song, LaneOwner::ofTrack(track), laneId)->outputIndex == 6);
+    CHECK(laneModulators(song, track, 2).empty());
+    REQUIRE(laneModulators(song, track, 6) == std::vector<ModulatorId>{added});
+    CHECK(findModulator(song, added)->routes[0].amount == 0.7f);
+
+    move->revert(song);
+    CHECK(song.tracks[0].automation == before.tracks[0].automation);
+    CHECK(song.tracks[0].modulators == before.tracks[0].modulators);
+    CHECK_FALSE(setLaneOutput(song, LaneOwner::ofTrack(track), laneId, 2));
+}
+
+TEST_CASE("lane modulators: a new lane skips a channel a modulator still moves, unless no other is free") {
+    AutomationId laneId;
+    Song song = laneSong(&laneId);
+    TrackId track = song.tracks[0].id;
+    song.tracks[0].automation.clear(); // a song saved with a modulator sent to AUTO 1 and no lane there
+    addLaneModulator(song, track, 0, ModulatorType::Lfo, idsOf(song))->apply(song);
+    CHECK(freeLaneOutput(song, track) == 1);
+
+    for (int o = 1; o < kMaxAutomationLanes; o++)
+        song.tracks[0].automation.push_back(makeLane(song.newId<AutomationId>(), o, 0));
+    CHECK(freeLaneOutput(song, track) == 0);
+    song.tracks[0].automation.push_back(makeLane(song.newId<AutomationId>(), 0, 0));
+    CHECK(freeLaneOutput(song, track) == -1);
+}
+
+TEST_CASE("lane modulators: a recorded MIDI control's new lane skips a channel a modulator moves") {
+    AutomationId laneId;
+    Song song = laneSong(&laneId);
+    TrackId track = song.tracks[0].id;
+    song.tracks[0].automation.clear();
+    addLaneModulator(song, track, 0, ModulatorType::Lfo, idsOf(song))->apply(song);
+    MidiControl control;
+    control.kind = MidiControl::Kind::Cc;
+    control.cc = 1;
+    CHECK(midiLaneOutput(song, song.tracks[0], control, {}) == 1);
 }

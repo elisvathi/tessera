@@ -1045,12 +1045,18 @@ void AutomationEditor::appendLaneMenu(rack::ui::Menu* menu, EditorContext& ctx, 
         menu->addChild(rack::createMenuLabel(turns));
     } else {
         menu->addChild(rack::createSubmenuItem(
-            "Output", "AUTO " + std::to_string(lane->outputIndex + 1), [edit, lane](rack::ui::Menu* sub) {
+            "Output", "AUTO " + std::to_string(lane->outputIndex + 1), [c, owner, id, lane](rack::ui::Menu* sub) {
                 for (int o = 0; o < kMaxAutomationLanes; o++)
                     sub->addChild(rack::createCheckMenuItem(
                         "AUTO channel " + std::to_string(o + 1), "",
                         [o, current = lane->outputIndex] { return current == o; },
-                        edit("Set lane output", [o](AutomationEnvelope& l) { l.outputIndex = o; })));
+                        [c, owner, id, o] {
+                            TesseraModule* m = c->module();
+                            if (!m)
+                                return;
+                            if (CommandPtr command = setLaneOutput(m->song(), owner, id, o))
+                                m->perform(std::move(command));
+                        }));
             }));
         char range[48];
         snprintf(range, sizeof(range), "%g to %g V", double(lane->rangeMin), double(lane->rangeMax));
@@ -1240,7 +1246,7 @@ void AutomationEditor::appendLaneMenu(rack::ui::Menu* menu, EditorContext& ctx, 
     menu->addChild(new rack::ui::MenuSeparator);
     menu->addChild(rack::createMenuItem("Delete lane", "", [c, owner, id] {
         if (TesseraModule* m = c->module())
-            m->perform(removeLane(m->song(), owner, id));
+            m->perform(deleteLane(m->song(), owner, id));
     }));
 }
 

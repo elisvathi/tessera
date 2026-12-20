@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AutomationEdits.hpp"
 #include "Commands.hpp"
 #include "Song.hpp"
 #include "TrackCommands.hpp"
@@ -12,6 +13,22 @@ namespace tessera {
 
 /// The modulators that add onto AUTO channel `channel` of `track`, from any level, in the order the strip shows them.
 std::vector<ModulatorId> laneModulators(const Song& song, TrackId track, int channel);
+
+/// Whether any modulator adds onto AUTO channel `channel` of `track`.
+bool channelModulated(const Song& song, TrackId track, int channel);
+
+/// The AUTO channel a new lane of `track` takes: the first with no lane and no modulator sent to it, else the first
+/// with no lane (a modulator sent there before then shows on the new lane). -1 when all 8 channels have a lane.
+int freeLaneOutput(const Song& song, TrackId track);
+
+/// Deletes a lane, as one undo step. A track lane takes the modulators sent to its AUTO channel with it: one that
+/// moves nothing else is deleted, one that does stops adding there. They stay when another lane of the track plays
+/// on that channel.
+CommandPtr deleteLane(const Song& song, LaneOwner owner, AutomationId lane);
+
+/// Moves a lane to AUTO channel `output`, as one undo step. A track lane's modulators move with it, unless another
+/// lane of the track stays on the old channel. Null when nothing changes.
+CommandPtr setLaneOutput(const Song& song, LaneOwner owner, AutomationId lane, int output);
 
 /// Where "Convert to points" stops when the song has nothing on its timeline: the song's end, its loop's end, or 16
 /// bars, whichever is last.

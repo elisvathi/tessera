@@ -2,6 +2,7 @@
 
 #include "AutomationEdits.hpp"
 #include "Json.hpp"
+#include "LaneModulators.hpp"
 #include "LauncherCommands.hpp"
 #include "Ties.hpp"
 
@@ -384,15 +385,21 @@ int midiLaneOutput(const Song& song, const Track& track, MidiControl control,
         for (const AutomationEnvelope& l : *lanes)
             if (drivesOutput(l) && l.midi == control)
                 return l.outputIndex;
+    // A channel a modulator still moves is taken last, so the new lane doesn't pick up its movement.
+    int first = -1;
     for (int o = 0; o < kMaxAutomationLanes; o++) {
         bool used = false;
         for (const auto* lanes : all)
             for (const AutomationEnvelope& l : *lanes)
                 used |= drivesOutput(l) && l.outputIndex == o;
-        if (!used)
+        if (used)
+            continue;
+        if (!channelModulated(song, track.id, o))
             return o;
+        if (first < 0)
+            first = o;
     }
-    return -1;
+    return first;
 }
 
 namespace {

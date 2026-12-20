@@ -86,7 +86,7 @@ Right-click the lane header.
 | Item | What it does |
 |---|---|
 | **Name** | The name shown in the header and on the Auto Out. |
-| **Output** | The AUTO channel, 1 to 8. |
+| **Output** | The AUTO channel, 1 to 8. The lane's modulators move with it. |
 | **Voltage range** | 0 to 10 V, ±5 V, 0 to 5 V, ±10 V and more. |
 | **Bipolar** | The lane rests in the middle instead of at the bottom. |
 | **Slew** | Smooths jumps, from Off to 100 ms. |
@@ -96,7 +96,7 @@ Right-click the lane header.
 | **Stamp a shape** | Pick a shape: Sine, Triangle, Saw up, Saw down, Square, Random steps, Smooth random, Exp rise or Exp fall. Then drag across the lane: one cycle per grid step, and dragging up or down sets the depth. |
 | **Modulators on this lane**: each modulator, **Convert to points**, **Add a modulator** | See [A lane moved by a modulator](#a-lane-moved-by-a-modulator). |
 | **Map a knob: touch it in the rack** (**Map another knob** once it has one) | See below. |
-| **Delete lane** | Removes the lane. |
+| **Delete lane** | Removes the lane, and the modulators that move it. A modulator that also moves something else keeps that, and stops moving this lane's channel. |
 
 ## Turning knobs without cables
 
@@ -156,6 +156,10 @@ In the lane menu, under **Modulators on this lane**:
   doesn't follow the song (a free LFO set in Hz, or one that starts again with each note) can't be converted and
   stays.
 - **Add a modulator**: another one on the same lane, added onto it.
+
+**Delete lane** deletes the lane's modulators too, in the same undo step. A new lane takes an AUTO channel no
+modulator moves, so it starts still. (An older patch can have a modulator sent to an AUTO channel with no
+lane. A new lane takes that channel only when no other is free, and then shows the modulator as a chip.)
 
 ![The lane menu's Modulators on this lane section: the LFO, Convert to points, Add a modulator](images/lane-modulator-menu.png)
 

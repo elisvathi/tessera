@@ -1,6 +1,7 @@
 #include "DeviceActions.hpp"
 
 #include "../../model/DeviceCommands.hpp"
+#include "../../model/LaneModulators.hpp"
 #include "../../model/Modulators.hpp"
 #include "../../model/Playheads.hpp"
 #include "../../module/TesseraModule.hpp"
@@ -1083,7 +1084,7 @@ void sendToNewLane(EditorContext& ctx, ModulatorId id, TrackId trackId, bool lea
     const Modulator* mod = m ? findModulator(m->song(), id) : nullptr;
     if (!t || !mod)
         return;
-    int output = freeOutput(t->automation);
+    int output = freeLaneOutput(m->song(), trackId);
     if (output < 0) {
         ctx.toast("All 8 AUTO channels of " + t->name + " have a lane");
         return;

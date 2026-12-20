@@ -3665,4 +3665,11 @@ modulator set doesn't grow (no new kinds, panes or modules).
 - **One way to the patch**: CV out lists the track's lanes and New lane, and reaches a Rack knob only through a new
   lane. "Map to knobs" became **Map to settings**. Old songs keep any direct RackKnob route working and listed in
   Moves; nothing is converted on load.
+- **A lane owns its modulators' link to its channel** (found in testing, 20 Dec: a deleted LFO lane's LFO showed up
+  on the next lane on that channel). **Delete lane** (`deleteLane`) takes the modulators with it: one that moves
+  nothing else is deleted, one that does keeps its other moves. **Output** (`setLaneOutput`) moves their routes to
+  the new channel with their amounts. Both leave the modulators alone while another lane of the track stays on the
+  old channel, and both are one undo step. A new lane (also a recorded MIDI control's) takes a channel no modulator
+  moves (`freeLaneOutput`), so routes kept from before this change, sent to an AUTO channel with no lane, don't
+  land on a new lane unless every other channel is taken. Nothing is cleaned up on load.
 - **Not now**: clip lanes with their own modulators; scenes that capture knob positions.
