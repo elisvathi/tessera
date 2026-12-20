@@ -1032,3 +1032,8 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 - [ ] An old patch with a Note modulator on Timbre still says Timbre.
 - [ ] MIDI export with Expressions MPE: each note's curve is its AUTO channel's CC (Cutoff on AUTO 3 → CC 11) on the
       note's channel. With Flatten or Off there are no such CCs. DAWproject export leaves them out.
+- [ ] Note modulator following Cutoff, mapped to a device setting: draw a rising Cutoff in one long note; the
+      setting sweeps up while the note plays and holds at the end.
+- [ ] Copy notes from a track with Cutoff (slot 1) into a track whose Curve 1 is "Pan" and Curve 2 is "Cutoff": the
+      points land on Cutoff; Pan stays flat. Paste into a track with no Cutoff: no curve points.
+- [ ] Delete the Auto Out that follows Lead: the note curve's menu says No Auto Out follows this track.

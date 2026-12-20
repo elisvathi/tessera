@@ -181,3 +181,27 @@ TEST_CASE("note curves: a Note modulator saved before them still follows what it
     CHECK(follows.choices[3] == "Timbre");
     CHECK(today.tracks[0].modulators[0].params[0] == doctest::Approx(3.f / 4)); // saved today: kept as it is
 }
+
+TEST_CASE("note curves: pasted notes find their curves by name in the track they go to") {
+    Track from, to;
+    from.noteCurves = {{0, "Cutoff", 0}, {1, "Fold", 1}};
+    to.noteCurves = {{0, "Pan", 0}, {3, "Cutoff", 1}};
+    Note n;
+    n.curves = {{{0, 0.8f, 0}}, {{0, 0.3f, 0}}};
+    matchNoteCurves(n, noteCurveNames(&from), &to);
+    CHECK(n.curveIn(0).empty()); // Pan isn't moved by the copied Cutoff
+    REQUIRE(n.curveIn(3).size() == 1);
+    CHECK(n.curveIn(3)[0].value == doctest::Approx(0.8f));
+    CHECK(n.curveIn(1).empty()); // no Fold there: dropped
+
+    Track twins;
+    twins.noteCurves = {{0, "Cutoff", 0}, {1, "Cutoff", 1}};
+    Note back;
+    back.curves = {{{0, 0.1f, 0}}, {{0, 0.9f, 0}}};
+    Note same = back;
+    matchNoteCurves(same, noteCurveNames(&twins), &twins);
+    CHECK(sameCurves(same.curves, back.curves)); // pasted into its own track: every curve stays
+
+    matchNoteCurves(back, noteCurveNames(&twins), nullptr);
+    CHECK(back.curves.empty());
+}

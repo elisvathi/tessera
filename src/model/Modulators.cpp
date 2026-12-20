@@ -111,6 +111,13 @@ void trigger(State& state, double songTick, double lengthTicks, const NoteValues
     state.envTime = 0;
     state.envHold = std::isfinite(lengthTicks) ? lengthTicks / std::max(1.0, clock.ticksPerSecond) : 1e9;
     state.note = values;
+    state.note.shapes = nullptr;
+    int shaped = state.follows - kFirstShapedFollow;
+    state.shapeOf = -1;
+    if (values.shapes && shaped >= 0 && shaped < int(values.shapes->size())) {
+        state.shape = (*values.shapes)[size_t(shaped)];
+        state.shapeOf = state.follows;
+    }
 }
 
 float lfoShape(Shape shape, double frac, float thisCycle, float nextCycle) {
@@ -270,6 +277,16 @@ float evaluate(ModulatorType type, uint64_t id, const float* knobs, State& state
         int follows = std::clamp(int(shown(type, knobs, knob::kFollows)), 0, 4 + kMaxNoteCurves);
         float values[] = {n.velocity, n.pitch, n.release, n.timbre, n.pressure};
         float target = follows < 5 ? values[follows] : n.curves[size_t(follows - 5)];
+        state.follows = int8_t(follows);
+        if (state.shapeOf == follows) {
+            // Read along the curve as the note plays; it holds its end value after the note.
+            double at = state.envHold > 0 ? std::clamp(state.envTime / state.envHold, 0.0, 1.0) : 0.0;
+            double x = at * (kNoteShapeSamples - 1);
+            int i = std::min(int(x), kNoteShapeSamples - 2);
+            float f = float(x - i);
+            target = state.shape[size_t(i)] + (state.shape[size_t(i + 1)] - state.shape[size_t(i)]) * f;
+        }
+        state.envTime += clock.seconds;
         double smoothMs = double(shown(type, knobs, knob::kSmooth));
         float alpha = float(1 - std::exp(-clock.seconds * 1000 / std::max(1.0, smoothMs)));
         out = state.out + (target - state.out) * alpha;

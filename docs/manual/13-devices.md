@@ -640,7 +640,7 @@ but a device never gets narrower. To fold the whole card, modulators included, u
 | **Random** | A new random value at a set rate. | Rate, Smooth, Bipolar. |
 | **Ramp** | A rise or a fall over a set number of bars. | Length (bars), Direction, Then (Hold or Loop), Curve. |
 | **Macro** | One value, set by hand or by a lane, that moves several settings together. | Value. |
-| **Note** | A value of the last note played. | Follows (Velocity, Pitch, Release, Timbre, Pressure, or one of the track's note curves, where the note starts), Smooth. |
+| **Note** | A value of the last note played. | Follows (Velocity, Pitch, Release, Timbre, Pressure, or one of the track's note curves; timbre, pressure and note curves move along while the note plays), Smooth. |
 | **Curve** | A drawn curve of a set length. The part its segment marks plays, on repeat. | None: Length and the segment sit over the drawing. |
 
 A synced **LFO** follows the song's bars. With **Restart: Free** it keeps going when the song loop jumps back, so a

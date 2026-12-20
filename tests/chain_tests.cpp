@@ -1300,6 +1300,25 @@ TEST_CASE("Steps, Random, Ramp, Envelope and Note modulators") {
         trigger(state, 0, 100, v, clock);
         CHECK(evaluate(ModulatorType::Note, 1, k.data(), state, clock) == doctest::Approx(0.4f).epsilon(0.01));
     }
+    SUBCASE("note follows a note curve while the note plays, and holds its end after it") {
+        std::vector<float> k = knobsOf(ModulatorType::Note, {{knob::kFollows, 5 + 1}});
+        clock.seconds = 0.1;
+        clock.ticksPerSecond = 1000;
+        evaluate(ModulatorType::Note, 1, k.data(), state, clock); // the modulator sees its Follows choice
+        NoteShapes shapes{};
+        for (int i = 0; i < kNoteShapeSamples; i++)
+            shapes[2 + 1][size_t(i)] = float(i) / (kNoteShapeSamples - 1); // rises from 0 to 1 across the note
+        NoteValues v;
+        v.shapes = &shapes;
+        trigger(state, 0, 1000, v, clock); // one second long
+        k[knob::kSmooth] = 0;              // 1 ms: follows at once
+        std::vector<float> got;
+        for (int i = 0; i < 15; i++)
+            got.push_back(evaluate(ModulatorType::Note, 1, k.data(), state, clock));
+        CHECK(got[0] == doctest::Approx(0).epsilon(0.02));
+        CHECK(got[5] == doctest::Approx(0.5f).epsilon(0.02));
+        CHECK(got[14] == doctest::Approx(1).epsilon(0.02));
+    }
 }
 
 TEST_CASE("engine: a Chord device sounds the whole chord") {

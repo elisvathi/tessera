@@ -6,6 +6,7 @@
 #include "Song.hpp"
 
 #include <string>
+#include <vector>
 
 /// A track's note curves (docs/DECISIONS.md §212): curves drawn inside each note, like Timbre, each sent on one AUTO
 /// channel with one channel per voice. The track holds their names and channels; the notes hold their points.
@@ -17,6 +18,13 @@ const NoteCurveDef* findNoteCurve(const Track& track, int slot);
 const NoteCurveDef* noteCurveOn(const Track& track, int channel);
 /// Whether AUTO channel `channel` of `track` is taken: a track lane plays on it, or a note curve does.
 bool autoChannelTaken(const Track& track, int channel);
+
+/// The names of `track`'s note curves by slot ("" for a free slot), so copied notes find their curves elsewhere.
+std::vector<std::string> noteCurveNames(const Track* track);
+/// Moves `note`'s note curve points from the slots `from` names (noteCurveNames of the track they came from) to the
+/// slots of `to`'s note curves with the same names. Points with no curve of that name on `to` are dropped, so pasting
+/// "Cutoff" into a track whose same slot is "Pan" doesn't move Pan. Used when notes are pasted.
+void matchNoteCurves(Note& note, const std::vector<std::string>& from, const Track* to);
 
 /// The name of expression curve `c` on `track`'s notes: a note curve's own ("Cutoff"), else "Pitch", "Timbre"...
 /// `inSentence` puts the built-in names in lower case ("change timbre"); a note curve's stays as the user wrote it.

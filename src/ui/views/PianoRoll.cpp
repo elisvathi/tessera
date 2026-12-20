@@ -1375,7 +1375,7 @@ void PianoRollView::copySelection(bool cut) {
     if (ids.empty())
         return;
     NoteList before = committedNotes();
-    NoteClipboard::get().copy(edits::pick(before, ids));
+    NoteClipboard::get().copy(edits::pick(before, ids), noteCurveNames(track()));
     if (!cut)
         return;
     NoteList after;
@@ -1400,7 +1400,7 @@ void PianoRollView::paste(bool atMouse) {
     if (!std::isfinite(at))
         at = viewport.time.left();
     Tick start = snapPosition(at, snapStep());
-    NoteList pasted = clipboard.pasteAt(start, [this] { return newNoteId(); });
+    NoteList pasted = clipboard.pasteAt(start, [this] { return newNoteId(); }, track());
     NoteList before = committedNotes();
     NoteList after = before;
     after.insert(after.end(), pasted.begin(), pasted.end());

@@ -3692,6 +3692,14 @@ modulator set doesn't grow (no new kinds, panes or modules).
   like Timbre, so they sit with Timbre. Adding one shows its lane and asks for nothing more (no rename field opens).
   Drum hits get an inspector row for the shown curve; regular notes don't, as they have none for Timbre either.
 - **Note modulator**: Follows gains Curve 1..8 after Pressure; the menu lists only the track's curves by name.
-  Schema 18 moves saved Follows choices to the longer list by name (`growNoteFollows`).
+  Schema 18 moves saved Follows choices to the longer list by name (`growNoteFollows`). Timbre, Pressure and the
+  note curves are read along the note while it plays, then hold their end (they were read at the note's start, so a
+  drawn sweep was one step). The engine samples the curves 32 times across the note at its start, on the stack; each
+  modulator keeps only the curve it follows (`State::shape`, 130 bytes a slot, about 0.6 MB for all slots). A
+  Follows change mid-note reads the start value until the next note.
+- **Paste**: copied notes carry the names of their track's note curves; pasting puts each curve's points on the
+  target track's curve of the same name (the same slot first, for two curves with one name) and drops the rest.
+- **No Auto Out**: the curve's menu says "No Auto Out follows this track" when none does, since nothing else would
+  show that the curve goes nowhere. A per-voice jack on a mono input gives voice 1, as Rack's poly rules say.
 - **Export**: MIDI with MPE writes each note curve as its AUTO channel's CC on the note's channel. Flatten and Off
   leave them out (a shared channel can't hold one value per note). DAWproject has no place for them.

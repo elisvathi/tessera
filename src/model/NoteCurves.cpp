@@ -61,6 +61,40 @@ const NoteCurveDef* findNoteCurve(const Track& track, int slot) {
     return nullptr;
 }
 
+std::vector<std::string> noteCurveNames(const Track* track) {
+    std::vector<std::string> names(kMaxNoteCurves);
+    if (track)
+        for (const NoteCurveDef& c : track->noteCurves)
+            if (c.slot < kMaxNoteCurves)
+                names[c.slot] = c.name;
+    return names;
+}
+
+void matchNoteCurves(Note& note, const std::vector<std::string>& from, const Track* to) {
+    if (!note.hasCurves())
+        return;
+    std::vector<std::vector<ExprPoint>> moved;
+    for (int slot = 0; slot < int(note.curves.size()); slot++) {
+        if (note.curves[size_t(slot)].empty() || slot >= int(from.size()) || from[size_t(slot)].empty() || !to)
+            continue;
+        const std::string& name = from[size_t(slot)];
+        // The same slot first, so a paste into the track it came from keeps every curve even when two share a name.
+        int target = -1;
+        if (const NoteCurveDef* same = findNoteCurve(*to, slot); same && same->name == name)
+            target = slot;
+        for (size_t i = 0; target < 0 && i < to->noteCurves.size(); i++)
+            if (to->noteCurves[i].name == name)
+                target = to->noteCurves[i].slot;
+        if (target < 0)
+            continue;
+        if (int(moved.size()) <= target)
+            moved.resize(size_t(target) + 1);
+        if (moved[size_t(target)].empty())
+            moved[size_t(target)] = note.curves[size_t(slot)];
+    }
+    note.curves = std::move(moved);
+}
+
 const NoteCurveDef* noteCurveOn(const Track& track, int channel) {
     for (const NoteCurveDef& c : track.noteCurves)
         if (c.outputIndex == channel)

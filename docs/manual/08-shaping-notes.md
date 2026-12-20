@@ -132,19 +132,23 @@ of a chord, a second envelope's depth, a wavefolder's amount.
 2. The lower lane now shows it. Draw it the same way as timbre: select notes, then press near the line in the strip
    above them to add points. 0% is at the bottom, 100% at the top. A note you don't draw on stays at 0%.
 3. Patch the Auto Out jack of that channel to the module you want to move. It is a poly cable with one channel per
-   voice, so in a chord each note moves its own voice. The poly **AUTO** jack on Track Out sends the value of the
-   note that started last.
+   voice, so in a chord each note moves its own voice. Patched into an input that takes one channel, it gives voice
+   1 only, as any poly cable in Rack does. The poly **AUTO** jack on Track Out sends the value of the note that
+   started last.
 
 While a note curve is shown, the lower lane's menu also has:
 
 | Item | What it does |
 |---|---|
 | **Rename…** | Gives it a name, such as **Cutoff**. The lane, Auto Out and a **Note** modulator use it. |
-| **Output** | Picks its AUTO channel. Channels an automation lane already uses can't be picked. |
+| **Output** | Picks its AUTO channel. Channels an automation lane already uses can't be picked. When no Auto Out follows the track, the menu says **No Auto Out follows this track**. |
 | **Delete note curve** | Removes it, and its points from every note. **Undo** brings both back. |
 
-A **Note** modulator can follow a note curve: pick it in **Follows**. A note curve's channel isn't moved by
-modulators.
+A **Note** modulator can follow a note curve: pick it in **Follows**. It moves along the curve while the note
+plays, then holds the curve's end value. A note curve's channel isn't moved by modulators.
+
+Copying notes to another track takes their note curves along by name: a curve called **Cutoff** lands on that
+track's **Cutoff**. Points with no curve of the same name there are left out.
 
 ## Ties and glides
 

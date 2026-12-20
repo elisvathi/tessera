@@ -197,7 +197,7 @@ on.
 | **Random** | 0..1 | rate, smooth, seeded per pass |
 | **Ramp** | 0..1 | rises (or falls) over N bars, then holds or loops: builds and fades |
 | **Macro** | 0..1 | one knob you turn or automate; drives many knobs at once |
-| **Note** | 0..1 | follows the last note: velocity, pitch (key tracking), release velocity, timbre, pressure, or a note curve by slot (its value where the note starts; DECISIONS §212) |
+| **Note** | 0..1 | follows the last note: velocity, pitch (key tracking), release velocity, timbre, pressure, or a note curve by slot (timbre, pressure and note curves are read along the note as it plays; DECISIONS §212) |
 
 - Song-level modulators run on the song position, so every track sees the same LFO phase; they restart with
   the transport. A synced LFO on Restart: Free counts the song loop's passes as if the loop never jumped back

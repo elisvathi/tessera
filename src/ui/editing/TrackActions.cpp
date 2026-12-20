@@ -17,6 +17,7 @@
 #include "Sources.hpp"
 
 #include "../../model/TrackColors.hpp"
+#include "../../module/AutoOutModule.hpp"
 #include "../../module/TesseraModule.hpp"
 #include "../interaction/Shortcuts.hpp"
 #include "../interaction/TrackRows.hpp"
@@ -492,6 +493,12 @@ void appendNoteCurveItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId trac
                 sub->addChild(item);
             }
         }));
+    // A note curve only leaves through Auto Out (Track Out's AUTO carries one voice); say so before it seems broken.
+    bool heard = false;
+    for (OutputModuleBase* o : audioActions::outputsFor(m, track))
+        heard |= dynamic_cast<AutoOutModule*>(o) != nullptr;
+    if (!heard)
+        menu->addChild(rack::createMenuLabel("No Auto Out follows this track"));
     menu->addChild(rack::createMenuItem("Delete note curve", "", [c, track, slot] {
         if (TesseraModule* m2 = c->module())
             if (CommandPtr remove = deleteNoteCurve(m2->song(), track, slot))

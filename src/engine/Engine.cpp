@@ -2433,11 +2433,25 @@ void Engine::triggerModulators(const ChainPlayback* info, const chain::ChainNote
     values.velocity = note.velocity;
     values.pitch = float(note.pitch) / 127.f;
     values.release = note.release;
+    mods::NoteShapes shapes; // on the stack: trigger() keeps only the curve each modulator follows
     if (const auto* extras = static_cast<const NoteExtras*>(note.extras)) {
         values.timbre = expressionAt(extras->note.timbreExpr, 0, 0);
         values.pressure = expressionAt(extras->note.pressureExpr, 0, 0);
         for (size_t k = 0; k < values.curves.size(); k++)
             values.curves[k] = expressionAt(extras->note.curveIn(int(k)), 0, 0);
+        auto sample = [](const std::vector<ExprPoint>& curve, mods::NoteShape& out) {
+            if (curve.empty()) {
+                out.fill(0);
+                return;
+            }
+            for (int i = 0; i < mods::kNoteShapeSamples; i++)
+                out[size_t(i)] = expressionAt(curve, float(i) / (mods::kNoteShapeSamples - 1), 0);
+        };
+        sample(extras->note.timbreExpr, shapes[0]);
+        sample(extras->note.pressureExpr, shapes[1]);
+        for (int k = 0; k < kMaxNoteCurves; k++)
+            sample(extras->note.curveIn(k), shapes[size_t(2 + k)]);
+        values.shapes = &shapes;
     }
     mods::Clock clock;
     clock.ticksPerSecond = bpm * kPpq / 60.0;
