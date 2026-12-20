@@ -13,13 +13,19 @@ const Info kInfo[] = {
     {"Pitch", -48, 48, 0},
     {"Timbre", 0, 1, 0},
     {"Pressure", 0, 1, 0},
+    {"Curve", 0, 1, 0},
 };
 
 } // namespace
 
-const Info& info(Curve c) { return kInfo[std::clamp(int(c), 0, 2)]; }
+const Info& info(Curve c) { return kInfo[std::clamp(int(c), 0, 3)]; }
 
 std::vector<ExprPoint>& points(Note& note, Curve c) {
+    if (int slot = slotOf(c); slot >= 0) {
+        if (note.curves.size() <= size_t(slot))
+            note.curves.resize(size_t(slot) + 1);
+        return note.curves[size_t(slot)];
+    }
     switch (c) {
     case Curve::Timbre:
         return note.timbreExpr;
@@ -31,7 +37,11 @@ std::vector<ExprPoint>& points(Note& note, Curve c) {
     }
 }
 
-const std::vector<ExprPoint>& points(const Note& note, Curve c) { return points(const_cast<Note&>(note), c); }
+const std::vector<ExprPoint>& points(const Note& note, Curve c) {
+    if (int slot = slotOf(c); slot >= 0)
+        return note.curveIn(slot);
+    return points(const_cast<Note&>(note), c);
+}
 
 size_t addPoint(std::vector<ExprPoint>& curve, float pos, float value, float rest) {
     pos = std::clamp(pos, 0.f, 1.f);
@@ -124,6 +134,8 @@ void keepInTime(Note& note, Tick oldStart, Tick oldLength) {
     for (Curve c : {Curve::Pitch, Curve::Timbre, Curve::Pressure})
         keepCurveInTime(points(note, c), info(c).rest, double(oldStart), double(oldLength), double(note.start),
                         double(note.length));
+    for (std::vector<ExprPoint>& curve : note.curves)
+        keepCurveInTime(curve, 0, double(oldStart), double(oldLength), double(note.start), double(note.length));
 }
 
 } // namespace tessera::expr

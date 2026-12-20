@@ -457,6 +457,39 @@ TEST_CASE("export: MPE spreads notes over member channels with their curves") {
     CHECK(lastBend == doctest::Approx(2048).epsilon(0.1)); // the last sample is just before the note ends
 }
 
+TEST_CASE("export: with MPE a note curve is its AUTO channel's CC on each note's channel; without, left out") {
+    Song song;
+    TrackId lead = addTrack(song);
+    Track& t = *song.findTrack(lead);
+    t.noteCurves.push_back({1, "Cutoff", 2}); // AUTO 3: CC 11 by default
+    Note a = makeNote(song, 0, kBeat, 60);
+    a.curves = {{}, {{0, 1, 0}}};
+    Note b = makeNote(song, 0, kBeat, 64);
+    Clip& c = addClip(song, kBar, {a, b});
+    place(song, lead, c.id, 0, kBar);
+    auto ccOf = [](const smf::File& f, int channel) {
+        std::vector<int> values;
+        for (const smf::Event& e : f.tracks[1].events)
+            if (e.status() == (0xB0 | channel) && e.bytes[1] == 11)
+                values.push_back(e.bytes[2]);
+        return values;
+    };
+    Options o;
+    o.expressions = ExpressionMode::Mpe;
+    smf::File f = roundTrip(renderSong(song, o, Context()));
+    auto notes = notesOf(f.tracks[1]);
+    REQUIRE(notes.size() == 2);
+    int ch60 = notes[0].pitch == 60 ? notes[0].channel : notes[1].channel;
+    int ch64 = notes[0].pitch == 64 ? notes[0].channel : notes[1].channel;
+    CHECK(ccOf(f, ch60) == std::vector<int>{127});
+    CHECK(ccOf(f, ch64) == std::vector<int>{0}); // a note without the curve resets the channel
+
+    o.expressions = ExpressionMode::Flatten;
+    smf::File flat = roundTrip(renderSong(song, o, Context()));
+    for (int ch = 0; ch < 16; ch++)
+        CHECK(ccOf(flat, ch).empty());
+}
+
 TEST_CASE("export: flattened expressions use the track channel") {
     Song song;
     TrackId lead = addTrack(song);

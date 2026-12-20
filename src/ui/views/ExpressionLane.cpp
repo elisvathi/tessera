@@ -1,5 +1,6 @@
 #include "ExpressionLane.hpp"
 
+#include "../../model/NoteCurves.hpp"
 #include "../../model/NoteOperators.hpp"
 #include "../Theme.hpp"
 #include "../editing/NoteGestures.hpp"
@@ -99,11 +100,7 @@ class CurveGesture : public DragGesture {
                 return &n;
         return nullptr;
     }
-    std::string lowerName() const {
-        std::string s = expr::info(lane.curve).name;
-        s[0] = char(std::tolower(static_cast<unsigned char>(s[0])));
-        return s;
-    }
+    std::string lowerName() const { return curveName(view.track(), lane.curve, true); }
 
     PianoRollView& view;
     ExpressionLane& lane;
@@ -164,7 +161,7 @@ std::string ExpressionLane::describe(float value) const {
     if (curve == expr::Curve::Pitch)
         snprintf(text, sizeof(text), "Pitch %+.2f st", double(value));
     else
-        snprintf(text, sizeof(text), "%s %.0f%%", expr::info(curve).name, double(value) * 100);
+        snprintf(text, sizeof(text), "%s %.0f%%", curveName(owner.track(), curve).c_str(), double(value) * 100);
     return text;
 }
 
@@ -306,8 +303,7 @@ void ExpressionLane::doubleClick(Vec pos, Modifiers mods) {
     for (Note& n : after)
         if (n.id == hit.note)
             expr::removePoint(expr::points(n, curve), hit.index);
-    std::string name = expr::info(curve).name;
-    owner.commit("Delete " + name + " point", before, after);
+    owner.commit("Delete " + curveName(owner.track(), curve, true) + " point", before, after);
 }
 
 void ExpressionLane::wheel(Vec pos, Vec delta, Modifiers mods) {
@@ -449,8 +445,7 @@ void ExpressionLane::drawFocusHeader(NVGcontext* vg, const Note& note) {
     draw::TextStyle button{theme::fonts::ui(), theme::metrics::kTextUi, c.text0, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE};
     draw::text(vg, button, back.getCenter().x, back.getCenter().y, "← Back");
 
-    std::string what = expr::info(curve).name;
-    what[0] = char(std::tolower(static_cast<unsigned char>(what[0])));
+    std::string what = curveName(owner.track(), curve, true);
     const DrumLane* lane = owner.laneOf(note.pitch);
     std::string title = (lane ? lane->name : std::string("Hit")) + "  ·  hit at " +
                         fields::format(fields::Field::Start, double(note.start) / kPpq, owner.timeSig()) + "  ·  " +

@@ -939,6 +939,62 @@ TEST_CASE("drum lanes: a hit's expression curves play on the lane's timbre, pres
     CHECK(h.frame().voct[0] == doctest::Approx(pitchToVolts(48)).epsilon(0.01));
 }
 
+TEST_CASE("note curves: each voice sends its own note's curve on the AUTO channel, the last note's on its own") {
+    // Two notes at once, a chord: each carries its own Cutoff (slot 0 on AUTO 3).
+    Song song = songWith({{0, kPpq, 60}, {0, kPpq, 64}}, 4 * kPpq, 2);
+    Track& t = song.tracks[0];
+    t.noteCurves.push_back({0, "Cutoff", 2});
+    std::vector<Note>& notes = song.clips.begin()->second.notes;
+    notes[0].curves = {{{0, 0.2f, 0}}};
+    notes[1].curves = {{{0, 0, 0}, {1, 1, 0}}};
+    Harness h(song);
+    h.step();
+    const TrackFrame& f = h.frame();
+    CHECK(f.perVoice == (1 << 2));
+    CHECK(f.autoChannels >= 3);
+    std::vector<float> values{f.noteCurve[2][0], f.noteCurve[2][1]};
+    std::sort(values.begin(), values.end());
+    CHECK(values[0] == doctest::Approx(0).epsilon(0.02));
+    CHECK(values[1] == doctest::Approx(2).epsilon(0.02));
+    h.runTo(kPpq * kSamplesPerTick / 2);
+    // Halfway through, the rising curve is at half; the flat one stays.
+    float hi = std::max(h.frame().noteCurve[2][0], h.frame().noteCurve[2][1]);
+    float lo = std::min(h.frame().noteCurve[2][0], h.frame().noteCurve[2][1]);
+    CHECK(hi == doctest::Approx(5).epsilon(0.05));
+    CHECK(lo == doctest::Approx(2).epsilon(0.02));
+    // The channel's own value (Track Out's AUTO jack) is one of the voices', never something in between.
+    float own = h.frame().automation[2];
+    CHECK((own == doctest::Approx(hi) || own == doctest::Approx(lo)));
+    // A channel no note curve uses stays a plain lane channel.
+    CHECK(h.frame().perVoice == (1 << 2));
+}
+
+TEST_CASE("note curves: a note without a curve sends 0 V, and after the note the voice holds its last value") {
+    Song song = songWith({{0, kPpq, 60}, {kPpq, kPpq, 62}}, 4 * kPpq, 1);
+    song.tracks[0].noteCurves.push_back({3, "Decay", 0});
+    song.clips.begin()->second.notes[0].curves.resize(4);
+    song.clips.begin()->second.notes[0].curves[3] = {{0, 0, 0}, {1, 0.8f, 0}};
+    Harness h(song);
+    h.runTo(kPpq * kSamplesPerTick - 2);
+    CHECK(h.frame().noteCurve[0][0] == doctest::Approx(8).epsilon(0.05));
+    CHECK(h.frame().automation[0] == doctest::Approx(8).epsilon(0.05));
+    h.runTo(kPpq * kSamplesPerTick + 10);
+    CHECK(h.frame().noteCurve[0][0] == doctest::Approx(0));
+}
+
+TEST_CASE("note curves: a drum hit's note curve plays on its lane's output channel") {
+    Song song = drumSong({{0, kStep, 38}});
+    song.tracks[0].noteCurves.push_back({0, "Decay", 4});
+    song.clips.begin()->second.notes[0].curves = {{{0, 0.5f, 0}}};
+    Harness h(song);
+    h.step();
+    int channel = song.tracks[0].drumLanes[1].outputIndex;
+    CHECK(h.frame().perVoice == (1 << 4));
+    CHECK(h.frame().noteCurve[4][channel] == doctest::Approx(5).epsilon(0.02));
+    CHECK(h.frame().noteCurve[4][0] == doctest::Approx(0));
+    CHECK(h.frame().automation[4] == doctest::Approx(5).epsilon(0.02));
+}
+
 TEST_CASE("drum lanes: a hit's curves keep playing through an edit, and hold after the note") {
     Song song = drumSong({{0, kStep, 36}}); // a 1 ms trigger lane: the curve outlives the gate
     song.clips.begin()->second.notes[0].timbreExpr = {{0, 0, 0}, {1, 1, 0}};

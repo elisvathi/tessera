@@ -3673,3 +3673,25 @@ modulator set doesn't grow (no new kinds, panes or modules).
   moves (`freeLaneOutput`), so routes kept from before this change, sent to an AUTO channel with no lane, don't
   land on a new lane unless every other channel is taken. Nothing is cleaned up on load.
 - **Not now**: clip lanes with their own modulators; scenes that capture knob positions.
+
+## 212. Note curves: more curves inside each note, sent per voice (20 Dec, issue #24)
+
+- **The ask**: more per-note curves than Timbre and Pressure, each on its own output, so one chord can sweep a
+  filter per voice. Mockup: https://claude.ai/artifact/3qLFmsrYWeDVHKYnbRBGWN.
+- **Model**: a track holds up to 8 note curves (`Track::noteCurves`, `NoteCurveDef{slot, name, outputIndex}`). Each
+  note keeps its points by slot (`Note::curves`); a missing or empty slot is flat 0, and `sameCurves` treats them as
+  equal, so a note with no curves stays cheap. Slots are kept when a curve is deleted, and a new curve on a slot
+  starts by clearing that slot's points (in the same undo step), so old points never come back.
+- **Channels**: a note curve takes an AUTO channel no lane drives (`autoChannelTaken`); lanes, recorded MIDI lanes
+  and Output menus skip channels a note curve holds. A note curve's channel ignores modulators: they move lanes.
+- **Output**: Auto Out sends a note curve's jack as poly, one channel per voice (drums: per drum output), and draws a
+  thin bar per voice. Track Out's poly AUTO jack has one channel per AUTO channel, so it carries the note that
+  started last (drums: the lane hit last).
+- **Editing**: managed in the piano roll's lower lane menu (Add note curve, then Rename…, Output, Delete note curve
+  while one is shown), not as new header rows in the song pane as the mockup drew: the curves live inside notes,
+  like Timbre, so they sit with Timbre. Adding one shows its lane and asks for nothing more (no rename field opens).
+  Drum hits get an inspector row for the shown curve; regular notes don't, as they have none for Timbre either.
+- **Note modulator**: Follows gains Curve 1..8 after Pressure; the menu lists only the track's curves by name.
+  Schema 18 moves saved Follows choices to the longer list by name (`growNoteFollows`).
+- **Export**: MIDI with MPE writes each note curve as its AUTO channel's CC on the note's channel. Flatten and Off
+  leave them out (a shared channel can't hold one value per note). DAWproject has no place for them.

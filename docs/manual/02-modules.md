@@ -266,6 +266,10 @@ lane's name, a bar with its value right now, and what moves it: **drawn** for po
 Use it when you want each curve on its own cable without a poly splitter. The poly **AUTO** jack on Track Out and
 Drum Out sends the same values.
 
+A jack that carries a [note curve](08-shaping-notes.md#note-curves) says **per voice**. It sends a poly cable with
+one channel for each voice of the track, and shows a thin bar for each. On a drum track it has one channel for each
+drum output.
+
 ## How output modules find Roll
 
 You never connect a cable from Roll to an output module. Instead:

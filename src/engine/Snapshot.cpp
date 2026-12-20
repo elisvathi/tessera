@@ -87,7 +87,8 @@ std::vector<LanePlayback> flattenLanes(const std::vector<AutomationEnvelope>& la
 
 bool hasExtras(const Note& n) {
     return !(n.ops == NoteOperators()) || n.microOffset != 0 || !n.pitchExpr.empty() || !n.timbreExpr.empty() ||
-           !n.pressureExpr.empty() || n.motion.valid() || (n.tied && (n.glideBefore > 0 || n.glideAfter > 0));
+           !n.pressureExpr.empty() || n.hasCurves() || n.motion.valid() ||
+           (n.tied && (n.glideBefore > 0 || n.glideAfter > 0));
 }
 
 /// The glide the tied note `b` starts inside `a`, which it continues; `joint` is where `b` starts, in ticks from
@@ -440,6 +441,13 @@ std::shared_ptr<const TrackPlayback> buildTrack(const Song& song, const Track& t
     tp->knobLanes = flattenKnobLanes(track.automation);
     tp->autoChannels = channelsOf(tp->lanes);
     tp->voiceLanes = playsIntoVoices(tp->lanes);
+    tp->noteCurveCount = 0;
+    for (const NoteCurveDef& c : track.noteCurves) {
+        if (tp->noteCurveCount >= kMaxNoteCurves)
+            break;
+        tp->noteCurves[size_t(tp->noteCurveCount++)] = {int8_t(c.slot), int8_t(c.outputIndex)};
+        tp->autoChannels = std::max(tp->autoChannels, c.outputIndex + 1);
+    }
     for (const auto& slot : tp->slots)
         if (slot) {
             tp->autoChannels = std::max(tp->autoChannels, channelsOf(slot->lanes));

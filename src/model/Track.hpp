@@ -76,6 +76,18 @@ struct DrumLane {
     }
 };
 
+/// A curve drawn inside each note, like Timbre, that the track sends on one AUTO channel with one channel per voice
+/// (docs/DECISIONS.md §212). Its points live in the notes (Note::curves), under its slot.
+struct NoteCurveDef {
+    uint8_t slot = 0; // where its points sit in each note; it keeps it when renamed or moved to another channel
+    std::string name;
+    int outputIndex = 0; // the AUTO channel, 0..7
+
+    bool operator==(const NoteCurveDef& o) const {
+        return slot == o.slot && name == o.name && outputIndex == o.outputIndex;
+    }
+};
+
 /// Track::polyphony value meaning "as many voices as the track's clips ever play at once".
 constexpr int kAutoVoices = 0;
 
@@ -104,6 +116,7 @@ struct Track {
     std::vector<ClipSlot> slots;                // launcher slots, one per scene
     std::vector<ArrangerClip> arrangement;      // sorted by position
     std::vector<AutomationEnvelope> automation; // arranger time
+    std::vector<NoteCurveDef> noteCurves;       // up to kMaxNoteCurves, each on an AUTO channel no lane uses
     std::vector<Device> devices;                // the MIDI effect chain, in the order notes flow
     std::vector<Modulator> modulators;          // track level
     Channel channel;                            // its mixer strip
@@ -122,14 +135,14 @@ struct Track {
 
     bool operator==(const Track& o) const {
         return id == o.id && name == o.name && color == o.color && type == o.type && polyphony == o.polyphony &&
-               allocation == o.allocation &&
-               mute == o.mute && solo == o.solo && armed == o.armed && monitor == o.monitor &&
-               recordInput == o.recordInput && midiChannel == o.midiChannel && listen == o.listen &&
-               listenTrack == o.listenTrack && recordFrom == o.recordFrom && gateLengthScale == o.gateLengthScale &&
-               transpose == o.transpose && drumLanes == o.drumLanes && slots == o.slots &&
-               arrangement == o.arrangement && automation == o.automation && devices == o.devices &&
-               modulators == o.modulators && channel == o.channel && drumInputs == o.drumInputs && clips == o.clips &&
-               sends == o.sends && latencySamples == o.latencySamples && toMaster == o.toMaster;
+               allocation == o.allocation && mute == o.mute && solo == o.solo && armed == o.armed &&
+               monitor == o.monitor && recordInput == o.recordInput && midiChannel == o.midiChannel &&
+               listen == o.listen && listenTrack == o.listenTrack && recordFrom == o.recordFrom &&
+               gateLengthScale == o.gateLengthScale && transpose == o.transpose && drumLanes == o.drumLanes &&
+               slots == o.slots && arrangement == o.arrangement && automation == o.automation &&
+               noteCurves == o.noteCurves && devices == o.devices && modulators == o.modulators &&
+               channel == o.channel && drumInputs == o.drumInputs && clips == o.clips && sends == o.sends &&
+               latencySamples == o.latencySamples && toMaster == o.toMaster;
     }
 };
 

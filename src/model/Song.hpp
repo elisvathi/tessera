@@ -60,8 +60,8 @@ struct Marker {
 /// notes are sorted, and nextId is above every ID in use.
 struct Song {
     // 7 was taken twice, on two branches: the Playheads device and audio. 8: more playhead rates and lengths.
-    // 9: more Arpeggiator patterns.
-    static constexpr int kSchemaVersion = 17;
+    // 9: more Arpeggiator patterns. 18: the Note modulator's Follows lists the note curves.
+    static constexpr int kSchemaVersion = 18;
 
     TimeSig timeSig;                      // from the song start; clips count their bars in it
     std::vector<MeterChange> meterChanges; // later time signatures on the timeline, sorted

@@ -77,7 +77,7 @@ Export your music as a Standard MIDI File, to open it in any music program.
 | **Note operators** | **As written** (every note, ignoring chance and repeats), or **Rendered** (each loop pass as it really plays, with chance, repeats and conditions). |
 | **Devices** | **Applied** (what the devices play: arpeggios, echoes, chords), or **Bypassed** (the clips as written). |
 | **Automation** | **Off**, **As CC** (each AUTO lane as a MIDI controller), or **As CC + 14-bit** (finer steps). Pitch bend and pressure lanes (what a bend wheel and aftertouch record) go out as pitch bend and channel pressure, with a bend range message that matches the lane's range. With **MPE** they go on the master channel, so every note follows them. |
-| **Expressions** | **Off**, **MPE** (each note on its own channel, with its bend, timbre and pressure), or **Flatten** (timbre as CC74, pressure as polyphonic aftertouch; bends are dropped). |
+| **Expressions** | **Off**, **MPE** (each note on its own channel, with its bend, timbre and pressure), or **Flatten** (timbre as CC74, pressure as polyphonic aftertouch; bends are dropped). With **MPE**, each [note curve](08-shaping-notes.md#note-curves) goes out on the note's channel as the controller of its AUTO channel. Without MPE, note curves are left out, because one channel can't hold a value for each note. |
 | **Ties as** | MIDI files have no ties. **Overlapping notes** (the default): the first note of a tie ends a 1/128 after the next one starts, so an instrument in mono legato mode plays on with no new attack (its own glide setting makes the slide). **One note with bend (MPE)**: with **Expressions** on **MPE**, a chain of tied notes becomes one note, its glides written as pitch bend, exactly as drawn. Without MPE, ties go out overlapping. |
 | **Include muted tracks and clips** | Off by default. Muted notes are never exported. |
 | **Use note channels** | Each note goes out on its own MIDI channel. Off: each track uses one channel. |
@@ -111,6 +111,8 @@ writes:
 - each note's own **Pitch**, **Timbre** and **Pressure** curves, inside the note (pitch in semitones, timbre and
   pressure from 0 to 1, as other programs write them);
 - pitch bend and pressure lanes as the track's pitch bend and channel pressure (with Automation set to As CC).
+
+Note curves don't go across: DAWproject has no place for them.
 
 Ties go across as notes that overlap by a 1/128, with each glide written into the two notes' pitch curves, so an
 instrument in mono legato mode plays the glide with no new attack. DAWproject has no ties either. The devices

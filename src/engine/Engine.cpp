@@ -22,7 +22,8 @@ double positiveMod(double x, double m) {
 
 /// Whether a note carries any expression curve (pitch, timbre or pressure) for the outputs to play.
 bool hasCurves(const NoteExtras* ex) {
-    return ex && (!ex->note.pitchExpr.empty() || !ex->note.timbreExpr.empty() || !ex->note.pressureExpr.empty());
+    return ex && (!ex->note.pitchExpr.empty() || !ex->note.timbreExpr.empty() || !ex->note.pressureExpr.empty() ||
+                  ex->note.hasCurves());
 }
 
 } // namespace
@@ -2235,7 +2236,8 @@ void Engine::sound(const TrackPlayback& track, TrackState& state, const chain::C
     }
     const NoteExtras* extras = static_cast<const NoteExtras*>(n.extras);
     const Note* note = extras ? &extras->note : nullptr;
-    bool curves = note && (!note->pitchExpr.empty() || !note->timbreExpr.empty() || !note->pressureExpr.empty());
+    bool curves = note && (!note->pitchExpr.empty() || !note->timbreExpr.empty() || !note->pressureExpr.empty() ||
+                           note->hasCurves());
     setVoiceCurves(state, v, curves ? extras : nullptr);
     state.voiceStart[size_t(v)] = n.start - clockOffset();
     state.voicePart[size_t(v)] = n.channel;
@@ -2434,6 +2436,8 @@ void Engine::triggerModulators(const ChainPlayback* info, const chain::ChainNote
     if (const auto* extras = static_cast<const NoteExtras*>(note.extras)) {
         values.timbre = expressionAt(extras->note.timbreExpr, 0, 0);
         values.pressure = expressionAt(extras->note.pressureExpr, 0, 0);
+        for (size_t k = 0; k < values.curves.size(); k++)
+            values.curves[k] = expressionAt(extras->note.curveIn(int(k)), 0, 0);
     }
     mods::Clock clock;
     clock.ticksPerSecond = bpm * kPpq / 60.0;
@@ -2603,6 +2607,7 @@ void Engine::hitDrum(const TrackPlayback& track, TrackState& state, const chain:
     state.drums.hit(lane, n.velocity, samples);
     state.lanePart[size_t(lane)] = n.channel;
     state.laneReader[size_t(lane)] = n.lane;
+    state.lastHitLane = lane;
     // The hit's expression curves drive the lane's pitch, timbre and pressure outputs for the note's span. A hit
     // without curves sets them back to rest.
     const auto* ex = static_cast<const NoteExtras*>(n.extras);
@@ -2642,6 +2647,8 @@ void Engine::advanceDrumCurves(TrackState& state) {
         curve.bend = expressionAt(note.pitchExpr, float(pos), 0);
         curve.timbre = expressionAt(note.timbreExpr, float(pos), 0);
         curve.press = expressionAt(note.pressureExpr, float(pos), 0);
+        for (size_t k = 0; k < curve.curves.size(); k++)
+            curve.curves[k] = expressionAt(note.curveIn(int(k)), float(pos), 0);
         if (pos >= 1) {
             curve.extras = nullptr;
             state.curvedLanes--;
@@ -2946,6 +2953,7 @@ void Engine::writeFrame(const TrackPlayback& track, const TrackState& state, Tra
             frame.press[v] = std::max(frame.press[v], state.liveChannelPress);
         }
     }
+    writeNoteCurves(track, state, frame);
     // A playhead channel's voices always say its channel (so an output on that channel keeps a steady count), and
     // which of them it has needed so far. One walk through the blocks.
     for (int b = 0; b < voices.blockTotal(); b++) {
@@ -2973,12 +2981,15 @@ void Engine::writeDrumFrame(const TrackPlayback& track, const TrackState& state,
     frame.byChannel = false;
     frame.channels = uint8_t(std::clamp(track.drumChannels, 1, kMaxVoices));
     writeAutomation(track, state, frame);
+    frame.perVoice = 0;
     for (int c = 0; c < frame.channels; c++) {
         frame.tune[c] = 0;
         frame.gate[c] = 0;
         frame.rel[c] = 0;
         frame.timbre[c] = 0;
         frame.press[c] = 0;
+        for (int k = 0; k < track.noteCurveCount; k++)
+            frame.noteCurve[track.noteCurves[size_t(k)].output][c] = 0;
     }
     // Velocity holds after the trigger; where lanes share an output, the one sounding wins. A hit's expression
     // curves play across its note (like a voice's), then hold their last value.
@@ -2994,10 +3005,51 @@ void Engine::writeDrumFrame(const TrackPlayback& track, const TrackState& state,
             frame.voct[c] = pitchToVolts(track.drumLanes[i].pitch) + frame.tune[c];
             frame.timbre[c] = curve.timbre * 10.f;
             frame.press[c] = curve.press * 10.f;
+            for (int k = 0; k < track.noteCurveCount; k++) {
+                const TrackPlayback::NoteCurveOut& nc = track.noteCurves[size_t(k)];
+                frame.noteCurve[nc.output][c] = curve.curves[size_t(nc.slot)] * 10.f;
+            }
             frame.part[c] = state.lanePart[i];
             if (high)
                 frame.gate[c] = 10.f;
         }
+    }
+    int last = state.lastHitLane >= 0 && state.lastHitLane < int(track.drumLanes.size())
+                   ? track.drumLanes[size_t(state.lastHitLane)].output
+                   : -1;
+    for (int k = 0; k < track.noteCurveCount; k++) {
+        int o = track.noteCurves[size_t(k)].output;
+        frame.perVoice |= uint8_t(1u << o);
+        frame.automation[o] = last >= 0 && last < frame.channels ? frame.noteCurve[o][last] : 0.f;
+    }
+}
+
+void Engine::writeNoteCurves(const TrackPlayback& track, const TrackState& state, TrackFrame& frame) const {
+    frame.perVoice = 0;
+    if (track.noteCurveCount == 0)
+        return;
+    int voices = state.voices.polyphony();
+    int latest = -1;
+    for (int v = 0; v < voices; v++)
+        if (state.voiceExtras[size_t(v)] || state.voices.gate(v))
+            if (latest < 0 || state.voiceStart[size_t(v)] > state.voiceStart[size_t(latest)])
+                latest = v;
+    for (int k = 0; k < track.noteCurveCount; k++) {
+        const TrackPlayback::NoteCurveOut& nc = track.noteCurves[size_t(k)];
+        float* out = frame.noteCurve[nc.output];
+        for (int v = 0; v < voices; v++) {
+            const NoteExtras* ex = state.voiceExtras[size_t(v)];
+            if (!ex) {
+                out[v] = 0;
+                continue;
+            }
+            // Across the note, then holding its last value, as Timbre does.
+            float pos =
+                float(std::clamp((playTick - state.voiceStart[size_t(v)]) / state.voiceLength[size_t(v)], 0.0, 1.0));
+            out[v] = expressionAt(ex->note.curveIn(nc.slot), pos, 0) * 10.f;
+        }
+        frame.perVoice |= uint8_t(1u << nc.output);
+        frame.automation[nc.output] = latest >= 0 ? out[latest] : 0.f;
     }
 }
 

@@ -451,8 +451,11 @@ void ModulatorPopover::drawView(const DrawArgs& args) {
             draw::roundedRect(vg, p.rect, 3, hot ? c.line0 : c.bg2);
             std::string name = settingLabel(*mod, p.index, info->name);
             std::string text = devices::format(*info, v);
-            if (info->kind == devices::ParamInfo::Kind::Choice)
+            if (info->kind == devices::ParamInfo::Kind::Choice) {
+                ParamRef ref{ParamRef::Kind::Modulator, mod->id.value, uint16_t(p.index)};
+                text = deviceActions::choiceText(ctx.module()->song(), ref, *info, int(devices::display(*info, v)));
                 text += " ▾";
+            }
             float textW = draw::textWidth(vg, value, text);
             draw::text(vg, label, p.rect.pos.x + 7, mid.y,
                        draw::ellipsize(vg, label, name, p.rect.size.x - textW - 20));

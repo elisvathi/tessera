@@ -1,5 +1,6 @@
 #include "NoteValueLane.hpp"
 
+#include "../../model/NoteCurves.hpp"
 #include "../../model/TrackColors.hpp"
 #include "../Theme.hpp"
 #include "../interaction/Navigation.hpp"
@@ -36,8 +37,8 @@ class StemGesture : public DragGesture {
         double delta = lane.valueAt(pos.y) - lane.valueAt(pressY);
         // A hit's pitch, timbre or pressure moves from where it was, so the click of a double-click (which zooms
         // onto the curve) changes nothing; other stems jump to the pointer.
-        bool relative =
-            field == fields::Field::Bend || field == fields::Field::Timbre || field == fields::Field::Pressure;
+        bool relative = field == fields::Field::Bend || field == fields::Field::Timbre ||
+                        field == fields::Field::Pressure || fields::curveSlot(field) >= 0;
         if (ids.size() > 1)
             result = fields::offset(before, ids, field, delta * (mods.shift ? 0.1 : 1));
         else if (mods.shift || relative)
@@ -52,8 +53,9 @@ class StemGesture : public DragGesture {
     void commit() override {
         view.clearPreview();
         if (value != start)
-            view.commit(ids.size() == 1 ? "Change " + fields::lowerName(field)
-                                        : "Change " + fields::lowerName(field) + " of " + countNotes(ids.size()),
+            view.commit(ids.size() == 1
+                            ? "Change " + fieldName(view.track(), field, true)
+                            : "Change " + fieldName(view.track(), field, true) + " of " + countNotes(ids.size()),
                         before, result);
     }
     void cancel() override { view.clearPreview(); }
@@ -99,7 +101,7 @@ class FreehandGesture : public DragGesture {
     void commit() override {
         view.clearPreview();
         if (!values.empty())
-            view.commit("Draw " + fields::lowerName(lane.field), before, result);
+            view.commit("Draw " + fieldName(view.track(), lane.field, true), before, result);
     }
     void cancel() override { view.clearPreview(); }
     std::string readout() const override { return lane.describe(current); }
@@ -171,7 +173,8 @@ class RampGesture : public DragGesture {
 } // namespace
 
 bool NoteValueLane::expressionField() const {
-    return field == fields::Field::Bend || field == fields::Field::Timbre || field == fields::Field::Pressure;
+    return field == fields::Field::Bend || field == fields::Field::Timbre || field == fields::Field::Pressure ||
+           fields::curveSlot(field) >= 0;
 }
 
 double NoteValueLane::low() const {
@@ -193,10 +196,9 @@ void NoteValueLane::openStemMenu(NoteId id) {
         return;
     fields::Field f = field;
     PianoRollView* view = &owner;
-    std::string name = fields::lowerName(f);
+    std::string name = fieldName(owner.track(), f, true);
     rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(
-        rack::createMenuLabel(std::string(fields::info(f).name) + " " + fields::format(f, fields::get(*note, f))));
+    menu->addChild(rack::createMenuLabel(fieldName(owner.track(), f) + " " + fields::format(f, fields::get(*note, f))));
     menu->addChild(rack::createMenuItem("Shape curve…", "double-click", [view, id] { view->focusCurve(id); }));
     // Each item applies to the hit clicked and, when it is selected, to the whole selection.
     IdSet ids = owner.isSelected(id) ? owner.selectedIds() : IdSet{id};
@@ -217,7 +219,7 @@ void NoteValueLane::openStemMenu(NoteId id) {
 }
 
 std::string NoteValueLane::describe(double value) const {
-    return std::string(fields::info(field).name) + " " + fields::format(field, value);
+    return fieldName(owner.track(), field) + " " + fields::format(field, value);
 }
 
 std::vector<std::pair<NoteId, float>> NoteValueLane::stemPositions(const NoteList& notes) {

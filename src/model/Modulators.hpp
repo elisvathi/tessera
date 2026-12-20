@@ -1,7 +1,9 @@
 #pragma once
 
 #include "Device.hpp"
+#include "Note.hpp"
 
+#include <array>
 #include <cmath>
 #include <cstdint>
 
@@ -27,6 +29,7 @@ enum class Restart : uint8_t { Free, EachBar, EachNote };
 /// What the last note on a modulator's track was, for Envelope and Note.
 struct NoteValues {
     float velocity = 0, pitch = 0, release = 0, timbre = 0, pressure = 0; // 0..1 (pitch: note / 127)
+    std::array<float, kMaxNoteCurves> curves{}; // the note's note curves by slot, where it starts (0..1)
 };
 
 /// What a modulator remembers between blocks.

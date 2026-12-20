@@ -190,6 +190,7 @@ NoteList flam(const NoteList& notes, const IdSet& ids, Tick offset, float veloci
         grace.pitchExpr.clear();
         grace.timbreExpr.clear();
         grace.pressureExpr.clear();
+        grace.curves.clear();
         out.push_back(grace);
     }
     return sorted(std::move(out));
@@ -329,6 +330,7 @@ NoteList arpeggiate(const NoteList& notes, const IdSet& ids, const ArpOptions& o
         n.pitchExpr.clear();
         n.timbreExpr.clear();
         n.pressureExpr.clear();
+        n.curves.clear();
         out.push_back(n);
         previous = held;
         k++;
@@ -365,6 +367,7 @@ NoteList connect(const NoteList& notes, const IdSet& ids, const Scale& scale, Ti
             n.pitchExpr.clear();
             n.timbreExpr.clear();
             n.pressureExpr.clear();
+            n.curves.clear();
             out.push_back(n);
         }
     }

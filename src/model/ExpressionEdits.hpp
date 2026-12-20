@@ -8,10 +8,16 @@
 /// across the note (pos 0..1), flat before the first and after the last point.
 namespace tessera::expr {
 
-enum class Curve { Pitch, Timbre, Pressure };
+/// Pitch, Timbre, Pressure, then the track's note curves by slot (Note::curves), drawn and edited like Timbre.
+enum class Curve { Pitch, Timbre, Pressure, Note1, Note2, Note3, Note4, Note5, Note6, Note7, Note8 };
+
+/// The curve for note curve slot `slot` (0..kMaxNoteCurves-1).
+inline Curve noteCurve(int slot) { return Curve(int(Curve::Note1) + slot); }
+/// The note curve slot of `c`, or -1 for Pitch, Timbre and Pressure.
+inline int slotOf(Curve c) { return int(c) >= int(Curve::Note1) ? int(c) - int(Curve::Note1) : -1; }
 
 struct Info {
-    const char* name;
+    const char* name; // a note curve's own name is the track's (NoteCurve::name); this says "Curve"
     float min, max;
     float rest; // the value when the note has no curve
 };

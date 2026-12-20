@@ -120,6 +120,9 @@ void togglePlayheadOn(EditorContext& ctx, bool solo = false);
 bool playheadPlaysNow(EditorContext& ctx, const Playhead& p);
 /// A choice knob's choices, the current one ticked.
 void openChoiceMenu(EditorContext& ctx, const ParamRef& ref);
+/// The text of choice `i` of the setting at `ref`: a Note modulator's note curve choices take the names of its
+/// track's note curves ("Cutoff"), and say "none" for a curve the track doesn't have (docs/DECISIONS.md §212).
+std::string choiceText(const Song& song, const ParamRef& ref, const devices::ParamInfo& p, int i);
 /// Type a value in the knob's units ("75", "1/16" for choices by name).
 void openTyping(EditorContext& ctx, const ParamRef& ref);
 /// "CV out": an automation lane of a track (or a new one), or a Rack knob through a new lane.

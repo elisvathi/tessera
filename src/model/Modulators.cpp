@@ -266,8 +266,10 @@ float evaluate(ModulatorType type, uint64_t id, const float* knobs, State& state
     }
     case ModulatorType::Note: {
         const NoteValues& n = state.note;
+        // Velocity, Pitch, Release, Timbre, Pressure, then the note curves by slot (docs/DECISIONS.md §212).
+        int follows = std::clamp(int(shown(type, knobs, knob::kFollows)), 0, 4 + kMaxNoteCurves);
         float values[] = {n.velocity, n.pitch, n.release, n.timbre, n.pressure};
-        float target = values[std::clamp(int(shown(type, knobs, knob::kFollows)), 0, 4)];
+        float target = follows < 5 ? values[follows] : n.curves[size_t(follows - 5)];
         double smoothMs = double(shown(type, knobs, knob::kSmooth));
         float alpha = float(1 - std::exp(-clock.seconds * 1000 / std::max(1.0, smoothMs)));
         out = state.out + (target - state.out) * alpha;

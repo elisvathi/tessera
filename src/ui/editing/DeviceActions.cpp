@@ -3,6 +3,7 @@
 #include "../../model/DeviceCommands.hpp"
 #include "../../model/LaneModulators.hpp"
 #include "../../model/Modulators.hpp"
+#include "../../model/NoteCurves.hpp"
 #include "../../model/Playheads.hpp"
 #include "../../module/TesseraModule.hpp"
 #include "../Theme.hpp"
@@ -1014,6 +1015,36 @@ void openCurveMenu(EditorContext& ctx, const ParamRef& ref, const devices::Param
 
 } // namespace
 
+namespace {
+
+/// The note curve slot that choice `i` of the setting at `ref` stands for, or -1: only a Note modulator's Follows has
+/// them, after Velocity, Pitch, Release, Timbre and Pressure.
+int followedSlot(const Song& song, const ParamRef& ref, int i) {
+    if (ref.kind != ParamRef::Kind::Modulator || ref.param != mods::knob::kFollows || i < 5)
+        return -1;
+    const Modulator* m = findModulator(song, ModulatorId(ref.owner));
+    return m && m->type == ModulatorType::Note ? i - 5 : -1;
+}
+
+/// The track whose note curves a modulator setting at `ref` hears; null for a song modulator.
+const Track* trackOfModulator(const Song& song, const ParamRef& ref) {
+    ModulatorPlace place;
+    if (ref.kind != ParamRef::Kind::Modulator || !findModulator(song, ModulatorId(ref.owner), &place))
+        return nullptr;
+    return song.findTrack(place.track);
+}
+
+} // namespace
+
+std::string choiceText(const Song& song, const ParamRef& ref, const devices::ParamInfo& p, int i) {
+    int slot = followedSlot(song, ref, i);
+    if (slot < 0)
+        return p.choices.empty() ? std::string() : p.choices[size_t(std::clamp(i, 0, int(p.choices.size()) - 1))];
+    const Track* t = trackOfModulator(song, ref);
+    const NoteCurveDef* curve = t ? findNoteCurve(*t, slot) : nullptr;
+    return curve ? curve->name : "Curve " + std::to_string(slot + 1) + " (none)";
+}
+
 void openChoiceMenu(EditorContext& ctx, const ParamRef& ref) {
     TesseraModule* m = moduleOf(ctx);
     if (!m)
@@ -1031,10 +1062,16 @@ void openChoiceMenu(EditorContext& ctx, const ParamRef& ref) {
     }
     rack::ui::Menu* menu = rack::createMenu();
     menu->addChild(rack::createMenuLabel(p->name));
+    const Track* t = trackOfModulator(m->song(), ref);
     for (size_t i = 0; i < p->choices.size(); i++) {
+        // Only the note curves the track has are offered (the one chosen stays, so it can be seen).
+        int slot = followedSlot(m->song(), ref, int(i));
+        if (slot >= 0 && !(t && findNoteCurve(*t, slot)) && current != int(i))
+            continue;
         float n = devices::normalize(*p, float(i));
         menu->addChild(rack::createCheckMenuItem(
-            p->choices[i], "", [current, i] { return current == int(i); }, [c, ref, n] { setKnob(*c, ref, n); }));
+            choiceText(m->song(), ref, *p, int(i)), "", [current, i] { return current == int(i); },
+            [c, ref, n] { setKnob(*c, ref, n); }));
     }
 }
 

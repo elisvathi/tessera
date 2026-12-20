@@ -329,6 +329,13 @@ json_t* noteToJson(const Note& n) {
         set(extras, "timbre", exprToJson(n.timbreExpr));
     if (!n.pressureExpr.empty())
         set(extras, "pressure", exprToJson(n.pressureExpr));
+    if (n.hasCurves()) {
+        json_t* curves = json_object();
+        for (size_t i = 0; i < n.curves.size(); i++)
+            if (!n.curves[i].empty())
+                set(curves, std::to_string(i).c_str(), exprToJson(n.curves[i]));
+        set(extras, "curves", curves);
+    }
     if (n.motion.valid())
         set(extras, "motion", idJson(n.motion));
     if (n.tied) {
@@ -370,6 +377,18 @@ bool noteFromJson(const json_t* arr, Note& n) {
         n.pitchExpr = exprFromJson(get(extras, "pitch"));
         n.timbreExpr = exprFromJson(get(extras, "timbre"));
         n.pressureExpr = exprFromJson(get(extras, "pressure"));
+        if (const json_t* curves = get(extras, "curves"); json_is_object(curves)) {
+            const char* key;
+            json_t* value;
+            json_object_foreach(const_cast<json_t*>(curves), key, value) {
+                int slot = std::atoi(key);
+                if (slot < 0 || slot >= kMaxNoteCurves)
+                    continue;
+                if (n.curves.size() <= size_t(slot))
+                    n.curves.resize(size_t(slot) + 1);
+                n.curves[size_t(slot)] = exprFromJson(value);
+            }
+        }
         n.motion = readId<DeviceId>(get(extras, "motion"));
         if (const json_t* tie = get(extras, "tie"); json_is_object(tie)) {
             n.tied = true;
@@ -1003,6 +1022,17 @@ json_t* trackToJson(const Track& t) {
     set(j, "arrangement", arrangement);
 
     set(j, "automation", automationListToJson(t.automation));
+    if (!t.noteCurves.empty()) {
+        json_t* curves = json_array();
+        for (const NoteCurveDef& nc : t.noteCurves) {
+            json_t* o = json_object();
+            setInt(o, "slot", nc.slot);
+            setString(o, "name", nc.name);
+            setInt(o, "output", nc.outputIndex);
+            json_array_append_new(curves, o);
+        }
+        set(j, "noteCurves", curves);
+    }
 
     if (!t.devices.empty()) {
         json_t* devices = json_array();
@@ -1085,6 +1115,22 @@ Track trackFromJson(const json_t* j) {
     });
     forEach(get(j, "arrangement"), [&](const json_t* a) { t.arrangement.push_back(arrangerClipFromJson(a)); });
     t.automation = automationListFromJson(get(j, "automation"));
+    if (const json_t* curves = get(j, "noteCurves"); json_is_array(curves)) {
+        size_t i;
+        json_t* o;
+        json_array_foreach(curves, i, o) {
+            NoteCurveDef nc;
+            int64_t slot = getInt(o, "slot", -1);
+            if (slot < 0 || slot >= kMaxNoteCurves || int(t.noteCurves.size()) >= kMaxNoteCurves ||
+                std::any_of(
+                    t.noteCurves.begin(), t.noteCurves.end(), [slot](const NoteCurveDef& c) { return c.slot == slot; }))
+                continue;
+            nc.slot = uint8_t(slot);
+            nc.name = getString(o, "name", "Curve");
+            nc.outputIndex = int(std::clamp<int64_t>(getInt(o, "output", 0), 0, kMaxAutomationLanes - 1));
+            t.noteCurves.push_back(nc);
+        }
+    }
     forEach(get(j, "devices"), [&](const json_t* d) { t.devices.push_back(deviceFromJson(d)); });
     t.modulators = modulatorListFromJson(get(j, "modulators"));
     curvesToModulators(get(j, "devices"), t);
@@ -1795,6 +1841,21 @@ void unifyLengths(Song& s, bool playheadsToo) {
     growChoices(s, settings);
 }
 
+/// Before schema 18 the Note modulator followed only Velocity, Pitch, Release, Timbre or Pressure; the note curves
+/// (docs/DECISIONS.md §212) come after them, so each saved choice keeps its value.
+void growNoteFollows(Song& s) {
+    static const std::vector<GrownChoice> follows = {
+        {mods::knob::kFollows,
+         {"Velocity", "Pitch", "Release", "Timbre", "Pressure"},
+         devices::modulatorInfo(ModulatorType::Note).params[size_t(mods::knob::kFollows)].choices}};
+    std::vector<GrownSettings> settings;
+    forEachModulator(s, [&](Modulator& m, const ModulatorPlace&) {
+        if (m.type == ModulatorType::Note)
+            settings.push_back({ParamRef::Kind::Modulator, m.id.value, &m.params, &follows});
+    });
+    growChoices(s, settings);
+}
+
 /// Before schema 17 the length scale had no quintuplets, septuplets, 1/64 T or 1/64 D, and a playhead's Rate stopped
 /// at 1/32x and 32x without fives and sevens (§204). Each saved choice keeps its length by name, as in unifyLengths.
 /// Songs before schema 11 already found theirs in today's lists there.
@@ -2212,6 +2273,8 @@ Song songFromJson(const json_t* songJ, int schemaVersion) {
         unifyLengths(s, schemaVersion >= 8);
     else if (schemaVersion < 17)
         growTupletLengths(s);
+    if (schemaVersion < 18)
+        growNoteFollows(s);
     normalize(s);
     return s;
 }

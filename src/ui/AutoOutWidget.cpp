@@ -56,7 +56,8 @@ class LaneScreen : public rack::widget::Widget {
         uint32_t color = 0;
         float low = 0, high = 10;
         bool used = false;
-        std::string driver; // "drawn", "~ LFO 1", "drawn + ~ LFO 1"
+        std::string driver;    // "drawn", "~ LFO 1", "drawn + ~ LFO 1", "per voice"
+        bool perVoice = false; // a note curve: one thin bar per voice
     };
 
     std::array<Row, AutoOutModule::kLanes> gather() {
@@ -68,6 +69,7 @@ class LaneScreen : public rack::widget::Widget {
             // The module browser's preview.
             rows[0] = {"Cutoff", 0xFF8A3D, 0, 10, true, "drawn"};
             rows[1] = {"Resonance", 0x7AA7FF, 0, 10, true, "~ LFO 1"};
+            rows[2] = {"Decay", 0x9CD67A, 0, 10, true, "per voice", true};
             return rows;
         }
         if (!t)
@@ -89,7 +91,12 @@ class LaneScreen : public rack::widget::Widget {
                 fromClip(*s.clip);
         for (const ArrangerClip& a : t->arrangement)
             fromClip(a.clip);
+        for (const NoteCurveDef& nc : t->noteCurves)
+            if (nc.outputIndex >= 0 && nc.outputIndex < AutoOutModule::kLanes)
+                rows[size_t(nc.outputIndex)] = {nc.name, t->color, 0, 10, true, "per voice", true};
         for (size_t o = 0; o < rows.size(); o++) {
+            if (rows[o].perVoice)
+                continue;
             std::string mods;
             for (ModulatorId id : laneModulators(src->song(), t->id, int(o)))
                 if (const Modulator* m = findModulator(src->song(), id))
@@ -127,12 +134,27 @@ class LaneScreen : public rack::widget::Widget {
             draw::text(vg, name, pad, y + 1,
                        draw::ellipsize(vg, name, std::to_string(i + 1) + "  " + row.name, px - 2 * pad));
             // The lane's value within its voltage range.
-            float v = module ? module->volts[i].load(std::memory_order_relaxed) : (i == 0 ? 6.f : 3.f);
-            float f = row.high != row.low ? (v - row.low) / (row.high - row.low) : 0;
             Rect track(pad, y + 4, px - 2 * pad, 2.5f);
-            draw::roundedRect(vg, track, 1, c.line0);
-            draw::roundedRect(vg, Rect(track.pos, Vec(track.size.x * std::clamp(f, 0.f, 1.f), track.size.y)), 1,
-                              theme::rgb(row.color));
+            int voices = module ? module->voiceCount[i].load(std::memory_order_relaxed) : row.perVoice ? 4 : 0;
+            if (voices > 0) {
+                // A note curve: the bar splits into one thin bar per voice.
+                const float gap = 1;
+                float w = (track.size.x - gap * float(voices - 1)) / float(voices);
+                for (int k = 0; k < voices; k++) {
+                    float v =
+                        module ? module->voiceVolts[i][size_t(k)].load(std::memory_order_relaxed) : float(2 + 2 * k);
+                    Rect cell(track.pos.x + float(k) * (w + gap), track.pos.y, w, track.size.y);
+                    draw::roundedRect(vg, cell, 1, c.line0);
+                    draw::roundedRect(vg, Rect(cell.pos, Vec(w * std::clamp(v / 10.f, 0.f, 1.f), cell.size.y)), 1,
+                                      theme::rgb(row.color));
+                }
+            } else {
+                float v = module ? module->volts[i].load(std::memory_order_relaxed) : (i == 0 ? 6.f : 3.f);
+                float f = row.high != row.low ? (v - row.low) / (row.high - row.low) : 0;
+                draw::roundedRect(vg, track, 1, c.line0);
+                draw::roundedRect(vg, Rect(track.pos, Vec(track.size.x * std::clamp(f, 0.f, 1.f), track.size.y)), 1,
+                                  theme::rgb(row.color));
+            }
             if (!row.driver.empty())
                 draw::text(vg, empty, pad, y + 14.5f, draw::ellipsize(vg, empty, row.driver, px - 2 * pad));
         }

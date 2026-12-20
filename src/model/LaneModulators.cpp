@@ -3,6 +3,7 @@
 #include "AutomationEdits.hpp"
 #include "DeviceCommands.hpp"
 #include "DeviceLookup.hpp"
+#include "NoteCurves.hpp"
 #include "Render.hpp"
 
 #include <algorithm>
@@ -76,8 +77,7 @@ int freeLaneOutput(const Song& song, TrackId track) {
         return -1;
     int first = -1;
     for (int o = 0; o < kMaxAutomationLanes; o++) {
-        if (std::any_of(t->automation.begin(), t->automation.end(),
-                        [o](const AutomationEnvelope& l) { return drivesOutput(l) && l.outputIndex == o; }))
+        if (autoChannelTaken(*t, o))
             continue;
         if (!channelModulated(song, track, o))
             return o;
@@ -111,6 +111,8 @@ CommandPtr setLaneOutput(const Song& song, LaneOwner owner, AutomationId laneId,
     const AutomationEnvelope* lane = findLane(song, owner, laneId);
     if (!lane || output < 0 || output >= kMaxAutomationLanes || lane->outputIndex == output)
         return nullptr;
+    if (const Track* t = owner.track.valid() ? song.findTrack(owner.track) : nullptr; t && noteCurveOn(*t, output))
+        return nullptr; // that channel sends a note curve
     int from = lane->outputIndex;
     AutomationEnvelope moved = *lane;
     moved.outputIndex = output;

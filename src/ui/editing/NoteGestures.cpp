@@ -1,6 +1,7 @@
 #include "NoteGestures.hpp"
 
 #include "../../model/DrumKit.hpp"
+#include "../../model/NoteCurves.hpp"
 #include "../../model/NoteOperators.hpp"
 #include "../../model/Ties.hpp"
 #include "../../module/TesseraModule.hpp"
@@ -783,7 +784,8 @@ class BendGesture : public NoteGesture {
             return {};
         char buf[64];
         if (curve != expr::Curve::Pitch) {
-            snprintf(buf, sizeof(buf), "%s %d%%", expr::info(curve).name, int(std::lround(shown * 100)));
+            snprintf(buf, sizeof(buf), "%s %d%%", curveName(view.track(), curve).c_str(),
+                     int(std::lround(shown * 100)));
             return buf;
         }
         double target = anchor.pitch + double(shown);
@@ -850,11 +852,7 @@ class BendGesture : public NoteGesture {
             }
         return refs;
     }
-    std::string lowerName() const {
-        std::string s = expr::info(curve).name;
-        s[0] = char(std::tolower(static_cast<unsigned char>(s[0])));
-        return s;
-    }
+    std::string lowerName() const { return curveName(view.track(), curve, true); }
 
     expr::Curve curve;
     std::function<double(double)> valueAt;
@@ -917,9 +915,7 @@ class ArchGesture : public NoteGesture {
         view.clearPreview();
         if (arched.empty() || result == before)
             return;
-        std::string what = curve == expr::Curve::Pitch ? "bend" : expr::info(curve).name;
-        if (curve != expr::Curve::Pitch)
-            what[0] = char(std::tolower(static_cast<unsigned char>(what[0])));
+        std::string what = curve == expr::Curve::Pitch ? "bend" : curveName(view.track(), curve, true);
         view.commit("Arch " + what + (arched.size() == 1 ? "" : " of " + countNotes(arched.size())), before, result);
     }
     std::string readout() const override {

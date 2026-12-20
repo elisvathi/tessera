@@ -4,6 +4,7 @@
 #include "Json.hpp"
 #include "LaneModulators.hpp"
 #include "LauncherCommands.hpp"
+#include "NoteCurves.hpp"
 #include "Ties.hpp"
 
 #include <algorithm>
@@ -87,21 +88,6 @@ Note toNote(const TakeNote& t, Tick start, const NextId& nextId) {
     return n;
 }
 
-/// Every clip a track plays: its launcher clips and the clips on its timeline.
-std::vector<const Clip*> clipsOf(const Song& song, const Track& track) {
-    std::vector<const Clip*> out;
-    auto add = [&](ClipId id) {
-        const Clip* c = song.findClip(id);
-        if (c && std::find(out.begin(), out.end(), c) == out.end())
-            out.push_back(c);
-    };
-    for (const ClipSlot& slot : track.slots)
-        if (slot.clip)
-            add(*slot.clip);
-    for (const ArrangerClip& a : track.arrangement)
-        add(a.clip);
-    return out;
-}
 
 /// The track that plays a clip, from a launcher slot or its timeline; null when none does.
 const Track* trackOf(const Song& song, ClipId clip) {
@@ -199,6 +185,21 @@ void mergeTakeLanes(const Song& song, const Track& track, std::vector<Automation
 }
 
 } // namespace
+
+std::vector<const Clip*> clipsOf(const Song& song, const Track& track) {
+    std::vector<const Clip*> out;
+    auto add = [&](ClipId id) {
+        const Clip* c = song.findClip(id);
+        if (c && std::find(out.begin(), out.end(), c) == out.end())
+            out.push_back(c);
+    };
+    for (const ClipSlot& slot : track.slots)
+        if (slot.clip)
+            add(*slot.clip);
+    for (const ArrangerClip& a : track.arrangement)
+        add(a.clip);
+    return out;
+}
 
 CommandPtr recordTrackLanes(const Song& song, TrackId trackId, const std::vector<TakeLane>& take) {
     const Track* track = song.findTrack(trackId);
@@ -392,7 +393,7 @@ int midiLaneOutput(const Song& song, const Track& track, MidiControl control,
         for (const auto* lanes : all)
             for (const AutomationEnvelope& l : *lanes)
                 used |= drivesOutput(l) && l.outputIndex == o;
-        if (used)
+        if (used || noteCurveOn(track, o))
             continue;
         if (!channelModulated(song, track.id, o))
             return o;

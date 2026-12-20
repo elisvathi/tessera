@@ -5,6 +5,7 @@
 
 #include "../../model/DeviceLookup.hpp"
 #include "../../model/DeviceTypes.hpp"
+#include "../../model/NoteCurves.hpp"
 #include "../../model/Ties.hpp"
 #include "../../module/TesseraModule.hpp"
 #include "../Theme.hpp"
@@ -80,6 +81,8 @@ std::string pitchName(int pitch) { return std::string(pitchClassName(pitch)) + s
 namespace {
 
 std::optional<expr::Curve> curveOf(NoteLane lane) {
+    if (int slot = curveSlotOf(lane); slot >= 0)
+        return expr::noteCurve(slot);
     switch (lane) {
     case NoteLane::Pitch:
         return expr::Curve::Pitch;
@@ -111,6 +114,8 @@ fields::Field fieldOf(NoteLane lane) {
 
 /// The one-value field that stands for an expression curve on drum hits.
 fields::Field valueFieldOf(expr::Curve curve) {
+    if (int slot = expr::slotOf(curve); slot >= 0)
+        return fields::curveField(slot);
     switch (curve) {
     case expr::Curve::Timbre:
         return fields::Field::Timbre;
@@ -122,9 +127,9 @@ fields::Field valueFieldOf(expr::Curve curve) {
     }
 }
 
-std::string noteLaneName(NoteLane lane) {
+std::string noteLaneName(const Track* track, NoteLane lane) {
     if (std::optional<expr::Curve> curve = curveOf(lane))
-        return expr::info(*curve).name;
+        return curveName(track, *curve);
     return fields::info(fieldOf(lane)).name;
 }
 
@@ -562,6 +567,9 @@ void PianoRollView::step() {
             pointsClip = source.clip;
             pointsTool = state.tool;
         }
+        // A note curve the track doesn't have (deleted, or another track shown) gives way to Velocity.
+        if (int slot = curveSlotOf(ctx.state().noteLane); slot >= 0 && !(t && findNoteCurve(*t, slot)))
+            ctx.state().noteLane = NoteLane::Velocity;
         NoteLane noteLane = ctx.state().noteLane;
         std::optional<expr::Curve> curve = curveOf(noteLane);
         // Drum hits show their curves as one value each (stems); double-clicking a stem zooms onto its curve.
@@ -579,7 +587,7 @@ void PianoRollView::step() {
         lowerButton->setText(curveShown  ? curveView->title()
                              : mapShown  ? "Time map"
                              : lowerLane ? lowerLane->name
-                                         : noteLaneName(noteLane));
+                                         : noteLaneName(t, noteLane));
 
         bool stepOn = state.stepInput && shown;
         if (stepOn && !stepWasOn)
@@ -912,9 +920,10 @@ void PianoRollView::openLowerMenu(bool withNoteLanes) {
         return;
     EditorContext* c = &ctx;
     rack::ui::Menu* menu = rack::createMenu();
+    const Track* t = track();
     auto noteLaneItem = [&](NoteLane lane) {
         menu->addChild(rack::createCheckMenuItem(
-            noteLaneName(lane), "", [c, lane] { return c->state().lowerLane == 0 && c->state().noteLane == lane; },
+            noteLaneName(t, lane), "", [c, lane] { return c->state().lowerLane == 0 && c->state().noteLane == lane; },
             [c, lane] {
                 c->state().lowerLane = 0;
                 c->state().noteLane = lane;
@@ -930,6 +939,22 @@ void PianoRollView::openLowerMenu(bool withNoteLanes) {
                                                         : "Note expression (curves inside each note)"));
         for (NoteLane lane : {NoteLane::Pitch, NoteLane::Timbre, NoteLane::Pressure})
             noteLaneItem(lane);
+        // The track's own note curves, each on an AUTO channel (docs/DECISIONS.md §212).
+        if (t) {
+            for (const NoteCurveDef& curve : t->noteCurves)
+                noteLaneItem(curveLane(curve.slot));
+            TrackId trackId = t->id;
+            auto* add =
+                rack::createMenuItem("Add note curve", "", [c, trackId] { trackActions::addNoteCurve(*c, trackId); });
+            add->disabled = int(t->noteCurves.size()) >= kMaxNoteCurves;
+            menu->addChild(add);
+            int slot = ctx.state().lowerLane == 0 ? curveSlotOf(ctx.state().noteLane) : -1;
+            if (const NoteCurveDef* shownCurve = slot >= 0 ? findNoteCurve(*t, slot) : nullptr) {
+                menu->addChild(new rack::ui::MenuSeparator);
+                menu->addChild(rack::createMenuLabel(shownCurve->name));
+                trackActions::appendNoteCurveItems(menu, ctx, trackId, slot);
+            }
+        }
     }
     if (!shown)
         return;

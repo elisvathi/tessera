@@ -1,5 +1,6 @@
 #include "NoteGrid.hpp"
 
+#include "../../model/NoteCurves.hpp"
 #include "../../model/Swing.hpp"
 
 #include "../../model/Arrangement.hpp"
@@ -212,9 +213,7 @@ void NoteGrid::removeCurvePoint(const BendHit& hit, expr::Curve curve) {
         if (std::all_of(points.begin(), points.end(), [rest](const ExprPoint& p) { return p.value == rest; }))
             points.clear();
     }
-    std::string what = curve == expr::Curve::Pitch ? "bend" : expr::info(curve).name;
-    if (curve != expr::Curve::Pitch)
-        what[0] = char(std::tolower(static_cast<unsigned char>(what[0])));
+    std::string what = curve == expr::Curve::Pitch ? "bend" : curveName(owner.track(), curve, true);
     owner.commit("Remove " + what + " point", before, after);
 }
 
@@ -1782,7 +1781,7 @@ void NoteGrid::drawStrips(NVGcontext* vg) {
         if (s.r.size.x >= 60) {
             draw::TextStyle style{theme::fonts::ui(), theme::metrics::kTextRuler, c.text2,
                                   NVG_ALIGN_LEFT | NVG_ALIGN_TOP};
-            draw::text(vg, style, s.r.pos.x + 4, s.r.pos.y + 2, expr::info(*curve).name);
+            draw::text(vg, style, s.r.pos.x + 4, s.r.pos.y + 2, curveName(owner.track(), *curve));
         }
         nvgSave(vg);
         nvgIntersectScissor(vg, s.r.pos.x, s.r.pos.y, s.r.size.x, s.r.size.y);

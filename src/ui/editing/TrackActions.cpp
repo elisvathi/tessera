@@ -4,6 +4,7 @@
 #include "../../model/DeviceLookup.hpp"
 #include "../../model/DeviceTypes.hpp"
 #include "../../model/LaneModulators.hpp"
+#include "../../model/NoteCurves.hpp"
 #include "../../model/TempoMap.hpp"
 #include "DeviceActions.hpp"
 #include "SendActions.hpp"
@@ -423,6 +424,79 @@ void addModulatorLane(EditorContext& ctx, TrackId track, ModulatorType type) {
     m->perform(std::move(all));
     ctx.state().showLaneRows(track.value, false);
     deviceActions::showModulator(ctx, added);
+}
+
+void addNoteCurve(EditorContext& ctx, TrackId track) {
+    TesseraModule* m = ctx.module();
+    const Track* t = m ? m->song().findTrack(track) : nullptr;
+    if (!t)
+        return;
+    int slot = -1;
+    CommandPtr add = tessera::addNoteCurve(m->song(), track, &slot);
+    if (!add) {
+        ctx.toast(int(t->noteCurves.size()) >= kMaxNoteCurves
+                      ? "A track holds " + std::to_string(kMaxNoteCurves) + " note curves at most"
+                      : "All 8 AUTO channels are taken");
+        return;
+    }
+    m->perform(std::move(add));
+    ctx.state().lowerLane = 0;
+    ctx.state().noteLane = curveLane(slot);
+}
+
+void startRenameNoteCurve(EditorContext& ctx, TrackId track, int slot) {
+    TesseraModule* m = ctx.module();
+    const Track* t = m ? m->song().findTrack(track) : nullptr;
+    const NoteCurveDef* curve = t ? findNoteCurve(*t, slot) : nullptr;
+    if (!curve)
+        return;
+    EditorContext* c = &ctx;
+    rack::ui::Menu* menu = rack::createMenu();
+    menu->addChild(rack::createMenuLabel("Note curve name"));
+    auto* field = new MenuTextField(curve->name, [c, track, slot](const std::string& name) {
+        // The curve may be gone by the time the field closes (an undo meanwhile).
+        if (TesseraModule* m2 = c->module())
+            if (CommandPtr rename = renameNoteCurve(m2->song(), track, slot, name))
+                m2->perform(std::move(rename));
+    });
+    menu->addChild(field);
+    APP->event->setSelectedWidget(field);
+}
+
+void appendNoteCurveItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId track, int slot) {
+    TesseraModule* m = ctx.module();
+    const Track* t = m ? m->song().findTrack(track) : nullptr;
+    const NoteCurveDef* curve = t ? findNoteCurve(*t, slot) : nullptr;
+    if (!curve)
+        return;
+    EditorContext* c = &ctx;
+    menu->addChild(rack::createMenuItem("Rename…", "", [c, track, slot] { startRenameNoteCurve(*c, track, slot); }));
+    menu->addChild(rack::createSubmenuItem(
+        "Output", "AUTO " + std::to_string(curve->outputIndex + 1) + ", per voice",
+        [c, track, slot](rack::ui::Menu* sub) {
+            TesseraModule* m2 = c->module();
+            const Track* t2 = m2 ? m2->song().findTrack(track) : nullptr;
+            const NoteCurveDef* now = t2 ? findNoteCurve(*t2, slot) : nullptr;
+            if (!now)
+                return;
+            for (int o = 0; o < kMaxAutomationLanes; o++) {
+                bool mine = now->outputIndex == o;
+                auto* item = rack::createCheckMenuItem(
+                    "AUTO channel " + std::to_string(o + 1), "", [mine] { return mine; },
+                    [c, track, slot, o] {
+                        if (TesseraModule* m3 = c->module())
+                            if (CommandPtr move = setNoteCurveOutput(m3->song(), track, slot, o))
+                                m3->perform(std::move(move));
+                    });
+                item->disabled = !mine && autoChannelTaken(*t2, o);
+                sub->addChild(item);
+            }
+        }));
+    menu->addChild(rack::createMenuItem("Delete note curve", "", [c, track, slot] {
+        if (TesseraModule* m2 = c->module())
+            if (CommandPtr remove = deleteNoteCurve(m2->song(), track, slot))
+                m2->perform(std::move(remove));
+    }));
 }
 
 void automateKnob(EditorContext& ctx, TrackId track) {

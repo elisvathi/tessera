@@ -34,8 +34,23 @@ enum class Field {
     // arrives, in beats. Only tied notes take them.
     GlideBefore,
     GlideAfter,
+    // The track's note curves by slot, as one value each like Timbre (docs/DECISIONS.md §212).
+    Curve1,
+    Curve2,
+    Curve3,
+    Curve4,
+    Curve5,
+    Curve6,
+    Curve7,
+    Curve8,
     Count
 };
+
+/// The field for note curve slot `slot`, and the slot of a field (-1 for every other field).
+inline Field curveField(int slot) { return Field(int(Field::Curve1) + slot); }
+inline int curveSlot(Field f) {
+    return int(f) >= int(Field::Curve1) && int(f) < int(Field::Count) ? int(f) - int(Field::Curve1) : -1;
+}
 
 struct Info {
     const char* name;
@@ -90,7 +105,7 @@ bool applyTyped(const edits::NoteList& notes, const edits::IdSet& ids, Field f, 
 std::string format(Field f, double value, TimeSig ts = TimeSig());
 /// A field's value on a new note (for double-click to reset).
 double defaultValue(Field f);
-/// The expression curve behind Bend, Timbre or Pressure, or nullptr for the other fields.
+/// The expression curve behind Bend, Timbre, Pressure or a note curve, or nullptr for the other fields.
 const std::vector<ExprPoint>* curveOf(const Note& note, Field f);
 std::vector<ExprPoint>* curveOf(Note& note, Field f);
 /// The note's curve for an expression field changes along it (more than one value), rather than being one value.

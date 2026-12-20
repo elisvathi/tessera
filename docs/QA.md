@@ -1010,3 +1010,25 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 - [ ] A modulator that also moves a device setting: Delete lane keeps it and its device move.
 - [ ] All 8 AUTO channels used: Modulator says "All 8 AUTO channels have a lane"; 8 track modulators: it says the
       track is full. The Master's add-lane menu has no Modulator item.
+
+## Note curves, 20 Dec (docs/DECISIONS.md §212, issue #24)
+
+- [ ] Demo song, Lead's Hook: lower lane menu → Add note curve. The lane shows Curve 1; the menu lists Curve 1 under
+      Pressure, then a Curve 1 label with Rename…, Output (AUTO 1, per voice) and Delete note curve.
+- [ ] Select all notes: each gets a strip labelled Curve 1. Drag up from a note's line: the curve rises in that note
+      only. Undo takes it away.
+- [ ] Auto Out on Lead: jack 1 says Curve 1, per voice. Play: a thin bar per voice moves; a poly cable to a scope
+      shows one channel per voice. Lead with a chord: each voice has its own value.
+- [ ] Rename… → Cutoff: the lane button, Auto Out and the strips say Cutoff. Output → AUTO channel 3: Auto Out moves
+      it to jack 3; channels with an automation lane are greyed out. One Ctrl+Z each.
+- [ ] Delete note curve, then Add note curve again: the new Curve 1 starts flat in every note. Undo twice brings the
+      drawn curve back.
+- [ ] Add automation lane after adding a note curve: the lane takes a different AUTO channel.
+- [ ] Add 8 note curves on a track with no lanes: Add note curve greys out; the toast says 8 at most.
+- [ ] Drums: lower lane menu → Add note curve. Each hit gets a stem; drag one up. The inspector shows a Curve 1 row
+      for the selected hit. Auto Out sends one channel per drum output.
+- [ ] Lead: add a Note modulator. Follows lists Velocity to Pressure, then Cutoff (only the track's own curves). Pick
+      it: the cell says Cutoff and the modulator follows each note's starting value.
+- [ ] An old patch with a Note modulator on Timbre still says Timbre.
+- [ ] MIDI export with Expressions MPE: each note's curve is its AUTO channel's CC (Cutoff on AUTO 3 → CC 11) on the
+      note's channel. With Flatten or Off there are no such CCs. DAWproject export leaves them out.

@@ -29,7 +29,31 @@ enum class Surface { Overlay, Panel };
 enum class GhostSource { None, Track, AllTracks, OtherClips };
 
 /// The per-note lanes the piano roll's lower pane can show (EDITOR_UX §4.6).
-enum class NoteLane { Velocity, Release, Chance, VelocitySpread, Repeats, Micro, Pitch, Timbre, Pressure };
+/// The track's note curves follow, by slot (docs/DECISIONS.md §212).
+enum class NoteLane {
+    Velocity,
+    Release,
+    Chance,
+    VelocitySpread,
+    Repeats,
+    Micro,
+    Pitch,
+    Timbre,
+    Pressure,
+    Curve1,
+    Curve2,
+    Curve3,
+    Curve4,
+    Curve5,
+    Curve6,
+    Curve7,
+    Curve8
+};
+/// The lower lane of note curve slot `slot`, and the slot a lane shows (-1 for the others).
+inline NoteLane curveLane(int slot) { return NoteLane(int(NoteLane::Curve1) + slot); }
+inline int curveSlotOf(NoteLane lane) {
+    return int(lane) >= int(NoteLane::Curve1) ? int(lane) - int(NoteLane::Curve1) : -1;
+}
 
 /// Note editing tools (EDITOR_UX §4.2-4.3). The zoom tool is a hold key (Z), not a selectable tool.
 enum class Tool : int { Pointer, Draw, Paint, Erase, Slice, Mute, Velocity };

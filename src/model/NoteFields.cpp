@@ -37,11 +37,24 @@ const Info kInfo[] = {
     {"Pressure", "%", 0, 100, 0.5, false},
     {"Glide before", "beats", 0, 64, 1.0 / 64, false},
     {"Glide after", "beats", 0, 64, 1.0 / 64, false},
+    {"Curve 1", "%", 0, 100, 0.5, false},
+    {"Curve 2", "%", 0, 100, 0.5, false},
+    {"Curve 3", "%", 0, 100, 0.5, false},
+    {"Curve 4", "%", 0, 100, 0.5, false},
+    {"Curve 5", "%", 0, 100, 0.5, false},
+    {"Curve 6", "%", 0, 100, 0.5, false},
+    {"Curve 7", "%", 0, 100, 0.5, false},
+    {"Curve 8", "%", 0, 100, 0.5, false},
 };
 static_assert(sizeof(kInfo) / sizeof(kInfo[0]) == size_t(Field::Count), "one Info per field");
 
 /// The curve behind an expression field, in its own units (semitones, 0..1), and how display units convert.
 std::vector<ExprPoint>* curve(Note& n, Field f) {
+    if (int slot = curveSlot(f); slot >= 0) {
+        if (n.curves.size() <= size_t(slot))
+            n.curves.resize(size_t(slot) + 1);
+        return &n.curves[size_t(slot)];
+    }
     switch (f) {
     case Field::Bend:
         return &n.pitchExpr;
@@ -100,6 +113,8 @@ std::string lowerName(Field f) {
 }
 
 double get(const Note& n, Field f) {
+    if (int slot = curveSlot(f); slot >= 0)
+        return double(expressionAt(n.curveIn(slot), 0, 0)) * 100.0;
     switch (f) {
     case Field::Start:
         return double(n.start) / kBeat;
@@ -142,7 +157,11 @@ double get(const Note& n, Field f) {
     }
 }
 
-const std::vector<ExprPoint>* curveOf(const Note& n, Field f) { return curve(const_cast<Note&>(n), f); }
+const std::vector<ExprPoint>* curveOf(const Note& n, Field f) {
+    if (int slot = curveSlot(f); slot >= 0)
+        return &n.curveIn(slot);
+    return curve(const_cast<Note&>(n), f);
+}
 
 std::vector<ExprPoint>* curveOf(Note& n, Field f) { return curve(n, f); }
 
@@ -215,6 +234,8 @@ void set(Note& n, Field f, double value) {
         setExpression(n, f, v);
         break;
     default:
+        if (curveSlot(f) >= 0)
+            setExpression(n, f, v);
         break;
     }
 }

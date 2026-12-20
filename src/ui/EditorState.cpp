@@ -40,8 +40,9 @@ json_t* pair(double a, double b) { return json_pack("[ff]", a, b); }
 
 const char* const kPaneNames[] = {"top", "detail", "mixer"};
 const char* const kGhostNames[] = {"none", "track", "allTracks", "otherClips"};
-const char* const kNoteLaneNames[] = {"velocity", "release", "chance", "velocitySpread", "repeats",
-                                      "micro",    "pitch",   "timbre", "pressure"};
+const char* const kNoteLaneNames[] = {"velocity", "release", "chance",   "velocitySpread", "repeats", "micro",
+                                      "pitch",    "timbre",  "pressure", "curve1",         "curve2",  "curve3",
+                                      "curve4",   "curve5",  "curve6",   "curve7",         "curve8"};
 const char* const kFollowNames[] = {"off", "page", "continuous"};
 const char* const kToolNames[] = {"pointer", "draw", "paint", "erase", "slice", "mute", "velocity"};
 

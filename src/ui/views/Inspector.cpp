@@ -1,5 +1,6 @@
 #include "Inspector.hpp"
 
+#include "../../model/NoteCurves.hpp"
 #include "../../model/Sends.hpp"
 #include "../../model/Ties.hpp"
 #include "../editing/SendActions.hpp"
@@ -225,10 +226,15 @@ void Inspector::layoutRegions() {
 
     titles.push_back({y, (multi ? "NOTES (" + std::to_string(selected.size()) + ")" : std::string("NOTE"))});
     y += kRowHeight;
-    if (drumTrack())
+    if (drumTrack()) {
         for (Field f : kHitFields)
             field(f);
-    else {
+        // The note curve on show in the lower pane gets a row too, so eight curves never mean eight more rows.
+        const Track* t = ctx.module() ? ctx.module()->song().findTrack(ctx.state().selectedTrack) : nullptr;
+        int slot = ctx.state().lowerLane == 0 ? curveSlotOf(ctx.state().noteLane) : -1;
+        if (t && slot >= 0 && findNoteCurve(*t, slot))
+            field(fields::curveField(slot));
+    } else {
         for (Field f : kNoteFields)
             field(f);
         // The tie switch, and the glide of the tied notes (docs/design/TIES_VOICES.md).
@@ -523,7 +529,10 @@ bool Inspector::drumTrack() const {
 
 std::string Inspector::fieldLabel(Field f) const {
     // On a drum hit the note's own pitch only picks the lane; "Pitch" is the hit's tuning.
-    return f == Field::Pitch && drumTrack() ? "Note" : fields::info(f).name;
+    if (f == Field::Pitch && drumTrack())
+        return "Note";
+    const Track* t = ctx.module() ? ctx.module()->song().findTrack(ctx.state().selectedTrack) : nullptr;
+    return fieldName(t, f);
 }
 
 TimeSig Inspector::timeSig() const { return ctx.module() ? ctx.module()->song().timeSig : TimeSig(); }

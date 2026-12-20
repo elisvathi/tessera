@@ -92,6 +92,11 @@ inputs.
 A hit's value holds on the Drum Out until the lane's next hit. A hit with no value sends 0 V there, which means
 "as the drum is tuned".
 
+For more than these three, use **Add note curve** in the same menu (see
+[Note curves](08-shaping-notes.md#note-curves)). Its hits get stems and curves just like timbre, and the inspector
+shows a row for the note curve the lane shows. It comes out of Auto Out, with one channel for each drum output, so
+each drum gets its own value.
+
 ### Shaping a hit's curve
 
 A value can also change across the hit, like a falling tom.

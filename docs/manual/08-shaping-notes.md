@@ -120,6 +120,32 @@ them, four rows tall: 0% at the bottom, 100% at the top. Press near a curve to a
 handles the same way as bends. With several notes selected, each gets its point at the same beat, so they swell
 together.
 
+### Note curves
+
+Timbre and pressure are two curves inside each note. When you need more, add your own: a filter sweep for each note
+of a chord, a second envelope's depth, a wavefolder's amount.
+
+![The lower lane menu with a note curve called Cutoff, and its own items below it](images/note-curves-menu.png)
+
+1. In the lower lane's menu, choose **Add note curve**. A track holds up to eight. Each is named **Curve 1**,
+   **Curve 2** and so on, and takes a free AUTO channel.
+2. The lower lane now shows it. Draw it the same way as timbre: select notes, then press near the line in the strip
+   above them to add points. 0% is at the bottom, 100% at the top. A note you don't draw on stays at 0%.
+3. Patch the Auto Out jack of that channel to the module you want to move. It is a poly cable with one channel per
+   voice, so in a chord each note moves its own voice. The poly **AUTO** jack on Track Out sends the value of the
+   note that started last.
+
+While a note curve is shown, the lower lane's menu also has:
+
+| Item | What it does |
+|---|---|
+| **Rename…** | Gives it a name, such as **Cutoff**. The lane, Auto Out and a **Note** modulator use it. |
+| **Output** | Picks its AUTO channel. Channels an automation lane already uses can't be picked. |
+| **Delete note curve** | Removes it, and its points from every note. **Undo** brings both back. |
+
+A **Note** modulator can follow a note curve: pick it in **Follows**. A note curve's channel isn't moved by
+modulators.
+
 ## Ties and glides
 
 A tie joins a note to the one before it. The gate stays high, so the envelope does not start again: the pitch just

@@ -84,6 +84,7 @@ struct ExportNote {
     float velocity, release;
     uint8_t channel = 1;
     std::vector<ExprPoint> pitchExpr, timbreExpr, pressureExpr; // the note's own curves, across its length
+    std::vector<std::vector<ExprPoint>> curves;                 // its note curves by slot (Note::curves)
     double span = 0; // the length its curves stretch across: the note as it plays, before a tie's overlap
     // It continues the note before it, with this glide (as Note's own fields).
     bool tied = false;

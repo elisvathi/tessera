@@ -1,0 +1,163 @@
+#include "NoteCurves.hpp"
+
+#include "Automation.hpp"
+#include "LaneModulators.hpp"
+#include "Recording.hpp"
+
+#include <algorithm>
+#include <cctype>
+
+namespace tessera {
+
+namespace {
+
+/// Applies `command` to `work` and adds it to `all`, so each later step is built on the song as it will be.
+void step(Song& work, CompoundCommand& all, CommandPtr command) {
+    if (!command)
+        return;
+    command->apply(work);
+    all.add(std::move(command));
+}
+
+/// Whether another track than `track` plays `clip` and has a note curve in `slot`, so the clip's points there are
+/// that track's too.
+bool sharedSlot(const Song& song, TrackId track, const Clip& clip, int slot) {
+    for (const Track& t : song.tracks) {
+        if (t.id == track || !findNoteCurve(t, slot))
+            continue;
+        std::vector<const Clip*> clips = clipsOf(song, t);
+        if (std::find(clips.begin(), clips.end(), &clip) != clips.end())
+            return true;
+    }
+    return false;
+}
+
+/// Clears the points of note curve slot `slot` from every note of the track's clips, one step per clip changed.
+void clearSlot(Song& work, CompoundCommand& all, TrackId track, int slot, const std::string& name) {
+    const Track* t = work.findTrack(track);
+    if (!t)
+        return;
+    std::vector<ClipId> ids;
+    for (const Clip* c : clipsOf(work, *t))
+        ids.push_back(c->id);
+    for (ClipId id : ids) {
+        const Clip* clip = work.findClip(id);
+        if (!clip || sharedSlot(work, track, *clip, slot))
+            continue;
+        std::vector<Note> after = clip->notes;
+        for (Note& n : after)
+            if (size_t(slot) < n.curves.size())
+                n.curves[size_t(slot)].clear();
+        step(work, all, replaceNotes(name, id, clip->notes, after));
+    }
+}
+
+} // namespace
+
+const NoteCurveDef* findNoteCurve(const Track& track, int slot) {
+    for (const NoteCurveDef& c : track.noteCurves)
+        if (c.slot == slot)
+            return &c;
+    return nullptr;
+}
+
+const NoteCurveDef* noteCurveOn(const Track& track, int channel) {
+    for (const NoteCurveDef& c : track.noteCurves)
+        if (c.outputIndex == channel)
+            return &c;
+    return nullptr;
+}
+
+std::string curveName(const Track* track, expr::Curve c, bool inSentence) {
+    if (int slot = expr::slotOf(c); slot >= 0) {
+        const NoteCurveDef* curve = track ? findNoteCurve(*track, slot) : nullptr;
+        return curve ? curve->name : std::string(inSentence ? "curve " : "Curve ") + std::to_string(slot + 1);
+    }
+    std::string name = expr::info(c).name;
+    if (inSentence)
+        for (char& ch : name)
+            ch = char(std::tolower(static_cast<unsigned char>(ch)));
+    return name;
+}
+
+std::string fieldName(const Track* track, fields::Field f, bool inSentence) {
+    if (int slot = fields::curveSlot(f); slot >= 0)
+        return curveName(track, expr::noteCurve(slot), inSentence);
+    return inSentence ? fields::lowerName(f) : std::string(fields::info(f).name);
+}
+
+bool autoChannelTaken(const Track& track, int channel) {
+    return noteCurveOn(track, channel) ||
+           std::any_of(track.automation.begin(), track.automation.end(),
+                       [channel](const AutomationEnvelope& l) { return drivesOutput(l) && l.outputIndex == channel; });
+}
+
+CommandPtr addNoteCurve(const Song& song, TrackId track, int* added) {
+    const Track* t = song.findTrack(track);
+    if (!t || int(t->noteCurves.size()) >= kMaxNoteCurves)
+        return nullptr;
+    int channel = freeLaneOutput(song, track);
+    if (channel < 0)
+        return nullptr;
+    int slot = 0;
+    while (findNoteCurve(*t, slot))
+        slot++;
+    NoteCurveDef curve;
+    curve.slot = uint8_t(slot);
+    curve.name = "Curve " + std::to_string(slot + 1);
+    curve.outputIndex = channel;
+    std::vector<NoteCurveDef> curves = t->noteCurves;
+    curves.push_back(curve);
+
+    std::string name = "Add " + curve.name;
+    auto all = std::make_unique<CompoundCommand>(name);
+    Song work = song;
+    clearSlot(work, *all, track, slot, name);
+    step(work, *all, setTrackField(work, track, &Track::noteCurves, curves, name));
+    if (added)
+        *added = slot;
+    return all;
+}
+
+CommandPtr renameNoteCurve(const Song& song, TrackId track, int slot, const std::string& name) {
+    const Track* t = song.findTrack(track);
+    const NoteCurveDef* curve = t ? findNoteCurve(*t, slot) : nullptr;
+    if (!curve || name.empty() || curve->name == name)
+        return nullptr;
+    std::vector<NoteCurveDef> curves = t->noteCurves;
+    for (NoteCurveDef& c : curves)
+        if (c.slot == slot)
+            c.name = name;
+    return setTrackField(song, track, &Track::noteCurves, curves, "Rename " + curve->name);
+}
+
+CommandPtr setNoteCurveOutput(const Song& song, TrackId track, int slot, int channel) {
+    const Track* t = song.findTrack(track);
+    const NoteCurveDef* curve = t ? findNoteCurve(*t, slot) : nullptr;
+    if (!curve || channel < 0 || channel >= kMaxAutomationLanes || curve->outputIndex == channel ||
+        autoChannelTaken(*t, channel))
+        return nullptr;
+    std::vector<NoteCurveDef> curves = t->noteCurves;
+    for (NoteCurveDef& c : curves)
+        if (c.slot == slot)
+            c.outputIndex = channel;
+    return setTrackField(song, track, &Track::noteCurves, curves, "Set " + curve->name + " output");
+}
+
+CommandPtr deleteNoteCurve(const Song& song, TrackId track, int slot) {
+    const Track* t = song.findTrack(track);
+    const NoteCurveDef* curve = t ? findNoteCurve(*t, slot) : nullptr;
+    if (!curve)
+        return nullptr;
+    std::string name = "Delete " + curve->name;
+    std::vector<NoteCurveDef> curves = t->noteCurves;
+    curves.erase(std::remove_if(curves.begin(), curves.end(), [slot](const NoteCurveDef& c) { return c.slot == slot; }),
+                 curves.end());
+    auto all = std::make_unique<CompoundCommand>(name);
+    Song work = song;
+    step(work, *all, setTrackField(work, track, &Track::noteCurves, curves, name));
+    clearSlot(work, *all, track, slot, name);
+    return all;
+}
+
+} // namespace tessera

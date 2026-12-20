@@ -68,6 +68,13 @@ void automateKnob(EditorContext& ctx, TrackId track);
 /// A new lane moved by a new track modulator of `type` and named after it, as one undo step; the modulator's settings
 /// open (docs/DECISIONS.md §211). Mapping a knob to the lane is left to the lane menu.
 void addModulatorLane(EditorContext& ctx, TrackId track, ModulatorType type);
+/// A new note curve on the track (docs/DECISIONS.md §212), shown in the lower lane. A toast says why when there is
+/// no room.
+void addNoteCurve(EditorContext& ctx, TrackId track);
+/// Opens a field to rename note curve `slot` of the track.
+void startRenameNoteCurve(EditorContext& ctx, TrackId track, int slot);
+/// Rename, its AUTO channel and delete, for note curve `slot` of the track.
+void appendNoteCurveItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId track, int slot);
 /// Arm, input, MIDI channel and monitoring items for a track menu.
 void appendRecordMenu(rack::ui::Menu* menu, EditorContext& ctx, const std::vector<TrackId>& ids);
 /// The voice counts (Auto, 1..16) for the track menu and the inspector.

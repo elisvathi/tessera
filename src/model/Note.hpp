@@ -2,6 +2,7 @@
 
 #include "Types.hpp"
 
+#include <algorithm>
 #include <vector>
 
 namespace tessera {
@@ -38,6 +39,20 @@ struct ExprPoint {
     bool operator==(const ExprPoint& o) const { return pos == o.pos && value == o.value && tension == o.tension; }
 };
 
+/// How many note curves a track can have (Track::noteCurves): one per AUTO channel at most.
+constexpr int kMaxNoteCurves = 8;
+
+/// Two lists of note curves hold the same points; a missing slot and an empty one are the same (flat).
+inline bool sameCurves(const std::vector<std::vector<ExprPoint>>& a, const std::vector<std::vector<ExprPoint>>& b) {
+    size_t n = std::max(a.size(), b.size());
+    for (size_t i = 0; i < n; i++) {
+        bool hasA = i < a.size() && !a[i].empty(), hasB = i < b.size() && !b[i].empty();
+        if (hasA != hasB || (hasA && a[i] != b[i]))
+            return false;
+    }
+    return true;
+}
+
 struct Note {
     NoteId id;
     Tick start = 0;
@@ -52,6 +67,9 @@ struct Note {
     NoteOperators ops;
     // Per-note expression curves; empty means flat. Pitch is in semitones (±48, MPE's default range), the others 0..1.
     std::vector<ExprPoint> pitchExpr, timbreExpr, pressureExpr;
+    // The track's note curves (Track::noteCurves), by their slot, 0..1 like Timbre. A missing or empty one is flat
+    // at 0 (docs/DECISIONS.md §212).
+    std::vector<std::vector<ExprPoint>> curves;
     DeviceId motion; // the Motion device it moves with (docs/design/PLAYHEADS.md §6); none when invalid
     // Continues the note before it with no new gate (docs/design/TIES_VOICES.md). The glide is the pitch line
     // across the joint: it starts `glideBefore` ticks before this note (inside the earlier one) and arrives
@@ -61,13 +79,23 @@ struct Note {
     float glideShape = 0;
 
     Tick end() const { return start + length; }
+    /// The points of the note curve in `slot`; empty when the note has none there.
+    const std::vector<ExprPoint>& curveIn(int slot) const {
+        static const std::vector<ExprPoint> none;
+        return slot >= 0 && size_t(slot) < curves.size() ? curves[size_t(slot)] : none;
+    }
+    /// Whether any note curve of the note has points.
+    bool hasCurves() const {
+        return std::any_of(curves.begin(), curves.end(), [](const std::vector<ExprPoint>& c) { return !c.empty(); });
+    }
 
     bool operator==(const Note& o) const {
         return id == o.id && start == o.start && length == o.length && pitch == o.pitch && velocity == o.velocity &&
                releaseVelocity == o.releaseVelocity && microOffset == o.microOffset && muted == o.muted &&
                colorTag == o.colorTag && channel == o.channel && ops == o.ops && pitchExpr == o.pitchExpr &&
-               timbreExpr == o.timbreExpr && pressureExpr == o.pressureExpr && motion == o.motion && tied == o.tied &&
-               glideBefore == o.glideBefore && glideAfter == o.glideAfter && glideShape == o.glideShape;
+               timbreExpr == o.timbreExpr && pressureExpr == o.pressureExpr && sameCurves(curves, o.curves) &&
+               motion == o.motion && tied == o.tied && glideBefore == o.glideBefore && glideAfter == o.glideAfter &&
+               glideShape == o.glideShape;
     }
 };
 

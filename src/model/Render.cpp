@@ -848,7 +848,10 @@ void sampleCurve(const std::vector<ExprPoint>& curve, float rest, Tick s, Tick e
     }
 }
 
-void emitNotes(smf::Track& out, const std::vector<Played>& notes, int ch, Tick from, Tick to, const Options& o) {
+/// Writes one track's notes into `out` between `from` and `to`, with their expressions as `o` asks (MPE hands each
+/// note a member channel of its own).
+void emitNotes(smf::Track& out, const Track& track, const std::vector<Played>& notes, int ch, Tick from, Tick to,
+               const Options& o) {
     std::array<Tick, 16> busyUntil{};
     std::array<Tick, 16> lastUsed{};
     if (o.expressions == ExpressionMode::Mpe) {
@@ -914,6 +917,20 @@ void emitNotes(smf::Track& out, const std::vector<Played>& notes, int ch, Tick f
                     out.events.push_back(smf::channelPressure(t, c, x));
                 return x;
             });
+            // Note curves have no MPE message of their own: each goes out as its AUTO channel's CC on the note's
+            // channel (docs/DECISIONS.md §212). Without MPE a note channel would mix voices, so they are left out.
+            for (const NoteCurveDef& curve : track.noteCurves) {
+                if (curve.outputIndex < 0 || curve.outputIndex >= kLanes)
+                    continue;
+                int cc = o.laneCc[size_t(curve.outputIndex)];
+                sampleCurve(src ? src->curveIn(curve.slot) : none, 0, s, e, o.ccStep, true,
+                            [&](Tick t, float v, int last) {
+                                int x = smf::value7(v);
+                                if (x != last)
+                                    out.events.push_back(smf::controlChange(t, c, cc, x));
+                                return x;
+                            });
+            }
         } else if (o.expressions == ExpressionMode::Flatten) {
             sampleCurve(timbreCurve, 0, s, e, o.ccStep, false, [&](Tick t, float v, int last) {
                 int x = smf::value7(v);
@@ -1276,7 +1293,7 @@ smf::File renderSong(const Song& song, const Options& o, const Context& ctx, con
         out.events.push_back(smf::trackName(0, t.name));
         std::vector<Played> played = trackPlayed(song, t, o, double(to), ctx.tempo);
         writeTies(played, o);
-        emitNotes(out, played, ch, from, to, o);
+        emitNotes(out, t, played, ch, from, to, o);
         emitAutomation(out, song, t, ch, from, to, o);
         // Bend and pressure lanes act on the channel: with MPE on its master channel, which every note follows;
         // with note channels on each channel the notes use.
@@ -1348,6 +1365,7 @@ std::vector<ExportNote> trackNotes(const Song& song, TrackId track, const Option
             n.pitchExpr = p.source->pitchExpr;
             n.timbreExpr = p.source->timbreExpr;
             n.pressureExpr = p.source->pressureExpr;
+            n.curves = p.source->curves;
             n.tied = p.source->tied;
             n.glideBefore = p.source->glideBefore;
             n.glideAfter = p.source->glideAfter;

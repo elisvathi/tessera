@@ -197,9 +197,14 @@ std::vector<TypeInfo> buildModulators() {
                                        choice("Then", {"Hold", "Loop"}, 0), number("Curve", -100, 100, 0, "%"),
                                        toggle("Per pass", false)}};
     t[size_t(ModulatorType::Macro)] = {"Macro", {number("Value", 0, 100, 0, "%")}};
-    t[size_t(ModulatorType::Note)] = {"Note",
-                                      {choice("Follows", {"Velocity", "Pitch", "Release", "Timbre", "Pressure"}, 0),
-                                       exponential("Smooth", 1, 2000, 1, "ms")}};
+    t[size_t(ModulatorType::Note)] = {
+        "Note",
+        // Note curves follow by slot; the editor shows the track's own names.
+        {choice("Follows",
+                {"Velocity", "Pitch", "Release", "Timbre", "Pressure", "Curve 1", "Curve 2", "Curve 3", "Curve 4",
+                 "Curve 5", "Curve 6", "Curve 7", "Curve 8"},
+                0),
+         exponential("Smooth", 1, 2000, 1, "ms")}};
     t[size_t(ModulatorType::Curve)] = {"Curve",
                                        // Kept so saved knobs keep their places; none is read or shown: a curve
                                        // plays its segment from when its track's clip started.

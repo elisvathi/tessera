@@ -217,6 +217,12 @@ struct TrackPlayback {
     std::vector<NoteExtras> arrangementExtras;
     int autoChannels = 0;
     bool voiceLanes = false; // some lane plays into the voices (pitch bend or pressure)
+    /// The track's note curves (docs/DECISIONS.md §212): where each note keeps its points, and its AUTO channel.
+    struct NoteCurveOut {
+        int8_t slot = 0, output = 0;
+    };
+    std::array<NoteCurveOut, kMaxNoteCurves> noteCurves{};
+    int noteCurveCount = 0;
     /// Live monitoring of MIDI controls: where each CC plays (from the lanes that record it; output -1 = nowhere)
     /// and the pitch bend range, so what you hear while playing matches what the take will play.
     struct LiveControl {

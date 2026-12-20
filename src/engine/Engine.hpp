@@ -493,8 +493,10 @@ class Engine {
             double scale = 1;                      // play ticks per written tick, as for voices
             uint64_t clip = 0, note = 0;           // find a playing curve again in a new snapshot
             float bend = 0, timbre = 0, press = 0; // what the outputs send now: semitones, 0..1, 0..1
+            std::array<float, kMaxNoteCurves> curves{}; // the note curves by slot, 0..1
         };
         std::array<DrumCurve, kMaxDrumLanes> drumCurves{};
+        int lastHitLane = -1; // the drum lane hit last, whose note curves a Track Out's AUTO jack sends
         int curvedLanes = 0; // lanes playing expression curves change their outputs every sample
         std::array<size_t, kMaxDrumLanes> laneCursor{}; // per own-loop lane of the playing clip
         // The device chain: what the snapshot says, and the runtime (an index into `chains`, -1 for none).
@@ -698,6 +700,9 @@ class Engine {
     double waitForPhase(double phase, double q) const;
     void seekAll();
     void writeFrame(const TrackPlayback& track, const TrackState& state, TrackFrame& frame) const;
+    /// Writes each note curve per voice, from the note each voice plays, and the last started note's value as the
+    /// channel's own (docs/DECISIONS.md §212).
+    void writeNoteCurves(const TrackPlayback& track, const TrackState& state, TrackFrame& frame) const;
     /// Track lanes play while the track follows the arrangement; clip lanes while their clip plays. A clip lane
     /// on the same channel as a track lane overrides or modulates it.
     void advanceAutomation(const TrackPlayback& track, TrackState& state);
