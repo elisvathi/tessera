@@ -5,9 +5,9 @@
 #include "../interaction/Axes.hpp"
 #include "../interaction/Shortcuts.hpp"
 
+#include "../interaction/Snap.hpp"
 #include <cmath>
 #include <memory>
-#include "../interaction/Snap.hpp"
 
 #include <optional>
 
@@ -53,7 +53,10 @@ class AutomationEditor {
     /// "don't record".
     static void appendRecordingItems(rack::ui::Menu* menu, EditorContext& ctx, LaneOwner owner,
                                      const AutomationEnvelope& lane, const LaneEdit& edit);
-    static void appendLaneMenu(rack::ui::Menu* menu, EditorContext& ctx, LaneOwner owner, AutomationId lane);
+    /// The lane's right-click menu: its range and output, recording, the curve toolbox's actions (Quantize on
+    /// `grid`, in ticks) and its modulators.
+    static void appendLaneMenu(rack::ui::Menu* menu, EditorContext& ctx, LaneOwner owner, AutomationId lane,
+                               double grid);
 
     // For gestures
 
@@ -77,6 +80,28 @@ class AutomationEditor {
     double tickAt(const LaneFrame& f, float x) const { return f.time->xToTick(x); }
     /// The readout: volts, or the knob's value for a knob lane.
     std::string valueText(const LaneFrame& f, float value) const;
+
+    /// The part of this lane picked with Select (docs/design/CURVES.md), or null.
+    const curveEdits::Part* partOf(const LaneFrame& f) const;
+    /// Picks a part of the lane, and the points in it.
+    void pickPart(const LaneFrame& f, curveEdits::Part part);
+    /// Where the picked part's Scale and Offset handles are; empty rects when no part is picked.
+    struct PartHandles {
+        rack::math::Rect scale, offset;
+    };
+    PartHandles partHandles(const LaneFrame& f) const;
+
+    /// The curve toolbox's actions on the lane being edited (EditorState::autoSelection): its picked part, else its
+    /// picked points (point kinds, Clear), else the whole lane. One undo step each. `grid` is Quantize's step.
+    static void change(EditorContext& ctx, curveEdits::Change change, double grid);
+    /// Makes this lane the one being edited (its editor shows the curve toolbox), keeping what is picked when it
+    /// already is.
+    static void editLane(EditorContext& ctx, const LaneOwner& owner, AutomationId lane);
+    static void copyShape(EditorContext& ctx);
+    /// Fits the copied shape into the picked part; without one it says to pick one.
+    static void pasteShape(EditorContext& ctx);
+    /// Whether the lane being edited has points, or a part picked: the toolbox's Change buttons work.
+    static bool hasCurve(EditorContext& ctx);
     /// A knob lane on a choice, switch or whole number: new points hold until the next one.
     bool stepped(const LaneFrame& f) const;
 
@@ -99,6 +124,10 @@ class AutomationEditor {
         int segment = -1; // the segment the pointer is over
     };
     Hover hitTest(const LaneFrame& frame, rack::math::Vec pos) const;
+    /// Runs `change` on the edited lane's part (or the whole lane unless `needsPart`), as one undo step.
+    static void edit(EditorContext& ctx,
+                     std::function<autoEdits::Points(const autoEdits::Points&, curveEdits::Part, float)> change,
+                     const std::string& name, bool needsPart);
     void openPointMenu(const LaneFrame& frame, size_t point);
 
     Hover hovered;

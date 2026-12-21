@@ -1062,3 +1062,26 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
       note's first point and drag: the first point moves; no new point appears.
 - [ ] A drum hit with a note curve on −5 to 5 V and nothing drawn sends 0 V on its Auto Out channel.
 - [ ] Export MIDI with Expressions: MPE: a note with nothing drawn on a −5 to 5 V note curve sends CC 64.
+
+## The curve toolbox on automation lanes, 21 Dec (docs/DECISIONS.md §214)
+
+- [ ] Demo song: click the Cutoff lane's name. The song pane's corner shows **Clips**, then the icons in four groups.
+      Hover each icon: the tooltip says what it does, and Select, Draw, Erase and Quantize name their keys (S, D, E,
+      Q). **Clips** or Esc brings the clip tools back.
+- [ ] With Draw, draw a wiggle over bars 2 to 4. With Select, drag across bars 2 to 4: a shaded band with **Scale**
+      and **Offset** handles; the points inside turn blue. A click in empty space lets go of it.
+- [ ] Press each button once on the part: Smooth (the wave keeps its height, corners round off), Simplify, Quantize,
+      Reverse, Invert, Hold, Straight, Curved, Clear. The curve outside bars 2 to 4 never moves. Each is one Ctrl+Z,
+      and Ctrl+Shift+Z gives the same points back.
+- [ ] Drag Scale up and down, then Offset: the readout says "Scale N% toward 0 V" and "Offset +x.xx V". One undo
+      step each.
+- [ ] Ctrl+C on the part (a toast says the shape is copied), pick bars 7 to 11, Ctrl+V: the wiggle fills the longer
+      part. Paste it on a clip lane in the piano roll too.
+- [ ] With no part picked, Smooth and Invert act on the whole lane.
+- [ ] Line tool and Shift+Draw: straight lines.
+- [ ] Right-click the lane: the same actions under "Curve: the picked part" (or "the whole lane"), with Q and Ctrl+C
+      / Ctrl+V shown.
+- [ ] Narrow the clips by dragging their right edge: groups fold into **⋯**, which lists them; nothing is clipped.
+- [ ] Piano roll: Add clip lane → Empty lane, click in it. The note tools give way to the toolbox with **Notes**; the
+      snap stays. Esc twice brings the note tools back.
+- [ ] Plaster and Sand schemes: icons, the band and the handles are clear.

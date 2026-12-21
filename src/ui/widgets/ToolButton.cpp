@@ -74,7 +74,11 @@ void ToolButton::draw(const DrawArgs& args) {
     };
     if (opts.dynamicIcon)
         opts.icon = opts.dynamicIcon();
-    if (opts.caret && opts.text.empty()) {
+    if (opts.paths) {
+        float side = std::min(box.size.x, box.size.y) * 0.8f;
+        draw::linePaths(vg, opts.paths,
+                        rack::math::Rect(box.size.x / 2 - side / 2, box.size.y / 2 - side / 2, side, side), fg);
+    } else if (opts.caret && opts.text.empty()) {
         // A menu button with no words: the chosen item's icon, if any, then the chevron.
         if (opts.icon != Icon::None) {
             drawIcon(vg, fg, rack::math::Vec(box.size.y / 2, box.size.y / 2), box.size.y);

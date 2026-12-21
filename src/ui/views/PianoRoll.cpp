@@ -17,10 +17,12 @@
 #include "../editing/NoteClipboard.hpp"
 #include "../editing/TrackActions.hpp"
 #include "../editing/TransformMenu.hpp"
+#include "../widgets/CurveToolbox.hpp"
 #include "../widgets/Draw.hpp"
 #include "../widgets/EditTools.hpp"
 #include "../widgets/IconButton.hpp"
 #include "../widgets/ToolButton.hpp"
+#include "AutomationEditor.hpp"
 #include "ClipLaneView.hpp"
 #include "CurveView.hpp"
 #include "DrumLaneHeaders.hpp"
@@ -359,6 +361,28 @@ PianoRollView::PianoRollView(EditorContext& ctx) : EditorPane(ctx, Pane::Detail)
 
     maximizeButton = makeMaximizeButton(ctx, Pane::Detail);
     addChild(maximizeButton);
+
+    CurveToolboxHost curve;
+    curve.backLabel = "Notes";
+    curve.backTooltip = withShortcut("Back to the note tools: the lane stays as it is", Action::Close);
+    curve.back = [this, c] {
+        c->state().autoSelection = AutoSelection{};
+        automationFocus = false;
+    };
+    curve.change = [this, c](curveEdits::Change change) { AutomationEditor::change(*c, change, snapStep()); };
+    curve.copy = [c] { AutomationEditor::copyShape(*c); };
+    curve.paste = [c] { AutomationEditor::pasteShape(*c); };
+    curve.hasPart = [c] { return !c->state().autoSelection.part.empty(); };
+    curve.hasPoints = [c] { return AutomationEditor::hasCurve(*c); };
+    curveTools = new CurveToolbox(ctx, curve);
+    curveTools->visible = false;
+    addChild(curveTools);
+}
+
+bool PianoRollView::editingCurve() {
+    const Clip* shown = clip();
+    return automationFocus && clipLane->visible && shown && !audioMode() &&
+           ctx.state().autoSelection.on(LaneOwner::ofClip(shown->id), clipLane->lane);
 }
 
 bool PianoRollView::layoutToolbar(float header) {
@@ -381,6 +405,25 @@ bool PianoRollView::layoutToolbar(float header) {
         return audioHeader->narrow();
     }
     audioHeader->hide();
+    // While a clip lane is edited the curve toolbox takes the note tools' place; the snap stays, for its grid.
+    curveTools->visible = editingCurve();
+    if (curveTools->visible) {
+        for (rack::widget::Widget* w :
+             {(rack::widget::Widget*)hearButton, (rack::widget::Widget*)overflowButton,
+              (rack::widget::Widget*)viewButton, (rack::widget::Widget*)notesButton, (rack::widget::Widget*)kitButton,
+              (rack::widget::Widget*)keyButton, (rack::widget::Widget*)tools.more, (rack::widget::Widget*)tools.draw,
+              (rack::widget::Widget*)tools.select, (rack::widget::Widget*)drumSwitch.first,
+              (rack::widget::Widget*)drumSwitch.second})
+            w->visible = false;
+        snapButton->visible = true;
+        snapButton->setText(snapLabel(ctx.state().snap));
+        snapButton->box = rack::math::Rect(right - kSnapButtonShort, y, kSnapButtonShort, kToolButton);
+        float left = clipChip->box.getRight() + 8;
+        curveTools->box.pos = rack::math::Vec(left, y);
+        curveTools->layout(std::max(kToolButton, snapButton->box.pos.x - 8 - left), kToolButton);
+        toolbarLeft = left;
+        return true;
+    }
     // Back from the audio editor, everything it hid comes back.
     for (rack::widget::Widget* w :
          {(rack::widget::Widget*)hearButton, (rack::widget::Widget*)snapButton, (rack::widget::Widget*)tools.more,
@@ -1336,16 +1379,14 @@ bool PianoRollView::editAction(Action action) {
         moveBy("Nudge", bar, 0);
         return true;
     case Action::LengthShorter:
-        editSelection("Shorten",
-                      [dt = gridMove(true, -1), gridTicks](const NoteList& n, const IdSet& ids) {
-                          return edits::resizeEnd(n, ids, dt, gridTicks);
-                      });
+        editSelection("Shorten", [dt = gridMove(true, -1), gridTicks](const NoteList& n, const IdSet& ids) {
+            return edits::resizeEnd(n, ids, dt, gridTicks);
+        });
         return true;
     case Action::LengthLonger:
-        editSelection("Lengthen",
-                      [dt = gridMove(true, 1), gridTicks](const NoteList& n, const IdSet& ids) {
-                          return edits::resizeEnd(n, ids, dt, gridTicks);
-                      });
+        editSelection("Lengthen", [dt = gridMove(true, 1), gridTicks](const NoteList& n, const IdSet& ids) {
+            return edits::resizeEnd(n, ids, dt, gridTicks);
+        });
         return true;
     case Action::VelocityUp:
         velocityBy(kVelocityStep);

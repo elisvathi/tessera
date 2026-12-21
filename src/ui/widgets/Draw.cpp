@@ -2,6 +2,10 @@
 
 #include "../Theme.hpp"
 
+#include <cctype>
+#include <cstdlib>
+#include <vector>
+
 namespace tessera::draw {
 
 namespace {
@@ -109,6 +113,132 @@ void dice(NVGcontext* vg, rack::math::Rect r, DicePart part, int32_t variation, 
         style.font = theme::fonts::ui();
     text(vg, style, r.getCenter().x, r.getCenter().y,
          fixedHalf ? (fixedLabel ? std::string(fixedLabel) : std::to_string(number)) : std::string("New"));
+}
+
+void linePaths(NVGcontext* vg, const char* paths, rack::math::Rect r, NVGcolor color) {
+    float scale = std::min(r.size.x, r.size.y) / 20.f;
+    float ox = r.pos.x + (r.size.x - 20 * scale) / 2, oy = r.pos.y + (r.size.y - 20 * scale) / 2;
+    auto X = [&](float x) { return ox + x * scale; };
+    auto Y = [&](float y) { return oy + y * scale; };
+    const char* s = paths;
+    auto skip = [&] {
+        while (*s == ' ' || *s == ',')
+            s++;
+    };
+    auto number = [&] {
+        skip();
+        char* end = nullptr;
+        float v = std::strtof(s, &end);
+        s = end && end != s ? end : s + (*s ? 1 : 0);
+        return v;
+    };
+    auto isNumber = [&] {
+        skip();
+        return (*s >= '0' && *s <= '9') || *s == '-' || *s == '.';
+    };
+    float x = 0, y = 0, startX = 0, startY = 0, ctrlX = 0, ctrlY = 0;
+    char last = 0, previous = 0; // `last` repeats for more numbers; `previous` is the command that ran before
+    std::vector<rack::math::Vec> dots;
+    nvgBeginPath(vg);
+    while (*s) {
+        skip();
+        char cmd = *s;
+        if (cmd == '|') {
+            s++;
+            last = previous = 0;
+            continue;
+        }
+        if (std::isalpha(static_cast<unsigned char>(cmd)))
+            s++;
+        else if (last)
+            cmd = last == 'M' ? 'L' : last; // more numbers repeat the last command
+        else
+            break;
+        switch (cmd) {
+        case 'M':
+            x = startX = number();
+            y = startY = number();
+            nvgMoveTo(vg, X(x), Y(y));
+            break;
+        case 'L':
+            x = number();
+            y = number();
+            nvgLineTo(vg, X(x), Y(y));
+            break;
+        case 'H':
+            x = number();
+            nvgLineTo(vg, X(x), Y(y));
+            break;
+        case 'V':
+            y = number();
+            nvgLineTo(vg, X(x), Y(y));
+            break;
+        case 'h':
+            x += number();
+            nvgLineTo(vg, X(x), Y(y));
+            break;
+        case 'v':
+            y += number();
+            nvgLineTo(vg, X(x), Y(y));
+            break;
+        case 'C': {
+            float x1 = number(), y1 = number(), x2 = number(), y2 = number();
+            x = number();
+            y = number();
+            nvgBezierTo(vg, X(x1), Y(y1), X(x2), Y(y2), X(x), Y(y));
+            ctrlX = x2, ctrlY = y2;
+            break;
+        }
+        case 'Q': {
+            ctrlX = number();
+            ctrlY = number();
+            x = number();
+            y = number();
+            nvgQuadTo(vg, X(ctrlX), Y(ctrlY), X(x), Y(y));
+            break;
+        }
+        case 'T': {
+            // The control point mirrors the last one through the current point.
+            bool smooth = previous == 'Q' || previous == 'T';
+            ctrlX = smooth ? 2 * x - ctrlX : x;
+            ctrlY = smooth ? 2 * y - ctrlY : y;
+            x = number();
+            y = number();
+            nvgQuadTo(vg, X(ctrlX), Y(ctrlY), X(x), Y(y));
+            break;
+        }
+        case 'Z':
+        case 'z':
+            nvgClosePath(vg);
+            x = startX, y = startY;
+            break;
+        case 'O': {
+            float cx = number(), cy = number();
+            dots.push_back(rack::math::Vec(cx, cy));
+            number();
+            break;
+        }
+        default:
+            s += *s ? 1 : 0;
+            break;
+        }
+        previous = cmd;
+        last = cmd == 'Z' || cmd == 'z' || cmd == 'O' ? 0 : cmd;
+        if (!isNumber() && last)
+            last = 0;
+    }
+    nvgStrokeColor(vg, color);
+    nvgStrokeWidth(vg, 1.6f * scale);
+    nvgLineCap(vg, NVG_ROUND);
+    nvgLineJoin(vg, NVG_ROUND);
+    nvgStroke(vg);
+    if (!dots.empty()) {
+        nvgBeginPath(vg);
+        for (rack::math::Vec d : dots)
+            nvgCircle(vg, X(d.x), Y(d.y), 1.9f * scale);
+        nvgFillColor(vg, color);
+        nvgFill(vg);
+    }
 }
 
 } // namespace tessera::draw

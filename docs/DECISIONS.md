@@ -3740,3 +3740,32 @@ https://claude.ai/artifact/FrqNb3JXzRoSCSfyk8XE7g.
   keep 5 px, and win only when nearer than the nearest point.
 - **Readouts**: dragging a note curve shows volts ("Cutoff 2.50 V"), not %. The inspector's note-curve field still
   shows the start height in %; that moves with the step 4 work on notes.
+
+## 214. The curve toolbox on automation lanes (21 Dec)
+
+Step 2 of [docs/design/CURVES.md](design/CURVES.md).
+
+- **When it shows**: a press on a lane, or on its name, makes it the edited lane (`AutoSelection::lane`). In the song
+  pane the corner's tools (tool switch, snap, key, launch quantize, stop all) then give way to the toolbox, which
+  also takes the clips' top row when the clips show. In the piano roll a clip lane's toolbox takes the note tools'
+  place and keeps the snap button, since Quantize and part picking use its grid. **Clips** / **Notes** at its left
+  goes back. Esc first lets go of the picked part and points, then leaves the toolbox. Hidden while the clips cover
+  the timeline, since no lane shows then.
+- **Icons**: `ToolButton` draws line icons from short SVG paths on a 20 × 20 grid (`draw::linePaths`), the same
+  drawings as the mockup. No image files and no per-frame allocation besides the path parse.
+- **Part, not box**: Select's drag from empty space picks a time part (`curveEdits::Part`, snapped; Alt free) and the
+  points in it. Shift+drag still boxes points. Every Change acts on the part, or the whole lane with none picked.
+  The model cuts the curve at the part's edges and joins it back, so the curve outside never moves (tested for every
+  change, Scale and Offset). The transform box hides while a part is picked, so there is one set of handles.
+- **Smooth** first evens out wiggles shorter than a grid step, then makes each segment between two turns (a peak or
+  a dip) ease in and out. Averaging each point with its neighbours, as tried first, flattened a drawn zigzag into a
+  line: a user asking to soften corners expects the wave to stay.
+- **Copy shape / Paste shape** keep the shape's times as fractions of its length, so it fits any part on any lane.
+  With a part picked, Ctrl+C / Ctrl+V do this; without one they copy points as before.
+- **Line**: a tool of its own (`EditorState::lineTool`, with Draw), and Shift while drawing. Alt still works.
+- **Menu**: the lane menu lists the same actions under "Curve: the picked part" or "Curve: the whole lane", with
+  Randomize and Stamp a shape kept until step 3 replaces them with Jitter and the shapes. Quantize in the menu uses
+  the editor's grid, not a fixed beat.
+- **Paint** (held steps) has no button: it stays on P until step 3's Steps shape.
+- **Cost**: on a 2,000-point lane the slowest edit takes about 1.3 ms, a Scale or Offset drag step 0.1 ms, copy and
+  paste 0.15 ms (-O3, 21 Dec).

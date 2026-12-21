@@ -54,6 +54,39 @@ While its track is armed, a mark beside the lane says what the next take does to
 | Crossed circle | You chose **Don't record this lane**: takes leave it as it is. |
 | Nothing | It has nothing to record from (a lane you draw), or the track isn't armed. |
 
+## The curve toolbox
+
+Click a lane, or its name, to edit it. The tools in the song pane's top-left corner become the **curve toolbox**: one
+row of icons, the same on every curve. **Clips** at its left (or **Esc**) brings the clip tools back. In the piano
+roll, a clip lane's toolbox takes the note tools' place, and **Notes** brings them back.
+
+![The curve toolbox in the song pane's corner, and a part of the Cutoff lane picked, with its Scale and Offset handles](images/curve-toolbox.png)
+
+| Icon | What it does |
+|---|---|
+| **Select** (S) | Drag across the lane to pick a part of it, from one time to another. It snaps to the grid; **Alt** is free. Click points to pick them. |
+| **Draw** (D) | Draw freehand. The line becomes a few clean points when you let go. **Shift** draws a straight line. |
+| **Line** | A straight line from where you press to where you let go. |
+| **Erase** (E) | Sweep across points to remove them. |
+| **Smooth** | Rounds sharp corners into curves and evens out small wiggles. A wave keeps its height. |
+| **Simplify** | Fewer points, same shape. A recorded lane often has hundreds of points. |
+| **Quantize** (Q) | Moves the points onto the grid. |
+| **Reverse** | Plays the part backwards. |
+| **Invert** | Turns the part upside down within the lane's range. |
+| **Hold**, **Straight**, **Curved** | How each point goes on to the next: holds, then jumps; goes in a straight line; or eases in and out. |
+| **Copy shape** (Ctrl+C) | Copies the part as a shape. |
+| **Paste shape** (Ctrl+V) | Fits the copied shape into the part you picked, however long it is. Paste a one-bar wiggle into eight bars and it stretches. It works across lanes, and between song and clip lanes. |
+| **Clear** | Removes the points in the part, leaving a straight line across it. |
+
+The buttons act on the picked part. With no part picked, they act on the whole lane. The curve outside the part never
+moves: where the part starts and ends, the curve keeps its value.
+
+A picked part has two handles at its top left. Drag **Scale** up to make the part taller, away from where the lane
+rests, or down to flatten it. Drag **Offset** up or down to move the whole part. **Shift** gives fine steps. Each
+button and each drag is one undo step. **Esc** lets go of the part.
+
+When the corner is narrow, the groups that don't fit go into a **⋯** menu.
+
 ## Drawing and editing points
 
 | To do this | Do this |
@@ -64,22 +97,24 @@ While its track is armed, a mark beside the lane says what the next take does to
 | Bend a segment | Drag the handle in the middle of the segment up or down. |
 | Move a segment | **Ctrl+drag** the segment: both its points move. |
 | Change the curve type | Right-click a point: **Hold**, **Linear**, **Exponential** or **S-curve**. The same menu sets an exact value (in volts) and deletes. |
-| Draw freehand | **Draw** tool: drag. The line is turned into a few points when you let go. **Alt** draws a straight line. |
-| Draw steps | **Paint** tool: held steps on the grid. |
+| Draw freehand | **Draw** tool: drag. The line is turned into a few points when you let go. **Shift** (or **Alt**) draws a straight line. |
+| Draw steps | **Paint** tool (**P**): held steps on the grid. |
 | Erase points | **Erase** tool: drag across them. |
-| Select points | Drag a box from empty space. |
+| Pick a part | **Select** tool: drag across empty space. A click in empty space adds a point, or lets go of the part. |
+| Select points | Click them, or **Shift+drag** a box around them. |
 
-With two or more points selected, a **transform box** appears: drag its top or bottom edge to scale the values (Alt:
-around the middle), its sides to stretch in time, and its top corners to tilt.
+With two or more points selected and no part picked, a **transform box** appears: drag its top or bottom edge to scale
+the values (Alt: around the middle), its sides to stretch in time, and its top corners to tilt.
 
 Keys (with the mouse over the lane): **Delete**, **Ctrl+A**, **Ctrl+C / X / V** (paste at the playhead), **Up /
-Down** (1%, Shift for 0.1%), **Left / Right** (one grid step).
+Down** (1%, Shift for 0.1%), **Left / Right** (one grid step), **Q** (quantize). With a part picked, **Ctrl+C** and
+**Ctrl+V** copy and paste its shape, and **Delete** clears it.
 
 The readout always shows the real output voltage.
 
 ## The lane menu
 
-Right-click the lane header.
+Right-click the lane header, or the lane.
 
 ![The automation lane menu](images/automation-lane-menu.png)
 
@@ -91,7 +126,8 @@ Right-click the lane header.
 | **Slew** | Smooths jumps, from Off to 100 ms. |
 | **Mute** | The lane stops sending. |
 | **Records from**, **Learn what to record**, **AUTO REC channel**, **Record mode**, **Don't record this lane** | See [Recording automation](#recording-automation). |
-| **Simplify (fewer points, same shape)**, **Quantize times to the beat**, **Invert**, **Reverse**, **Randomize (±10%)**, **Clear** | Act on the selected points, or all of them. Greyed out while the lane has no points. Simplify removes points that barely change the line (a recorded lane often has hundreds), so it is easier to edit and the line looks the same. |
+| **Smooth**, **Simplify**, **Quantize**, **Reverse**, **Invert**, **Hold**, **Straight**, **Curved**, **Copy shape**, **Paste shape**, **Clear** | The curve toolbox's buttons (see [The curve toolbox](#the-curve-toolbox)). The label above them says whether they act on the picked part or the whole lane. Greyed out while the lane has no points. |
+| **Randomize (±10%)** | Moves the selected points, or all of them, a little up or down at random. |
 | **Stamp a shape** | Pick a shape: Sine, Triangle, Saw up, Saw down, Square, Random steps, Smooth random, Exp rise or Exp fall. Then drag across the lane: one cycle per grid step, and dragging up or down sets the depth. |
 | **Modulators on this lane**: each modulator, **Convert to points**, **Add a modulator** | See [A lane moved by a modulator](#a-lane-moved-by-a-modulator). |
 | **Map a knob: touch it in the rack** (**Map another knob** once it has one) | See below. |

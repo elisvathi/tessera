@@ -1,9 +1,10 @@
 #pragma once
 
-#include "../model/AudioRegions.hpp"
 #include "../model/ArrangementEdits.hpp"
+#include "../model/AudioRegions.hpp"
 #include "../model/AutomationEdits.hpp"
 #include "../model/Chord.hpp"
+#include "../model/CurveEdits.hpp"
 #include "../model/NoteEdits.hpp"
 #include "../model/Render.hpp"
 #include "../model/ScaleRef.hpp"
@@ -68,11 +69,13 @@ struct NoteSelection {
     bool operator==(const NoteSelection& o) const { return clip == o.clip && notes == o.notes; }
 };
 
-/// Selected automation points: indices into one lane's points. Not saved.
+/// The lane being edited, its selected points (indices into its points) and the part of it picked with Select
+/// (docs/design/CURVES.md). While a lane is set, its editor's tool strip is the curve toolbox. Not saved.
 struct AutoSelection {
     LaneOwner owner;
     AutomationId lane;
     autoEdits::Selection points;
+    curveEdits::Part part; // empty: none picked
 
     bool empty() const { return points.empty(); }
     bool on(LaneOwner o, AutomationId l) const { return owner == o && lane == l; }
@@ -108,7 +111,7 @@ struct ViewState {
     /// Starting layout for the in-panel editor, which is only 380 px tall at 100% rack zoom.
     static ViewState compact() {
         ViewState v;
-        v.headerWidth = 168; // room for the transport, the tools and the song's grid and key icons
+        v.headerWidth = 168;        // room for the transport, the tools and the song's grid and key icons
         v.launcherPanelWidth = 160; // two scenes: the panel editor is small and the timeline needs room
         return v;
     }
@@ -154,13 +157,13 @@ struct EditorState {
     PitchAxis::State pitch{0, 0};
     double pitchViewHeight = 0; // how tall the driving editor's notes view is: the other centres on the same rows
     double trackScroll = 0;
-    TimeAxis::State curveTime{0, 0};                  // the curve pane's zoom and scroll, session only
-    uint64_t curveTimeFor = 0;                        // the ModulatorId `curveTime` belongs to
-    std::map<uint64_t, double> trackHeights;          // by TrackId value
-    std::map<uint64_t, double> laneHeights;           // by AutomationId value
-    std::set<uint64_t> foldedInputs;                  // the master's input strips folded in the mixer, session only
-    std::set<uint64_t> foldedMixerGroups; // groups whose tracks' strips are folded in the mixer, session only
-    std::set<uint64_t> foldedGroups;                  // by GroupId value
+    TimeAxis::State curveTime{0, 0};         // the curve pane's zoom and scroll, session only
+    uint64_t curveTimeFor = 0;               // the ModulatorId `curveTime` belongs to
+    std::map<uint64_t, double> trackHeights; // by TrackId value
+    std::map<uint64_t, double> laneHeights;  // by AutomationId value
+    std::set<uint64_t> foldedInputs;         // the master's input strips folded in the mixer, session only
+    std::set<uint64_t> foldedMixerGroups;    // groups whose tracks' strips are folded in the mixer, session only
+    std::set<uint64_t> foldedGroups;         // by GroupId value
     // The Master row showing its lanes, by TrackId value. Tracks open with openMix (§201); a track ID here comes from
     // a patch saved before, and moves to openMix the first time the rows are laid out.
     std::set<uint64_t> openAutomation;
@@ -196,8 +199,8 @@ struct EditorState {
     // folded; a device's section starts open when it has modulators; `deviceModsOpen` holds the ones set by hand.
     bool songModsOpen = false, trackModsOpen = false;
     bool songModsOpenNarrow = false, trackModsOpenNarrow = false; // the same in a narrow strip
-    std::map<uint64_t, bool> deviceModsOpen;  // saved with the patch, like `foldedDevices`
-    std::set<uint64_t> foldedDevices;         // cards folded to a rail, by DeviceId value (docs/DECISIONS.md §196)
+    std::map<uint64_t, bool> deviceModsOpen;                      // saved with the patch, like `foldedDevices`
+    std::set<uint64_t> foldedDevices; // cards folded to a rail, by DeviceId value (docs/DECISIONS.md §196)
     // What is selected in the strip, to copy, paste, duplicate or delete (docs/DECISIONS.md §163): cards (DeviceIds),
     // modulator rows (ModulatorIds) and whole sections (the strip's section keys).
     std::vector<uint64_t> stripDevices, stripModulators, stripSections;
@@ -205,8 +208,8 @@ struct EditorState {
     uint64_t selectedDevice = 0;   // DeviceId of the selected card (Delete removes it)
     uint64_t stripOpenedFor = 0;   // TrackId whose empty device strip was opened by hand
     uint64_t selectedPlayhead = 0; // PlayheadId shown on the Playheads card, the ruler and the lower pane
-    uint64_t curveModulator = 0; // the Curve modulator the lower pane shows. Session only.
-    TrackId curveOpenedOn; // the track selected when the curve pane opened
+    uint64_t curveModulator = 0;   // the Curve modulator the lower pane shows. Session only.
+    TrackId curveOpenedOn;         // the track selected when the curve pane opened
 
     /// Closes the curve pane when another track was selected since it opened: a curve belongs to the track you opened
     /// it on.
@@ -223,12 +226,12 @@ struct EditorState {
     SnapSetting& snapOf(Pane pane) { return pane == Pane::Top ? songSnap : snap; }
     Tick lastLength = kPpq / 4; // the Draw tool uses the length and velocity of the last note touched
     float lastVelocity = 0.8f;
-    uint8_t lastChannel = 1;  // ...and its channel
-    bool audition = true;     // play notes as they are drawn or moved
+    uint8_t lastChannel = 1;                 // ...and its channel
+    bool audition = true;                    // play notes as they are drawn or moved
     regions::QuantizeSettings audioQuantize; // what Q does to audio: its grid, strength and loudest-hits threshold
-    bool transformBox = true; // show the stretch frame around multi-note selections
-    bool noteBadges = true;   // chance, repeats and conditions drawn on notes
-    bool showSwing = true;    // swing ticks on moved notes and swung grid lines in the piano roll
+    bool transformBox = true;                // show the stretch frame around multi-note selections
+    bool noteBadges = true;                  // chance, repeats and conditions drawn on notes
+    bool showSwing = true;                   // swing ticks on moved notes and swung grid lines in the piano roll
     GhostSource ghosts = GhostSource::None;
     std::vector<ClipId> layered;   // clips opened together (EDITOR_UX §4.9), session only
     render::Options exportOptions; // the MIDI export dialog's last settings
@@ -247,6 +250,8 @@ struct EditorState {
     arrange::IdSet freshAudio;
     AutoSelection autoSelection;                // session only
     std::optional<autoEdits::Shape> stampShape; // armed: the next drag in a lane stamps this shape
+    bool lineTool = false;                      // the curve toolbox's Line: Draw makes straight lines
+    curveEdits::CurveShape copiedShape;         // the curve toolbox's Copy shape, for any curve; session only
     ArrangerRange range;                        // the arranger's time selection, session only
     // The drum hit whose curve the lower pane is zoomed onto (double-click its stem), session only. Esc goes back.
     ClipId curveFocusClip;

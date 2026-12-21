@@ -27,6 +27,7 @@
 #include "../widgets/Draw.hpp"
 #include "../widgets/InlineTextField.hpp"
 #include "Arranger.hpp"
+#include "ArrangerLanes.hpp"
 #include "AutomationEditor.hpp"
 
 #include <algorithm>
@@ -64,10 +65,10 @@ constexpr float kLevelBarH = 6;
 constexpr float kLevelHitH = 12;
 constexpr float kPanSize = 16;
 constexpr float kDbTextWidth = 44;
-constexpr float kMinFromWidth = 34;   // narrower than this, the words go rather than squeeze the name
-constexpr float kMixMinName = 26;  // a mix row's name, shortest
-constexpr float kMixMinLevel = 36; // a mix row's level, shortest before the pan goes
-constexpr float kWidthEdge = 4;    // the column's right edge: drag to widen it
+constexpr float kMinFromWidth = 34; // narrower than this, the words go rather than squeeze the name
+constexpr float kMixMinName = 26;   // a mix row's name, shortest
+constexpr float kMixMinLevel = 36;  // a mix row's level, shortest before the pan goes
+constexpr float kWidthEdge = 4;     // the column's right edge: drag to widen it
 constexpr float kMinHeaderWidth = 100, kMaxHeaderWidth = 400;
 constexpr float kMixIndent = 14; // a part's sends sit this much further in than the part
 constexpr float kMixArrow = 11;  // a mix fold's arrow, before its dots
@@ -761,8 +762,7 @@ std::unique_ptr<DragGesture> TrackHeaders::startGesture(Vec pos, int button, Mod
         return nullptr;
     if (hit.row < 0 || hit.part == Part::Fold || hit.part == Part::Arm || hit.part == Part::Mute ||
         hit.part == Part::Solo || hit.part == Part::Automation || hit.part == Part::Output ||
-        hit.part == Part::MixFold || hit.part == Part::MixMute || hit.part == Part::MixSolo ||
-        hit.part == Part::From)
+        hit.part == Part::MixFold || hit.part == Part::MixMute || hit.part == Part::MixSolo || hit.part == Part::From)
         return nullptr;
     const TrackRow& row = owner.rows[size_t(hit.row)];
     if (row.kind == TrackRow::Kind::Mix) {
@@ -774,10 +774,12 @@ std::unique_ptr<DragGesture> TrackHeaders::startGesture(Vec pos, int button, Mod
         auto inner = std::make_unique<MixGesture>(ctx, *this, row, hit.part == Part::MixPan, g.level.size.x, pos);
         return std::make_unique<ClickOrDrag>(std::move(inner), pos, [] {});
     }
-    if (row.isLane())
-        return hit.part == Part::Edge && row.kind == TrackRow::Kind::Lane
-                   ? std::make_unique<ResizeLaneGesture>(ctx, row.lane, pos.y)
-                   : nullptr;
+    if (row.isLane()) {
+        if (hit.part == Part::Edge && row.kind == TrackRow::Kind::Lane)
+            return std::make_unique<ResizeLaneGesture>(ctx, row.lane, pos.y);
+        // A click on a lane's name picks it for editing (click below): the corner's tools become the curve toolbox.
+        return nullptr;
+    }
     if (row.kind == TrackRow::Kind::Group) {
         const TrackGroup* g = ctx.module()->song().findGroup(row.group);
         if (!g || g->tracks.empty())
@@ -839,8 +841,8 @@ void TrackHeaders::click(Vec pos, int button, Modifiers mods) {
             rack::ui::Menu* menu = rack::createMenu();
             menu->addChild(rack::createMenuItem("Automate in the timeline", "",
                                                 [c, id] { trackActions::automateMix(*c, id, false); }));
-            menu->addChild(rack::createMenuItem("Tempo lane: draw tempo changes", "",
-                                                [c] { trackActions::automateTempo(*c); }));
+            menu->addChild(
+                rack::createMenuItem("Tempo lane: draw tempo changes", "", [c] { trackActions::automateTempo(*c); }));
             menu->addChild(rack::createMenuItem("Reset to 0 dB", "double-click", [c] {
                 TesseraModule* m = c->module();
                 if (m->song().master.volumeDb != 0)
@@ -874,8 +876,11 @@ void TrackHeaders::click(Vec pos, int button, Modifiers mods) {
     }
     if (row.kind == TrackRow::Kind::Lane) {
         LaneOwner laneOwner = LaneOwner::ofTrack(row.track);
+        owner.target = ArrangerView::Target::Automation;
+        AutomationEditor::editLane(ctx, laneOwner, row.lane);
         if (button == GLFW_MOUSE_BUTTON_RIGHT) {
-            AutomationEditor::appendLaneMenu(rack::createMenu(), ctx, laneOwner, row.lane);
+            AutomationEditor::appendLaneMenu(rack::createMenu(), ctx, laneOwner, row.lane,
+                                             owner.lanesView()->snapStep());
         } else if (button == GLFW_MOUSE_BUTTON_LEFT && hit.part == Part::LaneModulator) {
             deviceActions::showModulator(ctx, ModulatorId(hit.modulator));
         } else if (button == GLFW_MOUSE_BUTTON_LEFT && hit.part == Part::LaneMute) {
@@ -965,7 +970,8 @@ void TrackHeaders::click(Vec pos, int button, Modifiers mods) {
 void TrackHeaders::doubleClick(Vec pos, Modifiers mods) {
     Hit hit = hitTest(pos);
     if (hit.part == Part::WidthEdge) {
-        ctx.view().headerWidth = ctx.surface == Surface::Panel ? ViewState::compact().headerWidth : ViewState().headerWidth;
+        ctx.view().headerWidth =
+            ctx.surface == Surface::Panel ? ViewState::compact().headerWidth : ViewState().headerWidth;
         return;
     }
     if (hit.part == Part::MasterLevel) {
@@ -1078,8 +1084,8 @@ std::string TrackHeaders::tipFor(const Hit& hit) {
     if (hit.row >= 0 && hit.row < int(owner.rows.size()) &&
         owner.rows[size_t(hit.row)].kind == TrackRow::Kind::Master && hit.part == Part::Automation)
         return "The Master's lanes: Volume and Tempo. Right-click its level bar to add one";
-    if (hit.row >= 0 && hit.row < int(owner.rows.size()) && (hit.part == Part::MixFold ||
-                                                              owner.rows[size_t(hit.row)].kind == TrackRow::Kind::Mix))
+    if (hit.row >= 0 && hit.row < int(owner.rows.size()) &&
+        (hit.part == Part::MixFold || owner.rows[size_t(hit.row)].kind == TrackRow::Kind::Mix))
         return mixTip(owner.rows[size_t(hit.row)], hit.part);
     if (hit.row < 0 || hit.row >= int(owner.rows.size()) || owner.rows[size_t(hit.row)].kind != TrackRow::Kind::Track)
         return "";
@@ -1090,7 +1096,8 @@ std::string TrackHeaders::tipFor(const Hit& hit) {
     case Part::From: {
         std::optional<NVGcolor> color;
         bool listens = t->listen == ListenSource::TrackAfter || t->listen == ListenSource::TrackBefore;
-        return std::string(listens ? "Plays another track's notes besides its clips" : "Gets sound sent from other tracks") +
+        return std::string(listens ? "Plays another track's notes besides its clips"
+                                   : "Gets sound sent from other tracks") +
                ": " + fromWords(*t, color) + ". Click to change";
     }
     case Part::Arm:
@@ -1849,7 +1856,8 @@ void TrackHeaders::clickMix(const TrackRow& row, const Hit& hit, int button, Mod
         TrackHeaders* self = this;
         if (row.from.kind == SendFrom::Kind::Lane || row.from.kind == SendFrom::Kind::Input) {
             int index = hit.row;
-            menu->addChild(rack::createMenuItem("Rename…", "double-click", [self, index] { self->startMixRename(index); }));
+            menu->addChild(
+                rack::createMenuItem("Rename…", "double-click", [self, index] { self->startMixRename(index); }));
         }
         EditorContext* c = &ctx;
         TrackId track = row.track;
@@ -2046,8 +2054,8 @@ float TrackHeaders::mixLevel(const TrackRow& row) {
         return 0;
     TesseraModule* m = ctx.module();
     int index = m->soundIndex(from);
-    float source = send->preFader && row.from.whole() && index >= 0 ? m->audioPlayer().outLevel(index)
-                                                                    : partLevel(from, row.from);
+    float source =
+        send->preFader && row.from.whole() && index >= 0 ? m->audioPlayer().outLevel(index) : partLevel(from, row.from);
     return source * dbToGain(mixValue(row).volumeDb);
 }
 

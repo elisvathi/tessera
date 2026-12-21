@@ -27,6 +27,7 @@ class ClipLaneView;
 class TimeMapView;
 class CurveView;
 class ToolButton;
+class CurveToolbox;
 class LaneTabs;
 class AudioEditor;
 class AudioHeader;
@@ -57,6 +58,8 @@ class PianoRollView : public EditorPane, public NoteTarget {
     ClipSource source;
     /// The last click was in the automation lane, so editing keys act on its points rather than on notes.
     bool automationFocus = false;
+    /// One of the clip's lanes is being edited: the header's tools become the curve toolbox.
+    bool editingCurve();
     /// The last press was in the Curve modulator's pane.
     bool curvePaneFocus = false;
     /// Notes whose velocity tag stays visible: the ones a velocity drag is changing.
@@ -206,6 +209,7 @@ class PianoRollView : public EditorPane, public NoteTarget {
     ToolButton* lowerButton; // the lower lane's label, which picks what it shows: a note value, a curve, automation
     ToolButton* clipChip;    // "BASS · Verse · 8 bars ▾": the clip's menu (rename, length, loop, files)
     ToolSwitch tools;
+    CurveToolbox* curveTools; // in place of the note tools while a clip lane is edited
     ToolButton* snapButton;
     ToolButton* keyButton; // the key, with its highlight, snap and fold switches under the picker
     ToolButton* kitButton; // drum tracks, where the key button is: kit presets and lanes

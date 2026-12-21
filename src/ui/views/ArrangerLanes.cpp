@@ -20,8 +20,8 @@
 #include "../widgets/CachedLayer.hpp"
 #include "../widgets/Draw.hpp"
 #include "Arranger.hpp"
-#include "SlotDraw.hpp"
 #include "AudioClipDraw.hpp"
+#include "SlotDraw.hpp"
 #include "TimelineDraw.hpp"
 
 #include <cmath>
@@ -349,7 +349,8 @@ ArrangerLanes::Hit ArrangerLanes::hitTest(Vec pos) {
             if (clip && clip->audio && h - (bodyTop - top) >= theme::metrics::kAudioHandleMinBody &&
                 x1 - x0 >= theme::metrics::kAudioHandleMinWidth && pos.y >= bodyTop &&
                 pos.y < bodyTop + theme::metrics::kAudioHandleTopZone) {
-                double perClipTick = songTicksPerClipTick(*clip->audio, ctx.module()->tempo() > 0 ? ctx.module()->tempo() : 120);
+                double perClipTick =
+                    songTicksPerClipTick(*clip->audio, ctx.module()->tempo() > 0 ? ctx.module()->tempo() : 120);
                 float xIn = float(time().tickToX(double(p.clip.position) + double(p.clip.fadeIn.length) * perClipTick));
                 float xOut = float(time().tickToX(shownEnd(p.clip) - double(p.clip.fadeOut.length) * perClipTick));
                 float reachHandle = theme::metrics::kAudioHandleHit / 2;
@@ -680,6 +681,7 @@ std::unique_ptr<DragGesture> ArrangerLanes::startGesture(Vec pos, int button, Mo
     std::optional<LaneFrame> frame = laneFrame(row);
     if (frame && !ctx.state().rangeTool) {
         owner.target = ArrangerView::Target::Automation;
+        AutomationEditor::editLane(ctx, frame->owner, frame->lane);
         return automation.startGesture(*frame, pos, button, mods);
     }
     Hit hit = hitTest(pos);
@@ -1584,7 +1586,8 @@ void ArrangerLanes::drawAudioBody(NVGcontext* vg, const Clip& clip, const Arrang
             return false;
         if (clip.loopMode == LoopMode::Loop && clip.loopEnd > clip.loopStart) {
             if (u >= double(clip.loopEnd))
-                u = double(clip.loopStart) + std::fmod(u - double(clip.loopStart), double(clip.loopEnd - clip.loopStart));
+                u = double(clip.loopStart) +
+                    std::fmod(u - double(clip.loopStart), double(clip.loopEnd - clip.loopStart));
         } else if (u >= double(clip.length)) {
             return false;
         }

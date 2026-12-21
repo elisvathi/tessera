@@ -131,7 +131,7 @@ bool EditorHost::handleKey(const rack::widget::Widget::KeyBaseEvent& e) {
     bool mixerShown = ctx.module() && ctx.module()->makesSound() && ctx.state().mixerOpen;
     Scope scope = ctx.state().focus == Pane::Top && arrangerPane()  ? Scope::TopPane
                   : ctx.state().focus == Pane::Detail && mixerShown ? Scope::Everywhere
-                                                                   : Scope::DetailPane;
+                                                                    : Scope::DetailPane;
     std::optional<Action> action = findAction({e.key, e.keyName, mods}, scope);
     if (!action)
         return false;
@@ -352,9 +352,11 @@ void EditorHost::runAction(Action action) {
     }
     case Action::ToolPointer:
         state.tool = Tool::Pointer;
+        state.lineTool = false;
         return;
     case Action::ToolDraw:
         state.tool = Tool::Draw;
+        state.lineTool = false;
         return;
     case Action::ToolPaint:
         state.tool = Tool::Paint;
@@ -463,8 +465,8 @@ void EditorHost::runAction(Action action) {
         return;
     case Action::Close:
         // First Esc cancels a drag, then leaves a hit's zoomed curve, then step input or keyboard play, then disarms
-        // a shape stamp, then clears the selections (notes, clips, range, points); after that the surface decides
-        // (the overlay closes).
+        // a shape stamp, then lets go of a lane's picked points, then clears the selections (notes, clips, range)
+        // and leaves the curve toolbox; after that the surface decides (the overlay closes).
         if (ctx.dragging)
             ctx.dragging->cancelGesture();
         else if (state.curveFocusNote.valid()) {
@@ -484,8 +486,12 @@ void EditorHost::runAction(Action action) {
             keyboard.releaseAll(ctx);
         } else if (state.stampShape) {
             state.stampShape.reset();
+        } else if (!state.autoSelection.empty() || !state.autoSelection.part.empty()) {
+            // Lets go of the picked points and part; the lane stays edited, with the curve toolbox.
+            state.autoSelection.points.clear();
+            state.autoSelection.part = curveEdits::Part();
         } else if (!state.selection.empty() || !state.clipSelection.empty() || !state.range.empty() ||
-                   !state.autoSelection.empty()) {
+                   state.autoSelection.lane.valid()) {
             state.selection = NoteSelection{};
             state.clipSelection.clear();
             state.range = ArrangerRange{};

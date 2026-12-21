@@ -31,6 +31,9 @@ float textWidth(NVGcontext* vg, const TextStyle& style, const std::string& s);
 std::string ellipsize(NVGcontext* vg, const TextStyle& style, const std::string& s, float maxWidth);
 
 void roundedRect(NVGcontext* vg, rack::math::Rect r, float radius, NVGcolor fill);
+/// Draws a line icon drawn on a 20 x 20 grid, scaled into `r`. `paths` is SVG path data (M L H V C Q T Z, and h v
+/// relative), several paths split by '|', plus "O x y r" for a filled dot. The curve toolbox's icons use it.
+void linePaths(NVGcontext* vg, const char* paths, rack::math::Rect r, NVGcolor color);
 void roundedRectStroke(NVGcontext* vg, rack::math::Rect r, float radius, NVGcolor stroke, float width);
 
 /// Samples a span from x0 to x1 for drawing a curve: calls plot(x, first) at its start, every `step` px, and its

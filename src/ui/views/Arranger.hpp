@@ -14,6 +14,7 @@ namespace tessera {
 class CachedLayer;
 class ArrangerLanes;
 class ToolButton;
+class CurveToolbox;
 class LauncherPanel;
 
 /// The top pane, the song (EDITOR_UX §6): track headers, the clips (LauncherPanel) and the timeline (ruler and one
@@ -57,6 +58,8 @@ class ArrangerView : public EditorPane {
     /// in the headers.
     enum class Target { Clips, Tracks, Automation, Range };
     Target target = Target::Tracks;
+    /// A track lane is being edited (a press in it or on its name): the corner shows the curve toolbox.
+    bool editingCurve() const;
 
     /// Room the in-panel editor keeps at the corner's left for its transport buttons.
     float cornerInset = 0;
@@ -86,6 +89,7 @@ class ArrangerView : public EditorPane {
 
     TrackHeaders* headers;
     ToolSwitch toolSwitch;
+    CurveToolbox* curveTools;   // in place of the corner's tools while a lane is edited
     ToolButton* quantizeButton; // "Launch 1 bar": launch quantize, and recording the clips into the timeline
     ToolButton* stopAllButton;
     // The corner's second row: the song pane's own grid, and the song's key.

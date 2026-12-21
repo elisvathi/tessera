@@ -73,6 +73,7 @@ class ToolButton : public rack::widget::OpaqueWidget {
         std::function<NVGcolor()> swatch;  // a colour square before the text (a clip chip's track colour)
         bool caretBelow = false;           // the chevron sits under the text: for narrow columns
         bool leftAligned = false;          // caret buttons: text from the left edge rather than centred
+        const char* paths = nullptr;       // a line icon drawn on a 20 x 20 grid (draw::linePaths), instead of `icon`
     };
 
     explicit ToolButton(Options options);
