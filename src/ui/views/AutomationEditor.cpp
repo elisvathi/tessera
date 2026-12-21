@@ -951,7 +951,7 @@ void AutomationEditor::appendRecordingItems(rack::ui::Menu* menu, EditorContext&
                     l.source = AutoSource::Cv;
                 })));
         }));
-        learnItem("Learn: move a MIDI control or touch a knob");
+        learnItem("Learn what to record: move a MIDI control or touch a knob");
         if (!lane.midi.valid() && lane.source == AutoSource::Cv) {
             int channel = lane.recInput >= 0 ? lane.recInput : lane.outputIndex;
             menu->addChild(rack::createSubmenuItem(
@@ -1071,8 +1071,8 @@ void AutomationEditor::appendLaneMenu(rack::ui::Menu* menu, EditorContext& ctx, 
                     })));
         }));
         menu->addChild(rack::createCheckMenuItem(
-            "Bipolar (rests in the middle)", "", [b = lane->bipolar] { return b; },
-            edit("Toggle bipolar", [](AutomationEnvelope& l) { l.bipolar = !l.bipolar; })));
+            "Rests in the middle", "", [b = lane->bipolar] { return b; },
+            edit("Toggle rests in the middle", [](AutomationEnvelope& l) { l.bipolar = !l.bipolar; })));
         menu->addChild(
             rack::createSubmenuItem("Slew", lane->slewMs > 0 ? std::to_string(int(lane->slewMs)) + " ms" : "Off",
                                     [edit, lane](rack::ui::Menu* sub) {
@@ -1108,9 +1108,13 @@ void AutomationEditor::appendLaneMenu(rack::ui::Menu* menu, EditorContext& ctx, 
 
     menu->addChild(new rack::ui::MenuSeparator);
     menu->addChild(rack::createMenuLabel("Points (the selected ones, or all)"));
+    // A lane with only modulators has no points for these to change.
+    bool noPoints = lane->points.empty();
     auto function = [&](const char* name, std::function<Points(const Points&, const Selection&)> f) {
-        menu->addChild(rack::createMenuItem(
-            name, "", edit(name, [f, targets](AutomationEnvelope& l) { l.points = f(l.points, targets(l)); })));
+        auto* item = rack::createMenuItem(
+            name, "", edit(name, [f, targets](AutomationEnvelope& l) { l.points = f(l.points, targets(l)); }));
+        item->disabled = noPoints;
+        menu->addChild(item);
     };
     function("Simplify (fewer points, same shape)", [](const Points& p, const Selection&) { return autoEdits::thin(p, 0.01f); });
     function("Quantize times to the beat",

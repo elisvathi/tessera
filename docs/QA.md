@@ -1010,6 +1010,9 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 - [ ] A modulator that also moves a device setting: Delete lane keeps it and its device move.
 - [ ] Click Chords' "~ LFO" lane chip, then open Lead's devices: Lead's strip shows only its own modulators, not
       the LFO. Back on Chords, the LFO's settings are open again.
+- [ ] An LFO lane's menu: Simplify, Quantize, Invert, Reverse, Randomize and Clear are greyed out; Stamp a shape is
+      not. Draw a point: they work. The menu says Rests in the middle and Learn what to record.
+- [ ] + in the SONG section: each modulator has a short plain description; typing "sine" finds LFO.
 - [ ] All 8 AUTO channels used: Modulator says "All 8 AUTO channels have a lane"; 8 track modulators: it says the
       track is full. The Master's add-lane menu has no Modulator item.
 

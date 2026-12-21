@@ -88,11 +88,11 @@ Right-click the lane header.
 | **Name** | The name shown in the header and on the Auto Out. |
 | **Output** | The AUTO channel, 1 to 8. The lane's modulators move with it. |
 | **Voltage range** | 0 to 10 V, ±5 V, 0 to 5 V, ±10 V and more. |
-| **Bipolar** | The lane rests in the middle instead of at the bottom. |
+| **Rests in the middle** | With no points, the lane rests in the middle instead of at the bottom. This is not the **Bipolar** setting of a modulator on the lane. |
 | **Slew** | Smooths jumps, from Off to 100 ms. |
 | **Mute** | The lane stops sending. |
-| **Records from**, **Learn**, **AUTO REC channel**, **Record mode**, **Don't record this lane** | See [Recording automation](#recording-automation). |
-| **Simplify (fewer points, same shape)**, **Quantize times to the beat**, **Invert**, **Reverse**, **Randomize (±10%)**, **Clear** | Act on the selected points, or all of them. Simplify removes points that barely change the line (a recorded lane often has hundreds), so it is easier to edit and the line looks the same. |
+| **Records from**, **Learn what to record**, **AUTO REC channel**, **Record mode**, **Don't record this lane** | See [Recording automation](#recording-automation). |
+| **Simplify (fewer points, same shape)**, **Quantize times to the beat**, **Invert**, **Reverse**, **Randomize (±10%)**, **Clear** | Act on the selected points, or all of them. Greyed out while the lane has no points. Simplify removes points that barely change the line (a recorded lane often has hundreds), so it is easier to edit and the line looks the same. |
 | **Stamp a shape** | Pick a shape: Sine, Triangle, Saw up, Saw down, Square, Random steps, Smooth random, Exp rise or Exp fall. Then drag across the lane: one cycle per grid step, and dragging up or down sets the depth. |
 | **Modulators on this lane**: each modulator, **Convert to points**, **Add a modulator** | See [A lane moved by a modulator](#a-lane-moved-by-a-modulator). |
 | **Map a knob: touch it in the rack** (**Map another knob** once it has one) | See below. |
@@ -105,7 +105,7 @@ knob: touch it in the rack**. It makes a lane, and the knob you touch is mapped 
 records. To map a knob to a lane you already have:
 
 1. In the lane menu, choose **Map a knob: touch it in the rack** (**Map another knob** for a second one), or
-   **Learn: move a MIDI control or touch a knob**, which also makes the knob what the lane records.
+   **Learn what to record: move a MIDI control or touch a knob**, which also makes the knob what the lane records.
 2. The editor shrinks to a banner. Click the banner to cancel.
 3. Turn or click the knob you want, for example a filter's cutoff. The editor comes back.
 4. The lane header now names the knob ("→ VCF · Cutoff"). The knob shows a small mark in the track's colour.
@@ -210,7 +210,7 @@ What a lane records from (lane menu, **Records from**):
 - **AUTO REC input**: a channel of the **AUTO** input on the Roll panel. **AUTO REC channel** picks which one
   (at first, the lane's own AUTO channel), so one mono cable is enough.
 
-**Learn: move a MIDI control or touch a knob** waits for the first thing you move and makes it the source.
+**Learn what to record: move a MIDI control or touch a knob** waits for the first thing you move and makes it the source.
 
 For knobs and AUTO REC, a **Record mode**:
 

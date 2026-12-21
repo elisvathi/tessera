@@ -560,6 +560,18 @@ TEST_CASE("the device browser finds devices by name and by what they do") {
     }
     for (int t = 0; t < kModulatorTypeCount; t++)
         CHECK(std::string(devices::modulatorInfo(ModulatorType(t)).description).size() > 0);
+    auto foundModulators = [](const std::string& query) {
+        std::vector<std::string> names;
+        for (int t = 0; t < kModulatorTypeCount; t++) {
+            const devices::TypeInfo& info = devices::modulatorInfo(ModulatorType(t));
+            if (searchMatches(info.name, info.description, info.keywords, query))
+                names.push_back(info.name);
+        }
+        return names;
+    };
+    // The short descriptions dropped these words, so the keywords keep them findable.
+    CHECK(foundModulators("sine") == std::vector<std::string>{"LFO"});
+    CHECK(foundModulators("build") == std::vector<std::string>{"Ramp"});
 }
 
 TEST_CASE("a new song forgets the old one's selections and per-track views, and keeps the preferences") {

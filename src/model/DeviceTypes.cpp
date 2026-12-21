@@ -217,15 +217,14 @@ std::vector<TypeInfo> buildModulators() {
         info.description = description;
         info.keywords = keywords;
     };
-    about(ModulatorType::Lfo, "Motion", "a wave that keeps moving: sine, saw, square…", "oscillator wobble sweep");
-    about(ModulatorType::Steps, "Motion", "a pattern of values you draw", "sequence step pattern");
-    about(ModulatorType::Curve, "Motion", "a shape you draw, of any length; a part of it plays and repeats",
-          "draw shape curve lfo");
-    about(ModulatorType::Random, "Motion", "a new random value at a steady rate", "noise sample hold chaos");
-    about(ModulatorType::Ramp, "Motion", "rises or falls over several bars: builds, fades", "build riser fade");
-    about(ModulatorType::Envelope, "Notes", "rises and falls with each note", "adsr attack decay");
-    about(ModulatorType::Note, "Notes", "follows the last note's velocity, pitch…", "key track velocity follow");
-    about(ModulatorType::Macro, "Hand", "one knob that turns many", "control knob master");
+    about(ModulatorType::Lfo, "Motion", "a repeating wave", "oscillator wobble sweep sine saw square triangle");
+    about(ModulatorType::Steps, "Motion", "a row of values, one per step", "sequence step pattern");
+    about(ModulatorType::Curve, "Motion", "a drawn curve; a marked part repeats", "draw shape curve lfo segment");
+    about(ModulatorType::Random, "Motion", "a new random value at a set rate", "noise sample hold chaos");
+    about(ModulatorType::Ramp, "Motion", "a rise or a fall over a set number of bars", "build riser fade");
+    about(ModulatorType::Envelope, "Notes", "a rise and fall started by each note", "adsr attack decay");
+    about(ModulatorType::Note, "Notes", "a value of the last note played", "key track velocity pitch follow");
+    about(ModulatorType::Macro, "Hand", "one value that moves several settings", "control knob master");
     return t;
 }
 

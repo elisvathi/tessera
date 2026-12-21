@@ -3673,6 +3673,11 @@ modulator set doesn't grow (no new kinds, panes or modules).
   moves (`freeLaneOutput`), so routes kept from before this change, sent to an AUTO channel with no lane, don't
   land on a new lane unless every other channel is taken. Nothing is cleaned up on load.
 - **Not now**: clip lanes with their own modulators; scenes that capture knob positions.
+- **After a UX check (21 Dec)**: the lane menu's **Bipolar** is now **Rests in the middle**, so it is not mistaken for
+  a modulator's Bipolar on the same lane. **Learn** became **Learn what to record**, so it reads apart from **Map a
+  knob**, which also says "touch". The point tools grey out on a lane with no points. The device strip shows an
+  open modulator's settings only on its own track or clip. The modulator browser's descriptions now say what each
+  modulator is, in the manual's words, not how it feels.
 
 ## 212. Note curves: more curves inside each note, sent per voice (20 Dec, issue #24)
 
