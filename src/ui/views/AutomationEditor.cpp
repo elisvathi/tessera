@@ -1425,7 +1425,15 @@ void AutomationEditor::draw(NVGcontext* vg, const LaneFrame& f) {
         lo = volts;
     }
     if (r.size.y >= 30) {
+        // A backing keeps the scale readable where the line or a modulator's wave runs through it.
+        float textH = theme::metrics::kTextRuler + 2;
+        auto backing = [&](float y, const std::string& s) {
+            draw::roundedRect(vg, Rect(r.pos.x + 1, y, draw::textWidth(vg, scale, s) + 4, textH), 2,
+                              nvgTransRGBAf(c.bg0, 0.85f));
+        };
+        backing(r.pos.y + 1, hi);
         draw::text(vg, scale, r.pos.x + 3, r.pos.y + 2, hi);
+        backing(r.pos.y + r.size.y - 1 - textH, lo);
         scale.align = NVG_ALIGN_LEFT | NVG_ALIGN_BOTTOM;
         draw::text(vg, scale, r.pos.x + 3, r.pos.y + r.size.y - 2, lo);
     }

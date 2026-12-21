@@ -109,7 +109,8 @@ they all bend together, by the same amount (or the same number of key steps). Dr
 bend points; drag a picked point to move them all; **Delete** deletes picked points.
 
 Pick another lane (such as Velocity) to move notes with the mouse again. The lower lane itself also edits the curves:
-click near a curve to add a point, drag points, double-click a point to delete it.
+click near a curve to add a point, drag points, double-click a point to delete it. While no note has a curve drawn
+yet, the lane says "Drag from a note's line to draw its curve".
 
 When you change a note's length or start, its bend stays at the same beat.
 

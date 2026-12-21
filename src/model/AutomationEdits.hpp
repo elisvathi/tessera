@@ -110,6 +110,9 @@ Points simplify(const Points& samples, float tolerance);
 Points replaceRange(const Points& points, Tick from, Tick to, const Points& drawn);
 /// Drops points that the curve would almost pass through anyway (lane menu "Thin").
 Points thin(const Points& points, float tolerance);
+/// The fewest points, each with a straight, bent or S-shaped segment, that stay within `tolerance` of `samples` (read
+/// as straight lines between them). Convert to points uses it, so a sine needs about two points a cycle, not eight.
+Points fitCurves(const Points& samples, float tolerance);
 Points quantizeTimes(const Points& points, const Selection& selected, Tick grid);
 /// Flips values around the middle.
 Points invert(const Points& points, const Selection& selected);

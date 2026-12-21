@@ -985,8 +985,8 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 ## Modulators on automation lanes, 20 Dec (docs/DECISIONS.md §211)
 
 - [ ] Demo song, Chords: + Add automation lane → Modulator → LFO. A lane called LFO appears on the next free AUTO
-      channel and the device strip opens on the LFO's settings; nothing asks for a knob. Auto Out shows "~ LFO" under
-      the lane's name with a moving bar while playing. One Ctrl+Z removes both the lane and the LFO.
+      channel and the device strip opens on the LFO's settings; nothing asks for a knob. Auto Out shows "LFO" with a
+      moving bar while playing, and no "~ LFO" line (rename the lane to Wobble: "~ LFO" shows under it). One Ctrl+Z removes both the lane and the LFO.
 - [ ] Its lane menu says Map a knob: touch it in the rack (Map another knob once one is mapped). Touch a VCF's
       cutoff: the knob gets the mapping mark, the lane keeps the name LFO, and the header shows "→ VCF · Cutoff".
       Play: the knob sweeps its whole range, once a bar.
@@ -1012,6 +1012,10 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
       the LFO. Back on Chords, the LFO's settings are open again.
 - [ ] An LFO lane's menu: Simplify, Quantize, Invert, Reverse, Randomize and Clear are greyed out; Stamp a shape is
       not. Draw a point: they work. The menu says Rests in the middle and Learn what to record.
+- [ ] Convert to points on a sine LFO lane: about two points a cycle, and the lane plays as before. The "10 V" and
+      "0 V" labels stay readable over the wave.
+- [ ] Lead's lower lane → Timbre (or a new note curve) with nothing drawn: the lane says "Drag from a note's line to
+      draw its curve"; draw in one note and the line goes.
 - [ ] + in the SONG section: each modulator has a short plain description; typing "sine" finds LFO.
 - [ ] All 8 AUTO channels used: Modulator says "All 8 AUTO channels have a lane"; 8 track modulators: it says the
       track is full. The Master's add-lane menu has no Modulator item.

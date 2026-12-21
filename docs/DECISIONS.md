@@ -3677,7 +3677,11 @@ modulator set doesn't grow (no new kinds, panes or modules).
   a modulator's Bipolar on the same lane. **Learn** became **Learn what to record**, so it reads apart from **Map a
   knob**, which also says "touch". The point tools grey out on a lane with no points. The device strip shows an
   open modulator's settings only on its own track or clip. The modulator browser's descriptions now say what each
-  modulator is, in the manual's words, not how it feels.
+  modulator is, in the manual's words, not how it feels. **Convert to points** fits curved segments
+  (`autoEdits::fitCurves`: plain, bent or S-shaped, within 1%, cut at each peak first), so a sine takes about two
+  points a cycle, not eight. The lane's volt labels get a backing so a wave can't hide them. Auto Out leaves out the
+  "~ LFO" line on a lane named after its only modulator. An in-note curve lane with nothing drawn yet says "Drag
+  from a note's line to draw its curve", as an empty automation lane says how to add a point.
 
 ## 212. Note curves: more curves inside each note, sent per voice (20 Dec, issue #24)
 

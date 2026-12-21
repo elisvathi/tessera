@@ -146,6 +146,35 @@ TEST_CASE("simplify keeps corners and drops points on a line") {
     CHECK(thin(samples, 0.01f).size() == 3);
 }
 
+TEST_CASE("fitCurves follows a sine with about two curved points a cycle, and keeps corners and steps") {
+    const double pi = 3.14159265358979;
+    Points sine;
+    for (int i = 0; i <= 400; i++) // four cycles, 100 samples each
+        sine.push_back(pt(i * 10, float(0.5 - 0.5 * std::cos(2 * pi * i / 100.0))));
+    Points fit = fitCurves(sine, 0.01f);
+    CHECK(fit.size() >= 9);
+    CHECK(fit.size() <= 12);
+    CHECK(simplify(sine, 0.01f).size() > 2 * fit.size());
+    AutomationEnvelope lane;
+    lane.points = fit;
+    for (const AutoPoint& s : sine)
+        CHECK(std::fabs(evaluate(lane, double(s.t)) - s.value) <= 0.012f);
+
+    Points triangle;
+    for (int i = 0; i <= 100; i++)
+        triangle.push_back(pt(i * 10, i <= 50 ? i / 50.f : (100 - i) / 50.f));
+    Points corner = fitCurves(triangle, 0.01f);
+    REQUIRE(corner.size() == 3);
+    CHECK(corner[1].t == 500);
+    CHECK(corner[0].curve == CurveType::Linear);
+
+    // A square wave: held values with jumps, as Convert to points samples them.
+    Points square = {pt(0, 0), pt(490, 0), pt(500, 1), pt(990, 1), pt(1000, 0)};
+    lane.points = fitCurves(square, 0.01f);
+    for (const AutoPoint& s : square)
+        CHECK(std::fabs(evaluate(lane, double(s.t)) - s.value) <= 0.012f);
+}
+
 TEST_CASE("replaceRange, quantize, invert, reverse, randomize") {
     Points p = {pt(0, 0), pt(100, 0.5f), pt(200, 1), pt(300, 0.2f)};
     Points r = replaceRange(p, 50, 250, {pt(60, 0.9f)});

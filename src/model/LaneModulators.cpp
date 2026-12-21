@@ -196,7 +196,7 @@ CommandPtr convertToPoints(const Song& song, TrackId track, AutomationId laneId,
         p.value = value;
         next.points.push_back(p);
     }
-    next.points = autoEdits::thin(next.points, 0.01f);
+    next.points = autoEdits::fitCurves(next.points, 0.01f);
 
     auto all = std::make_unique<CompoundCommand>("Convert to points");
     Song work = song;

@@ -152,7 +152,8 @@ In the lane menu, under **Modulators on this lane**:
 - Each modulator by name: **Open its settings**, and **Delete modulator**. A modulator that also moves something else
   offers **Take it off this lane** instead, which keeps it for the rest.
 - **Convert to points**: puts what the modulators play into the lane's own points, from the song's start to its end
-  (at least 16 bars), and deletes them, in one undo step. Then edit the points like any drawn lane. A modulator that
+  (at least 16 bars), and deletes them, in one undo step. Its points use curved segments, so a sine wave takes
+  about two points a cycle. Then edit the points like any drawn lane. A modulator that
   doesn't follow the song (a free LFO set in Hz, or one that starts again with each note) can't be converted and
   stays.
 - **Add a modulator**: another one on the same lane, added onto it.

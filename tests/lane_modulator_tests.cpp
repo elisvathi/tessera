@@ -86,7 +86,9 @@ TEST_CASE("lane modulators: Convert to points bakes the movement into the lane a
     Modulator* lfo = findModulator(song, added);
     lfo->params[size_t(mods::knob::kShape)] = 0; // the first shape, a sine
     Tick bar = ticksPerBar(song.timeSig);
-    std::vector<Tick> ticks = {0, bar / 4, bar / 2, bar * 3 / 4};
+    std::vector<Tick> ticks;
+    for (Tick t = 0; t < 4 * bar; t += bar / 16)
+        ticks.push_back(t);
     std::vector<float> before = render::modulationAt(song, track, 2, ticks);
 
     CommandPtr convert = convertToPoints(song, track, laneId, 4 * bar);
@@ -96,7 +98,9 @@ TEST_CASE("lane modulators: Convert to points bakes the movement into the lane a
     CHECK(song.tracks[0].modulators.empty());
     const AutomationEnvelope* lane = findLane(song, LaneOwner::ofTrack(track), laneId);
     REQUIRE(lane);
-    CHECK(lane->points.size() > 8);
+    // Curved segments: about two points a cycle (the LFO makes one a bar), not a bead every few steps.
+    CHECK(lane->points.size() >= 8);
+    CHECK(lane->points.size() <= 12);
     // The lane alone now plays what the lane and its LFO played together.
     for (size_t i = 0; i < ticks.size(); i++)
         CHECK(evaluate(*lane, double(ticks[i])) == doctest::Approx(before[i]).epsilon(0.02));

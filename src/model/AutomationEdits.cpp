@@ -311,6 +311,110 @@ Points thin(const Points& points, float tolerance) {
     return out;
 }
 
+namespace {
+
+/// How one segment from `samples[i]` to `samples[j]` is shaped, when some shape passes near every sample between.
+struct SegmentFit {
+    bool ok = false;
+    CurveType curve = CurveType::Linear;
+    float tension = 0;
+};
+
+/// Tries a plain line first, then bent lines and S-curves, and returns the first that stays within `tolerance`.
+SegmentFit fitSegment(const Points& samples, size_t i, size_t j, float tolerance) {
+    // Fine steps near 0: a half sine fits an S-curve only near tension -0.125.
+    static const float kTensions[] = {0,    -0.05f, 0.05f, -0.1f, 0.1f, -0.125f, -0.15f, 0.15f,  -0.2f,
+                                      0.2f, -0.3f,  0.3f,  -0.4f, 0.4f, -0.5f,   0.5f,   -0.75f, 0.75f};
+    const AutoPoint& a = samples[i];
+    const AutoPoint& b = samples[j];
+    double span = double(b.t - a.t);
+    double rise = double(b.value) - double(a.value);
+    for (CurveType curve : {CurveType::Linear, CurveType::SCurve})
+        for (float tension : kTensions) {
+            bool ok = true;
+            for (size_t k = i + 1; k < j && ok; k++) {
+                double x = span > 0 ? double(samples[k].t - a.t) / span : 1;
+                double v = double(a.value) + rise * curveShape(curve, tension, x);
+                ok = std::fabs(v - double(samples[k].value)) <= double(tolerance);
+            }
+            if (ok)
+                return {true, curve, tension};
+        }
+    return {};
+}
+
+/// Appends points for samples `from` up to (not including) `to`, each segment as long as a shape still fits.
+void fitRun(const Points& samples, size_t from, size_t to, float tolerance, Points& out) {
+    size_t i = from;
+    while (i < to) {
+        // The rest of the run first: a whole half sine fits an S-curve even where a part of it doesn't.
+        if (SegmentFit whole = fitSegment(samples, i, to, tolerance); whole.ok) {
+            AutoPoint p = samples[i];
+            p.curve = whole.curve;
+            p.tension = whole.tension;
+            out.push_back(p);
+            return;
+        }
+        // Else grow the segment by doubling, then narrow down to the farthest end that still fits.
+        size_t good = i + 1, bad = to;
+        SegmentFit goodFit{true, CurveType::Linear, 0};
+        for (size_t len = 2; i + len < to; len *= 2) {
+            SegmentFit f = fitSegment(samples, i, i + len, tolerance);
+            if (!f.ok) {
+                bad = i + len;
+                break;
+            }
+            good = i + len;
+            goodFit = f;
+        }
+        while (bad - good > 1) {
+            size_t mid = good + (bad - good) / 2;
+            SegmentFit f = fitSegment(samples, i, mid, tolerance);
+            if (f.ok) {
+                good = mid;
+                goodFit = f;
+            } else {
+                bad = mid;
+            }
+        }
+        AutoPoint p = samples[i];
+        p.curve = goodFit.curve;
+        p.tension = goodFit.tension;
+        out.push_back(p);
+        i = good;
+    }
+}
+
+} // namespace
+
+Points fitCurves(const Points& samples, float tolerance) {
+    if (samples.size() < 3)
+        return samples;
+    // Each rise or fall gets its own segments, so they start and end on the peaks: a half sine between two peaks
+    // fits one S-curve, a part of one doesn't.
+    Points out;
+    size_t start = 0, peak = 0;
+    int direction = 0;
+    for (size_t k = 0; k + 1 < samples.size(); k++) {
+        float step = samples[k + 1].value - samples[k].value;
+        int sign = step > 1e-6f ? 1 : step < -1e-6f ? -1 : 0;
+        if (sign == 0)
+            continue;
+        if (direction != 0 && sign != direction && peak > start) {
+            fitRun(samples, start, peak, tolerance, out);
+            start = peak;
+        }
+        direction = sign;
+        peak = k + 1;
+    }
+    fitRun(samples, start, samples.size() - 1, tolerance, out);
+    AutoPoint end = samples.back();
+    end.curve = CurveType::Linear;
+    end.tension = 0;
+    out.push_back(end);
+    return out;
+}
+
 Points quantizeTimes(const Points& points, const Selection& selected, Tick grid) {
     if (grid <= 0)
         return points;

@@ -9,6 +9,7 @@
 #include "PianoRoll.hpp"
 #include "TimelineDraw.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 namespace tessera {
@@ -424,6 +425,17 @@ void ExpressionLane::drawView(const DrawArgs& args) {
             nvgStrokeWidth(vg, 1);
             nvgStroke(vg);
         }
+    }
+
+    // A curve no note has drawn yet is a flat line at the edge; say how to start, as an empty automation lane does.
+    bool drawnAny = std::any_of(owner.notes().begin(), owner.notes().end(),
+                                [&](const Note& n) { return !expr::points(n, curve).empty(); });
+    if (!focus.valid() && !drawnAny && box.size.y >= 40) {
+        draw::TextStyle hint{theme::fonts::ui(), theme::metrics::kTextRuler, c.text2,
+                             NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE};
+        // Above the middle, clear of Pitch's no-bend line.
+        draw::text(vg, hint, box.size.x / 2, top() + (box.size.y - top()) * 0.35f,
+                   "Drag from a note's line to draw its curve");
     }
 
     if (curve == expr::Curve::Pitch) {

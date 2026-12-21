@@ -109,6 +109,9 @@ class LaneScreen : public rack::widget::Widget {
             if (!row.used && !mods.empty())
                 row = {mods.substr(2), t->color, 0, 10, true};
             row.driver = drawn && !mods.empty() ? "drawn + " + mods : drawn ? "drawn" : mods;
+            // A lane named after its only modulator ("LFO") would say it twice.
+            if (!drawn && mods == "~ " + row.name)
+                row.driver.clear();
         }
         return rows;
     }
