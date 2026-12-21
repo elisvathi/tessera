@@ -1138,6 +1138,10 @@ void DeviceStrip::layoutParts() {
     ChainOwner owner = deviceActions::shownChain(ctx);
     const Clip* clip = deviceActions::shownNoteClip(ctx);
     const Clip* ownClip = owner.isClip() ? song.findClip(owner.clip) : nullptr;
+    // A modulator opened on another track (a lane chip opens one) stays open for when that track is shown again.
+    if (openMod && ((openPlace.level == ModLevel::Track && openPlace.track != t->id) ||
+                    (openPlace.level == ModLevel::Clip && (!ownClip || openPlace.clip != ownClip->id))))
+        openMod = nullptr;
     float lx = kPad, ltop = kPad, lh = h - 2 * kPad;
     auto settingsAfter = [&](ModLevel level) {
         if (!openMod || openPlace.level != level)

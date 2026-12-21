@@ -1008,6 +1008,8 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 - [ ] Lane menu → Output → AUTO channel 5 on a modulated lane: the chip stays, the modulator's Moves says AUTO 5 with
       the same amount; Auto Out shows it beside jack 5. One Ctrl+Z puts both back.
 - [ ] A modulator that also moves a device setting: Delete lane keeps it and its device move.
+- [ ] Click Chords' "~ LFO" lane chip, then open Lead's devices: Lead's strip shows only its own modulators, not
+      the LFO. Back on Chords, the LFO's settings are open again.
 - [ ] All 8 AUTO channels used: Modulator says "All 8 AUTO channels have a lane"; 8 track modulators: it says the
       track is full. The Master's add-lane menu has no Modulator item.
 
