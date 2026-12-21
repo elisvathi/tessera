@@ -1085,3 +1085,20 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 - [ ] Piano roll: Add clip lane → Empty lane, click in it. The note tools give way to the toolbox with **Notes**; the
       snap stays. Esc twice brings the note tools back.
 - [ ] Plaster and Sand schemes: icons, the band and the handles are clear.
+
+## Shapes with handles, 22 Dec (docs/DECISIONS.md §215)
+
+- [ ] Demo song, Cutoff lane (make it taller): pick bars 3 to 7 with Select, click Wobble. An amber band with
+      **Depth**, **cycles**, **Keep** and **✕**, and two diamonds low on the part. The song hasn't changed: Ctrl+Z
+      undoes whatever came before, not the wobble.
+- [ ] Drag the left diamond right: the wobble fades in. Drag Depth up and down (Shift: fine), below zero it turns
+      over. Drag the cycles pill sideways. Each readout says what it set.
+- [ ] Keep: points appear, about two a cycle, matching what was shown. One Ctrl+Z removes them all; Ctrl+Shift+Z
+      brings them back.
+- [ ] Place a Ramp, press Esc: gone, nothing to undo. Place a Swell, click outside it: kept. Place Steps, press D:
+      kept, Draw is on. Place Jitter, click Smooth: kept, then smoothed (two undo steps).
+- [ ] With no part picked, click Ramp: a toast says to drag; drag across bars 8 to 10: the ramp shows with handles.
+- [ ] A −5 to 5 V lane: Wobble swings both ways around the curve. A 0 to 10 V lane: up only.
+- [ ] Clip lane in the piano roll: the same shapes and handles; Notes keeps a live shape.
+- [ ] Lane menu → Shape → Wobble does what the button does. No Stamp a shape, no Randomize.
+- [ ] Light schemes: the amber pills and their dark writing read clearly.

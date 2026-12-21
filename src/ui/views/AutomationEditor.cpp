@@ -343,47 +343,113 @@ class ErasePoints : public LaneGesture {
     Selection gone;
 };
 
-/// An armed shape stamp: drag across a range; up and down sets the depth around the press value.
-class StampShape : public LaneGesture {
+/// "1.5 beats": a length for a readout.
+std::string beatsText(Tick ticks) {
+    char text[32];
+    double beats = double(ticks) / double(kPpq);
+    snprintf(text, sizeof(text), "%g %s", std::round(beats * 100) / 100,
+             std::fabs(beats - 1) < 1e-9 ? "beat" : "beats");
+    return text;
+}
+
+/// An armed shape: drag across the lane to pick the part it goes on (on the grid; Alt free), then its handles show.
+class PlaceShape : public LaneGesture {
   public:
-    StampShape(AutomationEditor& e, const LaneFrame& f, Vec press, autoEdits::Shape shape)
-        : LaneGesture(e, f), shape(shape), pressTick(e.tickAt(f, press.x)), pressValue(e.valueAt(f, press.y)),
-          pressY(press.y) {}
+    PlaceShape(AutomationEditor& e, const LaneFrame& f, Vec press, curveEdits::ShapeKind kind)
+        : LaneGesture(e, f), kind(kind), pressTick(e.tickAt(f, press.x)), was(e.ctx.state().autoSelection) {}
     void update(Vec pos, Modifiers mods) override {
-        Tick a = snapped(pressTick, frame, mods.alt), b = snapped(editor.tickAt(frame, pos.x), frame, mods.alt);
-        from = std::min(a, b);
-        to = std::max(a, b);
-        float depth = std::clamp(0.25f + (pressY - pos.y) / std::max(1.f, frame.rect.size.y), 0.02f, 1.f);
-        low = std::clamp(pressValue - depth, 0.f, 1.f);
-        high = std::clamp(pressValue + depth, 0.f, 1.f);
-        // One cycle per grid step, or per beat without snap.
-        double unit = frame.snap > 0 ? frame.snap : double(kPpq);
-        cycles = std::max(1.0, std::round(double(to - from) / unit));
-        result = to > from ? autoEdits::stampShape(before, from, to, shape, cycles, low, high, 0, uint32_t(from + 1))
-                           : before;
-        editor.setPreview(frame, result);
+        Tick a = std::max<Tick>(0, snapped(pressTick, frame, mods.alt));
+        Tick b = std::max<Tick>(0, snapped(editor.tickAt(frame, pos.x), frame, mods.alt));
+        part = curveEdits::Part{std::min(a, b), std::max(a, b)};
+        editor.pickPart(frame, part);
     }
     void commit() override {
-        editor.clearPreview();
-        if (to > from)
-            editor.commit(frame, result, std::string("Stamp ") + autoEdits::shapeName(shape), {});
+        editor.ctx.state().armedShape.reset();
+        if (!part.empty())
+            AutomationEditor::startShape(editor.ctx, frame.owner, frame.lane, kind, part);
     }
+    void cancel() override { editor.ctx.state().autoSelection = was; }
     std::string readout() const override {
-        char text[64];
-        snprintf(text, sizeof(text), "%s  ×%.0f  %s – %s", autoEdits::shapeName(shape), cycles,
-                 editor.valueText(frame, low).c_str(), editor.valueText(frame, high).c_str());
-        return text;
+        return std::string(curveEdits::shapeName(kind)) + " on " + beatsText(part.to - part.from);
     }
     CursorShape cursor() const override { return CursorShape::Crosshair; }
 
   private:
-    autoEdits::Shape shape;
+    curveEdits::ShapeKind kind;
     double pressTick;
-    float pressValue, pressY;
-    Tick from = 0, to = 0;
-    float low = 0, high = 1;
-    double cycles = 1;
-    Points result;
+    AutoSelection was;
+    curveEdits::Part part;
+};
+
+/// Drags a live shape's handle: a fade grip (sideways), Depth (up and down, Shift fine) or the speed (sideways). The
+/// shape stays out of the song, so a drag is no undo step; Keep makes the one step.
+class AdjustShape : public LaneGesture {
+  public:
+    enum class Handle { FadeIn, FadeOut, Depth, Rate };
+    AdjustShape(AutomationEditor& e, const LaneFrame& f, Vec press, Handle handle)
+        : LaneGesture(e, f), handle(handle), press(press), start(e.ctx.state().liveShape->shape) {}
+    void update(Vec pos, Modifiers mods) override {
+        std::optional<LiveCurveShape>& live = editor.ctx.state().liveShape;
+        if (!live)
+            return;
+        curveEdits::LiveShape& s = live->shape;
+        s = start;
+        Tick length = s.part.to - s.part.from;
+        switch (handle) {
+        case Handle::FadeIn: {
+            Tick at = snapped(editor.tickAt(frame, pos.x), frame, mods.alt);
+            s.fadeIn = std::clamp<Tick>(at - s.part.from, 0, length - s.fadeOut);
+            break;
+        }
+        case Handle::FadeOut: {
+            Tick at = snapped(editor.tickAt(frame, pos.x), frame, mods.alt);
+            s.fadeOut = std::clamp<Tick>(s.part.to - at, 0, length - s.fadeIn);
+            break;
+        }
+        case Handle::Depth: {
+            float span = std::max(1.f, frame.rect.size.y - 2 * AutomationEditor::kPad);
+            float dy = (press.y - pos.y) / span * (mods.shift ? kFineFactor : 1.f);
+            s.depth = std::clamp(start.depth + dy, -1.f, 1.f);
+            break;
+        }
+        case Handle::Rate: {
+            int least = s.kind == curveEdits::ShapeKind::Steps ? 2 : 1;
+            s.rate = std::clamp(start.rate + int(std::lround((pos.x - press.x) / 16)), least, 64);
+            break;
+        }
+        }
+    }
+    void commit() override {}
+    void cancel() override {
+        if (editor.ctx.state().liveShape)
+            editor.ctx.state().liveShape->shape = start;
+    }
+    std::string readout() const override {
+        const std::optional<LiveCurveShape>& live = editor.ctx.state().liveShape;
+        if (!live)
+            return "";
+        const curveEdits::LiveShape& s = live->shape;
+        switch (handle) {
+        case Handle::FadeIn:
+            return "Fade in " + beatsText(s.fadeIn);
+        case Handle::FadeOut:
+            return "Fade out " + beatsText(s.fadeOut);
+        case Handle::Depth:
+            return "Depth " + editor.depthText(frame, s.depth);
+        case Handle::Rate:
+            return curveEdits::rateText(s.kind, s.rate);
+        }
+        return "";
+    }
+    CursorShape cursor() const override {
+        return handle == Handle::Depth ? CursorShape::ResizeV : CursorShape::ResizeH;
+    }
+    bool autoScrollX() const override { return false; }
+
+  private:
+    Handle handle;
+    Vec press;
+    curveEdits::LiveShape start;
 };
 
 /// Select tool drag from empty space: picks a part of the lane, on the grid (Alt: free), and the points in it.
@@ -627,11 +693,12 @@ void AutomationEditor::pickPart(const LaneFrame& f, curveEdits::Part part) {
 AutomationEditor::PartHandles AutomationEditor::partHandles(const LaneFrame& f) const {
     PartHandles h;
     const curveEdits::Part* part = partOf(f);
-    if (!part || f.rect.size.y < 16)
+    if (!part || f.rect.size.y < 16 || liveOf(f))
         return h;
     float x = std::max(f.rect.pos.x, xOf(f, double(part->from))) + 3;
-    h.scale = Rect(x, f.rect.pos.y + 2, 38, 13);
-    h.offset = Rect(h.scale.getRight() + 3, f.rect.pos.y + 2, 42, 13);
+    using namespace theme::metrics;
+    h.scale = Rect(x, f.rect.pos.y + 2, kScalePill, kCurvePillHeight);
+    h.offset = Rect(h.scale.getRight() + kCurvePillGap, f.rect.pos.y + 2, kOffsetPill, kCurvePillHeight);
     return h;
 }
 
@@ -657,6 +724,7 @@ void AutomationEditor::edit(EditorContext& ctx, std::function<Points(const Point
 }
 
 void AutomationEditor::change(EditorContext& ctx, curveEdits::Change change, double grid) {
+    keepShape(ctx);
     using Ch = curveEdits::Change;
     AutoSelection sel = ctx.state().autoSelection;
     TesseraModule* m = ctx.module();
@@ -692,8 +760,107 @@ void AutomationEditor::change(EditorContext& ctx, curveEdits::Change change, dou
 }
 
 void AutomationEditor::editLane(EditorContext& ctx, const LaneOwner& owner, AutomationId lane) {
+    const std::optional<LiveCurveShape>& live = ctx.state().liveShape;
+    if (live && !(live->owner == owner && live->lane == lane))
+        keepShape(ctx);
     if (!ctx.state().autoSelection.on(owner, lane))
         ctx.state().autoSelection = AutoSelection{owner, lane, {}, {}};
+}
+
+const LiveCurveShape* AutomationEditor::liveOf(const LaneFrame& f) const {
+    const std::optional<LiveCurveShape>& live = ctx.state().liveShape;
+    return live && live->owner == f.owner && live->lane == f.lane ? &*live : nullptr;
+}
+
+std::string AutomationEditor::depthText(const LaneFrame& f, float depth) const {
+    char text[32];
+    const AutomationEnvelope* l = lane(f);
+    if (l && drivesOutput(*l))
+        snprintf(text, sizeof(text), "%+.2f V", double(depth * (l->rangeMax - l->rangeMin)));
+    else
+        snprintf(text, sizeof(text), "%+.0f%%", double(depth) * 100);
+    return text;
+}
+
+AutomationEditor::ShapeHandles AutomationEditor::shapeHandles(const LaneFrame& f) const {
+    ShapeHandles h;
+    const LiveCurveShape* live = liveOf(f);
+    if (!live)
+        return h;
+    const curveEdits::LiveShape& s = live->shape;
+    const Rect& r = f.rect;
+    float x0 = xOf(f, double(s.part.from)), x1 = xOf(f, double(s.part.to));
+    h.band = Rect(x0, r.pos.y, x1 - x0, r.size.y);
+    // The pills in a row from the part's left, kept inside the lane so a part near its edge still shows them.
+    float total = theme::metrics::kDepthPill + theme::metrics::kKeepPill + theme::metrics::kCancelPill +
+                  2 * theme::metrics::kCurvePillGap;
+    if (curveEdits::shapeHasRate(s.kind))
+        total += theme::metrics::kRatePill + theme::metrics::kCurvePillGap;
+    float x = std::clamp(x0 + 3, r.pos.x + 3, std::max(r.pos.x + 3, r.pos.x + r.size.x - total - 3));
+    float y = r.pos.y + 2;
+    auto next = [&](float w) {
+        Rect pill(x, y, w, theme::metrics::kCurvePillHeight);
+        x += w + theme::metrics::kCurvePillGap;
+        return pill;
+    };
+    h.depth = next(theme::metrics::kDepthPill);
+    if (curveEdits::shapeHasRate(s.kind))
+        h.rate = next(theme::metrics::kRatePill);
+    h.keep = next(theme::metrics::kKeepPill);
+    h.cancel = next(theme::metrics::kCancelPill);
+    // The fade grips sit low on the part, on the line that shows how the shape grows, clear of the pills.
+    h.fades = curveEdits::shapeHasFades(s.kind) && x1 - x0 >= 16 && r.size.y >= 30;
+    float gy = r.pos.y + r.size.y - theme::metrics::kFadeRise - 2;
+    h.fadeIn = Vec(xOf(f, double(s.part.from + s.fadeIn)), gy);
+    h.fadeOut = Vec(xOf(f, double(s.part.to - s.fadeOut)), gy);
+    return h;
+}
+
+void AutomationEditor::startShape(EditorContext& ctx, const LaneOwner& owner, AutomationId lane,
+                                  curveEdits::ShapeKind kind, curveEdits::Part part) {
+    if (part.empty())
+        return;
+    uint32_t seed = uint32_t(part.from * 31 + part.to) | 1;
+    ctx.state().liveShape = LiveCurveShape{owner, lane, curveEdits::placeShape(kind, part, seed)};
+    ctx.state().armedShape.reset();
+}
+
+void AutomationEditor::placeShape(EditorContext& ctx, curveEdits::ShapeKind kind) {
+    std::optional<LiveCurveShape>& live = ctx.state().liveShape;
+    const AutoSelection& sel = ctx.state().autoSelection;
+    if (live && live->owner == sel.owner && live->lane == sel.lane) {
+        live->shape = curveEdits::changeShape(live->shape, kind);
+        return;
+    }
+    keepShape(ctx);
+    TesseraModule* m = ctx.module();
+    if (!m || !findLane(m->song(), sel.owner, sel.lane))
+        return;
+    if (!sel.part.empty()) {
+        startShape(ctx, sel.owner, sel.lane, kind, sel.part);
+        return;
+    }
+    ctx.state().armedShape = kind;
+    ctx.toast(std::string("Drag across the lane to place the ") + curveEdits::shapeName(kind) + " shape");
+}
+
+void AutomationEditor::keepShape(EditorContext& ctx) {
+    std::optional<LiveCurveShape> live = ctx.state().liveShape;
+    ctx.state().liveShape.reset();
+    TesseraModule* m = ctx.module();
+    const AutomationEnvelope* l = live && m ? findLane(m->song(), live->owner, live->lane) : nullptr;
+    if (!l || live->shape.depth == 0)
+        return;
+    AutomationEnvelope next = *l;
+    next.points = curveEdits::bakeShape(l->points, live->shape, restValue(*l));
+    if (next.points == l->points)
+        return;
+    m->perform(replaceLane(m->song(), live->owner, next,
+                           std::string(curveEdits::shapeName(live->shape.kind)) + " automation"));
+    const curveEdits::Part part = live->shape.part;
+    if (ctx.state().autoSelection.on(live->owner, live->lane))
+        ctx.state().autoSelection =
+            AutoSelection{live->owner, live->lane, curveEdits::pointsIn(next.points, part), part};
 }
 
 bool AutomationEditor::hasCurve(EditorContext& ctx) {
@@ -704,6 +871,7 @@ bool AutomationEditor::hasCurve(EditorContext& ctx) {
 }
 
 void AutomationEditor::copyShape(EditorContext& ctx) {
+    keepShape(ctx);
     TesseraModule* m = ctx.module();
     AutoSelection sel = ctx.state().autoSelection;
     const AutomationEnvelope* l = m ? findLane(m->song(), sel.owner, sel.lane) : nullptr;
@@ -718,6 +886,7 @@ void AutomationEditor::copyShape(EditorContext& ctx) {
 }
 
 void AutomationEditor::pasteShape(EditorContext& ctx) {
+    keepShape(ctx);
     if (ctx.state().copiedShape.empty())
         return;
     if (ctx.state().autoSelection.part.empty()) {
@@ -819,7 +988,16 @@ CursorShape AutomationEditor::hover(const LaneFrame& f, Vec pos, Modifiers mods)
         return CursorShape::ResizeH;
     if (hovered.box != BoxHandle::None)
         return CursorShape::ResizeV;
-    if (ctx.state().stampShape)
+    if (liveOf(f)) {
+        ShapeHandles sh = shapeHandles(f);
+        if (sh.depth.contains(pos))
+            return CursorShape::ResizeV;
+        if (sh.rate.contains(pos) || (sh.fades && (pos.minus(sh.fadeIn).norm() <= theme::metrics::kFadeGripHit ||
+                                                   pos.minus(sh.fadeOut).norm() <= theme::metrics::kFadeGripHit)))
+            return CursorShape::ResizeH;
+        return sh.keep.contains(pos) || sh.cancel.contains(pos) ? CursorShape::Hand : CursorShape::Arrow;
+    }
+    if (ctx.state().armedShape)
         return CursorShape::Crosshair;
     switch (ctx.state().tool) {
     case Tool::Draw:
@@ -842,9 +1020,33 @@ CursorShape AutomationEditor::hover(const LaneFrame& f, Vec pos, Modifiers mods)
 std::unique_ptr<DragGesture> AutomationEditor::startGesture(const LaneFrame& f, Vec pos, int button, Modifiers mods) {
     if (button != GLFW_MOUSE_BUTTON_LEFT || !lane(f))
         return nullptr;
-    if (std::optional<autoEdits::Shape> shape = ctx.state().stampShape) {
-        ctx.state().stampShape.reset(); // one stamp per arming
-        return std::make_unique<StampShape>(*this, f, pos, *shape);
+    // A live shape takes presses first: its handles, Keep and ✕. A press elsewhere in its part does nothing; one
+    // outside it keeps the shape, and only that.
+    if (liveOf(f)) {
+        ShapeHandles sh = shapeHandles(f);
+        using H = AdjustShape::Handle;
+        if (sh.keep.contains(pos))
+            keepShape(ctx);
+        else if (sh.cancel.contains(pos))
+            ctx.state().liveShape.reset();
+        else if (sh.depth.contains(pos))
+            return std::make_unique<AdjustShape>(*this, f, pos, H::Depth);
+        else if (sh.rate.contains(pos))
+            return std::make_unique<AdjustShape>(*this, f, pos, H::Rate);
+        else if (sh.fades && pos.minus(sh.fadeIn).norm() <= theme::metrics::kFadeGripHit)
+            return std::make_unique<AdjustShape>(*this, f, pos, H::FadeIn);
+        else if (sh.fades && pos.minus(sh.fadeOut).norm() <= theme::metrics::kFadeGripHit)
+            return std::make_unique<AdjustShape>(*this, f, pos, H::FadeOut);
+        else if (!sh.band.contains(pos))
+            keepShape(ctx);
+        return nullptr;
+    }
+    if (ctx.state().liveShape)
+        keepShape(ctx);
+    if (std::optional<curveEdits::ShapeKind> kind = ctx.state().armedShape) {
+        EditorContext* c = &ctx;
+        return std::make_unique<ClickOrDrag>(std::make_unique<PlaceShape>(*this, f, pos, *kind), pos,
+                                             [c] { c->state().armedShape.reset(); });
     }
     PartHandles handles = partHandles(f);
     if (handles.scale.contains(pos) || handles.offset.contains(pos))
@@ -1232,17 +1434,6 @@ void AutomationEditor::appendLaneMenu(rack::ui::Menu* menu, EditorContext& ctx, 
             m->perform(replaceLane(m->song(), owner, next, name));
         });
     };
-    // Functions act on the selected points of this lane, or on all of them.
-    auto targets = [c, owner, id](const AutomationEnvelope& l) {
-        const AutoSelection& s = c->state().autoSelection;
-        if (s.on(owner, id) && !s.empty())
-            return s.points;
-        Selection all;
-        for (size_t i = 0; i < l.points.size(); i++)
-            all.insert(i);
-        return all;
-    };
-
     menu->addChild(rack::createMenuLabel(lane->name));
     menu->addChild(new MenuTextField(lane->name, [edit](const std::string& name) {
         if (!name.empty())
@@ -1371,20 +1562,16 @@ void AutomationEditor::appendLaneMenu(rack::ui::Menu* menu, EditorContext& ctx, 
     paste->disabled = !picked || ctx.state().copiedShape.empty();
     menu->addChild(paste);
     change(Ch::Clear, "");
-    auto* randomize =
-        rack::createMenuItem("Randomize (±10%)", "", edit("Randomize automation", [targets](AutomationEnvelope& l) {
-                                 l.points =
-                                     autoEdits::randomize(l.points, targets(l), 0.1f, uint32_t(rack::random::u32()));
-                             }));
-    randomize->disabled = lane->points.empty();
-    menu->addChild(randomize);
-    menu->addChild(rack::createSubmenuItem("Stamp a shape", "drag across the lane", [c](rack::ui::Menu* sub) {
-        for (int i = 0; i <= int(autoEdits::Shape::ExpFall); i++) {
-            autoEdits::Shape shape = autoEdits::Shape(i);
-            sub->addChild(
-                rack::createMenuItem(autoEdits::shapeName(shape), "", [c, shape] { c->state().stampShape = shape; }));
-        }
-    }));
+    menu->addChild(rack::createSubmenuItem(
+        "Shape", picked ? "on the part" : "drag across the lane", [c, owner, id](rack::ui::Menu* sub) {
+            for (int k = 0; k <= int(curveEdits::ShapeKind::Jitter); k++) {
+                auto kind = curveEdits::ShapeKind(k);
+                sub->addChild(rack::createMenuItem(curveEdits::shapeName(kind), "", [c, owner, id, kind] {
+                    editLane(*c, owner, id);
+                    placeShape(*c, kind);
+                }));
+            }
+        }));
 
     // The modulators adding onto the lane's AUTO channel (DECISIONS §211).
     if (owner.track.valid() && drivesOutput(*lane) && !masterLane) {
@@ -1529,20 +1716,27 @@ void AutomationEditor::draw(NVGcontext* vg, const LaneFrame& f) {
         nvgFill(vg);
     }
 
-    // The picked part: a band across the lane.
-    const curveEdits::Part* part = partOf(f);
+    // The picked part: a band across the lane. A live shape's part is in the handles' colour.
+    const LiveCurveShape* live = liveOf(f);
+    const curveEdits::Part* part = live ? &live->shape.part : partOf(f);
     if (part) {
+        NVGcolor band = live ? c.queue : c.select;
         float x0 = xOf(f, double(part->from)), x1 = xOf(f, double(part->to));
         nvgBeginPath(vg);
         nvgRect(vg, x0, r.pos.y, x1 - x0, r.size.y);
-        nvgFillColor(vg, nvgTransRGBAf(c.select, 0.12f));
+        nvgFillColor(vg, nvgTransRGBAf(band, 0.12f));
         nvgFill(vg);
         nvgBeginPath(vg);
         nvgRect(vg, x0, r.pos.y, 1, r.size.y);
         nvgRect(vg, x1 - 1, r.pos.y, 1, r.size.y);
-        nvgFillColor(vg, nvgTransRGBAf(c.select, 0.7f));
+        nvgFillColor(vg, nvgTransRGBAf(band, 0.7f));
         nvgFill(vg);
     }
+    // The curve as it would play: with the live shape added.
+    auto shown = [&](double t, size_t& cur) {
+        float v = valueOf(p, t, rest, cur);
+        return live ? std::clamp(v + curveEdits::shapeAt(live->shape, t, rest), 0.f, 1.f) : v;
+    };
 
     // What the channel plays with the modulators sent to it added onto the points, every 3 px (DECISIONS §211). An
     // empty lane adds nothing: the channel is the modulators alone.
@@ -1568,7 +1762,7 @@ void AutomationEditor::draw(NVGcontext* vg, const LaneFrame& f) {
     nvgBeginPath(vg);
     bool first = true;
     for (float x = r.pos.x; x <= r.pos.x + r.size.x + 2; x += 2) {
-        float y = yOf(f, valueOf(p, tickAt(f, x), rest, cursor));
+        float y = yOf(f, shown(tickAt(f, x), cursor));
         if (first) {
             nvgMoveTo(vg, x, zero);
             first = false;
@@ -1584,7 +1778,7 @@ void AutomationEditor::draw(NVGcontext* vg, const LaneFrame& f) {
     nvgBeginPath(vg);
     first = true;
     for (float x = r.pos.x; x <= r.pos.x + r.size.x + 2; x += 2) {
-        float y = yOf(f, valueOf(p, tickAt(f, x), rest, cursor));
+        float y = yOf(f, shown(tickAt(f, x), cursor));
         first ? nvgMoveTo(vg, x, y) : nvgLineTo(vg, x, y);
         first = false;
     }
@@ -1660,6 +1854,56 @@ void AutomationEditor::draw(NVGcontext* vg, const LaneFrame& f) {
             nvgStroke(vg);
         }
     }
+    // A live shape's handles: the fade line with its grips, then the pills.
+    if (live) {
+        using namespace theme::metrics;
+        ShapeHandles sh = shapeHandles(f);
+        if (sh.fades) {
+            float low = r.pos.y + r.size.y - 2;
+            nvgBeginPath(vg);
+            nvgMoveTo(vg, sh.band.pos.x, low);
+            nvgLineTo(vg, sh.fadeIn.x, sh.fadeIn.y);
+            nvgLineTo(vg, sh.fadeOut.x, sh.fadeOut.y);
+            nvgLineTo(vg, sh.band.getRight(), low);
+            nvgStrokeColor(vg, nvgTransRGBAf(c.queue, 0.8f));
+            nvgStrokeWidth(vg, 1.25f);
+            nvgStroke(vg);
+            for (Vec g : {sh.fadeIn, sh.fadeOut}) {
+                nvgBeginPath(vg);
+                nvgMoveTo(vg, g.x, g.y - kFadeGrip);
+                nvgLineTo(vg, g.x + kFadeGrip, g.y);
+                nvgLineTo(vg, g.x, g.y + kFadeGrip);
+                nvgLineTo(vg, g.x - kFadeGrip, g.y);
+                nvgClosePath(vg);
+                nvgFillColor(vg, c.queue);
+                nvgFill(vg);
+            }
+        }
+        draw::TextStyle ink{theme::fonts::uiStrong(), kTextRuler, c.ink, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE};
+        draw::TextStyle plain = ink;
+        plain.color = c.text0;
+        const curveEdits::LiveShape& s = live->shape;
+        auto pill = [&](Rect rect, NVGcolor fill, const draw::TextStyle& style, const std::string& label) {
+            draw::roundedRect(vg, rect, rect.size.y / 2, fill);
+            if (!label.empty())
+                draw::text(vg, style, rect.getCenter().x, rect.getCenter().y, label);
+        };
+        pill(sh.depth, c.queue, ink, "Depth " + depthText(f, s.depth));
+        if (sh.rate.size.x > 0)
+            pill(sh.rate, c.queue, ink, curveEdits::rateText(s.kind, s.rate));
+        pill(sh.keep, c.accent, ink, "Keep");
+        pill(sh.cancel, c.line1, plain, "");
+        // ✕ drawn as two strokes: the UI font may not have the sign.
+        Vec m = sh.cancel.getCenter();
+        nvgBeginPath(vg);
+        nvgMoveTo(vg, m.x - 3, m.y - 3);
+        nvgLineTo(vg, m.x + 3, m.y + 3);
+        nvgMoveTo(vg, m.x + 3, m.y - 3);
+        nvgLineTo(vg, m.x - 3, m.y + 3);
+        nvgStrokeColor(vg, c.text0);
+        nvgStrokeWidth(vg, 1.25f);
+        nvgStroke(vg);
+    }
     // The part's Scale and Offset handles.
     PartHandles handles = partHandles(f);
     if (handles.scale.size.x > 0) {
@@ -1688,7 +1932,7 @@ void AutomationEditor::draw(NVGcontext* vg, const LaneFrame& f) {
         float x = xOf(f, f.playhead);
         if (x >= r.pos.x && x <= r.pos.x + r.size.x) {
             nvgBeginPath(vg);
-            nvgCircle(vg, x, yOf(f, valueOf(p, f.playhead, rest, cur)), 3);
+            nvgCircle(vg, x, yOf(f, shown(f.playhead, cur)), 3);
             nvgFillColor(vg, c.accent);
             nvgFill(vg);
         }
@@ -1717,11 +1961,11 @@ void AutomationEditor::draw(NVGcontext* vg, const LaneFrame& f) {
         scale.align = NVG_ALIGN_LEFT | NVG_ALIGN_BOTTOM;
         draw::text(vg, scale, r.pos.x + 3, r.pos.y + r.size.y - 2, lo);
     }
-    if (p.empty() && moved.empty() && r.size.y >= 24) {
+    if (p.empty() && moved.empty() && !live && r.size.y >= 24) {
         draw::TextStyle hint{theme::fonts::ui(), theme::metrics::kTextRuler, c.text2,
                              NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE};
         draw::text(vg, hint, r.pos.x + r.size.x / 2, r.pos.y + r.size.y / 2,
-                   ctx.state().stampShape ? "Drag across the lane to stamp the shape"
+                   ctx.state().armedShape ? "Drag across the lane to place the shape"
                                           : "Click to add a point, or draw with D");
     }
     nvgRestore(vg);

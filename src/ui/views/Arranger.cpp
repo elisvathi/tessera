@@ -83,12 +83,15 @@ ArrangerView::ArrangerView(EditorContext& ctx) : EditorPane(ctx, Pane::Top), sou
     curve.backLabel = "Clips";
     curve.backTooltip = withShortcut("Back to the clip tools: the lane stays as it is", Action::Close);
     curve.back = [this, c] {
+        AutomationEditor::keepShape(*c);
         c->state().autoSelection = AutoSelection{};
         target = Target::Clips;
     };
     curve.change = [this, c](curveEdits::Change change) { AutomationEditor::change(*c, change, lanes->snapStep()); };
     curve.copy = [c] { AutomationEditor::copyShape(*c); };
     curve.paste = [c] { AutomationEditor::pasteShape(*c); };
+    curve.shape = [c](curveEdits::ShapeKind kind) { AutomationEditor::placeShape(*c, kind); };
+    curve.settle = [c] { AutomationEditor::keepShape(*c); };
     curve.hasPart = [c] { return !c->state().autoSelection.part.empty(); };
     curve.hasPoints = [c] { return AutomationEditor::hasCurve(*c); };
     curveTools = new CurveToolbox(ctx, curve);
@@ -478,6 +481,10 @@ void ArrangerView::step() {
             return;
         }
         quantizeButton->setText("Launch " + clipActions::quantizeLabel(m->song().launchQuantize));
+        // Leaving a track lane any way at all (a click on a clip, another pane) keeps its live shape.
+        const std::optional<LiveCurveShape>& live = ctx.state().liveShape;
+        if (live && live->owner.track.valid() && !editingCurve())
+            AutomationEditor::keepShape(ctx);
         applyZoomLimits();
         syncFromState();
         revealSelectedTrack();

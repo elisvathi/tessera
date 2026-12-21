@@ -3769,3 +3769,33 @@ Step 2 of [docs/design/CURVES.md](design/CURVES.md).
 - **Paint** (held steps) has no button: it stays on P until step 3's Steps shape.
 - **Cost**: on a 2,000-point lane the slowest edit takes about 1.3 ms, a Scale or Offset drag step 0.1 ms, copy and
   paste 0.15 ms (-O3, 21 Dec).
+
+## 215. Shapes with live handles on curves (22 Dec)
+
+Step 3 of [docs/design/CURVES.md](design/CURVES.md).
+
+- **Five shapes** (`curveEdits::ShapeKind`): Wobble, Ramp, Swell, Steps, Jitter. Each adds to the curve under it
+  (`shapeAt`), so a wobble rides a filter sweep instead of replacing it. Steps add stairs on top of the curve, so on a
+  sloping curve the stairs slope too.
+- **Live until kept**: a placed shape is `EditorState::liveShape`, never in the song, so its handles change nothing
+  that plays and need no undo step. Keep (the pill, a click outside the part, any other toolbox button, another
+  tool or key, another lane, leaving the lane) turns it into points with `bakeShape`, one undo step named after the
+  shape. ✕ or Esc drops it. A press inside the part but off a handle does nothing, so a stray click never edits.
+- **Handles**: Depth (up and down, Shift fine, below zero the other way), the speed pill (sideways: cycles, steps or
+  changes), Keep and ✕ in a row from the part's left, kept inside the lane. The fade grips sit low on the part on the
+  line that shows how the shape grows, clear of the pills; they hide on parts under 16 px or lanes under 30 px. The
+  design said narrow parts move the handles into the tool strip; the pills simply run past the part's right edge
+  instead, which keeps them next to what they change. Handles use the queue colour (amber), the part band too.
+- **One way on end-resting ranges**: when the range rests at its bottom (0 to 10 V) Wobble and Jitter go up only, at
+  its top down only. A one-way wobble is a raised cosine, so it leaves and rejoins the curve smoothly.
+- **Starting speed**: about a cycle a beat for Wobble (2 to 16) and two changes a beat for Jitter (4 to 32). The
+  mockup's 1.5 a beat made 37 cycles on a six-bar lane part.
+- **Placing**: a Shape button acts on the picked part; with none, it arms the shape and the next drag across the lane
+  places it. Clicking another shape while one is live swaps it, keeping part, fades and depth.
+- **Removed**: the lane menu's Stamp a shape (and the armed `stampShape`) and Randomize (±10%), which Jitter
+  replaces. The menu has a Shape submenu with the five. `autoEdits::stampShape` stays in the model, unused by the UI.
+- **Kept points**: sampled densely (32 a wobble cycle, plus every corner of the shape and of the curve under it) and
+  fitted with `fitCurves` at 0.4%, so the points stay within 1% of what the handles showed (tested for every shape,
+  with and without fades, across a point). Keeping a 64-cycle wobble over a 2,000-point lane takes 5 to 9 ms, once.
+- **Picking only some**: a live shape changes only what was picked. On lanes that is the part; on notes (step 4) it
+  will be the picked notes, so one note of many can take a shape alone.

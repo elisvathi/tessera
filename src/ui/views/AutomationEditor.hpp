@@ -91,6 +91,30 @@ class AutomationEditor {
     };
     PartHandles partHandles(const LaneFrame& f) const;
 
+    /// The live shape on this lane, or null.
+    const LiveCurveShape* liveOf(const LaneFrame& f) const;
+    /// A live shape's handles: the part's band, the Depth, speed, Keep and ✕ pills, and the two fade grips (when
+    /// `fades`). Empty when the lane has no live shape.
+    struct ShapeHandles {
+        rack::math::Rect band, depth, rate, keep, cancel;
+        rack::math::Vec fadeIn, fadeOut;
+        bool fades = false;
+    };
+    ShapeHandles shapeHandles(const LaneFrame& f) const;
+    /// "+2.50 V" (or "+25%" on a lane without volts): a shape's depth.
+    std::string depthText(const LaneFrame& f, float depth) const;
+
+    /// A Shape button or menu item (docs/design/CURVES.md step 3): on the edited lane's picked part, with live
+    /// handles; with no part, it arms the shape for the next drag across the lane. On a live shape, it changes its
+    /// kind.
+    static void placeShape(EditorContext& ctx, curveEdits::ShapeKind kind);
+    /// Puts a live shape on `part` of a lane.
+    static void startShape(EditorContext& ctx, const LaneOwner& owner, AutomationId lane, curveEdits::ShapeKind kind,
+                           curveEdits::Part part);
+    /// Turns the live shape into points, one undo step. Every other action, another tool, another lane and a click
+    /// outside the shape call it first. Does nothing without a live shape.
+    static void keepShape(EditorContext& ctx);
+
     /// The curve toolbox's actions on the lane being edited (EditorState::autoSelection): its picked part, else its
     /// picked points (point kinds, Clear), else the whole lane. One undo step each. `grid` is Quantize's step.
     static void change(EditorContext& ctx, curveEdits::Change change, double grid);

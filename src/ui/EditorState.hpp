@@ -81,6 +81,14 @@ struct AutoSelection {
     bool on(LaneOwner o, AutomationId l) const { return owner == o && lane == l; }
 };
 
+/// A shape placed on a lane, its handles still live (docs/design/CURVES.md step 3). It is not in the song until
+/// Keep, a click elsewhere or another tool turns it into points, as one undo step; Esc or ✕ drops it.
+struct LiveCurveShape {
+    LaneOwner owner;
+    AutomationId lane;
+    curveEdits::LiveShape shape;
+};
+
 /// A time range across tracks in the arranger (EDITOR_UX §6.4).
 struct ArrangerRange {
     Tick from = 0, to = 0;
@@ -248,11 +256,12 @@ struct EditorState {
     // The timeline clips the last audio drop made. Their title bars show the big form ("92 BPM · 2 bars ·
     // Stretch") for as long as they are what is selected. Session only.
     arrange::IdSet freshAudio;
-    AutoSelection autoSelection;                // session only
-    std::optional<autoEdits::Shape> stampShape; // armed: the next drag in a lane stamps this shape
-    bool lineTool = false;                      // the curve toolbox's Line: Draw makes straight lines
-    curveEdits::CurveShape copiedShape;         // the curve toolbox's Copy shape, for any curve; session only
-    ArrangerRange range;                        // the arranger's time selection, session only
+    AutoSelection autoSelection;                     // session only
+    std::optional<curveEdits::ShapeKind> armedShape; // the next drag across a lane places this shape
+    std::optional<LiveCurveShape> liveShape;         // a shape with handles, until Keep; session only
+    bool lineTool = false;                           // the curve toolbox's Line: Draw makes straight lines
+    curveEdits::CurveShape copiedShape;              // the curve toolbox's Copy shape, for any curve; session only
+    ArrangerRange range;                             // the arranger's time selection, session only
     // The drum hit whose curve the lower pane is zoomed onto (double-click its stem), session only. Esc goes back.
     ClipId curveFocusClip;
     NoteId curveFocusNote;

@@ -332,7 +332,8 @@ void EditorState::forgetSong() {
     selection = NoteSelection();
     clipSelection.clear();
     autoSelection = AutoSelection();
-    stampShape.reset();
+    armedShape.reset();
+    liveShape.reset();
     range = ArrangerRange();
     stepInput = false;
     stepCursor = 0;

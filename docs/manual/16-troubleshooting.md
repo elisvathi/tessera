@@ -132,6 +132,7 @@ Give each Roll its own **Instance name** (module menu). Output modules show the 
 | A sustain, mod wheel or other CC lane | **Add automation lane → MIDI control** |
 | An LFO (or Steps, Random, Curve, Ramp) moving a rack knob | **Add automation lane → Modulator**, then **Map a knob** in the lane's menu |
 | The clip tools (launch quantize, stop all, snap) while a lane is edited | **Clips** at the left of the curve toolbox, or **Esc** |
+| Stamp a shape and Randomize on a lane | The curve toolbox's shapes: Wobble, Ramp, Swell, Steps, and Jitter for random |
 | Smooth, Invert, Copy shape and the other curve tools | Click a lane: the curve toolbox replaces the corner's tools |
 | A curve inside each note, besides timbre and pressure | The lower lane's menu → **Add note curve** |
 | A lane's modulator settings | Click its chip (**~ LFO**) in the lane header |

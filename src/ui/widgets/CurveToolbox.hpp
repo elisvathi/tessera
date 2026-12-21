@@ -17,8 +17,10 @@ struct CurveToolboxHost {
     std::function<void()> back;
     std::function<void(curveEdits::Change)> change;
     std::function<void()> copy, paste;
-    std::function<bool()> hasPart;   // a part of the curve is picked
-    std::function<bool()> hasPoints; // the curve has points to change
+    std::function<void(curveEdits::ShapeKind)> shape; // a Shape button: on the part, or armed for a drag
+    std::function<void()> settle;                     // before another tool: a live shape becomes points
+    std::function<bool()> hasPart;                    // a part of the curve is picked
+    std::function<bool()> hasPoints;                  // the curve has points to change
 };
 
 /// The curve toolbox (docs/design/CURVES.md): one strip of icons, the same in every curve editor. While a curve is

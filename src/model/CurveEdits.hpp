@@ -2,6 +2,7 @@
 
 #include "AutomationEdits.hpp"
 
+#include <string>
 #include <vector>
 
 /// The edits of the curve toolbox (docs/design/CURVES.md): the same in every curve editor. Each works on a part of a
@@ -57,6 +58,43 @@ struct CurveShape {
 CurveShape copyShape(const Points& points, Part part, float rest);
 /// Puts `shape` in the part, stretched or squeezed to its length, in place of what was there.
 Points pasteShape(const Points& points, Part part, float rest, const CurveShape& shape);
+
+/// The toolbox's Shapes. A shape adds to the curve under it.
+enum class ShapeKind { Wobble, Ramp, Swell, Steps, Jitter };
+/// "Wobble", "Ramp"...: the button's name, and the undo step's.
+const char* shapeName(ShapeKind kind);
+/// Whether the shape has a speed handle: Wobble (cycles), Steps (how many) and Jitter (how often it changes).
+bool shapeHasRate(ShapeKind kind);
+/// Whether the shape has fade in and fade out handles: all but Steps.
+bool shapeHasFades(ShapeKind kind);
+/// The speed handle's words: "6 cycles", "4 steps", "16 changes".
+std::string rateText(ShapeKind kind, int rate);
+
+/// A shape placed on a part and still live: its handles move it until it is kept as points. It lives in the editor,
+/// never in the song, so moving a handle changes nothing that plays.
+struct LiveShape {
+    ShapeKind kind = ShapeKind::Wobble;
+    Part part;
+    Tick fadeIn = 0, fadeOut = 0; // ticks from each edge over which the shape grows from nothing
+    float depth = 0.25f;          // how far it moves, in 0..1 of the range; below 0 it goes the other way
+    int rate = 4;                 // cycles, steps or changes across the part
+    uint32_t seed = 1;            // Jitter's random values
+
+    bool operator==(const LiveShape& o) const {
+        return kind == o.kind && part == o.part && fadeIn == o.fadeIn && fadeOut == o.fadeOut && depth == o.depth &&
+               rate == o.rate && seed == o.seed;
+    }
+};
+/// Places a shape on a part with its starting handles: Wobble about a cycle a beat (2 to 16), fading in over its
+/// first 40%; Jitter two changes a beat (4 to 32); four Steps.
+LiveShape placeShape(ShapeKind kind, Part part, uint32_t seed);
+/// The same shape, another kind: the part, fades and depth stay; the speed starts again.
+LiveShape changeShape(const LiveShape& shape, ShapeKind kind);
+/// What the shape adds to the curve at `t`, in 0..1 of the range: 0 outside its part. On a range that rests at its
+/// bottom (or top), Wobble and Jitter swing up (or down) only.
+float shapeAt(const LiveShape& shape, double t, float rest);
+/// The curve with the shape added, as points: what Keep makes. Within 1% of the curve plus shapeAt.
+Points bakeShape(const Points& points, const LiveShape& shape, float rest);
 
 /// The points of `points` inside the part, by index: what a part selects.
 autoEdits::Selection pointsIn(const Points& points, Part part);

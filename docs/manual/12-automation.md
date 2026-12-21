@@ -68,6 +68,7 @@ roll, a clip lane's toolbox takes the note tools' place, and **Notes** brings th
 | **Draw** (D) | Draw freehand. The line becomes a few clean points when you let go. **Shift** draws a straight line. |
 | **Line** | A straight line from where you press to where you let go. |
 | **Erase** (E) | Sweep across points to remove them. |
+| **Wobble**, **Ramp**, **Swell**, **Steps**, **Jitter** | Put a shape on the part, with handles (see [Shapes](#shapes)). |
 | **Smooth** | Rounds sharp corners into curves and evens out small wiggles. A wave keeps its height. |
 | **Simplify** | Fewer points, same shape. A recorded lane often has hundreds of points. |
 | **Quantize** (Q) | Moves the points onto the grid. |
@@ -86,6 +87,37 @@ rests, or down to flatten it. Drag **Offset** up or down to move the whole part.
 button and each drag is one undo step. **Esc** lets go of the part.
 
 When the corner is narrow, the groups that don't fit go into a **⋯** menu.
+
+## Shapes
+
+A shape adds a movement on top of the curve that is already there: a wobble on a filter sweep, a rise into a
+chorus, a few random wanders.
+
+1. Pick a part with **Select** (drag across the lane), then click a shape. Or click the shape first and drag across
+   the lane to place it.
+2. The shape shows with yellow handles. Nothing has changed in the song yet, so you can try things out.
+3. Click **Keep**, or click anywhere outside the shape, to turn it into points. That is one undo step. **✕** or
+   **Esc** throws it away.
+
+![A wobble on a part of the Cutoff lane, with its Depth, cycles, Keep and ✕ handles and the fade grips](images/curve-shape.png)
+
+| Shape | What it does | Handles |
+|---|---|---|
+| **Wobble** | Goes up and down, like an LFO drawn in. | Depth, cycles, fade in, fade out |
+| **Ramp** | Rises across the part. Drag **Depth** down for a fall. | Depth, fade in, fade out |
+| **Swell** | Up and back down. Drag **Depth** down for a dip. | Depth, fade in, fade out |
+| **Steps** | Stairs across the part. | Depth, how many steps |
+| **Jitter** | Wanders at random. | Depth, how often it changes, fade in, fade out |
+
+- **Depth** (drag up or down; **Shift** for fine steps) is how far the shape moves, in volts. Below zero it goes the
+  other way.
+- The speed pill (**cycles**, **steps** or **changes**) changes as you drag it sideways.
+- The two yellow diamonds low on the part are the fades: drag the left one in to fade the shape in, the right one to
+  fade it out. They snap to the grid; **Alt** is free.
+- On a range that rests at its bottom, such as 0 to 10 V, Wobble and Jitter only go up from the curve. On −5 to 5 V
+  they swing both ways.
+- Clicking another shape while one is live swaps it, keeping the part, fades and depth. Any other button, another
+  tool or another lane keeps the live shape first.
 
 ## Drawing and editing points
 
@@ -127,8 +159,7 @@ Right-click the lane header, or the lane.
 | **Mute** | The lane stops sending. |
 | **Records from**, **Learn what to record**, **AUTO REC channel**, **Record mode**, **Don't record this lane** | See [Recording automation](#recording-automation). |
 | **Smooth**, **Simplify**, **Quantize**, **Reverse**, **Invert**, **Hold**, **Straight**, **Curved**, **Copy shape**, **Paste shape**, **Clear** | The curve toolbox's buttons (see [The curve toolbox](#the-curve-toolbox)). The label above them says whether they act on the picked part or the whole lane. Greyed out while the lane has no points. |
-| **Randomize (±10%)** | Moves the selected points, or all of them, a little up or down at random. |
-| **Stamp a shape** | Pick a shape: Sine, Triangle, Saw up, Saw down, Square, Random steps, Smooth random, Exp rise or Exp fall. Then drag across the lane: one cycle per grid step, and dragging up or down sets the depth. |
+| **Shape** | Wobble, Ramp, Swell, Steps or Jitter, as the toolbox's shape buttons (see [Shapes](#shapes)). |
 | **Modulators on this lane**: each modulator, **Convert to points**, **Add a modulator** | See [A lane moved by a modulator](#a-lane-moved-by-a-modulator). |
 | **Map a knob: touch it in the rack** (**Map another knob** once it has one) | See below. |
 | **Delete lane** | Removes the lane, and the modulators that move it. A modulator that also moves something else keeps that, and stops moving this lane's channel. |

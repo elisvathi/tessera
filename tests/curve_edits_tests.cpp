@@ -223,3 +223,109 @@ TEST_CASE("performance: every curve edit on a 2,000-point lane fits well inside 
     CHECK(paste < 8);
 #endif
 }
+
+namespace {
+
+const ShapeKind kShapes[] = {ShapeKind::Wobble, ShapeKind::Ramp, ShapeKind::Swell, ShapeKind::Steps, ShapeKind::Jitter};
+
+/// How far the kept points stray from the curve plus the live shape, sampled across the part.
+float bakeError(const Points& base, const LiveShape& s, float rest) {
+    Points baked = bakeShape(base, s, rest);
+    float worst = 0;
+    for (Tick t = s.part.from; t <= s.part.to; t += 7) {
+        float want = std::clamp(at(base, double(t), rest) + shapeAt(s, double(t), rest), 0.f, 1.f);
+        worst = std::max(worst, std::fabs(at(baked, double(t), rest) - want));
+    }
+    return worst;
+}
+
+} // namespace
+
+TEST_CASE("shapes: each adds to the curve inside its part only, and keeping it stays within 1%") {
+    Points base = {pt(0, 0.4f), pt(3000, 0.6f), pt(7000, 0.5f)}; // the part crosses the point at 3000
+    Part part{960, 5760};
+    for (ShapeKind kind : kShapes)
+        for (bool fades : {false, true}) {
+            CAPTURE(shapeName(kind));
+            CAPTURE(fades);
+            LiveShape s = placeShape(kind, part, 7);
+            s.fadeIn = s.fadeOut = fades ? 960 : 0;
+            CHECK(shapeAt(s, 900, 0.5f) == 0);
+            CHECK(shapeAt(s, 5800, 0.5f) == 0);
+            CHECK(bakeError(base, s, 0.5f) < 0.01f);
+            Points baked = bakeShape(base, s, 0.5f);
+            for (Tick t : {0, 500, 900, 5800, 6500, 7000})
+                CHECK(at(baked, double(t)) == doctest::Approx(at(base, double(t))).epsilon(1e-4));
+            if (fades && shapeHasFades(kind)) {
+                CHECK(shapeAt(s, 960, 0.5f) == doctest::Approx(0).epsilon(1e-6));
+                CHECK(shapeAt(s, 5760, 0.5f) == doctest::Approx(0).epsilon(1e-6));
+            }
+        }
+}
+
+TEST_CASE("shapes: negative depth goes the other way, and an end-resting range swings one way") {
+    Part part{0, 3840};
+    LiveShape ramp = placeShape(ShapeKind::Ramp, part, 1);
+    ramp.depth = -0.5f;
+    CHECK(shapeAt(ramp, 3840, 0.5f) == doctest::Approx(-0.5f));
+    LiveShape swell = placeShape(ShapeKind::Swell, part, 1);
+    swell.depth = -0.4f;
+    CHECK(shapeAt(swell, 1920, 0.5f) == doctest::Approx(-0.4f));
+    LiveShape wobble = placeShape(ShapeKind::Wobble, part, 1);
+    wobble.fadeIn = 0;
+    float low = 1, high = -1;
+    for (Tick t = 0; t <= 3840; t += 10) {
+        low = std::min(low, shapeAt(wobble, double(t), 0));
+        high = std::max(high, shapeAt(wobble, double(t), 0.5f));
+    }
+    CHECK(low >= 0); // rests at the bottom: up only
+    CHECK(high > 0.2f);
+    float lowMid = 1;
+    for (Tick t = 0; t <= 3840; t += 10)
+        lowMid = std::min(lowMid, shapeAt(wobble, double(t), 0.5f));
+    CHECK(lowMid < -0.2f); // rests in the middle: both ways
+    LiveShape jitter = placeShape(ShapeKind::Jitter, part, 3);
+    for (Tick t = 0; t <= 3840; t += 10)
+        CHECK(shapeAt(jitter, double(t), 1) <= 0); // rests at the top: down only
+}
+
+TEST_CASE("shapes: steps jump at each step, the speed handle counts, and a new kind keeps the part, fades and depth") {
+    Points flat = {pt(0, 0.2f), pt(4000, 0.2f)};
+    LiveShape steps = placeShape(ShapeKind::Steps, Part{0, 3840}, 1);
+    steps.rate = 4;
+    steps.depth = 0.6f;
+    Points baked = bakeShape(flat, steps, 0);
+    CHECK(at(baked, 100) == doctest::Approx(0.2f));
+    CHECK(at(baked, 1000) == doctest::Approx(0.4f));
+    CHECK(at(baked, 3800) == doctest::Approx(0.8f));
+    CHECK(rateText(ShapeKind::Steps, 4) == "4 steps");
+    CHECK(rateText(ShapeKind::Wobble, 1) == "1 cycle");
+    LiveShape wobble = placeShape(ShapeKind::Wobble, Part{0, 3840}, 1);
+    wobble.depth = -0.3f;
+    wobble.fadeOut = 500;
+    LiveShape swell = changeShape(wobble, ShapeKind::Swell);
+    CHECK(swell.kind == ShapeKind::Swell);
+    CHECK(swell.part == wobble.part);
+    CHECK(swell.fadeIn == wobble.fadeIn);
+    CHECK(swell.fadeOut == 500);
+    CHECK(swell.depth == -0.3f);
+    // The same seed gives the same jitter, so what you see is what Keep makes.
+    LiveShape a = placeShape(ShapeKind::Jitter, Part{0, 3840}, 9), b = a;
+    CHECK(bakeShape(flat, a, 0) == bakeShape(flat, b, 0));
+}
+
+TEST_CASE("performance: keeping a fast wobble on a long part fits inside a frame") {
+    Points base;
+    for (int i = 0; i < 2000; i++)
+        base.push_back(pt(Tick(i) * 120, 0.5f + 0.3f * float(std::sin(i * 0.2))));
+    LiveShape s = placeShape(ShapeKind::Wobble, Part{0, 239880}, 1);
+    s.rate = 64;
+    auto start = std::chrono::steady_clock::now();
+    Points baked = bakeShape(base, s, 0.5f);
+    double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    MESSAGE("keeping a 64-cycle wobble over 2,000 points: " << ms << " ms, " << baked.size() << " points");
+#if defined(NDEBUG) && !defined(__SANITIZE_ADDRESS__)
+    // Once, on Keep: one 60 fps frame. Measured 22 Dec at -O3: 5 ms on a quiet machine, 7 to 9 ms under load.
+    CHECK(ms < 16);
+#endif
+}

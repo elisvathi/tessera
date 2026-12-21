@@ -102,10 +102,10 @@ struct DeviceColors {
     NVGcolor key;       // a piano key that is out of the key
     NVGcolor keyBlack;
     NVGcolor caption;
-    NVGcolor link;      // the line from card to card
-    NVGcolor stepUp;    // a Pattern step moved up (octaves, semitones)
-    NVGcolor stepDown;  // and down
-    float glow;         // how strongly coloured shapes glow (less on light schemes)
+    NVGcolor link;     // the line from card to card
+    NVGcolor stepUp;   // a Pattern step moved up (octaves, semitones)
+    NVGcolor stepDown; // and down
+    float glow;        // how strongly coloured shapes glow (less on light schemes)
 };
 const DeviceColors& deviceColors();
 
@@ -214,7 +214,7 @@ constexpr float kSlotNameRowFrom = 52; // a usual (32 px) track's slots stay one
 constexpr float kPlayheadBand = 7;
 constexpr float kPlayheadThinBand = 3;
 constexpr float kPlayheadPathStep = 2;
-constexpr float kSegmentGrip = 6; // the solid grips at the ends of the selected playhead's segment
+constexpr float kSegmentGrip = 6;         // the solid grips at the ends of the selected playhead's segment
 constexpr float kLevelLineMinHeight = 40; // shorter rows have no room for the second line
 constexpr float kFromLineHeight = 14;     // the line under a track's name saying where its notes come from
 /// How tall a track row must be for that line: under the name, or under the level line when it has one.
@@ -230,9 +230,9 @@ constexpr float kMarkerRowPanel = 11;
 constexpr float kLoopStripPanel = 9;
 constexpr float kTimeRulerPanel = 14;
 constexpr float kOverviewPanel = 4;
-constexpr float kSplitter = 6; // hit area; the drawn line is 1 px
+constexpr float kSplitter = 6;       // hit area; the drawn line is 1 px
 constexpr float kFoldedPaneBar = 22; // what a pane folds to while the other is maximised: its switch (DECISIONS §190)
-constexpr float kEdgeHit = 6;  // resize hot zone at item edges
+constexpr float kEdgeHit = 6;        // resize hot zone at item edges
 constexpr float kKeyboardWidth = 56;
 // A drum track's lane headers stand in for the keys: name, output, mute and solo need the room.
 constexpr float kDrumHeaderWidth = 168;
@@ -258,25 +258,25 @@ constexpr float kDisplayLarge = 22;
 constexpr float kStatusBar = 3; // colored strip at the top of an output display
 
 // The device strip (docs/DEVICES.md §1.1): cards of pictures, each picture with its tags on it.
-constexpr float kDeviceTile = 150;        // a picture's height (the Arpeggiator's Pattern grid needs it)
+constexpr float kDeviceTile = 150; // a picture's height (the Arpeggiator's Pattern grid needs it)
 constexpr float kDeviceTileRadius = 9;
-constexpr float kDeviceTileGap = 8;       // between the pictures of a card
+constexpr float kDeviceTileGap = 8; // between the pictures of a card
 constexpr float kDeviceCardHeader = 30;
 constexpr float kDeviceCardRadius = 12;
-constexpr float kDeviceCardTop = 6;       // room above the header
-constexpr float kDeviceCardPad = 12;      // left, right and below the pictures
-constexpr float kDeviceTag = 22;          // a tag's height
-constexpr float kDeviceTagInset = 9;      // tags from a picture's edges
+constexpr float kDeviceCardTop = 6;  // room above the header
+constexpr float kDeviceCardPad = 12; // left, right and below the pictures
+constexpr float kDeviceTag = 22;     // a tag's height
+constexpr float kDeviceTagInset = 9; // tags from a picture's edges
 constexpr float kDeviceTagGap = 6;
 constexpr float kDeviceTagText = 12;
 constexpr float kDeviceCaptionText = 10.5f;
-constexpr float kDeviceLink = 26;         // the gap between cards, with its line
-constexpr float kDeviceIo = 34;           // "in" and "out"
-constexpr float kDeviceSpine = 26;        // a playhead frame's side, with "<Name> only" written down it
-constexpr float kDeviceSlot = 46;         // an empty playhead frame
-constexpr float kDeviceFrameOut = 7;      // how far a playhead frame reaches past its cards
-constexpr float kDevicePlus = 24;         // the round + at a frame's end
-constexpr float kDeviceGlow = 5;          // a coloured shape's glow
+constexpr float kDeviceLink = 26;    // the gap between cards, with its line
+constexpr float kDeviceIo = 34;      // "in" and "out"
+constexpr float kDeviceSpine = 26;   // a playhead frame's side, with "<Name> only" written down it
+constexpr float kDeviceSlot = 46;    // an empty playhead frame
+constexpr float kDeviceFrameOut = 7; // how far a playhead frame reaches past its cards
+constexpr float kDevicePlus = 24;    // the round + at a frame's end
+constexpr float kDeviceGlow = 5;     // a coloured shape's glow
 
 // Audio clips (docs/design/AUDIO_MIXER.md §6.1)
 constexpr float kAudioHandle = 7;          // fade handles and curve dots, as drawn
@@ -286,6 +286,19 @@ constexpr float kAudioHandleMinWidth = 40; // and so do narrower clips
 constexpr float kAudioHandleTopZone = 10;  // the top of the body belongs to the fade handles, not the edges
 constexpr float kWaveformAlpha = 0.85f;    // the waveform over a clip body
 constexpr float kHatchSpacing = 6;         // the stripes of a clip whose file is missing
+// The curve toolbox's handles on a picked part (docs/design/CURVES.md): Scale and Offset, and a live shape's Depth,
+// speed, Keep and ✕ pills, its fade grips and how high the fade line rises.
+constexpr float kCurvePillHeight = 13;
+constexpr float kCurvePillGap = 3;
+constexpr float kScalePill = 38;
+constexpr float kOffsetPill = 42;
+constexpr float kDepthPill = 86;
+constexpr float kRatePill = 68;
+constexpr float kKeepPill = 38;
+constexpr float kCancelPill = 16;
+constexpr float kFadeGrip = 4;
+constexpr float kFadeGripHit = 7;
+constexpr float kFadeRise = 9;
 } // namespace metrics
 
 } // namespace tessera::theme

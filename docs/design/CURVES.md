@@ -1,6 +1,6 @@
 # Curves: one toolbox for every curve
 
-Status: **design agreed 21 Dec 2026. Steps 1 and 2 built (DECISIONS §213, §214); steps 3 to 6 not built.** Where this document and DECISIONS.md disagree, DECISIONS.md wins.
+Status: **design agreed 21 Dec 2026. Steps 1 to 3 built (DECISIONS §213 to §215); steps 4 to 6 not built.** Where this document and DECISIONS.md disagree, DECISIONS.md wins.
 
 Mockups (the "Curve toolbox" page of the canvas): https://claude.ai/artifact/FrqNb3JXzRoSCSfyk8XE7g. The
 "Explorations" page there holds the rejected rounds.

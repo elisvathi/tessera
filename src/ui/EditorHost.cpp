@@ -15,6 +15,7 @@
 #include "interaction/Cursors.hpp"
 #include "interaction/InteractiveView.hpp"
 #include "views/Arranger.hpp"
+#include "views/AutomationEditor.hpp"
 #include "views/EditorPane.hpp"
 #include "widgets/Draw.hpp"
 
@@ -351,17 +352,21 @@ void EditorHost::runAction(Action action) {
         return;
     }
     case Action::ToolPointer:
+        AutomationEditor::keepShape(ctx);
         state.tool = Tool::Pointer;
         state.lineTool = false;
         return;
     case Action::ToolDraw:
+        AutomationEditor::keepShape(ctx);
         state.tool = Tool::Draw;
         state.lineTool = false;
         return;
     case Action::ToolPaint:
+        AutomationEditor::keepShape(ctx);
         state.tool = Tool::Paint;
         return;
     case Action::ToolErase:
+        AutomationEditor::keepShape(ctx);
         state.tool = Tool::Erase;
         return;
     case Action::ToolSlice:
@@ -464,9 +469,9 @@ void EditorHost::runAction(Action action) {
             ctx.state().focus = Pane::Detail;
         return;
     case Action::Close:
-        // First Esc cancels a drag, then leaves a hit's zoomed curve, then step input or keyboard play, then disarms
-        // a shape stamp, then lets go of a lane's picked points, then clears the selections (notes, clips, range)
-        // and leaves the curve toolbox; after that the surface decides (the overlay closes).
+        // First Esc cancels a drag, then leaves a hit's zoomed curve, then step input or keyboard play, then drops
+        // a live shape or disarms one, then lets go of a lane's picked points, then clears the selections (notes,
+        // clips, range) and leaves the curve toolbox; after that the surface decides (the overlay closes).
         if (ctx.dragging)
             ctx.dragging->cancelGesture();
         else if (state.curveFocusNote.valid()) {
@@ -484,8 +489,10 @@ void EditorHost::runAction(Action action) {
             state.stepInput = false;
             state.keyboardPlay = false;
             keyboard.releaseAll(ctx);
-        } else if (state.stampShape) {
-            state.stampShape.reset();
+        } else if (state.liveShape) {
+            state.liveShape.reset(); // Esc drops a live shape, as its ✕ does; Keep is the way to keep it
+        } else if (state.armedShape) {
+            state.armedShape.reset();
         } else if (!state.autoSelection.empty() || !state.autoSelection.part.empty()) {
             // Lets go of the picked points and part; the lane stays edited, with the curve toolbox.
             state.autoSelection.points.clear();

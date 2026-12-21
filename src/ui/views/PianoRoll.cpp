@@ -366,12 +366,15 @@ PianoRollView::PianoRollView(EditorContext& ctx) : EditorPane(ctx, Pane::Detail)
     curve.backLabel = "Notes";
     curve.backTooltip = withShortcut("Back to the note tools: the lane stays as it is", Action::Close);
     curve.back = [this, c] {
+        AutomationEditor::keepShape(*c);
         c->state().autoSelection = AutoSelection{};
         automationFocus = false;
     };
     curve.change = [this, c](curveEdits::Change change) { AutomationEditor::change(*c, change, snapStep()); };
     curve.copy = [c] { AutomationEditor::copyShape(*c); };
     curve.paste = [c] { AutomationEditor::pasteShape(*c); };
+    curve.shape = [c](curveEdits::ShapeKind kind) { AutomationEditor::placeShape(*c, kind); };
+    curve.settle = [c] { AutomationEditor::keepShape(*c); };
     curve.hasPart = [c] { return !c->state().autoSelection.part.empty(); };
     curve.hasPoints = [c] { return AutomationEditor::hasCurve(*c); };
     curveTools = new CurveToolbox(ctx, curve);
@@ -595,6 +598,9 @@ void PianoRollView::step() {
         const Song& song = m->song();
         if (!song.findTrack(state.selectedTrack) && !song.tracks.empty())
             state.selectedTrack = song.tracks.front().id;
+        // Leaving a clip lane any way at all keeps its live shape.
+        if (state.liveShape && state.liveShape->owner.clip.valid() && !editingCurve())
+            AutomationEditor::keepShape(ctx);
         const Track* t = track();
         source.clip = t ? clipActions::shownClip(ctx, *t) : ClipId();
         source.track = t ? t->id : TrackId();

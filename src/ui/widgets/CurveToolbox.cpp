@@ -13,6 +13,11 @@ constexpr const char* kSelect = "M5 3L5 16L8.5 12.5L11 17.5L13 16.6L10.6 11.6L15
 constexpr const char* kDraw = "M4 16L5 12L13 4L16 7L8 15Z|M11.5 5.5L14.5 8.5";
 constexpr const char* kLine = "M4.5 15.5L15.5 4.5|O4 16 1|O16 4 1";
 constexpr const char* kErase = "M8 17L3.5 12.5L11 5L16.5 10.5L10 17Z|M7.2 8.8L12.7 14.3|M10 17L17 17";
+constexpr const char* kWobble = "M2 10Q4.25 4 6.5 10T11 10T15.5 10T18 8";
+constexpr const char* kRamp = "M3 15L7 15L13 5L17 5";
+constexpr const char* kSwell = "M2 15C7 15 7 4.5 10 4.5C13 4.5 13 15 18 15";
+constexpr const char* kSteps = "M3 15L6.5 15L6.5 11.5L10 11.5L10 8L13.5 8L13.5 4.5L17 4.5";
+constexpr const char* kJitter = "M2 11L4.5 7L7 13L9.5 5.5L12 12.5L14.5 8L18 10";
 constexpr const char* kSmooth = "M2 13L5 7L8 13L11 7|M11 10C13 10 14 10 18 10";
 constexpr const char* kSimplify = "M3 14L10 6L17 14|O3 14 1|O10 6 1|O17 14 1";
 constexpr const char* kQuantize = "M4 3.5L4 16.5|M10 3.5L10 16.5|M16 3.5L16 16.5|O10 8 1|O16 12 1";
@@ -42,8 +47,10 @@ CurveToolbox::CurveToolbox(EditorContext& ctx, CurveToolboxHost h) : ctx(ctx), h
     backButton = new ToolButton(back);
     addChild(backButton);
 
-    auto tool = [c](Tool t, bool line) {
-        return [c, t, line] {
+    auto tool = [this, c](Tool t, bool line) {
+        return [this, c, t, line] {
+            if (host.settle)
+                host.settle();
             c->state().tool = t;
             c->state().lineTool = line;
         };
@@ -72,6 +79,33 @@ CurveToolbox::CurveToolbox(EditorContext& ctx, CurveToolboxHost h) : ctx(ctx), h
     add(tools, kErase, "Erase", withShortcut("Erase: sweep across points to remove them", Action::ToolErase),
         tool(Tool::Erase, false), isTool(Tool::Erase, false));
     groups.push_back(std::move(tools));
+
+    using Sk = curveEdits::ShapeKind;
+    auto placeShape = [this](Sk kind) {
+        return [this, kind] {
+            if (host.shape)
+                host.shape(kind);
+        };
+    };
+    auto isShape = [c](Sk kind) {
+        return [c, kind] {
+            const EditorState& s = c->state();
+            return (s.armedShape && *s.armedShape == kind) || (s.liveShape && s.liveShape->shape.kind == kind);
+        };
+    };
+    Group shapes;
+    add(shapes, kWobble, "Wobble",
+        "Wobble on the part you picked (or drag across to place it): depth, speed and fades are handles",
+        placeShape(Sk::Wobble), isShape(Sk::Wobble));
+    add(shapes, kRamp, "Ramp", "Ramp: a rise across the part; drag Depth down for a fall", placeShape(Sk::Ramp),
+        isShape(Sk::Ramp));
+    add(shapes, kSwell, "Swell", "Swell: up and back down across the part; drag Depth down for a dip",
+        placeShape(Sk::Swell), isShape(Sk::Swell));
+    add(shapes, kSteps, "Steps", "Steps: stairs across the part; the speed handle sets how many", placeShape(Sk::Steps),
+        isShape(Sk::Steps));
+    add(shapes, kJitter, "Jitter", "Jitter: a random wander; the speed handle sets how often it changes",
+        placeShape(Sk::Jitter), isShape(Sk::Jitter));
+    groups.push_back(std::move(shapes));
 
     using Ch = curveEdits::Change;
     Group changes;

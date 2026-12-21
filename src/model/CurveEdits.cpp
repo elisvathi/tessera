@@ -282,4 +282,171 @@ Points pasteShape(const Points& points, Part part, float rest, const CurveShape&
     });
 }
 
+namespace {
+
+constexpr float kBakeTolerance = 0.004f;
+constexpr int kMaxRate = 64;
+
+/// A repeatable random value in -1..1 for Jitter's change number `k`.
+float jitterValue(uint32_t seed, int k) {
+    uint64_t x = (uint64_t(seed) << 32) ^ uint64_t(uint32_t(k)) * 0x9E3779B97F4A7C15ull;
+    x ^= x >> 30;
+    x *= 0xBF58476D1CE4E5B9ull;
+    x ^= x >> 27;
+    x *= 0x94D049BB133111EBull;
+    x ^= x >> 31;
+    return float(double(x >> 11) / double(1ull << 53)) * 2 - 1;
+}
+
+/// How strong the shape is at `t`: 0 at the part's edges with fades, rising to 1 across each fade.
+double envelope(const LiveShape& s, double t) {
+    double env = 1;
+    if (s.fadeIn > 0)
+        env = std::min(env, (t - double(s.part.from)) / double(s.fadeIn));
+    if (s.fadeOut > 0)
+        env = std::min(env, (double(s.part.to) - t) / double(s.fadeOut));
+    return std::clamp(env, 0.0, 1.0);
+}
+
+int minRate(ShapeKind kind) { return kind == ShapeKind::Steps ? 2 : 1; }
+
+} // namespace
+
+const char* shapeName(ShapeKind kind) {
+    static const char* const names[] = {"Wobble", "Ramp", "Swell", "Steps", "Jitter"};
+    return names[int(kind)];
+}
+
+bool shapeHasRate(ShapeKind kind) { return kind != ShapeKind::Ramp && kind != ShapeKind::Swell; }
+
+bool shapeHasFades(ShapeKind kind) { return kind != ShapeKind::Steps; }
+
+std::string rateText(ShapeKind kind, int rate) {
+    const char* unit = kind == ShapeKind::Steps    ? (rate == 1 ? "step" : "steps")
+                       : kind == ShapeKind::Jitter ? (rate == 1 ? "change" : "changes")
+                                                   : (rate == 1 ? "cycle" : "cycles");
+    return std::to_string(rate) + " " + unit;
+}
+
+LiveShape placeShape(ShapeKind kind, Part part, uint32_t seed) {
+    LiveShape s;
+    s.kind = kind;
+    s.part = part;
+    s.seed = seed;
+    double beats = double(part.to - part.from) / double(kPpq);
+    bool periodic = kind == ShapeKind::Wobble || kind == ShapeKind::Jitter;
+    s.depth = periodic ? 0.25f : 0.5f;
+    // About a cycle a beat (two changes for Jitter), so a short part on a note still wobbles and a long one on a
+    // lane doesn't turn into a blur.
+    s.rate = kind == ShapeKind::Wobble   ? std::clamp(int(std::lround(beats)), 2, 16)
+             : kind == ShapeKind::Jitter ? std::clamp(int(std::lround(beats * 2)), 4, 32)
+                                         : 4;
+    if (kind == ShapeKind::Wobble)
+        s.fadeIn = Tick(std::llround(double(part.to - part.from) * 0.4));
+    return s;
+}
+
+LiveShape changeShape(const LiveShape& shape, ShapeKind kind) {
+    LiveShape s = placeShape(kind, shape.part, shape.seed);
+    if (shapeHasFades(kind)) {
+        s.fadeIn = shape.fadeIn;
+        s.fadeOut = shape.fadeOut;
+    } else {
+        s.fadeIn = s.fadeOut = 0;
+    }
+    s.depth = shape.depth;
+    return s;
+}
+
+float shapeAt(const LiveShape& s, double t, float rest) {
+    if (s.part.empty() || t < double(s.part.from) || t > double(s.part.to))
+        return 0;
+    double u = (t - double(s.part.from)) / double(s.part.to - s.part.from);
+    int rate = std::clamp(s.rate, minRate(s.kind), kMaxRate);
+    // Wobble and Jitter swing both ways around the curve, unless the range rests at an end: then one way only.
+    int oneWay = rest < 0.02f ? 1 : rest > 0.98f ? -1 : 0;
+    double w = 0;
+    switch (s.kind) {
+    case ShapeKind::Wobble: {
+        double phase = 2 * M_PI * rate * u;
+        // One way, it starts from the curve and comes back to it each cycle.
+        w = oneWay ? oneWay * (1 - std::cos(phase)) / 2 : std::sin(phase);
+        break;
+    }
+    case ShapeKind::Ramp:
+        w = u;
+        break;
+    case ShapeKind::Swell:
+        w = std::sin(M_PI * u);
+        break;
+    case ShapeKind::Steps:
+        w = double(std::min(rate - 1, int(u * rate))) / double(rate - 1);
+        break;
+    case ShapeKind::Jitter: {
+        double x = u * rate;
+        int k = std::min(rate - 1, int(x));
+        double a = jitterValue(s.seed, k), b = jitterValue(s.seed, k + 1);
+        w = a + (b - a) * (x - k);
+        if (oneWay)
+            w = oneWay * (w + 1) / 2;
+        break;
+    }
+    }
+    double env = shapeHasFades(s.kind) ? envelope(s, t) : 1;
+    return float(env * s.depth * w);
+}
+
+Points bakeShape(const Points& points, const LiveShape& s, float rest) {
+    Part part = s.part;
+    return onPart(points, part, rest, [&](Points& in) {
+        Points base = in;
+        size_t cursor = 0;
+        auto value = [&](double t) { return clamp01(evaluateAt(base, t, cursor, rest) + shapeAt(s, t, rest)); };
+        // Samples dense enough for the shape, plus the corners it and the curve under it have, then the fewest
+        // points that stay near them.
+        int rate = std::clamp(s.rate, 1, kMaxRate);
+        int count = s.kind == ShapeKind::Wobble   ? 32 * rate
+                    : s.kind == ShapeKind::Jitter ? 8 * rate
+                    : s.kind == ShapeKind::Steps  ? 8 * rate
+                                                  : 192;
+        std::vector<Tick> times;
+        double span = double(part.to - part.from);
+        for (int k = 0; k <= count; k++)
+            times.push_back(part.from + Tick(std::llround(span * k / count)));
+        if (s.kind == ShapeKind::Jitter)
+            for (int k = 0; k <= rate; k++)
+                times.push_back(part.from + Tick(std::llround(span * k / rate)));
+        if (s.kind == ShapeKind::Steps)
+            for (int k = 1; k < rate; k++) {
+                // Each step jumps up where it starts: a sample just before and at the jump.
+                Tick jump = part.from + Tick(std::ceil(span * k / rate));
+                times.push_back(jump - 1);
+                times.push_back(jump);
+            }
+        for (Tick fade : {part.from + s.fadeIn, part.to - s.fadeOut})
+            times.push_back(fade);
+        for (const AutoPoint& p : base) {
+            times.push_back(p.t);
+            if (p.curve == CurveType::Hold && p.t + 1 < part.to)
+                times.push_back(p.t + 1); // just after a held point the curve may jump at the next one
+        }
+        for (size_t i = 0; i + 1 < base.size(); i++)
+            if (base[i].curve == CurveType::Hold && base[i + 1].t - 1 > part.from)
+                times.push_back(base[i + 1].t - 1);
+        std::sort(times.begin(), times.end());
+        times.erase(std::unique(times.begin(), times.end()), times.end());
+        Points samples;
+        cursor = 0;
+        for (Tick t : times) {
+            if (t < part.from || t > part.to)
+                continue;
+            AutoPoint p;
+            p.t = t;
+            p.value = value(double(t));
+            samples.push_back(p);
+        }
+        in = autoEdits::fitCurves(samples, kBakeTolerance);
+    });
+}
+
 } // namespace tessera::curveEdits
