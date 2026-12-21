@@ -80,9 +80,9 @@ const char* const kNextActions[] = {"none",  "next",       "previous", "first", 
 static_assert(sizeof(kNextActions) / sizeof(kNextActions[0]) == kNextActionCount, "a name per next action");
 const char* const kNextActionUnits[] = {"loops", "bars"};
 const char* const kNextActionScopes[] = {"track", "block"};
-const char* const kDeviceTypes[] = {"transpose", "scale",  "velocity",   "noteLength", "chord",    "arpeggiator",
-                                    "echo",      "random", "noteFilter", "humanize",   "groove",   "playheads",
-                                    "motion", "noteRepeat"};
+const char* const kDeviceTypes[] = {"transpose",   "scale",     "velocity", "noteLength", "chord",
+                                    "arpeggiator", "echo",      "random",   "noteFilter", "humanize",
+                                    "groove",      "playheads", "motion",   "noteRepeat"};
 const char* const kModulatorTypes[] = {"lfo", "envelope", "steps", "random", "ramp", "macro", "note", "curve"};
 // "motion" (a clip's motion group, before 30 Oct 2026) reads as "device": each group became a Motion device with
 // the group's ID.
@@ -148,7 +148,6 @@ json_t* automationToJson(const AutomationEnvelope& a) {
     setInt(j, "color", a.color);
     setInt(j, "output", a.outputIndex);
     set(j, "range", json_pack("[ff]", double(a.rangeMin), double(a.rangeMax)));
-    setBool(j, "bipolar", a.bipolar);
     setBool(j, "mute", a.mute);
     setNumber(j, "slew", a.slewMs);
     setString(j, "combine", enumName(a.combine, kCombineModes));
@@ -198,7 +197,9 @@ AutomationEnvelope automationFromJson(const json_t* j) {
     const json_t* range = get(j, "range");
     a.rangeMin = float(numberAt(range, 0, a.rangeMin));
     a.rangeMax = float(numberAt(range, 1, a.rangeMax));
-    a.bipolar = getBool(j, "bipolar", a.bipolar);
+    // Before §213 a lane chose to rest in the middle or at the bottom, and every file said which; a lane now rests at
+    // 0 V and files don't say. Read to keep what an empty lane from an older file sends (below).
+    const json_t* oldRestJ = get(j, "bipolar");
     a.mute = getBool(j, "mute", a.mute);
     a.slewMs = getFloat(j, "slew", a.slewMs);
     a.combine = enumFromName(get(j, "combine"), kCombineModes, a.combine);
@@ -235,6 +236,10 @@ AutomationEnvelope automationFromJson(const json_t* j) {
         ap.tension = float(numberAt(p, 3, 0));
         a.points.push_back(ap);
     });
+    // An empty lane from an older file keeps sending what it did, as one point, where its rest moved (§213).
+    float oldRest = json_is_true(oldRestJ) ? 0.5f : 0.f;
+    if (oldRestJ && a.points.empty() && std::fabs(restValue(a) - oldRest) > 1e-6f)
+        a.points.push_back(AutoPoint{0, oldRest, CurveType::Linear, 0});
     return a;
 }
 
@@ -495,7 +500,8 @@ std::vector<WarpMarker> warpsFromJson(const json_t* j) {
     std::vector<WarpMarker> out;
     forEach(j, [&](const json_t* mj) {
         if (json_array_size(mj) == 2)
-            out.push_back({json_number_value(json_array_get(mj, 0)), int64_t(json_integer_value(json_array_get(mj, 1)))});
+            out.push_back(
+                {json_number_value(json_array_get(mj, 0)), int64_t(json_integer_value(json_array_get(mj, 1)))});
     });
     return out;
 }
@@ -1029,6 +1035,9 @@ json_t* trackToJson(const Track& t) {
             setInt(o, "slot", nc.slot);
             setString(o, "name", nc.name);
             setInt(o, "output", nc.outputIndex);
+            // Written only when changed, so files stay as they were for the 0 to 10 V every curve had before §213.
+            if (nc.rangeMin != 0 || nc.rangeMax != 10)
+                set(o, "range", json_pack("[ff]", double(nc.rangeMin), double(nc.rangeMax)));
             json_array_append_new(curves, o);
         }
         set(j, "noteCurves", curves);
@@ -1128,6 +1137,16 @@ Track trackFromJson(const json_t* j) {
             nc.slot = uint8_t(slot);
             nc.name = getString(o, "name", "Curve");
             nc.outputIndex = int(std::clamp<int64_t>(getInt(o, "output", 0), 0, kMaxAutomationLanes - 1));
+            const json_t* range = get(o, "range");
+            float lo = float(numberAt(range, 0, nc.rangeMin)), hi = float(numberAt(range, 1, nc.rangeMax));
+            if (std::isfinite(lo) && std::isfinite(hi)) {
+                lo = std::clamp(lo, -12.f, 12.f);
+                hi = std::clamp(hi, -12.f, 12.f);
+                if (lo < hi) {
+                    nc.rangeMin = lo;
+                    nc.rangeMax = hi;
+                }
+            }
             t.noteCurves.push_back(nc);
         }
     }
@@ -1509,8 +1528,7 @@ bool migrateSong(json_t* songJ, int fromVersion) {
             json_array_foreach(json_object_get(d, "line"), k, step) {
                 json_int_t v = json_integer_value(step);
                 if ((v & 7) == 5)
-                    json_array_set_new(json_object_get(d, "line"), k,
-                                       json_integer((v & ~json_int_t(15)) | 9));
+                    json_array_set_new(json_object_get(d, "line"), k, json_integer((v & ~json_int_t(15)) | 9));
             }
         };
         auto chainOf = [&](json_t* devicesJ) {
@@ -1860,9 +1878,10 @@ void growNoteFollows(Song& s) {
 /// at 1/32x and 32x without fives and sevens (§204). Each saved choice keeps its length by name, as in unifyLengths.
 /// Songs before schema 11 already found theirs in today's lists there.
 void growTupletLengths(Song& s) {
-    static const std::vector<std::string> scale16 = {
-        "1/64",   "1/32 T", "1/32",   "1/16 T", "1/32 D", "1/16", "1/8 T",  "1/16 D",  "1/8",     "1/4 T",   "1/8 D", "1/4",
-        "1/2 T",  "1/4 D",  "1/2",    "1/2 D",  "1 bar",  "2 bars", "4 bars", "8 bars", "16 bars", "32 bars", "64 bars"};
+    static const std::vector<std::string> scale16 = {"1/64",   "1/32 T", "1/32",    "1/16 T",  "1/32 D", "1/16",
+                                                     "1/8 T",  "1/16 D", "1/8",     "1/4 T",   "1/8 D",  "1/4",
+                                                     "1/2 T",  "1/4 D",  "1/2",     "1/2 D",   "1 bar",  "2 bars",
+                                                     "4 bars", "8 bars", "16 bars", "32 bars", "64 bars"};
     auto range = [](const std::string& from, const std::string& to) {
         auto a = std::find(scale16.begin(), scale16.end(), from), b = std::find(scale16.begin(), scale16.end(), to);
         return std::vector<std::string>(a, b + 1);
@@ -1884,8 +1903,9 @@ void growTupletLengths(Song& s) {
                                           random = {slowRate(mk::kRandomRate)};
     static const std::vector<GrownChoice> playhead = {
         {pk::kRate,
-         {"1/32x", "1/24x", "1/16x", "1/12x", "1/8x", "1/6x", "1/4x", "1/3x", "3/8x", "1/2x", "2/3x", "3/4x", "4/5x", "1x",
-          "5/4x",  "4/3x",  "3/2x",  "2x",    "8/3x", "3x",   "4x",   "6x",   "8x",   "12x",  "16x",  "24x",  "32x"},
+         {"1/32x", "1/24x", "1/16x", "1/12x", "1/8x", "1/6x", "1/4x", "1/3x", "3/8x",
+          "1/2x",  "2/3x",  "3/4x",  "4/5x",  "1x",   "5/4x", "4/3x", "3/2x", "2x",
+          "8/3x",  "3x",    "4x",    "6x",    "8x",   "12x",  "16x",  "24x",  "32x"},
          playheads::rateNames()},
         {pk::kRepeatSize, pieces, playheads::repeatNames()},
         {pk::kOrderStep, range("1/32", "4 bars"), playheads::orderStepNames()},

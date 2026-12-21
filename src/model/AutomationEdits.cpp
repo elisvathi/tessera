@@ -144,8 +144,7 @@ CommandPtr moveLane(const Song& song, LaneOwner owner, AutomationId id, int toIn
 
 const std::vector<VoltageRange>& voltageRanges() {
     static const std::vector<VoltageRange> ranges = {
-        {"0 to 10 V", 0, 10, false},    {"-5 to 5 V", -5, 5, true}, {"0 to 5 V", 0, 5, false},
-        {"-10 to 10 V", -10, 10, true}, {"0 to 1 V", 0, 1, false},
+        {"0 to 10 V", 0, 10}, {"-5 to 5 V", -5, 5}, {"0 to 5 V", 0, 5}, {"-10 to 10 V", -10, 10}, {"0 to 1 V", 0, 1},
     };
     return ranges;
 }

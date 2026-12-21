@@ -87,8 +87,7 @@ Right-click the lane header.
 |---|---|
 | **Name** | The name shown in the header and on the Auto Out. |
 | **Output** | The AUTO channel, 1 to 8. The lane's modulators move with it. |
-| **Voltage range** | 0 to 10 V, ±5 V, 0 to 5 V, ±10 V and more. |
-| **Rests in the middle** | With no points, the lane rests in the middle instead of at the bottom. This is not the **Bipolar** setting of a modulator on the lane. |
+| **Voltage range** | Pick 0 to 10 V, −5 to 5 V, 0 to 5 V, −10 to 10 V or 0 to 1 V, or type any **Top** and **Bottom** (−12 to 12 V). A lane with no points sends 0 V. When 0 V is outside the range, as in 2 to 8 V, it sends the end nearest 0 V, and the menu says which. A thin line marks 0 V on the lane when it falls inside the range. |
 | **Slew** | Smooths jumps, from Off to 100 ms. |
 | **Mute** | The lane stops sending. |
 | **Records from**, **Learn what to record**, **AUTO REC channel**, **Record mode**, **Don't record this lane** | See [Recording automation](#recording-automation). |

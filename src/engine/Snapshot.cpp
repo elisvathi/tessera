@@ -49,8 +49,8 @@ int transposeOf(const Track& track) { return track.type == TrackType::Drum ? 0 :
 /// gate length, and runs a hair past it (and past `end`, into the next pass) so its voice is still sounding when
 /// the tied note takes it over.
 NoteEvent noteEvent(const Note& note, const Track& track, Tick end, bool continued = false) {
-    Tick length = continued ? note.length + ties::kTieOverlap
-                            : std::max<Tick>(1, Tick(note.length * track.gateLengthScale));
+    Tick length =
+        continued ? note.length + ties::kTieOverlap : std::max<Tick>(1, Tick(note.length * track.gateLengthScale));
     NoteEvent e;
     e.start = note.start;
     e.end = std::min(note.start + length, continued ? end + ties::kTieOverlap : end);
@@ -424,7 +424,7 @@ std::shared_ptr<const TrackPlayback> buildTrack(const Song& song, const Track& t
                     flat->next = clip->next;
                     // A clip that plays once does its next action when it ends, whatever the count.
                     Tick count = Tick(std::max<uint16_t>(clip->next.count, 1));
-                    flat->nextSpan = !flat->looping                              ? flat->loopLength()
+                    flat->nextSpan = !flat->looping                            ? flat->loopLength()
                                      : clip->next.unit == NextActionUnit::Bars ? count * ticksPerBar(song.timeSig)
                                                                                : count * flat->loopLength();
                 }
@@ -445,7 +445,7 @@ std::shared_ptr<const TrackPlayback> buildTrack(const Song& song, const Track& t
     for (const NoteCurveDef& c : track.noteCurves) {
         if (tp->noteCurveCount >= kMaxNoteCurves)
             break;
-        tp->noteCurves[size_t(tp->noteCurveCount++)] = {int8_t(c.slot), int8_t(c.outputIndex)};
+        tp->noteCurves[size_t(tp->noteCurveCount++)] = {int8_t(c.slot), int8_t(c.outputIndex), c.rangeMin, c.rangeMax};
         tp->autoChannels = std::max(tp->autoChannels, c.outputIndex + 1);
     }
     for (const auto& slot : tp->slots)
@@ -671,11 +671,12 @@ void buildModulation(const Song& song, Snapshot& snap, const ModulatorSlots& slo
         mp.segmentStart = m.segmentStart;
         mp.segmentEnd = m.segmentEnd;
         snap.modulators.push_back(mp);
-        snap.turnsRackKnobs = snap.turnsRackKnobs || std::any_of(m.routes.begin(), m.routes.end(), [](const Modulation& r) {
-                                  return r.kind == Modulation::Kind::RackKnob;
-                              });
+        snap.turnsRackKnobs = snap.turnsRackKnobs ||
+                              std::any_of(m.routes.begin(), m.routes.end(),
+                                          [](const Modulation& r) { return r.kind == Modulation::Kind::RackKnob; });
         // A clip's modulators (and its devices' own) restart with the notes that go through its chain.
-        ChainPlayback* own = place.clip.valid() ? const_cast<ChainPlayback*>(snap.ownChainOf(place.clip.value)) : nullptr;
+        ChainPlayback* own =
+            place.clip.valid() ? const_cast<ChainPlayback*>(snap.ownChainOf(place.clip.value)) : nullptr;
         if (own)
             own->modulatorSlots.push_back(slot);
         else if (mp.track >= 0)

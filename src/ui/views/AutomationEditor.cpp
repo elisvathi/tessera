@@ -12,6 +12,7 @@
 #include "../interaction/Snap.hpp"
 #include "../widgets/Draw.hpp"
 #include "../widgets/MenuTextField.hpp"
+#include "../widgets/VoltageRangeMenu.hpp"
 #include "AudioClipDraw.hpp"
 
 #include <map>
@@ -349,8 +350,7 @@ class StampShape : public LaneGesture {
         : LaneGesture(e, f), shape(shape), pressTick(e.tickAt(f, press.x)), pressValue(e.valueAt(f, press.y)),
           pressY(press.y) {}
     void update(Vec pos, Modifiers mods) override {
-        Tick a = snapped(pressTick, frame, mods.alt),
-             b = snapped(editor.tickAt(frame, pos.x), frame, mods.alt);
+        Tick a = snapped(pressTick, frame, mods.alt), b = snapped(editor.tickAt(frame, pos.x), frame, mods.alt);
         from = std::min(a, b);
         to = std::max(a, b);
         float depth = std::clamp(0.25f + (pressY - pos.y) / std::max(1.f, frame.rect.size.y), 0.02f, 1.f);
@@ -1058,21 +1058,20 @@ void AutomationEditor::appendLaneMenu(rack::ui::Menu* menu, EditorContext& ctx, 
                                 m->perform(std::move(command));
                         }));
             }));
-        char range[48];
-        snprintf(range, sizeof(range), "%g to %g V", double(lane->rangeMin), double(lane->rangeMax));
-        menu->addChild(rack::createSubmenuItem("Voltage range", range, [edit, lane](rack::ui::Menu* sub) {
-            for (const VoltageRange& r : voltageRanges())
-                sub->addChild(rack::createCheckMenuItem(
-                    r.name, "", [r, lo = lane->rangeMin, hi = lane->rangeMax] { return lo == r.min && hi == r.max; },
-                    edit(std::string("Range ") + r.name, [r](AutomationEnvelope& l) {
-                        l.rangeMin = r.min;
-                        l.rangeMax = r.max;
-                        l.bipolar = r.bipolar;
-                    })));
-        }));
-        menu->addChild(rack::createCheckMenuItem(
-            "Rests in the middle", "", [b = lane->bipolar] { return b; },
-            edit("Toggle rests in the middle", [](AutomationEnvelope& l) { l.bipolar = !l.bipolar; })));
+        menu->addChild(rack::createSubmenuItem(
+            "Voltage range", voltageRangeText(lane->rangeMin, lane->rangeMax), [edit, lane](rack::ui::Menu* sub) {
+                appendVoltageRangeItems(
+                    sub, lane->rangeMin, lane->rangeMax,
+                    [edit](std::optional<float> bottom, std::optional<float> top, const std::string& name) {
+                        edit(name, [bottom, top](AutomationEnvelope& l) {
+                            float lo = bottom.value_or(l.rangeMin), hi = top.value_or(l.rangeMax);
+                            if (lo < hi) {
+                                l.rangeMin = lo;
+                                l.rangeMax = hi;
+                            }
+                        })();
+                    });
+            }));
         menu->addChild(
             rack::createSubmenuItem("Slew", lane->slewMs > 0 ? std::to_string(int(lane->slewMs)) + " ms" : "Off",
                                     [edit, lane](rack::ui::Menu* sub) {
@@ -1116,7 +1115,8 @@ void AutomationEditor::appendLaneMenu(rack::ui::Menu* menu, EditorContext& ctx, 
         item->disabled = noPoints;
         menu->addChild(item);
     };
-    function("Simplify (fewer points, same shape)", [](const Points& p, const Selection&) { return autoEdits::thin(p, 0.01f); });
+    function("Simplify (fewer points, same shape)",
+             [](const Points& p, const Selection&) { return autoEdits::thin(p, 0.01f); });
     function("Quantize times to the beat",
              [](const Points& p, const Selection& s) { return autoEdits::quantizeTimes(p, s, kPpq / 4); });
     function("Invert", [](const Points& p, const Selection& s) { return autoEdits::invert(p, s); });
@@ -1268,9 +1268,10 @@ void AutomationEditor::draw(NVGcontext* vg, const LaneFrame& f) {
 
     nvgSave(vg);
     nvgIntersectScissor(vg, r.pos.x, r.pos.y, r.size.x, r.size.y);
-    if (l->bipolar) {
+    // The 0 V line, where the lane rests, when it falls inside the range.
+    if (rest > 0 && rest < 1) {
         nvgBeginPath(vg);
-        nvgRect(vg, r.pos.x, yOf(f, 0.5f), r.size.x, 1);
+        nvgRect(vg, r.pos.x, yOf(f, rest), r.size.x, 1);
         nvgFillColor(vg, c.line0);
         nvgFill(vg);
     }

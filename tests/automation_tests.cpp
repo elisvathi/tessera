@@ -48,8 +48,9 @@ TEST_CASE("every curve type starts and ends on its points") {
 TEST_CASE("evaluate: holds before and after, interpolates between, jumps on equal times") {
     AutomationEnvelope empty;
     CHECK(evaluate(empty, 100) == 0);
-    empty.bipolar = true;
-    CHECK(evaluate(empty, 100) == 0.5f);
+    empty.rangeMin = -5;
+    empty.rangeMax = 5;
+    CHECK(evaluate(empty, 100) == 0.5f); // rests at 0 V
 
     AutomationEnvelope l =
         laneWith({pt(100, 0.2f), pt(200, 0.6f, CurveType::Hold), pt(300, 1), pt(300, 0), pt(400, 0.5f)});

@@ -11,6 +11,7 @@
 
 #include "../Theme.hpp"
 #include "../widgets/MenuTextField.hpp"
+#include "../widgets/VoltageRangeMenu.hpp"
 #include "AudioActions.hpp"
 #include "BounceActions.hpp"
 #include "ImportMidi.hpp"
@@ -29,7 +30,8 @@ namespace tessera::trackActions {
 
 std::string voicesLabel(const Song& song, const Track& track) {
     std::string total = std::to_string(song.voicesOf(track));
-    std::string how = track.allocation == VoiceAllocation::Rotate ? "" : std::string(" · ") + allocationName(track.allocation);
+    std::string how =
+        track.allocation == VoiceAllocation::Rotate ? "" : std::string(" · ") + allocationName(track.allocation);
     if (track.polyphony == kAutoVoices)
         return "Auto (" + total + ")" + how;
     // With playheads a fixed count is for each channel, so the track sends more in all.
@@ -493,6 +495,22 @@ void appendNoteCurveItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId trac
                 sub->addChild(item);
             }
         }));
+    menu->addChild(rack::createSubmenuItem(
+        "Voltage range", voltageRangeText(curve->rangeMin, curve->rangeMax),
+        [c, track, slot, lo = curve->rangeMin, hi = curve->rangeMax](rack::ui::Menu* sub) {
+            appendVoltageRangeItems(
+                sub, lo, hi,
+                [c, track, slot](std::optional<float> bottom, std::optional<float> top, const std::string&) {
+                    TesseraModule* m3 = c->module();
+                    const Track* t3 = m3 ? m3->song().findTrack(track) : nullptr;
+                    const NoteCurveDef* now = t3 ? findNoteCurve(*t3, slot) : nullptr;
+                    if (!now)
+                        return;
+                    if (CommandPtr set = setNoteCurveRange(m3->song(), track, slot, bottom.value_or(now->rangeMin),
+                                                           top.value_or(now->rangeMax)))
+                        m3->perform(std::move(set));
+                });
+        }));
     // A note curve only leaves through Auto Out (Track Out's AUTO carries one voice); say so before it seems broken.
     bool heard = false;
     for (OutputModuleBase* o : audioActions::outputsFor(m, track))
@@ -644,11 +662,10 @@ void appendVoicesItems(rack::ui::Menu* menu, EditorContext& ctx, const std::vect
                 VoiceAllocation a;
                 const char* hint;
             };
-            static const Choice choices[] = {
-                {VoiceAllocation::Rotate, "next free voice: release tails ring out"},
-                {VoiceAllocation::Reuse, "each pitch keeps its voice"},
-                {VoiceAllocation::Reset, "lowest free voice; chords low to high"},
-                {VoiceAllocation::Channel, "note channel N plays on poly channel N"}};
+            static const Choice choices[] = {{VoiceAllocation::Rotate, "next free voice: release tails ring out"},
+                                             {VoiceAllocation::Reuse, "each pitch keeps its voice"},
+                                             {VoiceAllocation::Reset, "lowest free voice; chords low to high"},
+                                             {VoiceAllocation::Channel, "note channel N plays on poly channel N"}};
             for (const Choice& ch : choices) {
                 VoiceAllocation a = ch.a;
                 sub->addChild(rack::createCheckMenuItem(
@@ -842,8 +859,7 @@ void appendTrackMenu(rack::ui::Menu* menu, EditorContext& ctx, TrackId clicked, 
     TrackId first = ids.front();
     menu->addChild(new rack::ui::MenuSeparator);
     menu->addChild(rack::createCheckMenuItem(
-        "Show lanes, parts and sends", "",
-        [c, first] { return c->state().openMix.count({first.value, 0}) > 0; },
+        "Show lanes, parts and sends", "", [c, first] { return c->state().openMix.count({first.value, 0}) > 0; },
         [c, first] {
             std::set<std::pair<uint64_t, uint64_t>>& open = c->state().openMix;
             if (!open.erase({first.value, 0}))

@@ -9,6 +9,7 @@
 #include "../model/Song.hpp"
 #include "VoiceAllocator.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <memory>
@@ -53,7 +54,7 @@ struct NoteExtras {
     Note note;
     uint64_t clip = 0; // ClipId value, for the randomness
     double early = 0;
-    double stretch = 1; // played ticks per written tick (a timeline clip's stretch): curves span the written note
+    double stretch = 1;    // played ticks per written tick (a timeline clip's stretch): curves span the written note
     int32_t variation = 1; // its clip's dice, for the randomness
     GlideOut glideOut;
 };
@@ -150,11 +151,11 @@ struct InstanceLanes {
 /// One drum lane as the engine plays it.
 struct DrumLanePlayback {
     int8_t pitch = 36;
-    int output = 0;      // the channel on the Drum Out's poly outputs
-    float gateMs = 0;    // 0 = a 1 ms trigger
+    int output = 0;        // the channel on the Drum Out's poly outputs
+    float gateMs = 0;      // 0 = a 1 ms trigger
     bool gateNote = false; // the gate is high for the note's own length
-    int choke = 0;       // 0 = none
-    bool audible = true; // mute and solo already applied
+    int choke = 0;         // 0 = none
+    bool audible = true;   // mute and solo already applied
 };
 
 struct TrackPlayback {
@@ -220,6 +221,11 @@ struct TrackPlayback {
     /// The track's note curves (docs/DECISIONS.md §212): where each note keeps its points, and its AUTO channel.
     struct NoteCurveOut {
         int8_t slot = 0, output = 0;
+        float lo = 0, hi = 10; // volts at the bottom and top of the curve
+
+        /// The volts for a drawn value (0..1), or for a note with nothing drawn when `drawn` is false: 0 V, or the
+        /// end of the range nearest it.
+        float volts(float value, bool drawn) const { return drawn ? lo + value * (hi - lo) : std::clamp(0.f, lo, hi); }
     };
     std::array<NoteCurveOut, kMaxNoteCurves> noteCurves{};
     int noteCurveCount = 0;
@@ -258,8 +264,8 @@ struct DevicePlayback {
     bool affectDrums = false;
     uint64_t id = 0;
     int knobs = 0;
-    uint8_t lane = 0; // in a playhead's branch: that playhead's place (1..16); 0 = the track's chain
-    int32_t variation = 1; // its dice
+    uint8_t lane = 0;          // in a playhead's branch: that playhead's place (1..16); 0 = the track's chain
+    int32_t variation = 1;     // its dice
     std::vector<uint8_t> line; // an Arpeggiator's own Pattern line
     int arpSlot = -1;          // an Arpeggiator: where the engine says which step it played (Engine::arpStep)
 };
@@ -297,7 +303,7 @@ struct PlayheadPlayback {
 
 /// A device chain: a track's, or a clip's own.
 struct ChainPlayback {
-    uint64_t clip = 0; // a clip's own chain: its ClipId value; 0 for a track's
+    uint64_t clip = 0;                   // a clip's own chain: its ClipId value; 0 for a track's
     std::vector<DevicePlayback> devices; // the Playheads device is not among them: it reads the clip instead
     /// The track's Playheads device, when it has one that is on: its playheads and where its own knobs are.
     std::vector<PlayheadPlayback> playheads;
@@ -322,9 +328,9 @@ struct ChainPlayback {
 struct ModulatorPlayback {
     ModulatorType type = ModulatorType::Lfo;
     uint64_t id = 0;
-    int slot = 0;   // stable for the modulator's lifetime, so its phase carries over between snapshots
-    int knobs = 0;  // its settings in the knob table
-    int track = -1; // display index of its track; -1 for song modulators
+    int slot = 0;          // stable for the modulator's lifetime, so its phase carries over between snapshots
+    int knobs = 0;         // its settings in the knob table
+    int track = -1;        // display index of its track; -1 for song modulators
     int32_t variation = 1; // its dice
     std::array<float, kMaxSteps> steps{};
     int stepCount = 0;
@@ -385,15 +391,15 @@ struct Snapshot {
     std::vector<std::shared_ptr<const TrackPlayback>> tracks; // display order
 
     // Devices and modulators: rebuilt with every snapshot (they are small), so track playback stays shared.
-    std::vector<float> knobs;          // every device knob and modulator setting, normalized
-    std::vector<KnobOwner> owners;     // sorted by kind, then ID
+    std::vector<float> knobs;      // every device knob and modulator setting, normalized
+    std::vector<KnobOwner> owners; // sorted by kind, then ID
     /// Per track in display order, then the own chains of the clips that play through theirs.
     std::vector<ChainPlayback> chains;
     size_t trackChains = 0;
     std::vector<ModulatorPlayback> modulators;
     bool turnsRackKnobs = false; // some modulator turns another Rack module's knob, so it keeps moving while stopped
-    std::vector<KnobModulation> modulated; // knobs that modulators move
-    std::vector<int> laneKnobs;            // knobs that knob lanes turn, sorted
+    std::vector<KnobModulation> modulated;          // knobs that modulators move
+    std::vector<int> laneKnobs;                     // knobs that knob lanes turn, sorted
     std::vector<std::pair<uint64_t, int>> arpSlots; // each Arpeggiator's device ID value and its report slot
 
     /// The own chain of clip `clip` (its ID value), or nullptr when it doesn't play through one.

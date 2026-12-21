@@ -1046,3 +1046,19 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 - [ ] Copy notes from a track with Cutoff (slot 1) into a track whose Curve 1 is "Pan" and Curve 2 is "Cutoff": the
       points land on Cutoff; Pan stays flat. Paste into a track with no Cutoff: no curve points.
 - [ ] Delete the Auto Out that follows Lead: the note curve's menu says No Auto Out follows this track.
+
+## Curves rest at 0 V, note curve ranges, 21 Dec (docs/DECISIONS.md §213)
+
+- [ ] Demo song, Chords' Cutoff lane menu → Voltage range: the presets, Top and Bottom fields, and "Where nothing is
+      drawn it sends 0 V". No "Rests in the middle" item.
+- [ ] Type Top 8 and Bottom 2 (Enter after each): the submenu reads 2 to 8 V and says it sends 2 V, the end nearest
+      0 V. Each typed value is one undo step. Typing a bottom above the top changes nothing.
+- [ ] An empty lane on −5 to 5 V shows a thin 0 V line in its middle and sends 0 V on a scope.
+- [ ] Open a patch saved before this change with an empty lane on 0 to 10 V and "Rests in the middle" on: it still
+      sends 5 V, and the lane shows one point at 5 V.
+- [ ] Lead's lower lane → Add note curve → Voltage range → −5 to 5 V: the line in every note moves to the middle.
+      With Auto Out following Lead, a chord with no points sends 0 V on every voice.
+- [ ] Drag up from a note's line: the readout says volts ("Curve 1 2.50 V"). Then press 7 px to the right of the
+      note's first point and drag: the first point moves; no new point appears.
+- [ ] A drum hit with a note curve on −5 to 5 V and nothing drawn sends 0 V on its Auto Out channel.
+- [ ] Export MIDI with Expressions: MPE: a note with nothing drawn on a −5 to 5 V note curve sends CC 64.

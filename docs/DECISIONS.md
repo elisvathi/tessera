@@ -3712,3 +3712,31 @@ modulator set doesn't grow (no new kinds, panes or modules).
   show that the curve goes nowhere. A per-voice jack on a mono input gives voice 1, as Rack's poly rules say.
 - **Export**: MIDI with MPE writes each note curve as its AUTO channel's CC on the note's channel. Flatten and Off
   leave them out (a shared channel can't hold one value per note). DAWproject has no place for them.
+
+## 213. Curves rest at 0 V, and note curves get a range (21 Dec)
+
+Step 1 of [docs/design/CURVES.md](design/CURVES.md) (one curve toolbox everywhere). Mockups:
+https://claude.ai/artifact/FrqNb3JXzRoSCSfyk8XE7g.
+
+- **Rest**: a curve with nothing drawn sends 0 V, or the end of its range nearest 0 V (`restInRange`). "Rests in the
+  middle" (`AutomationEnvelope::bipolar`) is gone: with Range as Top and Bottom it was a second way to say where the
+  middle is, and users read it as a modulator's Bipolar. The tempo lane (±BPM) and MIDI pitch-bend lanes were
+  already centred on 0, so they rest where they did. Knob lanes (0..1) rest at the bottom, as before.
+- **Old files**: every older file saved "bipolar" for every lane, and new files never do, so the key itself marks an
+  older lane. An older lane with no points whose rest moved gets one point at its old rest, so it sends what it did
+  (an empty 0..10 V lane that rested in the middle keeps sending 5 V). An older lane with points sends the same; only
+  a later edit that fills a span with the rest (clear, paste) uses 0 V. Schema 19, so an older build warns: it would
+  read new lanes as resting at the bottom.
+- **Note curves**: `NoteCurveDef` gains `rangeMin`/`rangeMax` (default 0..10 V, written to files only when changed,
+  so existing files load as they played). The engine sends `lo + value * (hi − lo)`, and the rest volts for a voice
+  or drum hit with nothing drawn (`DrumCurve::drawn` says which slots a hit has). Points keep their 0..1 height when
+  the range changes. MPE export sends the rest as the CC at the same height (64 on −5..5 V). The Note modulator
+  still follows the 0..1 height.
+- **Range menu**: one `appendVoltageRangeItems` for lanes and note curves: the presets, Top and Bottom fields (−12 to
+  12 V, a Unicode minus is read too; a bottom not below the top is ignored), and a line saying what nothing drawn
+  sends. Each change is one undo step.
+- **Points are easier to grab**: in the lower lane a point now wins within 8 px, as far as a press reaches to add a
+  point (it was 5 px, so a press 6 to 8 px from the first point of a note added a new point instead). Bend handles
+  keep 5 px, and win only when nearer than the nearest point.
+- **Readouts**: dragging a note curve shows volts ("Cutoff 2.50 V"), not %. The inspector's note-curve field still
+  shows the start height in %; that moves with the step 4 work on notes.

@@ -383,8 +383,8 @@ class Engine {
         uint64_t autoChanges = 0;
         int curvedVoices = 0;  // voices playing expression curves change their outputs every sample
         int glidingVoices = 0; // so do voices with a glide (VoiceGlide)
-        int auditions = 0;    // voices with an audition, so the per-sample countdown is skipped when there are none
-        int busSlot = -1;     // the track's frame on the bus (a copy of TrackPlayback::busSlot, kept close at hand)
+        int auditions = 0;     // voices with an audition, so the per-sample countdown is skipped when there are none
+        int busSlot = -1;      // the track's frame on the bus (a copy of TrackPlayback::busSlot, kept close at hand)
         std::array<uint64_t, 2> written{~uint64_t(0), ~uint64_t(0)};
         DrumVoices drums; // drum tracks: one trigger or gate per lane
         VoiceAllocator voices;
@@ -396,9 +396,9 @@ class Engine {
         ClipId playingClip; // to find the clip again when slots move (a scene inserted above it)
         int queued = kNothingQueued;
         ClipId queuedClip;
-        double queuedAt = 0;     // playTick when the queued change happens
+        double queuedAt = 0;         // playTick when the queued change happens
         double queuedClipTime = NAN; // the queued clip starts from this clip time (a ruler click); NaN = its start
-        double launchTick = 0;   // playTick when the playing clip started
+        double launchTick = 0;       // playTick when the playing clip started
         // Next actions (docs/DECISIONS.md §184): where the playing clip's count started (NaN: it has no next action),
         // the clip that played before it, whether the queued launch is one a next action picked, and whether this
         // count's roll came out "keep looping" (the count starts over when it ends).
@@ -435,7 +435,7 @@ class Engine {
             int64_t pass;
             uint8_t key;
             uint8_t channel;
-            uint8_t lane; // the playhead that read it, for its branch; 0 = none
+            uint8_t lane;           // the playhead that read it, for its branch; 0 = none
             bool tied = false;      // continues the note before it (only a note's first hit)
             uint8_t lowerLater = 0; // NoteEvent::lowerLater
         };
@@ -488,16 +488,17 @@ class Engine {
         // outputs. A curve plays across its note; then its last values hold until the lane's next hit, without
         // the curve, so a snapshot swap after it can't change them.
         struct DrumCurve {
-            const NoteExtras* extras = nullptr;    // set only while the curve plays
-            double start = 0, length = 1;          // play ticks
-            double scale = 1;                      // play ticks per written tick, as for voices
-            uint64_t clip = 0, note = 0;           // find a playing curve again in a new snapshot
-            float bend = 0, timbre = 0, press = 0; // what the outputs send now: semitones, 0..1, 0..1
+            const NoteExtras* extras = nullptr;         // set only while the curve plays
+            double start = 0, length = 1;               // play ticks
+            double scale = 1;                           // play ticks per written tick, as for voices
+            uint64_t clip = 0, note = 0;                // find a playing curve again in a new snapshot
+            float bend = 0, timbre = 0, press = 0;      // what the outputs send now: semitones, 0..1, 0..1
             std::array<float, kMaxNoteCurves> curves{}; // the note curves by slot, 0..1
+            uint8_t drawn = 0; // bit per slot: the hit has that note curve drawn; otherwise it sends rest
         };
         std::array<DrumCurve, kMaxDrumLanes> drumCurves{};
         int lastHitLane = -1; // the drum lane hit last, whose note curves a Track Out's AUTO jack sends
-        int curvedLanes = 0; // lanes playing expression curves change their outputs every sample
+        int curvedLanes = 0;  // lanes playing expression curves change their outputs every sample
         std::array<size_t, kMaxDrumLanes> laneCursor{}; // per own-loop lane of the playing clip
         // The device chain: what the snapshot says, and the runtime (an index into `chains`, -1 for none).
         const ChainPlayback* chainInfo = nullptr;
@@ -916,9 +917,9 @@ class Engine {
     std::unique_ptr<std::array<ChainRuntime, kChainRuntimes>> chains;
     std::unique_ptr<float[]> knobValues; // knob table with modulation, as the devices read it
     std::unique_ptr<std::array<mods::State, kMaxModulatorSlots>> modStates;
-    std::unique_ptr<std::atomic<float>[]> liveKnobs;      // for the UI
-    std::unique_ptr<std::atomic<float>[]> liveBases;      // for the UI: knob lane values
-    std::unique_ptr<std::atomic<float>[]> liveModulators; // for the UI
+    std::unique_ptr<std::atomic<float>[]> liveKnobs;             // for the UI
+    std::unique_ptr<std::atomic<float>[]> liveBases;             // for the UI: knob lane values
+    std::unique_ptr<std::atomic<float>[]> liveModulators;        // for the UI
     std::array<std::atomic<int64_t>, kMaxArpSlots> liveArpSteps; // for the UI: each Arpeggiator's last step
     std::array<std::atomic<int>, kMaxArpSlots> liveArpHeld;      // for the UI: how many notes each one holds
     ParamRef overrideRef;

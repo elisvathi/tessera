@@ -901,7 +901,6 @@ void normalize(Song& song) {
             float span = std::clamp(std::fabs(l.rangeMax), 1.f, float(kMaxTempo - kMinTempo));
             l.rangeMin = -span;
             l.rangeMax = span;
-            l.bipolar = true;
             l.part = 0;
         }
     std::stable_sort(song.markers.begin(), song.markers.end(),

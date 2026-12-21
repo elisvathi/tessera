@@ -22,9 +22,12 @@ using rack::math::Vec;
 namespace {
 
 constexpr float kPad = 5;
-constexpr float kPointHit = 5;
-constexpr float kPointRadius = 3;
 constexpr float kCurveHit = 8; // px from a curve that still adds a point to it
+// A point is grabbed as far away as a press would add one, so a point on the curve is never covered by "add a point"
+// (the first point, at the note's start, was hard to grab).
+constexpr float kPointHit = kCurveHit;
+constexpr float kBendHit = 5;
+constexpr float kPointRadius = 3;
 constexpr float kBendRadius = 2.5f;
 constexpr float kMinBendSpan = 14; // px: narrower segments hide their bend handle
 constexpr float kSampleStep = 3;   // px between curve samples
@@ -162,7 +165,7 @@ std::string ExpressionLane::describe(float value) const {
     if (curve == expr::Curve::Pitch)
         snprintf(text, sizeof(text), "Pitch %+.2f st", double(value));
     else
-        snprintf(text, sizeof(text), "%s %.0f%%", curveName(owner.track(), curve).c_str(), double(value) * 100);
+        return curveValueText(owner.track(), curve, value);
     return text;
 }
 
@@ -175,9 +178,11 @@ Rect ExpressionLane::backButton() const { return Rect(6, 4, 56, 16); }
 ExpressionLane::Hit ExpressionLane::hitTest(Vec pos) {
     Hit best;
     float bestDistance = kPointHit + 1;
+    float bestBend = kBendHit + 1;
+    Hit bend;
     IdSet allowed = editable();
     const TimeAxis& t = axis();
-    float rest = expr::info(curve).rest;
+    float rest = curveRest(owner.track(), curve);
     for (const Note& n : owner.committedNotes()) {
         if (!allowed.count(n.id))
             continue;
@@ -200,12 +205,15 @@ ExpressionLane::Hit ExpressionLane::hitTest(Vec pos) {
                 continue;
             float mid = (points[i].pos + points[i + 1].pos) / 2;
             float d = Vec((ax + bx) / 2, yFor(expressionAt(points, mid, rest))).minus(pos).norm();
-            if (d < bestDistance) {
-                bestDistance = d;
-                best = {Hit::Kind::Bend, n.id, i};
+            if (d < bestBend) {
+                bestBend = d;
+                bend = {Hit::Kind::Bend, n.id, i};
             }
         }
     }
+    // A bend handle wins only when it is nearer than the nearest point.
+    if (bend.kind != Hit::Kind::None && bestBend < bestDistance)
+        return bend;
     if (best.kind != Hit::Kind::None)
         return best;
     // Inside a note's span and near its curve: the note whose curve passes closest. Farther away a drag picks
@@ -284,7 +292,7 @@ std::unique_ptr<DragGesture> ExpressionLane::startGesture(Vec pos, int button, M
                 if (curve == expr::Curve::Pitch && mods.shift)
                     v = std::round(v);
                 hit.index = expr::addPoint(expr::points(n, curve), x1 > x0 ? (pos.x - x0) / (x1 - x0) : 0, v,
-                                           expr::info(curve).rest);
+                                           curveRest(owner.track(), curve));
             }
         return std::make_unique<CurveGesture>(owner, *this, hit.note, hit.index, CurveGesture::Mode::Move, pos, true,
                                               std::move(notes));
@@ -353,7 +361,7 @@ void ExpressionLane::drawView(const DrawArgs& args) {
     nvgScissor(vg, 0, 0, box.size.x, box.size.y);
     if (!focus.valid())
         timeline::drawGrid(vg, owner.viewport.time, owner.timeSig(), box.size.y, owner.snapStep());
-    float rest = expr::info(curve).rest;
+    float rest = curveRest(owner.track(), curve);
     if (curve == expr::Curve::Pitch) {
         // The no-bend line, and a faint line at each octave inside the window.
         nvgBeginPath(vg);

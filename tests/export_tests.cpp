@@ -484,6 +484,13 @@ TEST_CASE("export: with MPE a note curve is its AUTO channel's CC on each note's
     CHECK(ccOf(f, ch60) == std::vector<int>{127});
     CHECK(ccOf(f, ch64) == std::vector<int>{0}); // a note without the curve resets the channel
 
+    // On -5 to 5 V a note with nothing drawn sends 0 V: the middle of the CC.
+    song.findTrack(lead)->noteCurves[0].rangeMin = -5;
+    song.findTrack(lead)->noteCurves[0].rangeMax = 5;
+    smf::File centred = roundTrip(renderSong(song, o, Context()));
+    CHECK(ccOf(centred, ch60) == std::vector<int>{127});
+    CHECK(ccOf(centred, ch64) == std::vector<int>{64});
+
     o.expressions = ExpressionMode::Flatten;
     smf::File flat = roundTrip(renderSong(song, o, Context()));
     for (int ch = 0; ch < 16; ch++)

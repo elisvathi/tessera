@@ -246,10 +246,10 @@ TEST_CASE("a timeline tile's old velocity scale goes into its notes, in a copy w
         return a.id;
     };
     std::map<uint64_t, float> scales;
-    scales[addTile(shared, 0).value] = 0.5f;  // shared with a tile at 100%: a copy
-    addTile(shared, 4 * kPpq);                // plays the clip as it is
-    scales[addTile(shared, 8 * kPpq).value] = 0.5f; // the same scale shares that copy
-    scales[addTile(alone, 12 * kPpq).value] = 0.5f; // only use at 50%: the clip itself
+    scales[addTile(shared, 0).value] = 0.5f;         // shared with a tile at 100%: a copy
+    addTile(shared, 4 * kPpq);                       // plays the clip as it is
+    scales[addTile(shared, 8 * kPpq).value] = 0.5f;  // the same scale shares that copy
+    scales[addTile(alone, 12 * kPpq).value] = 0.5f;  // only use at 50%: the clip itself
     scales[addTile(alone, 16 * kPpq).value] = 0.75f; // another scale on it: a copy
     scales[addTile(loud, 20 * kPpq).value] = 1.5f;   // stays at most full velocity
     json::Ref j(songToJson(song));
@@ -324,6 +324,56 @@ TEST_CASE("a Transpose saved with the old ±48 semitone knob keeps its pitch") {
 
     // A song saved at the current schema loads as it is.
     CHECK(songFromJson(j.get(), Song::kSchemaVersion).tracks[0].devices == song.tracks[0].devices);
+}
+
+TEST_CASE("lanes rest at 0 V, and an empty lane from an older file keeps sending what it did") {
+    Song song = makeDefaultSong();
+    auto lane = [&](float lo, float hi, std::vector<AutoPoint> points) {
+        AutomationEnvelope l;
+        l.id = song.newId<AutomationId>();
+        l.rangeMin = lo;
+        l.rangeMax = hi;
+        l.points = std::move(points);
+        song.tracks[0].automation.push_back(l);
+    };
+    lane(0, 10, {});                    // rested in the middle: 5 V
+    lane(-5, 5, {});                    // rested at the bottom: -5 V
+    lane(-5, 5, {});                    // rested in the middle: already 0 V
+    lane(0, 10, {AutoPoint{0, 0.25f}}); // rested in the middle, but drawn
+    lane(2, 8, {});                     // rested at the bottom: 2 V, the end nearest 0 V
+    json::Ref j(songToJson(song));
+    json_t* lanes = json_object_get(json_array_get(json_object_get(j.get(), "tracks"), 0), "automation");
+    // Older files said for every lane whether it rested in the middle.
+    for (size_t k = 0; k < 5; k++)
+        json_object_set_new(json_array_get(lanes, k), "bipolar", json_boolean(k == 0 || k == 2 || k == 3));
+
+    Song loaded = songFromJson(j.get(), Song::kSchemaVersion);
+    const std::vector<AutomationEnvelope>& a = loaded.tracks[0].automation;
+    auto volts = [&](size_t k) { return toVolts(a[k], evaluate(a[k], 480)); };
+    CHECK(volts(0) == doctest::Approx(5));
+    CHECK(volts(1) == doctest::Approx(-5));
+    CHECK(volts(2) == doctest::Approx(0));
+    CHECK(a[2].points.empty());
+    CHECK(a[3].points.size() == 1);
+    CHECK(volts(3) == doctest::Approx(2.5));
+    CHECK(volts(4) == doctest::Approx(2));
+    CHECK(a[4].points.empty());
+
+    // A new file has no such flag, and loads as it was saved.
+    json::Ref again(songToJson(loaded));
+    json_t* first =
+        json_array_get(json_object_get(json_array_get(json_object_get(again.get(), "tracks"), 0), "automation"), 0);
+    CHECK(json_object_get(first, "bipolar") == nullptr);
+    CHECK(throughText(loaded).tracks[0].automation == a);
+}
+
+TEST_CASE("a lane rests where 0 V falls in its range") {
+    CHECK(restInRange(0, 10) == 0);
+    CHECK(restInRange(-5, 5) == doctest::Approx(0.5f));
+    CHECK(restInRange(-2, 8) == doctest::Approx(0.2f));
+    CHECK(restInRange(2, 8) == 0);                          // 2 V, the end nearest 0 V
+    CHECK(restInRange(-8, -2) == 1);                        // -2 V
+    CHECK(restInRange(-120, 120) == doctest::Approx(0.5f)); // the tempo lane: 0 BPM added
 }
 
 TEST_CASE("what a track listens to is saved and loaded") {

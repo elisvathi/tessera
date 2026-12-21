@@ -3,6 +3,7 @@
 #include "ParamRef.hpp"
 #include "Types.hpp"
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -69,7 +70,6 @@ struct AutomationEnvelope {
     int outputIndex = 0; // AUTO channel on the track's output modules, 0..7
     float rangeMin = 0;  // output volts at value 0
     float rangeMax = 10; // output volts at value 1
-    bool bipolar = false;
     bool mute = false;
     float slewMs = 0; // 0..100
     CombineMode combine = CombineMode::Override;
@@ -91,11 +91,10 @@ struct AutomationEnvelope {
 
     bool operator==(const AutomationEnvelope& o) const {
         return id == o.id && name == o.name && color == o.color && outputIndex == o.outputIndex &&
-               rangeMin == o.rangeMin && rangeMax == o.rangeMax && bipolar == o.bipolar && mute == o.mute &&
-               slewMs == o.slewMs && combine == o.combine && source == o.source && recInput == o.recInput &&
-               recordMode == o.recordMode && targets == o.targets && points == o.points &&
-               paramTarget == o.paramTarget && drive == o.drive && midi == o.midi && noRecord == o.noRecord &&
-               sendTo == o.sendTo && part == o.part;
+               rangeMin == o.rangeMin && rangeMax == o.rangeMax && mute == o.mute && slewMs == o.slewMs &&
+               combine == o.combine && source == o.source && recInput == o.recInput && recordMode == o.recordMode &&
+               targets == o.targets && points == o.points && paramTarget == o.paramTarget && drive == o.drive &&
+               midi == o.midi && noRecord == o.noRecord && sendTo == o.sendTo && part == o.part;
     }
 };
 
@@ -116,8 +115,15 @@ inline bool sameTarget(const AutomationEnvelope& a, const AutomationEnvelope& b)
     return a.drive != LaneDrive::Auto || a.outputIndex == b.outputIndex;
 }
 
-/// The value a lane rests at with no points: the middle for bipolar lanes, the bottom otherwise.
-inline float restValue(const AutomationEnvelope& lane) { return lane.bipolar ? 0.5f : 0.f; }
+/// Where 0 V falls in a range from `lo` to `hi` volts, as a value 0..1, kept inside the range: a curve sends 0 V
+/// where nothing is drawn, or the end of its range nearest 0 V (docs/design/CURVES.md, DECISIONS.md §213).
+inline float restInRange(float lo, float hi) {
+    float span = hi - lo;
+    return span != 0 ? std::clamp(-lo / span, 0.f, 1.f) : 0.f;
+}
+
+/// The value a lane rests at with no points: where 0 V (or 0 BPM on the tempo lane) falls in its range.
+inline float restValue(const AutomationEnvelope& lane) { return restInRange(lane.rangeMin, lane.rangeMax); }
 
 /// Where a segment of `curve` with `tension` is at `x` (0..1 across the segment), also 0..1. Tension -1..1 bends
 /// it: positive pushes the curve toward the end value early (above a rising line).

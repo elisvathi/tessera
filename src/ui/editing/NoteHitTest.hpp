@@ -40,9 +40,10 @@ using CurveY = std::function<double(const Note&, float value)>;
 /// The expression curve a press at (x, y) would grab, in a grid that draws each curve through `yOf`: a curve
 /// point, or a segment's arch handle (in its middle, on segments at least `minSpanPx` wide that rise or fall),
 /// within `pointPx` first; then the note whose time span holds x and whose curve passes nearest y (within
-/// `curvePx`), else nothing. Only notes `editable` allows are looked at.
-BendHit hitTestCurves(const edits::NoteList& notes, const TimeAxis& time, expr::Curve curve, const CurveY& yOf,
-                      double x, double y, double pointPx, double curvePx,
+/// `curvePx`), else nothing. A note with nothing drawn is a flat line at `rest`. Only notes `editable` allows are
+/// looked at.
+BendHit hitTestCurves(const edits::NoteList& notes, const TimeAxis& time, expr::Curve curve, float rest,
+                      const CurveY& yOf, double x, double y, double pointPx, double curvePx,
                       const std::function<bool(const Note&)>& editable = nullptr, double minSpanPx = 14);
 
 /// The pitch curves, drawn at the pitch they play: hitTestCurves with a reach of at least half a row.

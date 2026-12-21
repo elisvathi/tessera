@@ -287,8 +287,8 @@ void Engine::assignChains() {
             state.ownInfo = nullptr;
             state.ownClip = 0;
         }
-        for (auto [runtime, info] : {std::pair<int, const ChainPlayback*>{state.chain, state.chainInfo},
-                                     {state.ownChain, state.ownInfo}}) {
+        for (auto [runtime, info] :
+             {std::pair<int, const ChainPlayback*>{state.chain, state.chainInfo}, {state.ownChain, state.ownInfo}}) {
             if (runtime < 0)
                 continue;
             ChainRuntime& rt = (*chains)[size_t(runtime)];
@@ -688,7 +688,8 @@ void Engine::moveVoiceState(TrackState& state, const std::array<int8_t, kMaxTrac
     move(state.liveTimbre, 0.f);
     move(state.livePress, 0.f);
     move(state.glide, VoiceGlide());
-    state.glidingVoices = int(std::count_if(state.glide.begin(), state.glide.end(), [](const VoiceGlide& g) { return g.any(); }));
+    state.glidingVoices =
+        int(std::count_if(state.glide.begin(), state.glide.end(), [](const VoiceGlide& g) { return g.any(); }));
 }
 
 void Engine::advanceAuditions(TrackState& state) {
@@ -1252,7 +1253,7 @@ void Engine::decideNextAction(const TrackPlayback& tp, TrackState& state, double
         state.actionKept = true;
         return;
     }
-    int slot = target.kind == NextActionTarget::Kind::Timeline                    ? kBackToTimeline
+    int slot = target.kind == NextActionTarget::Kind::Timeline                         ? kBackToTimeline
                : target.kind == NextActionTarget::Kind::Launch && tp.slot(target.slot) ? target.slot
                                                                                        : kNoSlot;
     state.queued = slot;
@@ -1454,8 +1455,8 @@ bool Engine::movesWhileStopped(const TrackState& state) const {
 
 bool Engine::idleUntilControl(const TrackState& state, uint64_t sample) const {
     uint64_t next = (sample | (kControlBlock - 1)) + 1;
-    if (state.curvedVoices > 0 || state.glidingVoices > 0 || state.curvedLanes > 0 || state.auditions > 0 || state.drums.counting() ||
-        !state.voices.quietFor(int64_t(next - sample)))
+    if (state.curvedVoices > 0 || state.glidingVoices > 0 || state.curvedLanes > 0 || state.auditions > 0 ||
+        state.drums.counting() || !state.voices.quietFor(int64_t(next - sample)))
         return false; // something counts down or moves on every sample
     // Both bus buffers must hold the current outputs, or the skipped samples would publish an older one.
     uint64_t version = state.outputVersion(frameEpoch);
@@ -1788,8 +1789,8 @@ void Engine::playPlayheads(const TrackPlayback& track, TrackState& state, const 
                         std::equal(clock.knobs.begin(), clock.knobs.begin() + p.knobCount, clock.builtFrom.begin()) &&
                         std::equal(deviceKnobs, deviceKnobs + deviceCount, clock.builtDevice.begin());
             if (!same) {
-                clock.motion =
-                    playheads::motionFrom(knobs, deviceKnobs, double(clip.segmentStart), double(clip.segmentLength), ts);
+                clock.motion = playheads::motionFrom(knobs, deviceKnobs, double(clip.segmentStart),
+                                                     double(clip.segmentLength), ts);
                 if (playheads::wantsDrawnPath(knobs))
                     clock.motion.path = &p.path;
                 clock.shape = playheads::noteShapeFrom(knobs);
@@ -1886,9 +1887,10 @@ void Engine::playPlayheads(const TrackPlayback& track, TrackState& state, const 
                         }
                         playheads::Motion timed = m;
                         timed.rate = rate;
-                        double length = playheads::noteLength(knobs, timed, written >= 0 ? written : double(e.end - e.start),
-                                                              ts, sweep.travelFrom + std::abs(pos - sweep.from)) *
-                                        stretch;
+                        double length =
+                            playheads::noteLength(knobs, timed, written >= 0 ? written : double(e.end - e.start), ts,
+                                                  sweep.travelFrom + std::abs(pos - sweep.from)) *
+                            stretch;
                         if (playheads::retriggers(knobs)) {
                             // Retrigger: the note stops where the playhead next jumps.
                             double own = playheads::timeAt(m, sweep, pos);
@@ -2217,8 +2219,8 @@ void Engine::sound(const TrackPlayback& track, TrackState& state, const chain::C
             v = held;
     }
     bool continues = v >= 0;
-    float joinedAt = continues ? glidedVolts(state.glide[size_t(v)], pitchToVolts(state.voices.voice(v).pitch), playTick)
-                               : 0.f;
+    float joinedAt =
+        continues ? glidedVolts(state.glide[size_t(v)], pitchToVolts(state.voices.voice(v).pitch), playTick) : 0.f;
     if (continues)
         state.voices.takeOver(v, n.pitch, n.velocity, n.release, n.end, n.id, n.start);
     state.voices.releaseEndedBefore(n.start + kHair);
@@ -2252,8 +2254,8 @@ void Engine::sound(const TrackPlayback& track, TrackState& state, const chain::C
     setGlide(state, v, glideFor(n, extras, continues, joinedAt, scale));
 }
 
-Engine::VoiceGlide Engine::glideFor(const chain::ChainNote& n, const NoteExtras* extras, bool continues,
-                                    float joinedAt, double scale) const {
+Engine::VoiceGlide Engine::glideFor(const chain::ChainNote& n, const NoteExtras* extras, bool continues, float joinedAt,
+                                    double scale) const {
     VoiceGlide g;
     double start = n.start - clockOffset();
     float volts = pitchToVolts(n.pitch);
@@ -2293,7 +2295,8 @@ float Engine::glidedVolts(const VoiceGlide& g, float volts, double t) {
         }
     }
     if (g.out.on && t > g.out.from)
-        volts += g.out.volts * float(ties::shaped(g.out.shape, std::min(1.0, (t - g.out.from) / (g.out.to - g.out.from))));
+        volts +=
+            g.out.volts * float(ties::shaped(g.out.shape, std::min(1.0, (t - g.out.from) / (g.out.to - g.out.from))));
     return volts;
 }
 
@@ -2661,8 +2664,12 @@ void Engine::advanceDrumCurves(TrackState& state) {
         curve.bend = expressionAt(note.pitchExpr, float(pos), 0);
         curve.timbre = expressionAt(note.timbreExpr, float(pos), 0);
         curve.press = expressionAt(note.pressureExpr, float(pos), 0);
-        for (size_t k = 0; k < curve.curves.size(); k++)
-            curve.curves[k] = expressionAt(note.curveIn(int(k)), float(pos), 0);
+        curve.drawn = 0;
+        for (size_t k = 0; k < curve.curves.size(); k++) {
+            const std::vector<ExprPoint>& points = note.curveIn(int(k));
+            curve.curves[k] = expressionAt(points, float(pos), 0);
+            curve.drawn |= uint8_t(!points.empty()) << k;
+        }
         if (pos >= 1) {
             curve.extras = nullptr;
             state.curvedLanes--;
@@ -2937,8 +2944,9 @@ void Engine::writeFrame(const TrackPlayback& track, const TrackState& state, Tra
     bool live = playsLiveValues(track);
     for (int v = 0; v < voices.polyphony(); v++) {
         const VoiceAllocator::Voice& voice = voices.voice(v);
-        frame.voct[v] = state.glide[size_t(v)].any() ? glidedVolts(state.glide[size_t(v)], pitchToVolts(voice.pitch), playTick)
-                                                     : pitchToVolts(voice.pitch);
+        frame.voct[v] = state.glide[size_t(v)].any()
+                            ? glidedVolts(state.glide[size_t(v)], pitchToVolts(voice.pitch), playTick)
+                            : pitchToVolts(voice.pitch);
         frame.gate[v] = voices.gate(v) ? 10.f : 0.f;
         frame.vel[v] = voice.velocity * 10.f;
         frame.rel[v] = voice.releaseVelocity * 10.f;
@@ -3002,8 +3010,10 @@ void Engine::writeDrumFrame(const TrackPlayback& track, const TrackState& state,
         frame.rel[c] = 0;
         frame.timbre[c] = 0;
         frame.press[c] = 0;
-        for (int k = 0; k < track.noteCurveCount; k++)
-            frame.noteCurve[track.noteCurves[size_t(k)].output][c] = 0;
+        for (int k = 0; k < track.noteCurveCount; k++) {
+            const TrackPlayback::NoteCurveOut& nc = track.noteCurves[size_t(k)];
+            frame.noteCurve[nc.output][c] = nc.volts(0, false);
+        }
     }
     // Velocity holds after the trigger; where lanes share an output, the one sounding wins. A hit's expression
     // curves play across its note (like a voice's), then hold their last value.
@@ -3021,7 +3031,7 @@ void Engine::writeDrumFrame(const TrackPlayback& track, const TrackState& state,
             frame.press[c] = curve.press * 10.f;
             for (int k = 0; k < track.noteCurveCount; k++) {
                 const TrackPlayback::NoteCurveOut& nc = track.noteCurves[size_t(k)];
-                frame.noteCurve[nc.output][c] = curve.curves[size_t(nc.slot)] * 10.f;
+                frame.noteCurve[nc.output][c] = nc.volts(curve.curves[size_t(nc.slot)], (curve.drawn >> nc.slot) & 1);
             }
             frame.part[c] = state.lanePart[i];
             if (high)
@@ -3034,7 +3044,8 @@ void Engine::writeDrumFrame(const TrackPlayback& track, const TrackState& state,
     for (int k = 0; k < track.noteCurveCount; k++) {
         int o = track.noteCurves[size_t(k)].output;
         frame.perVoice |= uint8_t(1u << o);
-        frame.automation[o] = last >= 0 && last < frame.channels ? frame.noteCurve[o][last] : 0.f;
+        frame.automation[o] =
+            last >= 0 && last < frame.channels ? frame.noteCurve[o][last] : track.noteCurves[size_t(k)].volts(0, false);
     }
 }
 
@@ -3053,17 +3064,18 @@ void Engine::writeNoteCurves(const TrackPlayback& track, const TrackState& state
         float* out = frame.noteCurve[nc.output];
         for (int v = 0; v < voices; v++) {
             const NoteExtras* ex = state.voiceExtras[size_t(v)];
-            if (!ex) {
-                out[v] = 0;
+            const std::vector<ExprPoint>* points = ex ? &ex->note.curveIn(nc.slot) : nullptr;
+            if (!points || points->empty()) {
+                out[v] = nc.volts(0, false);
                 continue;
             }
             // Across the note, then holding its last value, as Timbre does.
             float pos =
                 float(std::clamp((playTick - state.voiceStart[size_t(v)]) / state.voiceLength[size_t(v)], 0.0, 1.0));
-            out[v] = expressionAt(ex->note.curveIn(nc.slot), pos, 0) * 10.f;
+            out[v] = nc.volts(expressionAt(*points, pos, 0), true);
         }
         frame.perVoice |= uint8_t(1u << nc.output);
-        frame.automation[nc.output] = latest >= 0 ? out[latest] : 0.f;
+        frame.automation[nc.output] = latest >= 0 ? out[latest] : nc.volts(0, false);
     }
 }
 

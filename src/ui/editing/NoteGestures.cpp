@@ -643,7 +643,7 @@ class BendGesture : public NoteGesture {
           originalCurve(view.pointsCurve) {
         if (grabbedPoint && pickGroup(hit))
             return;
-        float rest = expr::info(curve).rest;
+        float rest = curveRest(view.track(), curve);
         IdSet ids = view.isSelected(hit.id) ? view.selectedIds() : IdSet{hit.id};
         double hitTick = 0;
         if (const Note* grabbed = findNote(before, hit.id))
@@ -783,11 +783,8 @@ class BendGesture : public NoteGesture {
         if (bent.empty())
             return {};
         char buf[64];
-        if (curve != expr::Curve::Pitch) {
-            snprintf(buf, sizeof(buf), "%s %d%%", curveName(view.track(), curve).c_str(),
-                     int(std::lround(shown * 100)));
-            return buf;
-        }
+        if (curve != expr::Curve::Pitch)
+            return curveValueText(view.track(), curve, shown);
         double target = anchor.pitch + double(shown);
         if (std::fabs(target - std::round(target)) < 0.005)
             snprintf(buf, sizeof(buf), "%s  %+d semitones", pitchName(int(std::lround(target))).c_str(),
@@ -981,8 +978,8 @@ class GlideGesture : public NoteGesture {
             after0 = std::max<Tick>(0, snap(t - joint));
             break;
         case GlideGrab::Shape:
-            shape0 = std::clamp(anchor.glideShape + float(pressY - pos.y) * kShapePerPx *
-                                                        (mods.shift ? float(kFineFactor) : 1.f),
+            shape0 = std::clamp(anchor.glideShape +
+                                    float(pressY - pos.y) * kShapePerPx * (mods.shift ? float(kFineFactor) : 1.f),
                                 -1.f, 1.f);
             break;
         }

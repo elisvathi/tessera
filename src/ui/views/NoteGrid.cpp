@@ -189,7 +189,7 @@ BendHit NoteGrid::selectedBendAt(Vec pos) {
     if (selected.empty() || owner.drumMode())
         return BendHit();
     auto isSelected = [&selected](const Note& n) { return selected.count(n.id) > 0; };
-    return hitTestCurves(owner.committedNotes(), time(), expr::Curve::Pitch, pitchCurveY(), pos.x, pos.y,
+    return hitTestCurves(owner.committedNotes(), time(), expr::Curve::Pitch, 0, pitchCurveY(), pos.x, pos.y,
                          theme::metrics::kEdgeHit, 0, isSelected);
 }
 
@@ -203,7 +203,7 @@ BendHit NoteGrid::bendAt(Vec pos) {
 void NoteGrid::removeCurvePoint(const BendHit& hit, expr::Curve curve) {
     NoteList before = owner.committedNotes();
     NoteList after = before;
-    float rest = expr::info(curve).rest;
+    float rest = curveRest(owner.track(), curve);
     for (Note& n : after) {
         std::vector<ExprPoint>& points = expr::points(n, curve);
         if (n.id != hit.id || hit.point < 0 || size_t(hit.point) >= points.size())
@@ -287,8 +287,8 @@ BendHit NoteGrid::stripHit(const CurveStrip& s, Vec pos) {
     auto inStrip = [&strip](const Note& n) {
         return std::find(strip.notes.begin(), strip.notes.end(), n.id) != strip.notes.end();
     };
-    return hitTestCurves(owner.committedNotes(), time(), *curve, yOf, pos.x, pos.y, theme::metrics::kEdgeHit,
-                         theme::metrics::kEdgeHit, inStrip);
+    return hitTestCurves(owner.committedNotes(), time(), *curve, curveRest(owner.track(), *curve), yOf, pos.x, pos.y,
+                         theme::metrics::kEdgeHit, theme::metrics::kEdgeHit, inStrip);
 }
 
 std::unique_ptr<DragGesture> NoteGrid::stripGesture(const CurveStrip& s, Vec pos, Modifiers mods) {
@@ -1248,8 +1248,7 @@ void NoteGrid::updateHeads() {
     bool solo = playheads::soloDecides(device->playheads);
     // The region is the whole span: a drum clip's lane cycle, as the engine reads it.
     ClipSpan span = clipSpan(*clip, track->type == TrackType::Drum ? &track->drumLanes : nullptr);
-    std::pair<Tick, Tick> segment =
-        playheadSpan(*clip, track->type == TrackType::Drum ? &track->drumLanes : nullptr);
+    std::pair<Tick, Tick> segment = playheadSpan(*clip, track->type == TrackType::Drum ? &track->drumLanes : nullptr);
     const Playhead* shownHead = deviceActions::shownPlayhead(ctx);
     // Where the engine has each playhead: a curve or modulator on its rate or start moves it, which its saved
     // settings alone can't tell.
@@ -1587,8 +1586,7 @@ std::vector<NoteGrid::TieMark> NoteGrid::tieMarks() {
         return marks;
     const Clip* clip = owner.clip();
     bool loops = clip && clip->loopMode == LoopMode::Loop;
-    std::vector<int> partners =
-        ties::partners(notes, loops ? clip->loopStart : 0, loops ? clip->loopEnd : 0);
+    std::vector<int> partners = ties::partners(notes, loops ? clip->loopStart : 0, loops ? clip->loopEnd : 0);
     TimeAxis& t = time();
     PitchAxis& pitch = owner.pitch;
     IdSet selected = owner.selectedIds();
@@ -1756,7 +1754,7 @@ void NoteGrid::drawStrips(NVGcontext* vg) {
     const Track* track = owner.track();
     NVGcolor full = theme::track(track ? track->color : 0x9AA1AB);
     NVGcolor line = nvgLerpRGBA(full, c.text0, 0.55f);
-    float rest = expr::info(*curve).rest;
+    float rest = curveRest(track, *curve);
     const NoteList& notes = owner.notes();
     auto find = [&notes](NoteId id) -> const Note* {
         for (const Note& n : notes)
@@ -1951,7 +1949,7 @@ void NoteGrid::drawCurveInside(NVGcontext* vg, const Note& n, Rect r, expr::Curv
         return;
     const ExpressionLane& lane = *owner.expression;
     float low = lane.low(), high = lane.high();
-    float rest = expr::info(curve).rest;
+    float rest = curveRest(owner.track(), curve);
     auto yOf = [&](float v) {
         float x = (std::clamp(v, low, high) - low) / (high - low);
         return r.getBottom() - 1.5f - x * (r.size.y - 3);

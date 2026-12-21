@@ -26,6 +26,14 @@ std::vector<std::string> noteCurveNames(const Track* track);
 /// "Cutoff" into a track whose same slot is "Pan" doesn't move Pan. Used when notes are pasted.
 void matchNoteCurves(Note& note, const std::vector<std::string>& from, const Track* to);
 
+/// The value (0..1, or semitones for Pitch) a note sends on curve `c` where nothing is drawn: a note curve's 0 V, kept
+/// inside its range; Timbre and Pressure rest at 0, Pitch at no bend.
+float curveRest(const Track* track, expr::Curve c);
+
+/// "Cutoff 2.5 V", "Timbre 40%": a curve's name and value (0..1) as a drag shows it. A note curve shows the volts it
+/// sends, in its range. Not for Pitch, which shows semitones.
+std::string curveValueText(const Track* track, expr::Curve c, float value);
+
 /// The name of expression curve `c` on `track`'s notes: a note curve's own ("Cutoff"), else "Pitch", "Timbre"...
 /// `inSentence` puts the built-in names in lower case ("change timbre"); a note curve's stays as the user wrote it.
 std::string curveName(const Track* track, expr::Curve c, bool inSentence = false);
@@ -40,6 +48,9 @@ CommandPtr addNoteCurve(const Song& song, TrackId track, int* added = nullptr);
 CommandPtr renameNoteCurve(const Song& song, TrackId track, int slot, const std::string& name);
 /// Moves a note curve to AUTO channel `channel`. Null when the channel is taken or unchanged.
 CommandPtr setNoteCurveOutput(const Song& song, TrackId track, int slot, int channel);
+/// Sets the volts a note curve sends at its bottom and top. Drawn points keep their place between the two. Null
+/// when unchanged, or when the bottom is not below the top.
+CommandPtr setNoteCurveRange(const Song& song, TrackId track, int slot, float bottom, float top);
 /// Deletes a note curve and the points the track's notes hold for it, as one undo step. A clip another track also
 /// plays keeps them when that track has a note curve in the same slot.
 CommandPtr deleteNoteCurve(const Song& song, TrackId track, int slot);

@@ -43,9 +43,9 @@ struct ArrangerClip {
     Tick length = 0; // may differ from the clip's length (loops or truncates)
     Tick offset = 0; // start offset into the clip
     bool muted = false;
-    int8_t transpose = 0;    // non-destructive, per instance
-    float stretch = 1;       // time-stretch factor
-    int8_t layer = 0;        // stacking order among overlapping clips: a lower layer takes a higher sub-row first
+    int8_t transpose = 0; // non-destructive, per instance
+    float stretch = 1;    // time-stretch factor
+    int8_t layer = 0;     // stacking order among overlapping clips: a lower layer takes a higher sub-row first
     // Audio clips only. Where two instances overlap, the overlap is their crossfade and these curves shape it.
     Fade fadeIn, fadeOut;
 
@@ -62,12 +62,12 @@ struct DrumLane {
     int outputIndex = 0; // trigger output channel
     bool mute = false;
     bool solo = false;
-    float gateLengthMs = 0;     // 0 = trigger, > 0 = gate
+    float gateLengthMs = 0;       // 0 = trigger, > 0 = gate
     bool gateFollowsNote = false; // gate high for the note's own length (clip notes)
-    int chokeGroup = 0;         // 0 = none
-    Tick loopLength = 0;        // polymeter: 0 = follow the clip loop
-    Tick stepLength = kPpq / 4; // how long a step of this lane is
-    uint32_t color = 0;         // 0 = the track's colour
+    int chokeGroup = 0;           // 0 = none
+    Tick loopLength = 0;          // polymeter: 0 = follow the clip loop
+    Tick stepLength = kPpq / 4;   // how long a step of this lane is
+    uint32_t color = 0;           // 0 = the track's colour
 
     bool operator==(const DrumLane& o) const {
         return name == o.name && pitch == o.pitch && outputIndex == o.outputIndex && mute == o.mute && solo == o.solo &&
@@ -82,9 +82,12 @@ struct NoteCurveDef {
     uint8_t slot = 0; // where its points sit in each note; it keeps it when renamed or moved to another channel
     std::string name;
     int outputIndex = 0; // the AUTO channel, 0..7
+    float rangeMin = 0;  // volts at the bottom of the curve; where a note has nothing drawn it sends 0 V, kept in range
+    float rangeMax = 10; // volts at the top
 
     bool operator==(const NoteCurveDef& o) const {
-        return slot == o.slot && name == o.name && outputIndex == o.outputIndex;
+        return slot == o.slot && name == o.name && outputIndex == o.outputIndex && rangeMin == o.rangeMin &&
+               rangeMax == o.rangeMax;
     }
 };
 
@@ -106,10 +109,10 @@ struct Track {
     bool armed = false;
     bool monitor = true; // play incoming notes through while armed
     RecordInput recordInput = RecordInput::Any;
-    int8_t midiChannel = 0;    // 1..16, or 0 for every channel
+    int8_t midiChannel = 0; // 1..16, or 0 for every channel
     ListenSource listen = ListenSource::None;
-    TrackId listenTrack; // the track listened to, for TrackAfter / TrackBefore
-    TrackId recordFrom;  // the track (or the master) an audio track records, for RecordInput::OtherTrack
+    TrackId listenTrack;       // the track listened to, for TrackAfter / TrackBefore
+    TrackId recordFrom;        // the track (or the master) an audio track records, for RecordInput::OtherTrack
     float gateLengthScale = 1; // 0..1, legato vs staccato at the output
     int8_t transpose = 0;
     std::vector<DrumLane> drumLanes;            // drum tracks only, up to kMaxDrumLanes

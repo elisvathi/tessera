@@ -205,3 +205,38 @@ TEST_CASE("note curves: pasted notes find their curves by name in the track they
     matchNoteCurves(back, noteCurveNames(&twins), nullptr);
     CHECK(back.curves.empty());
 }
+
+TEST_CASE("note curves: the range is one undo step, saved only when changed, and drag text shows volts") {
+    Song song = curveSong();
+    TrackId track = song.tracks[0].id;
+    CommandPtr add = addNoteCurve(song, track);
+    add->apply(song);
+    const NoteCurveDef& c = song.tracks[0].noteCurves[0];
+    CHECK(c.rangeMin == 0);
+    CHECK(c.rangeMax == 10);
+    CHECK(curveRest(&song.tracks[0], expr::noteCurve(c.slot)) == 0);
+    CHECK_FALSE(setNoteCurveRange(song, track, c.slot, 0, 10)); // unchanged
+    CHECK_FALSE(setNoteCurveRange(song, track, c.slot, 5, 5));  // bottom must be below top
+    CHECK_FALSE(setNoteCurveRange(song, track, c.slot, 6, -6));
+    CommandPtr range = setNoteCurveRange(song, track, c.slot, -5, 5);
+    REQUIRE(range);
+    range->apply(song);
+    CHECK(song.tracks[0].noteCurves[0].rangeMin == -5);
+    CHECK(song.tracks[0].noteCurves[0].rangeMax == 5);
+    CHECK(curveRest(&song.tracks[0], expr::noteCurve(c.slot)) == doctest::Approx(0.5f));
+    CHECK(curveValueText(&song.tracks[0], expr::noteCurve(c.slot), 0.75f) == "Curve 1 2.50 V");
+    CHECK(curveValueText(&song.tracks[0], expr::Curve::Timbre, 0.4f) == "Timbre 40%");
+
+    json_t* j = songToJson(song);
+    Song back = songFromJson(j, Song::kSchemaVersion);
+    json_decref(j);
+    CHECK(back.tracks[0].noteCurves == song.tracks[0].noteCurves);
+
+    range->revert(song);
+    CHECK(song.tracks[0].noteCurves[0].rangeMax == 10);
+    j = songToJson(song);
+    const json_t* saved =
+        json_array_get(json_object_get(json_array_get(json_object_get(j, "tracks"), 0), "noteCurves"), 0);
+    CHECK(json_object_get(saved, "range") == nullptr); // 0 to 10 V, as files had before ranges
+    json_decref(j);
+}

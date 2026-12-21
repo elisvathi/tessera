@@ -301,9 +301,8 @@ class RandomSong {
         a.name = "Cutoff";
         a.color = color();
         a.outputIndex = int(range(0, 7));
-        a.rangeMin = -5;
-        a.rangeMax = 5;
-        a.bipolar = coin();
+        a.rangeMin = coin() ? -5 : 0;
+        a.rangeMax = coin() ? 5 : 10;
         a.mute = coin();
         a.slewMs = unit() * 100;
         a.combine = coin() ? CombineMode::Override : CombineMode::Modulate;

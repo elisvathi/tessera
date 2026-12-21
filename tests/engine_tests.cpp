@@ -982,6 +982,44 @@ TEST_CASE("note curves: a note without a curve sends 0 V, and after the note the
     CHECK(h.frame().noteCurve[0][0] == doctest::Approx(0));
 }
 
+TEST_CASE("note curves: a curve sends volts in its own range, and 0 V where a note has nothing drawn") {
+    Song song = songWith({{0, kPpq, 60}, {0, kPpq, 64}}, 4 * kPpq, 2);
+    NoteCurveDef pan{0, "Pan", 1};
+    pan.rangeMin = -5;
+    pan.rangeMax = 5;
+    song.tracks[0].noteCurves.push_back(pan);
+    NoteCurveDef high{1, "High", 2};
+    high.rangeMin = 2;
+    high.rangeMax = 8;
+    song.tracks[0].noteCurves.push_back(high);
+    std::vector<Note>& notes = song.clips.begin()->second.notes;
+    notes[0].curves = {{{0, 1, 0}}, {{0, 0.5f, 0}}}; // Pan at the top, High in the middle
+    Harness h(song);
+    h.step();
+    const TrackFrame& f = h.frame();
+    std::vector<float> panned{f.noteCurve[1][0], f.noteCurve[1][1]};
+    std::sort(panned.begin(), panned.end());
+    CHECK(panned[0] == doctest::Approx(0)); // the note with nothing drawn: 0 V
+    CHECK(panned[1] == doctest::Approx(5));
+    std::vector<float> high2{f.noteCurve[2][0], f.noteCurve[2][1]};
+    std::sort(high2.begin(), high2.end());
+    CHECK(high2[0] == doctest::Approx(2)); // 0 V is outside 2..8: the end nearest it
+    CHECK(high2[1] == doctest::Approx(5));
+}
+
+TEST_CASE("note curves: a drum hit without the curve sends its rest, in range") {
+    Song song = drumSong({{0, kStep, 38}});
+    NoteCurveDef pan{0, "Pan", 4};
+    pan.rangeMin = -5;
+    pan.rangeMax = 5;
+    song.tracks[0].noteCurves.push_back(pan);
+    Harness h(song);
+    h.step();
+    int channel = song.tracks[0].drumLanes[1].outputIndex;
+    CHECK(h.frame().noteCurve[4][channel] == doctest::Approx(0));
+    CHECK(h.frame().automation[4] == doctest::Approx(0));
+}
+
 TEST_CASE("note curves: a drum hit's note curve plays on its lane's output channel") {
     Song song = drumSong({{0, kStep, 38}});
     song.tracks[0].noteCurves.push_back({0, "Decay", 4});
@@ -1227,7 +1265,9 @@ TEST_CASE("a stopped engine sleeps once its lanes settle, and a seek wakes it to
         for (int k = 0; k < samples; k++, n++)
             h.engine.process(buffers[size_t(n & 1)].data(), h.events);
     };
-    auto volts = [&] { return buffers[size_t((n - 1) & 1)][size_t(h.slots.slotOf(h.song.tracks[0].id))].automation[0]; };
+    auto volts = [&] {
+        return buffers[size_t((n - 1) & 1)][size_t(h.slots.slotOf(h.song.tracks[0].id))].automation[0];
+    };
     run(48000); // a second: far past the settling time
     CHECK(volts() == doctest::Approx(2.f));
     h.engine.seek(double(4 * kPpq + 10));

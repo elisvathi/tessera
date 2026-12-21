@@ -126,13 +126,16 @@ together.
 Timbre and pressure are two curves inside each note. When you need more, add your own: a filter sweep for each note
 of a chord, a second envelope's depth, a wavefolder's amount.
 
-![The lower lane menu with a note curve called Cutoff, and its own items below it](images/note-curves-menu.png)
+![The lower lane menu with a note curve called Cutoff, and its own items below it, Voltage range among them](images/note-curves-menu.png)
 
 1. In the lower lane's menu, choose **Add note curve**. A track holds up to eight. Each is named **Curve 1**,
    **Curve 2** and so on, and takes a free AUTO channel.
 2. The lower lane now shows it. Draw it the same way as timbre: select notes, then press near the line in the strip
-   above them to add points. 0% is at the bottom, 100% at the top. A note you don't draw on stays at 0%.
-3. Patch the Auto Out jack of that channel to the module you want to move. It is a poly cable with one channel per
+   above them to add points. A new curve goes from 0 V at the bottom to 10 V at the top. A note you don't draw on
+   sends 0 V. Dragging shows the volts.
+3. To change the range, use **Voltage range** in the same menu, as for an automation lane. For panning, pick
+   **−5 to 5 V**: a note you don't draw on then sits in the middle, at 0 V.
+4. Patch the Auto Out jack of that channel to the module you want to move. It is a poly cable with one channel per
    voice, so in a chord each note moves its own voice. Patched into an input that takes one channel, it gives voice
    1 only, as any poly cable in Rack does. The poly **AUTO** jack on Track Out sends the value of the note that
    started last.
@@ -143,6 +146,7 @@ While a note curve is shown, the lower lane's menu also has:
 |---|---|
 | **Rename…** | Gives it a name, such as **Cutoff**. The lane, Auto Out and a **Note** modulator use it. |
 | **Output** | Picks its AUTO channel. Channels an automation lane already uses can't be picked. When no Auto Out follows the track, the menu says **No Auto Out follows this track**. |
+| **Voltage range** | The volts at the bottom and the top, from the presets or typed as **Top** and **Bottom**. Drawn points keep their height, so they send new volts. A note with nothing drawn sends 0 V, or the end of the range nearest 0 V. A MIDI export with MPE sends that as the CC value at the same height. |
 | **Delete note curve** | Removes it, and its points from every note. **Undo** brings both back. |
 
 A **Note** modulator can follow a note curve: pick it in **Follows**. It moves along the curve while the note

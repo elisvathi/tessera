@@ -615,11 +615,10 @@ std::vector<Track> chainParts(const Song& song, const Track& t) {
     std::vector<Track> parts;
     parts.push_back(t);
     auto& base = parts.back().arrangement;
-    base.erase(std::remove_if(base.begin(), base.end(),
-                              [&](const ArrangerClip& a) {
-                                  return std::find(own.begin(), own.end(), a.clip) != own.end();
-                              }),
-               base.end());
+    base.erase(
+        std::remove_if(base.begin(), base.end(),
+                       [&](const ArrangerClip& a) { return std::find(own.begin(), own.end(), a.clip) != own.end(); }),
+        base.end());
     for (ClipId id : own) {
         const Clip& clip = *song.findClip(id);
         Track part = t;
@@ -923,8 +922,8 @@ void emitNotes(smf::Track& out, const Track& track, const std::vector<Played>& n
                 if (curve.outputIndex < 0 || curve.outputIndex >= kLanes)
                     continue;
                 int cc = o.laneCc[size_t(curve.outputIndex)];
-                sampleCurve(src ? src->curveIn(curve.slot) : none, 0, s, e, o.ccStep, true,
-                            [&](Tick t, float v, int last) {
+                sampleCurve(src ? src->curveIn(curve.slot) : none, restInRange(curve.rangeMin, curve.rangeMax), s, e,
+                            o.ccStep, true, [&](Tick t, float v, int last) {
                                 int x = smf::value7(v);
                                 if (x != last)
                                     out.events.push_back(smf::controlChange(t, c, cc, x));
@@ -1423,8 +1422,8 @@ std::vector<float> modulationAt(const Song& song, TrackId track, int output, con
     return out;
 }
 
-std::vector<std::pair<Tick, float>> controlSamples(const Song& song, const Track& t, LaneDrive drive,
-                                                    const Options& o, Tick from, Tick to, int* range) {
+std::vector<std::pair<Tick, float>> controlSamples(const Song& song, const Track& t, LaneDrive drive, const Options& o,
+                                                   Tick from, Tick to, int* range) {
     auto which = [drive](const AutomationEnvelope& lane) { return !lane.paramTarget.valid() && lane.drive == drive; };
     std::vector<std::pair<Tick, float>> out;
     const AutomationEnvelope* first = nullptr;
@@ -1439,8 +1438,8 @@ std::vector<std::pair<Tick, float>> controlSamples(const Song& song, const Track
     if (!first)
         return out;
     if (range)
-        *range = std::clamp(int(std::lround(std::max(std::fabs(first->rangeMin), std::fabs(first->rangeMax)) * 12)),
-                            1, 96);
+        *range =
+            std::clamp(int(std::lround(std::max(std::fabs(first->rangeMin), std::fabs(first->rangeMax)) * 12)), 1, 96);
     // Where no lane plays, the engine rests the bend in the middle and the pressure at 0.
     float rest = drive == LaneDrive::Pitch ? 0.5f : 0.f;
     std::vector<Tick> ticks;
@@ -1528,8 +1527,8 @@ Options Options::fromJson(const json_t* j) {
 bool Options::operator==(const Options& o) const {
     return timing == o.timing && operators == o.operators && automation == o.automation &&
            expressions == o.expressions && range == o.range && split == o.split && devices == o.devices &&
-           includeMuted == o.includeMuted && noteChannels == o.noteChannels && ties == o.ties && from == o.from && to == o.to &&
-           ccStep == o.ccStep && bendRange == o.bendRange && laneCc == o.laneCc && channels == o.channels;
+           includeMuted == o.includeMuted && noteChannels == o.noteChannels && ties == o.ties && from == o.from &&
+           to == o.to && ccStep == o.ccStep && bendRange == o.bendRange && laneCc == o.laneCc && channels == o.channels;
 }
 
 namespace {
@@ -1627,7 +1626,8 @@ const Device* findMotion(const std::vector<Device>& devices, DeviceId id) {
 
 /// Calls `visit(modulator, song level)` for every modulator that may reach a device of `track` or `clip`: the song's,
 /// the track's and the clip's own, and those of every device in either chain (playheads' own devices too).
-template <typename Visit> void forEachReachingModulator(const Song& song, const Track& track, const Clip& clip, Visit visit) {
+template <typename Visit>
+void forEachReachingModulator(const Song& song, const Track& track, const Clip& clip, Visit visit) {
     for (const Modulator& m : song.modulators)
         visit(m, true);
     auto chain = [&](const std::vector<Modulator>& own, const std::vector<Device>& devices) {
@@ -1660,8 +1660,8 @@ MotionMove motionMoveLive(const Song& song, const Track& track, const Clip& clip
     size_t count = motion->params.size();
     auto routes = [&](const Modulator& m, auto add) {
         for (const Modulation& r : m.routes)
-            if (r.kind == Modulation::Kind::Param && r.target.kind == ParamRef::Kind::Device && r.target.owner == owner &&
-                r.target.param < count)
+            if (r.kind == Modulation::Kind::Param && r.target.kind == ParamRef::Kind::Device &&
+                r.target.owner == owner && r.target.param < count)
                 add(r.target.param, r.amount);
     };
     // A modulator's settings as they are now: another modulator or a lane may be moving them.
@@ -1669,7 +1669,8 @@ MotionMove motionMoveLive(const Song& song, const Track& track, const Clip& clip
         std::vector<float> settings = m.params;
         if (engine.knob)
             for (size_t k = 0; k < settings.size(); k++)
-                settings[k] = engine.knob(ParamRef{ParamRef::Kind::Modulator, m.id.value, uint16_t(k)}).value_or(m.params[k]);
+                settings[k] =
+                    engine.knob(ParamRef{ParamRef::Kind::Modulator, m.id.value, uint16_t(k)}).value_or(m.params[k]);
         return settings;
     };
     std::vector<float> knobs = motion->params;

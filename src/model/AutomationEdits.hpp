@@ -76,11 +76,10 @@ CommandPtr replaceLane(const Song& song, LaneOwner owner, const AutomationEnvelo
 /// Moves a lane to another position in its owner's list (display order only; outputs don't change).
 CommandPtr moveLane(const Song& song, LaneOwner owner, AutomationId id, int toIndex);
 
-/// Voltage range presets for the lane header (DESIGN.md §12).
+/// Voltage range presets for every curve with volts (DESIGN.md §12, docs/design/CURVES.md).
 struct VoltageRange {
     const char* name;
     float min, max;
-    bool bipolar;
 };
 const std::vector<VoltageRange>& voltageRanges();
 

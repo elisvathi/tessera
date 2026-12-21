@@ -350,7 +350,6 @@ AutomationEnvelope makeMidiLane(AutomationId id, MidiControl control, int output
     lane.midi = control;
     if (control.kind == MidiControl::Kind::PitchBend) {
         lane.drive = LaneDrive::Pitch;
-        lane.bipolar = true;
         lane.rangeMin = -2 / 12.f;
         lane.rangeMax = 2 / 12.f;
     } else if (control.kind == MidiControl::Kind::Pressure) {

@@ -129,11 +129,10 @@ std::vector<std::pair<NoteId, double>> sliceLineCuts(const edits::NoteList& note
     return cuts;
 }
 
-BendHit hitTestCurves(const edits::NoteList& notes, const TimeAxis& time, expr::Curve curve, const CurveY& yOf,
-                      double x, double y, double pointPx, double curvePx,
+BendHit hitTestCurves(const edits::NoteList& notes, const TimeAxis& time, expr::Curve curve, float rest,
+                      const CurveY& yOf, double x, double y, double pointPx, double curvePx,
                       const std::function<bool(const Note&)>& editable, double minSpanPx) {
     BendHit handle, onCurve;
-    float rest = expr::info(curve).rest;
     double bestHandle = pointPx * pointPx, bestCurve = curvePx;
     double maxTick = time.xToTick(x + pointPx);
     for (const Note& n : notes) {
@@ -181,7 +180,8 @@ BendHit hitTestCurves(const edits::NoteList& notes, const TimeAxis& time, expr::
 BendHit hitTestBends(const edits::NoteList& notes, const TimeAxis& time, const PitchAxis& pitch, double x, double y,
                      double pointPx, double curvePx) {
     CurveY yOf = [&pitch](const Note& n, float value) { return pitch.bentPitchToY(n.pitch + double(value)); };
-    return hitTestCurves(notes, time, expr::Curve::Pitch, yOf, x, y, pointPx, std::max(curvePx, pitch.rowHeight() / 2));
+    return hitTestCurves(notes, time, expr::Curve::Pitch, 0, yOf, x, y, pointPx,
+                         std::max(curvePx, pitch.rowHeight() / 2));
 }
 
 int segmentAt(const std::vector<ExprPoint>& points, float pos) {

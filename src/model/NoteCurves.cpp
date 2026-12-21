@@ -6,6 +6,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
+#include <cstdio>
 
 namespace tessera {
 
@@ -102,6 +104,25 @@ const NoteCurveDef* noteCurveOn(const Track& track, int channel) {
     return nullptr;
 }
 
+float curveRest(const Track* track, expr::Curve c) {
+    if (int slot = expr::slotOf(c); slot >= 0)
+        if (const NoteCurveDef* curve = track ? findNoteCurve(*track, slot) : nullptr)
+            return restInRange(curve->rangeMin, curve->rangeMax);
+    return expr::info(c).rest;
+}
+
+std::string curveValueText(const Track* track, expr::Curve c, float value) {
+    char text[64];
+    const NoteCurveDef* curve = track && expr::slotOf(c) >= 0 ? findNoteCurve(*track, expr::slotOf(c)) : nullptr;
+    if (curve) {
+        float volts = curve->rangeMin + value * (curve->rangeMax - curve->rangeMin);
+        snprintf(text, sizeof(text), "%s %.2f V", curve->name.c_str(), double(std::fabs(volts) < 0.005f ? 0.f : volts));
+    } else {
+        snprintf(text, sizeof(text), "%s %d%%", curveName(track, c).c_str(), int(std::lround(value * 100)));
+    }
+    return text;
+}
+
 std::string curveName(const Track* track, expr::Curve c, bool inSentence) {
     if (int slot = expr::slotOf(c); slot >= 0) {
         const NoteCurveDef* curve = track ? findNoteCurve(*track, slot) : nullptr;
@@ -176,6 +197,20 @@ CommandPtr setNoteCurveOutput(const Song& song, TrackId track, int slot, int cha
         if (c.slot == slot)
             c.outputIndex = channel;
     return setTrackField(song, track, &Track::noteCurves, curves, "Set " + curve->name + " output");
+}
+
+CommandPtr setNoteCurveRange(const Song& song, TrackId track, int slot, float bottom, float top) {
+    const Track* t = song.findTrack(track);
+    const NoteCurveDef* curve = t ? findNoteCurve(*t, slot) : nullptr;
+    if (!curve || !(bottom < top) || (curve->rangeMin == bottom && curve->rangeMax == top))
+        return nullptr;
+    std::vector<NoteCurveDef> curves = t->noteCurves;
+    for (NoteCurveDef& c : curves)
+        if (c.slot == slot) {
+            c.rangeMin = bottom;
+            c.rangeMax = top;
+        }
+    return setTrackField(song, track, &Track::noteCurves, curves, "Set " + curve->name + " range");
 }
 
 CommandPtr deleteNoteCurve(const Song& song, TrackId track, int slot) {

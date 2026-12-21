@@ -34,7 +34,6 @@ AutomationEnvelope makeTempoLane(AutomationId id) {
     l.id = id;
     l.name = "Tempo";
     l.drive = LaneDrive::Tempo;
-    l.bipolar = true;
     l.rangeMin = -kDefaultTempoSpan;
     l.rangeMax = kDefaultTempoSpan;
     return l;
