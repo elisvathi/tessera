@@ -591,6 +591,11 @@ void ExpressionLane::drawView(const DrawArgs& args) {
         }
         nvgFillColor(vg, c.line0);
         nvgFill(vg);
+    } else if (rest > low() && rest < high()) {
+        nvgBeginPath(vg);
+        nvgRect(vg, 0, yFor(rest), box.size.x, 1);
+        nvgFillColor(vg, c.line2);
+        nvgFill(vg);
     }
 
     const Track* track = owner.track();
@@ -617,9 +622,25 @@ void ExpressionLane::drawView(const DrawArgs& args) {
         nvgFill(vg);
 
         const std::vector<ExprPoint>& points = expr::points(n, curve);
+        auto yAt = [&](float x) { return yFor(expressionAt(points, x1 > x0 ? (x - x0) / (x1 - x0) : 0, rest)); };
+        if (!points.empty()) {
+            // Filled from the rest line, as in an automation lane: it shows which side of 0 V the curve is on.
+            float zero = yFor(rest), last = x0;
+            nvgBeginPath(vg);
+            draw::sampleSpan(x0, x1, 0, box.size.x, kSampleStep, [&](float x, bool first) {
+                if (first)
+                    nvgMoveTo(vg, x, zero);
+                nvgLineTo(vg, x, yAt(x));
+                last = x;
+            });
+            nvgLineTo(vg, last, zero);
+            nvgClosePath(vg);
+            nvgFillColor(vg, nvgTransRGBAf(color, color.a * 0.15f));
+            nvgFill(vg);
+        }
         nvgBeginPath(vg);
         draw::sampleSpan(x0, x1, 0, box.size.x, kSampleStep, [&](float x, bool first) {
-            float y = yFor(expressionAt(points, x1 > x0 ? (x - x0) / (x1 - x0) : 0, rest));
+            float y = yAt(x);
             if (first)
                 nvgMoveTo(vg, x, y);
             else
@@ -674,6 +695,8 @@ void ExpressionLane::drawView(const DrawArgs& args) {
         canvas->drawHandles(vg);
     }
 
+    drawVoltScale(vg, rest);
+
     // A curve no note has drawn yet is a flat line at the edge; say how to start, as an empty automation lane does.
     bool drawnAny = std::any_of(owner.notes().begin(), owner.notes().end(),
                                 [&](const Note& n) { return !expr::points(n, curve).empty(); });
@@ -695,6 +718,30 @@ void ExpressionLane::drawView(const DrawArgs& args) {
         draw::text(vg, style, b.getCenter().x, b.getCenter().y, text);
     }
     nvgRestore(vg);
+}
+
+void ExpressionLane::drawVoltScale(NVGcontext* vg, float rest) {
+    int slot = expr::slotOf(curve);
+    const Track* track = owner.track();
+    const NoteCurveDef* def = slot >= 0 && track ? findNoteCurve(*track, slot) : nullptr;
+    float textH = theme::metrics::kTextRuler + 2;
+    float first = top(), last = box.size.y - kPad;
+    if (!def || last - first < 2 * textH)
+        return;
+    const theme::Palette& c = theme::colors();
+    draw::TextStyle style{theme::fonts::mono(), theme::metrics::kTextRuler, c.text2, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
+    auto label = [&](float y, float volts) {
+        char text[16];
+        snprintf(text, sizeof(text), "%g V", double(volts));
+        draw::roundedRect(vg, Rect(1, y - textH / 2, draw::textWidth(vg, style, text) + 4, textH), 2,
+                          nvgTransRGBAf(c.bg0, 0.85f));
+        draw::text(vg, style, 3, y, text);
+    };
+    label(first + textH / 2, def->rangeMax);
+    label(last - textH / 2, def->rangeMin);
+    float zero = yFor(rest);
+    if (def->rangeMin < 0 && def->rangeMax > 0 && zero - first > 1.5f * textH && last - zero > 1.5f * textH)
+        label(zero, 0);
 }
 
 void ExpressionLane::drawFocusHeader(NVGcontext* vg, const Note& note) {

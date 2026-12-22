@@ -65,6 +65,8 @@ class ExpressionLane : public InteractiveView {
     rack::math::Rect rangeButton() const;
     /// Where the value scale starts: under the header while zoomed onto a hit.
     float top() const;
+    /// The volts of a note curve at the lane's top and bottom, and 0 V where the range crosses it.
+    void drawVoltScale(NVGcontext* vg, float rest);
     /// The zoomed hit's header: the toolbox, what is shaped, and how long the curve lasts.
     void drawFocusHeader(NVGcontext* vg, const Note& note);
 

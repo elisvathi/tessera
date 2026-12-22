@@ -1269,3 +1269,6 @@ Do these in the full editor of a Tessera whose panel is wide enough to show the 
       are never cut off.
 - [ ] Click one note, Wobble, Keep: the blue box is there. Drag its top: the wobble grows both ways and stays centred on
       the note. Click a longer note, Wobble: it covers that whole note.
+- [ ] A note curve set to −5 to 5 V, shown in the lower lane: 5 V, 0 V and −5 V at the left, a line at 0 V, the colour
+      above it for positive parts and below it for negative ones. The same in the in-panel editor (no room for 0 V).
+      Save, reopen the patch, press N: the curve in the lane opens, not Pitch.

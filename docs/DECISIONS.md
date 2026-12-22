@@ -4084,3 +4084,12 @@ it, Scale and Offset were two buttons to learn, and Keep, ✕ and the fade diamo
 - **The box's sides win over points.** A picked part always has points on its sides, and they took the drag.
 - One edit does it all: `curveEdits::Reshape`. When a part moves away, the curve goes straight on from its edge.
 - Keeping a shape stays final: a kept wobble is plain points.
+
+## 230. The lower lane shows a note curve's volts (22 Dec)
+
+After the user could not find the negative half of a −5 to 5 V curve: the lane had no scale, so −5 V at the bottom looked
+like 0 V.
+
+- The lane shows the range's top and bottom volts, and 0 V when the range crosses it, as automation lanes show theirs.
+- A line at 0 V, and the curve filled from it, for every curve in the lane.
+- `N` opens the curve the lane shows. After a patch was opened it always went to Pitch.

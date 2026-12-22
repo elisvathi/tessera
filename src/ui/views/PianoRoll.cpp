@@ -178,7 +178,7 @@ void PianoRollView::toggleNoteCurves() {
     if (editingNoteCurve())
         noteCurveActions::leave(ctx);
     else if (clip() && !audioMode() && !drumMode())
-        editNoteCurve(notesCurve().value_or(expr::Curve::Pitch));
+        editNoteCurve(notesCurve().value_or(curveOf(ctx.state().noteLane).value_or(expr::Curve::Pitch)));
 }
 
 void PianoRollView::openNoteCurveMenu() {

@@ -188,6 +188,8 @@ of a chord, a second envelope's depth, a wavefolder's amount.
 3. To change the range, use **Voltage range** in the same menu, or in the menu of the curve's name in the toolbox, as
    for an automation lane. For panning, pick **−5 to 5 V**: the note's row is then the middle, 0 V, and the curve
    goes above and below it.
+   The lower lane shows the volts at its left edge and a line at 0 V, and fills the curve from that line. Changing the
+   range keeps the drawn shape, so points at the bottom go from 0 V to −5 V.
 4. Patch the Auto Out jack of that channel to the module you want to move. It is a poly cable with one channel per
    voice, so in a chord each note moves its own voice. Patched into an input that takes one channel, it gives voice
    1 only, as any poly cable in Rack does. The poly **AUTO** jack on Track Out sends the value of the note that
