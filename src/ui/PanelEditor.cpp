@@ -234,7 +234,10 @@ void PanelEditor::step() {
         ctx.spaceHeld = false;
         ctx.zoomToolHeld = false;
     }
-    claimKeyboard(this, false);
+    // Rack's scene takes F3 (its CPU meters) and F4 (zoom to the modules) before a hovered widget gets them, so the
+    // panel takes the keyboard as soon as the mouse is on it, not only after a click.
+    rack::widget::Widget* hovered = APP->event->getHoveredWidget();
+    claimKeyboard(this, hovered && ctx.drivesView() && (hovered == this || hovered->isDescendantOf(this)));
     trackHolds();
     if (inside && ctx.drivesView())
         followMouse();

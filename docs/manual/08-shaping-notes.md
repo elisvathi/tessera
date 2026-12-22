@@ -199,7 +199,8 @@ of a chord, a second envelope's depth, a wavefolder's amount.
    1 only, as any poly cable in Rack does. The poly **AUTO** jack on Track Out sends the value of the note that
    started last.
 
-While a note curve is shown, the **⋯** menu also has:
+Double-click a note curve's name in the lower lane's bar to rename it. Right-click the name for these items, which the
+**⋯** menu also has while the curve is shown:
 
 | Item | What it does |
 |---|---|

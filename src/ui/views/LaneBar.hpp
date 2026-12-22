@@ -27,6 +27,8 @@ class LaneBar : public rack::widget::OpaqueWidget {
     void step() override;
     void draw(const DrawArgs& args) override;
     void onButton(const ButtonEvent& e) override;
+    /// Double-click on a note curve's chip renames it.
+    void onDoubleClick(const DoubleClickEvent& e) override;
     void onHover(const HoverEvent& e) override;
     void onLeave(const LeaveEvent& e) override;
 
@@ -48,7 +50,8 @@ class LaneBar : public rack::widget::OpaqueWidget {
     /// The chip at `pos`, or -1.
     int chipAt(rack::math::Vec pos) const;
     void pick(const Chip& chip);
-    /// Right-click on a control: its lane's menu, or what drawing does when the clip has no lane for it.
+    /// Right-click on a chip: a note curve's menu, or a control's lane menu (what drawing does when the clip has no
+    /// lane for it). The built-in note values have none.
     void openChipMenu(const Chip& chip);
     void openMidiMenu();
     /// Adds an empty lane on a free AUTO channel, for a jack of Auto Out.

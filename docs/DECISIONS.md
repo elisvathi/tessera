@@ -289,7 +289,7 @@ stays for big work and opens from the strip's "Full editor" button.
 - **Keys reach the editor first:** Rack 2.6 runs some shortcuts before any widget's hover key handler (the
   scene pans the rack with the arrow keys; a module panel deletes or clones itself with Delete or Ctrl+D). The
   full editor therefore takes the keyboard as Rack's "selected widget" while it is open, and the panel editor
-  does so after a click inside it while the mouse stays over it. Text fields keep the keys while typing.
+  does so while the mouse is over it (§232). Text fields keep the keys while typing.
 - **Grid lines follow the snap:** with a fixed snap (1/8, 1/8T…), grid lines are drawn at that step, unless
   they would be closer than 4 px; then the zoom picks them as before.
 - **Ctrl/Cmd+drag from empty space selects (replaces "Ctrl/Cmd+Alt+drag selects" in EDITOR_UX §2):** with any
@@ -4123,3 +4123,13 @@ like 0 V.
   at the joint.
 - **While another curve is edited, the pitch line is thin, grey and behind it**, with no points or handles. It stays
   because it tells where the note sounds, but it stood out as much as the curve being edited.
+
+## 232. The panel editor: keys without a click, and a header with no empty room (22 Dec)
+
+- **The panel editor takes the keyboard when the mouse comes over it.** Before, only a click did that, so until then
+  Rack's own F3 (CPU meters) and F4 (zoom to the modules) ran instead of Notes and Devices. A text field being typed in
+  keeps the keys.
+- **With the lower pane maximized, the play buttons and Full editor sit in the thin bar above it** (changes §52). The
+  header kept room for them that stood empty.
+- **A note curve's name in the lower lane's bar** opens its menu on right-click and renames on double-click, like the
+  names elsewhere. Before, only the ⋯ menu did.

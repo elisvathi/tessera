@@ -95,6 +95,8 @@ std::vector<LaneBar::Chip> LaneBar::noteChips() const {
         Chip chip;
         chip.lane = lane;
         chip.name = chip.tooltip = owner.lowerLaneName(lane);
+        if (curveSlotOf(lane) >= 0)
+            chip.tooltip += ": double-click to rename. Right-click for settings";
         out.push_back(std::move(chip));
     }
     return out;
@@ -243,6 +245,14 @@ void LaneBar::pick(const Chip& chip) {
 }
 
 void LaneBar::openChipMenu(const Chip& chip) {
+    if (!automation()) {
+        int slot = curveSlotOf(chip.lane);
+        if (slot < 0)
+            return;
+        pick(chip);
+        trackActions::appendNoteCurveItems(menus::open(), ctx, owner.source.track, slot);
+        return;
+    }
     clipAutomation::showControl(ctx, chip.control);
     AutomationId lane = clipAutomation::prepareLane(ctx, owner.source.track, owner.source.clip);
     if (lane.valid())
@@ -282,8 +292,14 @@ void LaneBar::onButton(const ButtonEvent& e) {
     Chip chip = chips[size_t(i)]; // the pick may lay the chips out again
     if (e.button == GLFW_MOUSE_BUTTON_LEFT)
         pick(chip);
-    else if (e.button == GLFW_MOUSE_BUTTON_RIGHT && automation())
+    else if (e.button == GLFW_MOUSE_BUTTON_RIGHT)
         openChipMenu(chip);
+}
+
+void LaneBar::onDoubleClick(const DoubleClickEvent& e) {
+    int slot = hovered >= 0 && !automation() ? curveSlotOf(chips[size_t(hovered)].lane) : -1;
+    if (slot >= 0)
+        trackActions::startRenameNoteCurve(ctx, owner.source.track, slot);
 }
 
 void LaneBar::onHover(const HoverEvent& e) {

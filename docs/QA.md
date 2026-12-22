@@ -1289,3 +1289,7 @@ Do these in the full editor of a Tessera whose panel is wide enough to show the 
       nothing on it can be grabbed. Switch to Pitch, then to the notes view: it is back at full strength.
 - [ ] In-panel editor, notes, an audio clip and the mixer maximized: the header's tools reach the maximize button with no
       empty room, and play, stop, record, loop and Full editor stand in line in the thin bar above.
+- [ ] In-panel editor, right after opening the patch, without clicking: rest the mouse on it and press F3, F4, F5, F2, F6.
+      Each shows its view, and Rack's CPU meters and zoom don't change. Move the mouse off it: F3 shows the meters.
+- [ ] Lower lane's bar: double-click a note curve's name and type a new one; right-click it for its menu. Velocity and the
+      other built-in values have neither.
