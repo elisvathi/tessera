@@ -54,6 +54,7 @@ class PanelEditor : public rack::widget::OpaqueWidget, public EditorHost {
     EditorPane* focusedPane() override;
     EditorPane* paneUnderMouse() override;
     ArrangerView* arrangerPane() override;
+    PianoRollView* pianoRoll() override;
 
   private:
     bool mouseInside();

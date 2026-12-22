@@ -56,7 +56,7 @@ notes sit at each value, with a marker at the average.
 - **Chaos**: drag right to scatter the values at random. It also springs back.
 
 Each drag is one undo step. The changes are written into the notes: what you see is what plays, every time. For a
-smooth ramp across the notes, use **Notes ▾ → Shape velocity…**.
+smooth ramp across the notes, use **Change notes → Shape velocity…**.
 
 ## Operators: notes that change from pass to pass
 
@@ -87,7 +87,7 @@ switch to the number it used, so you hear what you baked.
 ### Badges
 
 Notes with operators show small marks: a percentage for chance, ticks inside the note for repeats, dots along the
-bottom for "every … passes". Turn them off in **View ▾ → Show chance and repeats on notes**.
+bottom for "every … passes". Turn them off in **View → Show chance and repeats on notes**.
 
 ![Badges: chance 50% and repeat ticks inside the notes](images/note-badges.png)
 
@@ -228,7 +228,7 @@ moves on, as when you play legato on a mono synth. The pitch can jump, or glide 
 
 ## Transforms
 
-**Notes ▾** in the header (and **Transform** in the note menu) changes many notes at once. With nothing selected,
+**Change notes** (the wand) in the header (and **Transform** in the note menu) changes many notes at once. With nothing selected,
 it changes the whole clip.
 
 ![The Notes menu](images/notes-menu.png)

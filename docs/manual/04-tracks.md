@@ -23,8 +23,8 @@ Each track has a header row on the left:
 - **The colour tile** with the track number. A drum track also shows a small drum.
 - **The arrow** (▸ after the number): opens everything under the track, in one place. First the track's own
   automation lanes, then its parts (each drum lane or input), then its sends, the sends it receives, and
-  **+ Add automation lane**. A part has its own arrow for its lanes and sends. Next to each arrow, one dot per row it
-  would open. The arrow is dim while there is nothing under it but **+ Add automation lane**. See
+  a row of icons that add a lane. A part has its own arrow for its lanes and sends. Next to each arrow, one dot per row it
+  would open. The arrow is dim while there is nothing under it but that row. See
   [The mixer](18-mixer.md#parts-and-sends-in-the-track-rows).
 - **The name.** Double-click it to rename. Enter keeps the new name, Esc cancels.
 - **Where it comes from**, in small grey words with an arrow in the source's colour: **← Bass** on a track that plays
@@ -46,9 +46,9 @@ Click a header to select the track. The piano roll then shows its clip.
 
 | To do this | Do this |
 |---|---|
-| Add an instrument track | **Ctrl+T**, or **+ Add track** under the last track |
-| Add a drum track | **Ctrl+Shift+T** (with the mouse over the song pane), or **+ Add track → Drum** |
-| Add an audio track | **+ Add track → Audio track**, or drop an audio file (see [Audio](17-audio.md)) |
+| Add an instrument track | **Ctrl+T**, or the note icon in the **Add a track** row under the last track |
+| Add a drum track | **Ctrl+Shift+T** (with the mouse over the song pane), or the drum icon in that row |
+| Add an audio track | The audio icon in that row, or drop an audio file (see [Audio](17-audio.md)) |
 | Add a track at a spot | Right-click empty space in the headers or the timeline |
 | Add an instrument track quickly | Double-click empty header space |
 | Duplicate a track | **Ctrl+D** after clicking its header, or the track menu. The copy gets its own clips. |

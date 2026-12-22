@@ -151,7 +151,7 @@ clip's name and menu on the left, the maximize button on the right.
 - **The header holds the clip's settings**, in words: **Tempo 112 BPM**, **Follow Stretch**, **Sound Drums**,
   **Pitch 0 st**, **Gain 0 dB**, **Reverse** (lit while on), **Quantize**, **Takes**, and **∞ 3 linked copies** with
   **Make unique**. Then the same tools as the notes header: **Select**, **Slice** and **▾** (with **Mute** and
-  **Erase**), and **Snap**, which sets what splits, part edges and warp markers stick to. As the pane narrows, the
+  **Erase**), and the snap grid (the magnet), which sets what splits, part edges and warp markers stick to. As the pane narrows, the
   settings drop their names ("112 BPM", "Stretch"), then fold into one **Clip settings ▾** menu, then Snap moves
   into that menu.
 - **The clip's menu** (the ▾ beside its name) has the same audio items as its right-click menu on the timeline:

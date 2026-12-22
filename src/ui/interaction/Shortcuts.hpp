@@ -96,12 +96,20 @@ enum class Action {
     ToggleInspector,
     SwitchPane,
     MaximizePane,
-    WidenClips,
+    WidenClips, // shows the clips (F2); the name is kept for saved key maps
+    ShowTimeline,
     ShowNotes,
     ToggleClipAutomation,
     ToggleDevices,
     ToggleMixer, // shows the mixer (F5); the name is kept for saved key maps
     ToggleDrumView,
+    FindAnything,
+    // The clips panel
+    LaunchClip,
+    ClipLeft,
+    ClipRight,
+    ClipUp,
+    ClipDown,
     // Tracks
     AddInstrumentTrack,
     AddDrumTrack,
@@ -124,8 +132,12 @@ enum class Action {
 /// Modifier bits. kCtrl means Cmd on macOS.
 enum : int { kModShift = 1, kModCtrl = 2, kModAlt = 4 };
 
-/// Where a binding applies. Pane-scoped bindings let the two panes reuse a chord.
-enum class Scope { Everywhere, TopPane, DetailPane };
+/// Where a binding applies, and also the place the keys go now. Pane-scoped bindings let the two panes reuse a chord.
+/// The clips panel is a part of the top pane: there its own keys come first, then the top pane's, then the rest.
+enum class Scope { Everywhere, TopPane, DetailPane, Clips };
+
+/// True when a binding with this scope works in `place`.
+bool worksIn(Scope binding, Scope place);
 
 struct KeyChord {
     int key = 0;    // GLFW key code for keys without a printable name (Space, arrows, F-keys, ...)
@@ -154,8 +166,31 @@ struct KeyInput {
     int mods;
 };
 
-/// The action bound to a key press in the given pane (pressed, not held, bindings).
-std::optional<Action> findAction(const KeyInput& input, Scope pane);
+/// The action bound to a key press in the given place (pressed, not held, bindings). The narrowest scope wins.
+std::optional<Action> findAction(const KeyInput& input, Scope place);
+
+/// A key Rack keeps while the full editor is open (saving, the patch, full screen). No action may use one.
+struct RackKey {
+    KeyChord chord;
+    const char* what;
+};
+const std::vector<RackKey>& rackKeys();
+/// True when a key press is one of Rack's own.
+bool isRackKey(const KeyInput& input);
+
+/// Two actions one chord could mean in the same place, or an action on a key Rack keeps (`second` empty).
+struct KeyConflict {
+    KeyChord chord;
+    Action first;
+    std::optional<Action> second;
+};
+/// Every chord with two meanings. A test keeps this list to the few that are meant, so a new shortcut can't quietly
+/// take another one's key.
+std::vector<KeyConflict> keyConflicts();
+
+/// Whether holding the key down does the action again and again. Views and the transport act once per press: held,
+/// they would flicker back and forth.
+bool repeatsWhileHeld(Action action);
 
 /// "Ctrl+Shift+Z", or "⌘⇧Z" on macOS. Empty when the action has no binding.
 std::string shortcutLabel(Action action);

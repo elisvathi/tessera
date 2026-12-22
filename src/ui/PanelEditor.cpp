@@ -180,6 +180,8 @@ EditorPane* PanelEditor::focusedPane() {
 
 EditorPane* PanelEditor::paneUnderMouse() { return pickUnderMouse({top, detail}); }
 
+PianoRollView* PanelEditor::pianoRoll() { return detail->pianoRoll(); }
+
 ArrangerView* PanelEditor::arrangerPane() { return top->arranger(); }
 
 bool PanelEditor::mouseInside() {
@@ -230,6 +232,8 @@ void PanelEditor::step() {
     }
     claimKeyboard(this, false);
     trackHolds();
+    if (inside && ctx.drivesView())
+        followMouse();
     showNotices();
     OpaqueWidget::step();
     std::optional<CursorShape> splitterCursor;

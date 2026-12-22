@@ -5,6 +5,29 @@
 
 namespace tessera {
 
+namespace {
+
+/// How far a movement is after `elapsed` of `duration` seconds, 0 to 1: quick at first, then settling.
+double eased(double elapsed, double duration) {
+    double t = duration > 0 ? std::min(1.0, elapsed / duration) : 1.0;
+    return 1 - std::pow(1 - t, 3);
+}
+
+/// A zoom between two zooms, `t` of the way: each frame feels like the same amount of zoom.
+double zoomBetween(double from, double to, double t) { return from * std::pow(to / from, t); }
+
+/// Where the view's near edge sits when its zoom is `scale`, on the way between two views of `size` pixels. The
+/// content under a fixed point of the screen stays there, so a zoom-in doesn't swing to the side first.
+double edgeBetween(double from, double fromScale, double to, double toScale, double scale, double size, double t) {
+    double wide = size / fromScale, narrow = size / toScale;
+    if (std::abs(wide - narrow) < 1e-9 * std::max(wide, narrow))
+        return from + (to - from) * t;
+    double done = (wide - size / scale) / (wide - narrow);
+    return from + (to - from) * done;
+}
+
+} // namespace
+
 // ---- TimeAxis -----------------------------------------------------------------------------------------------
 
 void TimeAxis::setZoomLimits(double minPxPerTick, double maxPxPerTick) {
@@ -27,6 +50,7 @@ void TimeAxis::clamp() {
 void TimeAxis::zoomAt(double x, double factor) { setZoom(ppt * factor, x); }
 
 void TimeAxis::setZoom(double pxPerTick, double anchorX) {
+    glide.active = false;
     double anchorTick = xToTick(anchorX);
     ppt = std::clamp(pxPerTick, minPpt, maxPpt);
     leftTick = anchorTick - anchorX / ppt;
@@ -34,6 +58,7 @@ void TimeAxis::setZoom(double pxPerTick, double anchorX) {
 }
 
 void TimeAxis::showRange(double start, double end) {
+    glide.active = false;
     if (end <= start)
         end = start + 1;
     double margin = (end - start) * 0.02;
@@ -45,6 +70,7 @@ void TimeAxis::showRange(double start, double end) {
 }
 
 void TimeAxis::animateZoomAt(double x, double factor, double seconds) {
+    glide.active = false;
     double target = std::clamp((anim.active ? anim.toPpt : ppt) * factor, minPpt, maxPpt);
     anim.active = true;
     anim.anchorX = x;
@@ -56,26 +82,45 @@ void TimeAxis::animateZoomAt(double x, double factor, double seconds) {
 }
 
 bool TimeAxis::step(double dt) {
+    if (glide.active) {
+        glide.elapsed += dt;
+        double t = eased(glide.elapsed, glide.duration);
+        ppt = zoomBetween(glide.from.pxPerTick, glide.to.pxPerTick, t);
+        leftTick = edgeBetween(glide.from.left, glide.from.pxPerTick, glide.to.left, glide.to.pxPerTick, ppt, width, t);
+        clamp();
+        if (glide.elapsed >= glide.duration)
+            restore(glide.to);
+        return glide.active;
+    }
     if (!anim.active)
         return false;
     anim.elapsed += dt;
-    double t = anim.duration > 0 ? std::min(1.0, anim.elapsed / anim.duration) : 1.0;
-    double eased = 1 - std::pow(1 - t, 3);
-    // Interpolate zoom geometrically, so each frame feels like the same amount of zoom.
-    ppt = anim.fromPpt * std::pow(anim.toPpt / anim.fromPpt, eased);
+    ppt = zoomBetween(anim.fromPpt, anim.toPpt, eased(anim.elapsed, anim.duration));
     leftTick = anim.anchorTick - anim.anchorX / ppt;
     clamp();
-    if (t >= 1)
+    if (anim.elapsed >= anim.duration)
         anim.active = false;
     return anim.active;
 }
 
 void TimeAxis::restore(State s) {
-    anim.active = false;
+    anim.active = glide.active = false;
     if (s.pxPerTick > 0)
         ppt = s.pxPerTick;
     leftTick = s.left;
     clamp();
+}
+
+void TimeAxis::glideTo(State target, double seconds) {
+    State from = state();
+    restore(target);
+    State to = state(); // within the limits
+    restore(from);
+    if (from == to || seconds <= 0) {
+        restore(to);
+        return;
+    }
+    glide = {true, from, to, 0, seconds};
 }
 
 // ---- Grid ---------------------------------------------------------------------------------------------------
@@ -229,6 +274,7 @@ double PitchAxis::yToBentPitch(double y) const {
 }
 
 void PitchAxis::zoomAt(double y, double factor) {
+    glide.active = false;
     double anchorRow = topRow + y / row;
     row = std::clamp(row * factor, kMinRow, kMaxRow);
     topRow = anchorRow - y / row;
@@ -254,7 +300,33 @@ void PitchAxis::showRowsFromTop(int first, int last, double minRow) {
     clamp();
 }
 
+void PitchAxis::glideTo(State target, double seconds) {
+    State from = state();
+    restore(target);
+    State to = state();
+    restore(from);
+    if (from == to || seconds <= 0) {
+        restore(to);
+        return;
+    }
+    glide = {true, from, to, 0, seconds};
+}
+
+bool PitchAxis::step(double dt) {
+    if (!glide.active)
+        return false;
+    glide.elapsed += dt;
+    double t = eased(glide.elapsed, glide.duration);
+    row = zoomBetween(glide.from.rowHeight, glide.to.rowHeight, t);
+    topRow = edgeBetween(glide.from.top, glide.from.rowHeight, glide.to.top, glide.to.rowHeight, row, height, t);
+    clamp();
+    if (glide.elapsed >= glide.duration)
+        restore(glide.to);
+    return glide.active;
+}
+
 void PitchAxis::restore(State s) {
+    glide.active = false;
     if (s.rowHeight > 0)
         row = s.rowHeight;
     topRow = s.top;

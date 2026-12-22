@@ -120,7 +120,7 @@ ArrangerView::ArrangerView(EditorContext& ctx) : EditorPane(ctx, Pane::Top), sou
             }));
         clipActions::appendNextActionsSwitch(menu, *c);
     };
-    quantize.caret = true;
+    quantize.paths = icons::kLaunchQuantize;
     quantize.activeColor = &theme::Palette::record;
     quantize.active = [c] { return c->module() && c->module()->recordingArrangement(); };
     quantizeButton = new ToolButton(quantize);
@@ -140,13 +140,13 @@ ArrangerView::ArrangerView(EditorContext& ctx) : EditorPane(ctx, Pane::Top), sou
 
     // The in-panel editor has no top bar: the song's key and the timeline's grid are two icons after its tools.
     ToolButton::Options snap;
-    snap.icon = Icon::Grid;
+    snap.paths = icons::kSnap;
     snap.action = [c] { openSnapMenu(c, Pane::Top); };
     snapButton = new ToolButton(snap);
     addChild(snapButton);
 
     ToolButton::Options key;
-    key.icon = Icon::KeySign;
+    key.paths = icons::kKey;
     key.action = [c] { keyActions::openKeyPicker(*c, std::nullopt, false); };
     keyButton = new ToolButton(key);
     addChild(keyButton);
@@ -230,6 +230,7 @@ void ArrangerView::layout() {
     // Only while widening shows more than now (or narrowing goes back): with every scene in view it would do nothing.
     float normalWidth = std::min(
         {ctx.view().launcherPanelWidth + panel->backColumn(), panel->contentWidth(), std::max(0.f, room) * 0.5f});
+    widened = ctx.state().clipsWide && panel->contentWidth() > normalWidth + 1;
     bool more = ctx.state().clipsWide || panel->contentWidth() > normalWidth + 1;
     edgeTab->visible = panel->visible && tabHeight >= 10 && more;
     edgeTab->box =
@@ -274,7 +275,8 @@ void ArrangerView::layoutCorner(float rulerHeight) {
     }
 
     stopAllButton->box.pos = rack::math::Vec(right - kToolSize, y);
-    quantizeButton->box.pos = rack::math::Vec(stopAllButton->box.pos.x - 2 - kQuantizeWidth, y);
+    quantizeButton->box.size.x = quantizeButton->wantedWidth(kQuantizeWidth);
+    quantizeButton->box.pos = rack::math::Vec(stopAllButton->box.pos.x - 2 - quantizeButton->box.size.x, y);
     bool clipsFit = quantizeButton->box.pos.x >= switchRight + 6;
     quantizeButton->visible = clipsFit;
     stopAllButton->visible = clipsFit;
@@ -532,7 +534,7 @@ void ArrangerView::step() {
             EditorPane::step();
             return;
         }
-        quantizeButton->setText("Launch " + clipActions::quantizeLabel(m->song().launchQuantize));
+        quantizeButton->setText(clipActions::quantizeLabel(m->song().launchQuantize));
         // Leaving a track lane any way at all (a click on a clip, another pane) keeps its live shape. Only the editor
         // in use decides: the in-panel one runs behind the full editor and must not finish a shape made there.
         const std::optional<LiveCurveShape>& live = ctx.state().liveShape;
@@ -546,8 +548,18 @@ void ArrangerView::step() {
         openLaneStrip();
         revealSelectedTrack();
 
+        if (ctx.drivesView() && ctx.state().revealSpan) {
+            auto [from, to] = *std::exchange(ctx.state().revealSpan, std::nullopt);
+            TimeAxis& time = viewport.time;
+            // In view already, it stays put; else its start comes in a little from the left edge.
+            if (double(from) < time.left() || double(std::min(to, from + Tick(time.visibleTicks() / 2))) > time.right())
+                lanes->glide([&] { time.scrollTo(double(from) - time.visibleTicks() * 0.1); });
+            ctx.touchNavigation();
+        }
         double now = EditorContext::now();
         viewport.time.step(lastStep > 0 ? now - lastStep : 0);
+        if (auto y = rowGlide.step(tracks.scroll(), now - lastStep))
+            tracks.scrollTo(*y);
         lastStep = now;
 
         if (ctx.drivesView() && m->playing() && !ctx.followPaused())
@@ -572,9 +584,13 @@ void ArrangerView::revealSelectedTrack() {
     double top = tracks.trackTop(row);
     double bottom = top + tracks.trackHeight(row);
     if (top < 0)
-        tracks.scrollByPx(top);
+        rowGlide.to(tracks.scroll() + top);
     else if (bottom > double(lanes->box.size.y))
-        tracks.scrollByPx(std::min(top, bottom - double(lanes->box.size.y)));
+        rowGlide.to(tracks.scroll() + std::min(top, bottom - double(lanes->box.size.y)));
+}
+
+rack::math::Rect ArrangerView::keyFrame() const {
+    return ctx.state().songTarget == SongTarget::Slots && panel->visible ? panel->box : EditorPane::keyFrame();
 }
 
 void ArrangerView::draw(const DrawArgs& args) {
@@ -693,6 +709,8 @@ double ArrangerView::tickUnderMouse() {
 
 bool ArrangerView::handleAction(Action action) {
     TesseraModule* m = ctx.module();
+    if (ctx.state().songTarget == SongTarget::Slots && panel->visible && panel->handleAction(action))
+        return true;
     if (ctx.state().songTarget == SongTarget::Clips && lanes->clipAction(action))
         return true;
     if (ctx.state().songTarget == SongTarget::Automation && lanes->automationAction(action))
@@ -719,12 +737,12 @@ bool ArrangerView::handleAction(Action action) {
         return true;
     case Action::GoToStart:
         source.seek(0, false);
-        viewport.time.scrollTo(0);
+        lanes->glide([this] { viewport.time.scrollTo(0); });
         return true;
     case Action::GoToEnd: {
         double end = double(source.songEnd());
         source.seek(end, false);
-        viewport.time.scrollTo(end - viewport.time.visibleTicks() * 0.8);
+        lanes->glide([&] { viewport.time.scrollTo(end - viewport.time.visibleTicks() * 0.8); });
         return true;
     }
     case Action::AddMarker:

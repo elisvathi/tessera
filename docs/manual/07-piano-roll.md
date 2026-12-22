@@ -9,19 +9,19 @@ keyboard on the left. It shows the clip of the selected track: the clip you clic
 
 From left to right:
 
-- **The clip chip** ("Lead · Hook · 4 bars ▾"): the track, the clip and its length, and "own devices" when the clip
-  plays through devices of its own. Its menu renames the clip, turns its loop on or off, chooses its **Devices**, sets
+- **The clip chip** ("Hook ▾"): the clip's colour and name. Its menu renames the clip, turns its loop on or off, chooses its **Devices**, sets
   its length, and switches tracks. See [Clips and scenes](05-clips-and-scenes.md#clip-length-and-loop).
-- How many notes are selected.
+- In grey beside it: the track, the clip's length, "own devices" when the clip plays through devices of its own, and
+  how many notes are selected.
 - **Select**, **Draw** and **▾** (more tools, see below).
-- **Snap ▾**: the grid notes snap to.
+- **Snap** (the magnet, with its value): the grid notes snap to.
 - **Curves** (the wave): draw and shape pitch, timbre, pressure or a note curve on every note. See
   [Curves on the notes](08-shaping-notes.md#curves-on-the-notes).
-- **The key chip** ("A Minor ▾"): the key, and the highlight, snap and fold switches. See
+- **The key** (♯, "A Minor"): the key, and the highlight, snap and fold switches. See
   [Keys, scales and chords](10-scales-and-chords.md).
-  A drum track shows **Kit** here instead (see [Drums](09-drums.md)).
-- **Notes ▾**: transforms such as quantize, humanize and arpeggiate. See [Shaping notes](08-shaping-notes.md#transforms).
-- **View ▾**: ghost notes, badges on notes, note names with flats, and how the view follows the playhead.
+  A drum track shows the kit (a drum) here instead (see [Drums](09-drums.md)).
+- **Change notes** (the wand): transforms such as quantize, humanize and arpeggiate. See [Shaping notes](08-shaping-notes.md#transforms).
+- **View** (the eye): ghost notes, badges on notes, note names with flats, and how the view follows the playhead.
 - **The speaker**: hear notes while you draw, move and click them (Alt+A).
 - **Maximize**: gives the notes the whole editor (Shift+Tab).
 
@@ -66,7 +66,7 @@ If you draw past the end of a looping clip, the clip grows to hold the new notes
 - **Ctrl+A** selects all, **Ctrl+Shift+A** selects none, **Ctrl+I** swaps what is selected.
 - **Alt+arrow keys** move the selection to the next note left, right, up or down.
 - Right-click a note for **Select all notes of this pitch** and **Select all notes on this channel**.
-- **Notes ▾ → Select** picks notes by velocity, on or off the grid, every Nth note, muted notes, or notes with
+- **Change notes → Select** picks notes by velocity, on or off the grid, every Nth note, muted notes, or notes with
   operators.
 
 ## Moving and resizing
@@ -120,7 +120,7 @@ With two or more notes selected (and the Select tool), a frame with handles appe
 
 ## Snap and grid
 
-Click **Snap ▾** to choose the grid:
+Click the snap grid (the magnet) to choose the grid:
 
 - **Off**: no snapping (**Ctrl+4** turns snap on and off).
 - **Adaptive** (default): the grid follows the zoom. Zoom in for finer steps.
@@ -136,7 +136,7 @@ Click **Snap ▾** to choose the grid:
 **Ctrl+1** makes the grid finer and **Ctrl+2** makes it coarser. Hold **Alt** while dragging to ignore snapping
 once.
 
-This grid is for the notes, drums, audio and lanes in the lower pane. The timeline has its own **Snap ▾**, in the top
+This grid is for the notes, drums, audio and lanes in the lower pane. The timeline has its own, in the top
 bar (see [The song pane's grid and key](06-timeline.md#the-song-panes-grid-and-key)). The keys change the grid
 of the pane under the mouse.
 
@@ -177,7 +177,7 @@ Editing stems:
 
 ## Ghost notes
 
-Ghost notes show other parts as faint outlines, so you can write a part that fits. Open **View ▾ → Ghost notes** and
+Ghost notes show other parts as faint outlines, so you can write a part that fits. Open **View → Ghost notes** and
 pick:
 
 - **Off**

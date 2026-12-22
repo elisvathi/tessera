@@ -69,9 +69,9 @@ std::vector<ToolButton*> makeTransportButtons(EditorContext& ctx);
 /// The clip chip both note editors start their header with: "Bass  ·  Clip 1  ·  2 bars" in the track's colour.
 /// A click opens the clip's menu (rename, loop, length, save, export). `track` and `clip` say what it shows now.
 ToolButton* makeClipChip(EditorContext& ctx, std::function<TrackId()> track, std::function<ClipId()> clip);
-/// Sets the chip's words (`shortText`: the track's name only, for a crowded header) and places it at the
-/// header's left, as wide as its words but at most 280 px or 40% of `paneWidth`.
-void placeClipChip(EditorContext& ctx, ToolButton* chip, ClipId clip, bool shortText, float paneWidth);
+/// Sets the chip's words and places it at the header's left, as wide as its words but at most 280 px or 40% of
+/// `paneWidth`.
+void placeClipChip(EditorContext& ctx, ToolButton* chip, ClipId clip, float paneWidth);
 
 /// Maximize / restore for one pane: the same button in the top-right corner of the song and the notes pane.
 ToolButton* makeMaximizeButton(EditorContext& ctx, Pane pane);

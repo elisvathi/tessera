@@ -3997,3 +3997,46 @@ the fold. Now: **Note**, **Clip**, **Track** (EDITOR_UX §4.7).
   it better than buttons.
 - Start, length and offset of a timeline copy are read-only here: they are set by dragging on the timeline.
 - The in-panel editor still has no inspector: there is no width for it.
+
+## 224. One key per view, and the same key goes back (22 Dec)
+
+Replaces the separate toggles of §190. F2 Clips, F6 Timeline, F3 Notes, F4 Devices, F5 Mixer.
+
+- **Pressing a view's key again restores the whole layout** from before (`ViewLayout`: focus, maximized pane, wide clips,
+  mixer, device strip), not only that view. So a look at the mixer never costs the user their place.
+- **Focus follows the mouse, but a key's choice holds** until the mouse moves 24 px (`followMouse`). Before, every key
+  press gave focus back to the pane under the mouse, so Tab did nothing useful.
+- **The clips panel has its own keys** (`Scope::Clips`, `SongTarget::Slots`): arrows, and Enter to launch. Enter
+  stays Stop everywhere else, and Num Enter is Stop everywhere. With a slot selected, Delete acts on its clip; it used to
+  delete the track.
+- **Keys are checked by a test** (`keyConflicts`, `isRackKey`): no two bindings on one key in one place, none on a key
+  Rack uses. Pairs that share a key on purpose are listed there.
+- Holding a view, transport or launch key does it once (`repeatsWhileHeld`).
+
+## 225. Clips keep their view, and jumps glide (22 Dec)
+
+- Each clip opens at the zoom, scroll and lower lane it was left at (`EditorState::clipViews`, saved with the patch, at
+  most 512). A clip seen for the first time is zoomed to fit. An audio clip still opens zoomed to fit.
+- Jumps glide for 120 ms (`TimeAxis::glideTo`, `PitchAxis::glideTo`, `ScrollGlide`). Hit tests use the axis as it is
+  drawn, and a press stops the glide, so what is clicked is what is seen.
+
+## 226. Find (22 Dec)
+
+Ctrl/Cmd+P opens one search over clips, tracks, commands, devices, modulators and automation lanes
+(`editing/FindAnything.cpp`), on the same list widget as the device browser.
+
+- The commands come from the shortcut table, so a new shortcut is findable without more work. Keys that are held, act at
+  the mouse, or are small arrow steps are left out.
+- Every word typed must match. The best fit is on top, and its group with it, so Enter picks it.
+- Picking a clip shows it in both panes: open below, scrolled into view above.
+
+## 227. Icons in the bars, words only for values (22 Dec)
+
+- An icon says what a control is; words stay where they are a value ("A Minor", "Adaptive", "1 bar") or a name.
+  Every icon has a tooltip with its key.
+- The clip chip shows the clip's name only. Its track, length, own devices and playheads stand beside it, quieter.
+- Under a track's lanes, a row of icons adds a lane; under the tracks, a row adds a track. The menu with everything is on
+  a right-click. In a narrow column the "⋯" goes first, then the words Volume and Pan.
+- Volume and Pan show there only on tracks with sound, where a lane for them does something.
+- There is no full-size button in the top bar: each pane has its own, and a second one would leave open which pane it
+  means.

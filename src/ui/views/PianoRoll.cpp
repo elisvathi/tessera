@@ -54,13 +54,8 @@ constexpr float kAuditionSeconds = 0.25f;
 constexpr float kVelocityStep = 0.05f;
 constexpr float kVelocityFineStep = 0.01f;
 constexpr float kToolButton = 22;
-constexpr float kSnapButton = 108;
-constexpr float kSnapButtonShort = 74;
-constexpr float kKeyButton = 100;
-constexpr float kKeyButtonShort = 52;
-constexpr float kKitButton = 44;
-constexpr float kNotesButton = 64;
-constexpr float kViewButton = 56;
+constexpr float kSnapMost = 120; // a longer value is cut
+constexpr float kKeyMost = 150;
 constexpr float kLaneHeightOverlay = 72;
 constexpr float kLaneHeightPanel = 44;
 // A curve shows its setting's steps as rows, so it gets more room.
@@ -351,7 +346,7 @@ PianoRollView::PianoRollView(EditorContext& ctx) : EditorPane(ctx, Pane::Detail)
 
     ToolButton::Options snap;
     snap.text = "Adaptive";
-    snap.caret = true;
+    snap.paths = icons::kSnap;
     snap.tooltip = "Snap: grid for placing and moving notes. Alt bypasses it while dragging";
     snap.action = [c] { openSnapMenu(c); };
     snapButton = new ToolButton(snap);
@@ -359,7 +354,7 @@ PianoRollView::PianoRollView(EditorContext& ctx) : EditorPane(ctx, Pane::Detail)
 
     ToolButton::Options key;
     key.text = "No key";
-    key.caret = true;
+    key.paths = icons::kKey;
     key.tooltip = "Key: the song's, or this clip's own, and how notes follow it (highlight, snap, fold). Lit while "
                   "snap or fold is on";
     key.active = [c] { return c->module() && (c->state().scaleSnap || c->state().scaleFold); };
@@ -373,27 +368,26 @@ PianoRollView::PianoRollView(EditorContext& ctx) : EditorPane(ctx, Pane::Detail)
     addChild(keyButton);
 
     ToolButton::Options notes;
-    notes.text = "Notes";
-    notes.caret = true;
-    notes.tooltip = "Notes: quantize, humanize, strum, arpeggiate and other transforms";
+    notes.paths = icons::kChange;
+    notes.tooltip = "Change notes: quantize, humanize, strum, arpeggiate and other transforms";
     notes.action = [this] { transformMenu::open(*this); };
     notesButton = new ToolButton(notes);
     addChild(notesButton);
 
     ToolButton::Options view;
-    view.text = "View";
-    view.caret = true;
-    view.tooltip = "Ghost notes, chance and repeats on notes, hearing notes while editing, following the playhead";
+    view.paths = icons::kView;
+    view.tooltip =
+        "View: ghost notes, chance and repeats on notes, hearing notes while editing, following the playhead";
     view.action = [this] { appendViewItems(menus::open()); };
     viewButton = new ToolButton(view);
     addChild(viewButton);
 
     ToolButton::Options overflow;
     overflow.icon = Icon::More;
-    overflow.tooltip = "Notes (transforms) and View";
+    overflow.tooltip = "Change notes, and View";
     overflow.action = [this] {
         rack::ui::Menu* menu = menus::open();
-        menu->addChild(menus::item(icons::kChange, "Notes: quantize, humanize, strum…", "",
+        menu->addChild(menus::item(icons::kChange, "Change notes: quantize, humanize, strum…", "",
                                    [this] { transformMenu::open(*this); }));
         if (!snapButton->visible)
             menu->addChild(menus::submenu(icons::kSnap, "Snap", snapLabel(this->ctx.state().snap),
@@ -416,8 +410,8 @@ PianoRollView::PianoRollView(EditorContext& ctx) : EditorPane(ctx, Pane::Detail)
     addChild(overflowButton);
 
     ToolButton::Options kit;
-    kit.text = "Kit";
-    kit.tooltip = "Drum kit presets and lanes";
+    kit.paths = icons::kDrum;
+    kit.tooltip = "Drum kit: presets and lanes";
     kit.action = [this] {
         if (const Track* t = track())
             drumActions::appendKitMenu(menus::open(), this->ctx, t->id);
@@ -499,7 +493,7 @@ bool PianoRollView::editingLaneCurve() {
 
 bool PianoRollView::editingCurve() { return editingLaneCurve() || editingNoteCurve(); }
 
-bool PianoRollView::layoutToolbar(float header) {
+void PianoRollView::layoutToolbar(float header) {
     float y = (header - kToolButton) / 2;
     float right = box.size.x - 6;
     maximizeButton->box.pos = rack::math::Vec(right - kMaximizeButton, (header - kMaximizeButton) / 2);
@@ -518,7 +512,7 @@ bool PianoRollView::layoutToolbar(float header) {
               (rack::widget::Widget*)noteCurveTools})
             w->visible = false;
         toolbarLeft = audioHeader->layout(clipChip->box.getRight() + 8, right, y, kToolButton);
-        return audioHeader->narrow();
+        return;
     }
     audioHeader->hide();
     // While a clip lane or the curve on the notes is edited, the curve toolbox takes the note tools' place; the snap
@@ -537,12 +531,13 @@ bool PianoRollView::layoutToolbar(float header) {
             w->visible = false;
         snapButton->visible = true;
         snapButton->setText(snapLabel(ctx.state().snap));
-        snapButton->box = rack::math::Rect(right - kSnapButtonShort, y, kSnapButtonShort, kToolButton);
+        float snapWidth = snapButton->wantedWidth(kSnapMost);
+        snapButton->box = rack::math::Rect(right - snapWidth, y, snapWidth, kToolButton);
         float left = clipChip->box.getRight() + 8;
         active->box.pos = rack::math::Vec(left, y);
         active->layout(std::max(kToolButton, snapButton->box.pos.x - 8 - left), kToolButton);
         toolbarLeft = left;
-        return true;
+        return;
     }
     // Back from the audio editor, everything it hid comes back.
     for (rack::widget::Widget* w :
@@ -554,22 +549,30 @@ bool PianoRollView::layoutToolbar(float header) {
     float limit = clipChip->box.getRight() + 6;
     float caret = toolSwitchCaretWidth(tools, kToolButton);
 
-    // Words when there is room, short forms when not (design review, 13 Oct): first Notes and View merge into "⋯",
-    // then the key and the snap lose their words.
+    snapButton->setText(snapLabel(ctx.state().snap));
+    std::string keyText = "No key";
+    if (ctx.module()) {
+        const Song& song = ctx.module()->song();
+        const Clip* shown = clip();
+        keyText = keyActions::keyLabel(song, shown ? clipKeyRef(song, *shown) : song.scale);
+    }
+    // In a narrow header Change notes and View merge into "⋯", and the key takes its short form.
     auto build = [&](bool narrow) {
         std::vector<ToolbarItem> items;
         items.push_back({hearButton, kToolButton, 2, 9});
         if (narrow) {
             items.push_back({overflowButton, kToolButton, 4, 8}); // it also holds what has no room
         } else {
-            items.push_back({viewButton, kViewButton, 2, 6});
-            items.push_back({notesButton, kNotesButton, 2, 6});
+            items.push_back({viewButton, kToolButton, 2, 6});
+            items.push_back({notesButton, kToolButton, 2, 6});
         }
         if (drum)
-            items.push_back({kitButton, kKitButton, 2, 5});
-        else
-            items.push_back({keyButton, narrow ? kKeyButtonShort : kKeyButton, 2, 5});
-        items.push_back({snapButton, narrow ? kSnapButtonShort : kSnapButton, 8, 7});
+            items.push_back({kitButton, kToolButton, 2, 5});
+        else {
+            keyButton->setText(narrow ? keyActions::shortKeyLabel(keyText) : keyText);
+            items.push_back({keyButton, keyButton->wantedWidth(kKeyMost), 2, 5});
+        }
+        items.push_back({snapButton, snapButton->wantedWidth(kSnapMost), 8, 7});
         if (!drum)
             items.push_back({curvesButton, kToolButton, 6, 8});
         items.push_back({tools.more, caret, 1, 9});
@@ -589,13 +592,6 @@ bool PianoRollView::layoutToolbar(float header) {
     kitButton->visible = drum;
     drumSwitch.first->visible = drumSwitch.second->visible = false;
     curvesButton->visible = !drum;
-    snapButton->setText(narrow ? snapLabel(ctx.state().snap) : "Snap " + snapLabel(ctx.state().snap));
-    if (ctx.module()) {
-        const Song& song = ctx.module()->song();
-        const Clip* shown = clip();
-        std::string keyText = keyActions::keyLabel(song, shown ? clipKeyRef(song, *shown) : song.scale);
-        keyButton->setText(narrow ? keyActions::shortKeyLabel(keyText) : keyText);
-    }
     toolbarLeft =
         fitToolbar(build(narrow), right, limit, y, kToolButton, [this](rack::widget::Widget* w, rack::math::Rect r) {
             if (w == drumSwitch.first) {
@@ -605,7 +601,6 @@ bool PianoRollView::layoutToolbar(float header) {
                 w->box = r;
             }
         });
-    return narrow;
 }
 
 void PianoRollView::layout() {
@@ -672,17 +667,10 @@ void PianoRollView::layout() {
         if (TesseraModule* m = ctx.module(); m && m->heardTakeClip().valid())
             m->setHeardTake(ClipId(), -1);
     }
-    // The clip chip first, sized to its words, after the pane's switch; the toolbar fills from the right. A narrow
-    // header shortens the chip to the track's name, so snap and key keep their room.
-    auto placeChip = [this](bool shortText) {
-        placeClipChip(ctx, clipChip, source.clip, shortText, box.size.x - headerLeft);
-        clipChip->box.pos.x += headerLeft;
-    };
-    placeChip(false);
-    if (layoutToolbar(kPaneHeader)) {
-        placeChip(true);
-        layoutToolbar(kPaneHeader);
-    }
+    // The clip chip first, sized to its words, after the pane's switch; the toolbar fills from the right.
+    placeClipChip(ctx, clipChip, source.clip, box.size.x - headerLeft);
+    clipChip->box.pos.x += headerLeft;
+    layoutToolbar(kPaneHeader);
 }
 
 bool PianoRollView::audioMode() {
@@ -703,6 +691,37 @@ bool PianoRollView::anyNoteInView() {
             return true;
     }
     return false;
+}
+
+void PianoRollView::rememberClipView() {
+    if (!shownClip.valid() || audioMode())
+        return;
+    EditorState& state = ctx.state();
+    ClipView view;
+    view.time = viewport.time.destination();
+    view.pitch = pitch.state();
+    view.pitchHeight = pitch.viewHeight();
+    view.automation = state.lowerLane == kClipAutomationLane;
+    view.lane = state.noteLane;
+    state.rememberClipView(shownClip, view);
+}
+
+bool PianoRollView::recallClipView() {
+    EditorState& state = ctx.state();
+    auto it = state.clipViews.find(shownClip.value);
+    if (it == state.clipViews.end())
+        return false;
+    const ClipView& view = it->second;
+    // Only the two lanes every clip has: a curve or a time map belongs to its track and stays where it was opened.
+    bool lanePicked = laneAsked || state.lowerLane != lowerLaneSeen || state.noteLane != noteLaneSeen;
+    if (!lanePicked && (state.lowerLane == 0 || state.lowerLane == kClipAutomationLane)) {
+        state.lowerLane = view.automation ? kClipAutomationLane : 0;
+        state.noteLane = view.lane;
+    }
+    viewport.time.restore(view.time);
+    double shift = view.pitchHeight > 0 ? (view.pitchHeight - pitch.viewHeight()) / 2 / view.pitch.rowHeight : 0;
+    pitch.restore({view.pitch.top + shift, view.pitch.rowHeight});
+    return anyNoteInView();
 }
 
 void PianoRollView::applyZoomLimits() {
@@ -735,10 +754,13 @@ void PianoRollView::step() {
         const Clip* shown = clip();
         // A clip lane asked for by its ID (a new one, a device knob's) is shown as what it moves, so the view stays
         // on that when another clip opens.
+        laneAsked = false;
         if (shown)
             if (const AutomationEnvelope* asked =
-                    findLane(song, LaneOwner::ofClip(shown->id), AutomationId(state.lowerLane)))
+                    findLane(song, LaneOwner::ofClip(shown->id), AutomationId(state.lowerLane))) {
                 state.showClipControl(*asked);
+                laneAsked = true;
+            }
         clipLane->visible = shown && !shown->audio && state.lowerLane == kClipAutomationLane;
         AutomationId laneShown =
             clipLane->visible ? clipAutomation::prepareLane(ctx, source.track, shown->id) : AutomationId();
@@ -845,15 +867,18 @@ void PianoRollView::step() {
             }
         } else if (source.clip != shownClip || drumMode() != shownDrum) {
             // Opening another clip scrolls to its notes, not to C0 (EDITOR_UX §0); a drum track opens on its lanes.
+            // One opened before comes back as it was left.
+            bool other = source.clip != shownClip;
             shownClip = source.clip;
             preview.reset();
-            if (drives)
+            if (drives && !(other && recallClipView()))
                 grid->zoomToFit();
         }
         shownDrum = drumMode();
 
         double now = EditorContext::now();
         viewport.time.step(lastStep > 0 ? now - lastStep : 0);
+        pitch.step(lastStep > 0 ? now - lastStep : 0);
         lastStep = now;
 
         if (drives) {
@@ -867,6 +892,9 @@ void PianoRollView::step() {
             state.detail = viewport.time.state();
             state.pitch = pitch.state();
             state.pitchViewHeight = pitch.viewHeight();
+            rememberClipView();
+            lowerLaneSeen = state.lowerLane;
+            noteLaneSeen = state.noteLane;
         } else if (state.detail.pxPerTick > 0) {
             followOtherEditor();
         }
@@ -904,9 +932,11 @@ void PianoRollView::drawHeader(NVGcontext* vg) {
     if (!m)
         return;
     float h = theme::metrics::kPaneHeader;
-    // What the chip doesn't say, where there is room: how much of the clip the timeline plays, and the selection.
+    // What the chip doesn't say, where there is room: the clip's length and what plays it, how much of it the timeline
+    // plays, and the selection.
     std::string text;
-    if (clip())
+    if (const Clip* shown = clip()) {
+        text = clipActions::statusText(ctx, shown->id);
         if (const ArrangerClip* a = source.instance()) {
             double bars = double(a->length) / double(ticksPerBar(m->song().timeSig));
             char on[48];
@@ -914,8 +944,9 @@ void PianoRollView::drawHeader(NVGcontext* vg) {
                      std::fabs(bars - std::round(bars)) < 1e-6 ? "%.0f bar%s on the timeline"
                                                                : "%.2f bar%s on the timeline",
                      bars, std::fabs(bars - 1) < 1e-6 ? "" : "s");
-            text = on;
+            text += std::string("  ·  ") + on;
         }
+    }
     size_t selected = selectedIds().size();
     if (selected > 0)
         text += (text.empty() ? "" : "  ·  ") + countNotes(selected) + " selected";
@@ -1423,10 +1454,10 @@ bool PianoRollView::handleAction(Action action) {
         return true;
     }
     case Action::GoToStart:
-        viewport.time.scrollTo(double(source.loopStart()));
+        grid->glide([this] { viewport.time.scrollTo(double(source.loopStart())); });
         return true;
     case Action::GoToEnd:
-        viewport.time.scrollTo(double(source.loopEnd()) - viewport.time.visibleTicks() * 0.8);
+        grid->glide([this] { viewport.time.scrollTo(double(source.loopEnd()) - viewport.time.visibleTicks() * 0.8); });
         return true;
     case Action::LoopToSelection: {
         // The clip's loop covers the selected notes, out to the grid, and the clip loops.

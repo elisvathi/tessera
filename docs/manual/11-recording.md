@@ -128,7 +128,7 @@ nothing to set up.
   range and name.
 - If all 8 AUTO channels are in use, the control isn't recorded and a message says so.
 - **MIDI controls with no lane** in the record button's ▾ menu: **Add a lane in the clip** (the default) or **Leave
-  out**. With **Leave out**, only lanes you added (**Add automation lane → MIDI control**) record. A message after
+  out**. With **Leave out**, only lanes you added (**Add MIDI control** under the track) record. A message after
   the take names what was left out, with an **Add lane** button.
 - The pitch bend and pressure lanes go back to 0 when no clip plays them, so a track never stays bent.
 - The sustain pedal is recorded as a lane that steps on and off. It doesn't make notes longer. Patch its AUTO channel

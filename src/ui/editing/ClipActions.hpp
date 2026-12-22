@@ -24,6 +24,14 @@ bool fitsTrack(const Song& song, ClipId clip, TrackId track);
 /// Selects a clip (and its track) for the detail editor, and shows that editor if the mixer had the pane.
 void select(EditorContext& ctx, TrackId track, ClipId clip);
 /// Creates a one-bar clip in an empty slot and selects it.
+/// Gives the clips panel the keys, on this slot: its track is selected, and its clip opens when it has one. The lower
+/// pane stays on what it shows (the mixer, say), so moving from slot to slot never changes the layout. `reveal` scrolls
+/// the slot into view.
+void pickSlot(EditorContext& ctx, TrackId track, int scene, bool reveal = false);
+/// The scene of the slot the clips panel's keys act on, on the selected track: the slot picked there, the open clip's
+/// slot when a clip was picked some other way, or the same scene on a track selected since.
+int pickedScene(EditorContext& ctx);
+
 void create(EditorContext& ctx, TrackId track, int slot);
 /// Creates a clip in the track's first empty slot (adding a scene when all are full).
 void createInFirstEmpty(EditorContext& ctx, TrackId track);
@@ -68,9 +76,11 @@ void openLengthMenu(EditorContext& ctx, ClipId clip);
 /// The length menu's items (loop lengths, Double, Halve), for a menu of its own or the notes header's clip chip.
 void appendLengthItems(rack::ui::Menu* menu, EditorContext& ctx, ClipId clip);
 
-/// The clip chip that starts the piano roll's and the drum editor's header: "Bass  ·  Clip 1  ·  2 bars", or just
-/// the track's name (`shortText`, for a narrow header).
-std::string chipText(EditorContext& ctx, ClipId clip, bool shortText);
+/// The clip chip's text: the clip's name, or its track's when it has none.
+std::string chipText(EditorContext& ctx, ClipId clip);
+/// What stands beside the chip, quieter: the track, the clip's length, and what plays it when that isn't plain ("own
+/// devices", "read by 3 playheads").
+std::string statusText(EditorContext& ctx, ClipId clip);
 /// The clip chip's menu: which track shows, then rename, loop, length, save and export for `clip` (on
 /// `track`), or "Create a clip" when there is none.
 void openChipMenu(EditorContext& ctx, TrackId track, ClipId clip);

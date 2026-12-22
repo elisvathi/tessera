@@ -8,9 +8,9 @@ switch a device off at any time.
 
 ## The device strip
 
-Click **Devices** at the left of the lower pane's header, between **Notes** and **Mixer** (or press **F4**), to open
-the strip above the notes. **Devices** stays lit while the strip is open, and **Notes** too, since the notes still show
-under it. Audio tracks have no note devices, so there **Devices** is greyed.
+Click the devices icon at the left of the lower pane's header, between notes and mixer (or press **F4**), to open
+the strip above the notes. It stays lit while the strip is open, and the notes icon too, since the notes still show
+under it. Audio tracks have no note devices, so there it is greyed.
 
 From left to right the strip shows the **SONG** modulators, the **TRACK | CLIP** switch, the **TRACK** (or **CLIP**)
 modulators, then the devices, each with its own **DEVICE** modulators on its left edge. See
@@ -36,9 +36,9 @@ step. A device you remove or switch off hands the notes it holds on to the next 
 device you add starts working on the notes that come next.
 
 **A short pane.** When the pane is too short for one row of cards and the notes together (the editor in the module
-panel, for example), the devices take the whole pane. **Devices** then switches: click it to see the devices, and click **Notes**, or
-**Devices** again, to go back to the notes. In a narrow pane the three fold into one button that names what shows
-("Notes ▾"): click it to pick another. Clicking a Curve modulator switches to the notes by itself, since the
+panel, for example), the devices take the whole pane. The devices icon then switches: click it to see the devices, and click the notes icon, or
+the devices icon again, to go back to the notes. In a narrow pane the three fold into one button with the icon of
+what shows: click it to pick another. Clicking a Curve modulator switches to the notes by itself, since the
 curve is drawn in the notes' lower pane; the pane's maximize button gives it more room.
 
 ## Adding devices

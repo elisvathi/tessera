@@ -4,6 +4,7 @@
 #include "../Theme.hpp"
 #include "../editing/DeviceActions.hpp"
 #include "../interaction/Shortcuts.hpp"
+#include "../widgets/Icons.hpp"
 #include "../widgets/Menus.hpp"
 #include "../widgets/ToolButton.hpp"
 #include "DeviceStrip.hpp"
@@ -23,8 +24,8 @@ DetailPane::DetailPane(EditorContext& ctx) : EditorPane(ctx, Pane::Detail) {
     // One switch at the left of the header in both windows: Notes, Devices, then Mixer once something makes sound.
     EditorContext* c = &ctx;
     ToolButton::Options o;
-    o.text = "Devices";
-    o.tooltip = withShortcut("The track's devices: above its notes, or in their place when the pane is short",
+    o.paths = icons::kDevices;
+    o.tooltip = withShortcut("Devices: the track's devices above its notes, or in their place when the pane is short",
                              Action::ToggleDevices);
     o.action = [this] { toggleDevices(); };
     o.active = [this, c] { return c->module() && !showsMixer() && deviceActions::stripOpen(*c); };
@@ -49,7 +50,7 @@ DetailPane::DetailPane(EditorContext& ctx) : EditorPane(ctx, Pane::Detail) {
             }));
         if (!audio)
             menu->addChild(menus::check(
-                devicesTab->getText(), shortcutLabel(Action::ToggleDevices),
+                "Devices", shortcutLabel(Action::ToggleDevices),
                 [this, c] { return !showsMixer() && c->module() && deviceActions::stripOpen(*c); },
                 [this] { toggleDevices(); }));
         if (mixer && mixer->hasSound())
@@ -83,8 +84,8 @@ void DetailPane::reserveHeader(float px) {
 }
 
 namespace {
-constexpr float kSwitchWidth = 46;
-constexpr float kFoldedWidth = 74;
+constexpr float kSwitchWidth = 34;
+constexpr float kFoldedWidth = 42;
 // Below this much room for the rest of the header (clip chip and tools), the switch folds into one button.
 constexpr float kFoldBelowRest = 300;
 } // namespace
@@ -101,8 +102,8 @@ void DetailPane::setMixer(MixerPane* m) {
     EditorContext* c = &ctx;
     for (bool toMixer : {false, true}) {
         ToolButton::Options o;
-        o.text = toMixer ? "Mixer" : "Notes";
-        o.tooltip = withShortcut(toMixer ? "Show the mixer in this pane" : "Show the selected clip in this pane",
+        o.paths = toMixer ? icons::kMixer : icons::kNotes;
+        o.tooltip = withShortcut(toMixer ? "Mixer" : "Notes: the selected clip",
                                  toMixer ? Action::ToggleMixer : Action::ShowNotes);
         o.action = [this, c, toMixer] {
             c->state().mixerOpen = toMixer;
@@ -189,7 +190,7 @@ void DetailPane::layout() {
     bool tabs = ctx.module() && notesTab;
     // An audio track has no devices (`devices` above), so its switch is Audio | Mixer.
     float h = theme::metrics::kPaneHeader - 6, tx = 4;
-    float devicesWidth = kSwitchWidth + 12;
+    float devicesWidth = kSwitchWidth;
     float full = kSwitchWidth + 2 + (devices ? devicesWidth + 2 : 0) + (sound ? kSwitchWidth + 2 : 0);
     bool fold = tabs && box.size.x < full + kFoldBelowRest;
     if (notesTab) {
@@ -199,8 +200,10 @@ void DetailPane::layout() {
     devicesTab->visible = tabs && !fold && devices;
     foldedTab->visible = fold;
     if (fold) {
-        std::string what = showsMixer() ? "Mixer" : ctx.devicesFillPane ? "Devices" : audioTrack() ? "Audio" : "Notes";
-        foldedTab->setText(what);
+        foldedTab->setPaths(showsMixer()          ? icons::kMixer
+                            : ctx.devicesFillPane ? icons::kDevices
+                            : audioTrack()        ? icons::kAudio
+                                                  : icons::kNotes);
         foldedTab->box = rack::math::Rect(tx, 3, kFoldedWidth, h);
         tx += kFoldedWidth + 2;
     } else if (tabs) {
@@ -239,7 +242,10 @@ void DetailPane::step() {
     if (notesTab) {
         TesseraModule* m = ctx.module();
         const Track* t = m ? m->song().findTrack(ctx.state().selectedTrack) : nullptr;
-        notesTab->setText(t && t->type == TrackType::Audio ? "Audio" : "Notes");
+        bool audio = t && t->type == TrackType::Audio;
+        notesTab->setPaths(audio ? icons::kAudio : icons::kNotes);
+        notesTab->setTooltip(
+            withShortcut(audio ? "Audio: the selected clip" : "Notes: the selected clip", Action::ShowNotes));
     }
     layout();
     EditorPane::step();

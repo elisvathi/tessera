@@ -1,6 +1,8 @@
 #pragma once
 
 #include "../interaction/InteractiveView.hpp"
+#include "../interaction/Navigation.hpp"
+#include "../interaction/Shortcuts.hpp"
 #include "../widgets/HoverTooltip.hpp"
 
 namespace tessera {
@@ -53,6 +55,9 @@ class LauncherPanel : public InteractiveView {
     rack::math::Rect cellRect(int row, int scene);
     float columnX(int scene) const { return float(scene) * kSlotWidth - scrollX; }
     int sceneCount();
+    /// The keys of the clips panel (docs/DECISIONS.md §224): arrows move from slot to slot, Enter launches, Delete and
+    /// Ctrl/Cmd+D act on the clip in the slot. Returns false for the song pane's other keys.
+    bool handleAction(Action action);
 
   protected:
     std::unique_ptr<DragGesture> startGesture(rack::math::Vec pos, int button, Modifiers mods) override;
@@ -65,6 +70,8 @@ class LauncherPanel : public InteractiveView {
     void step() override;
 
   private:
+    /// Scrolls sideways so a scene shows.
+    void revealScene(int scene);
     void drawSceneHeaders(NVGcontext* vg);
     /// A "back to timeline" button in the back column (`row` -1: the one for every track, in the header): faint when
     /// nothing would change, plain while it would, filled while a launched clip took the track over from the timeline
@@ -79,6 +86,8 @@ class LauncherPanel : public InteractiveView {
 
     ArrangerView& owner;
     float scrollX = 0;
+    ScrollGlide sceneGlide;
+    double lastStep = 0;
     Hit hover;
 
     friend class SlotDragGesture;

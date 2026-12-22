@@ -72,6 +72,12 @@ void viewsToJson(const EditorState& s, json_t* j) {
     set(j, "pitch", pair(s.pitch.top, s.pitch.rowHeight));
     setNumber(j, "pitchViewHeight", s.pitchViewHeight);
     setNumber(j, "trackScroll", s.trackScroll);
+    json_t* views = json_array();
+    for (const auto& [id, v] : s.clipViews)
+        json_array_append_new(views, json_pack("[Ifffffsb]", static_cast<json_int_t>(id), v.time.left, v.time.pxPerTick,
+                                               v.pitch.top, v.pitch.rowHeight, v.pitchHeight,
+                                               kNoteLaneNames[int(v.lane)], int(v.automation)));
+    set(j, "clipViews", views);
     json_t* heights = json_array();
     for (const auto& [id, h] : s.trackHeights)
         json_array_append_new(heights, json_pack("[If]", static_cast<json_int_t>(id), h));
@@ -130,6 +136,17 @@ void viewsFromJson(const json_t* j, EditorState& s) {
     readPair("pitch", s.pitch.top, s.pitch.rowHeight);
     s.pitchViewHeight = getNumber(j, "pitchViewHeight", s.pitchViewHeight);
     s.trackScroll = getNumber(j, "trackScroll", s.trackScroll);
+    forEach(get(j, "clipViews"), [&](const json_t* p) {
+        ClipView v;
+        v.time = {numberAt(p, 1, 0), numberAt(p, 2, 0)};
+        v.pitch = {numberAt(p, 3, 0), numberAt(p, 4, 0)};
+        v.pitchHeight = numberAt(p, 5, 0);
+        v.lane = fromName(json_array_get(p, 6), kNoteLaneNames, NoteLane::Velocity);
+        v.automation = json_is_true(json_array_get(p, 7));
+        int64_t id = intAt(p, 0, 0);
+        if (id > 0 && v.time.pxPerTick > 0 && v.pitch.rowHeight > 0)
+            s.rememberClipView(ClipId(uint64_t(id)), v);
+    });
     forEach(get(j, "trackHeights"), [&](const json_t* p) {
         int64_t id = intAt(p, 0, 0);
         if (id > 0)
@@ -307,6 +324,23 @@ void EditorState::closeCurveIfTrackChanged() {
     curveOpenedOn = TrackId();
 }
 
+void EditorState::restoreLayout(const ViewLayout& l) {
+    focus = l.focus;
+    maximized = l.maximized;
+    clipsWide = l.clipsWide;
+    mixerOpen = l.mixerOpen;
+    deviceStrip = l.deviceStrip;
+    stripOpenedFor = l.stripOpenedFor;
+    songTarget = l.songTarget;
+}
+
+void EditorState::rememberClipView(ClipId clip, const ClipView& view) {
+    clipViews[clip.value] = view;
+    // Deleted clips leave theirs behind; the oldest IDs go first.
+    if (clipViews.size() > kMaxClipViews)
+        clipViews.erase(clipViews.begin()->first == clip.value ? std::next(clipViews.begin()) : clipViews.begin());
+}
+
 void EditorState::forgetSong() {
     arranger = detail = curveTime = TimeAxis::State{0, 0};
     pitch = PitchAxis::State{0, 0};
@@ -344,6 +378,10 @@ void EditorState::forgetSong() {
     armedShape.reset();
     liveShape.reset();
     songTarget = SongTarget::Tracks;
+    slotCursor = SlotCursor();
+    revealSpan.reset();
+    clipViews.clear();
+    viewBack = {};
     clipLaneFocus = false;
     noteCurve = NoteCurvePick{};
     canvasPart = curveEdits::Part();

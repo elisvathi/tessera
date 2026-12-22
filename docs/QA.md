@@ -1218,3 +1218,21 @@ Do these in the full editor of a Tessera whose panel is wide enough to show the 
 - [ ] Clip tab: Length, Key, Quantize and Next action open their list under the field. Click the name: rename.
 - [ ] Note tab: Chance and Repeats switches, the Play list, Every … passes. Several notes: the range and the chart.
 - [ ] A short lower pane: the tabs stay on top, the rest scrolls, nothing draws outside.
+
+## Views, keys, Find and icon bars, 22 Dec (docs/DECISIONS.md §224–§227)
+
+- [ ] F2, F6, F3, F4, F5: each shows its view with the blue frame on it; the same key again brings back the exact layout,
+      also from a maximized pane. F5 in a song with no sound: a message, nothing else.
+- [ ] Rest the mouse over the timeline, press F3, then Q: the notes are quantized. Nudge the mouse a little: the notes
+      keep the keys. Move it across the timeline: the timeline has them.
+- [ ] F2, arrows, Enter: the outlined clip launches. On an empty slot the track stops. Delete removes the clip, never the
+      track. Scenes out of view scroll in.
+- [ ] Over the timeline, Enter stops.
+- [ ] Zoom one clip in, choose another lane, open another clip, go back: as it was. Save, close, open: still.
+- [ ] F, Ctrl+[, Page Down, Home: the view glides. Click a note during a glide: that note is picked.
+- [ ] Ctrl+P, type part of a clip, a track, a command, a device, a lane: Enter opens it in the right place. In the
+      in-panel editor too, with the mouse over it.
+- [ ] ? over the notes, the timeline and the clips panel: that place's keys come first.
+- [ ] Every icon in the top bar, the lower pane's bar, the folded bars and the rows under the tracks has a tooltip.
+- [ ] Narrow the window to 760 px: nothing in the top bar overlaps. Plaster: every icon is clear.
+- [ ] In the row under an audio track: Volume and Pan add their lane; the knob waits for a touch only when clicked.

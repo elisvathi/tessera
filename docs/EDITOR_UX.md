@@ -92,7 +92,9 @@ Implement interactions as small gesture objects (`DragGesture` subclasses: `Move
 | Home / End | Jump view and playhead to song (or clip) start / end |
 | Page Up / Page Down | Scroll one screen horizontally |
 
-- Zoom is smoothed over 80 ms for wheel and keyboard input (eased, still anchored), immediate for ruler drags.
+- Zoom is smoothed over 80 ms for wheel and keyboard input (eased, still anchored), immediate for ruler drags. Jumps
+  (zoom to fit, zoom history, page keys, Home / End, revealing a track, scene or clip) glide for 120 ms. A press, a
+  scroll or a drag ends a glide where it is, so a click never waits (DECISIONS §225).
 - Horizontal zoom range: 1 bar fills the screen at max zoom-in → whole song with 8 px per bar at max zoom-out. Grid and labels adapt so lines never get closer than 6 px.
 - Vertical piano roll row height: 6–40 px. Arranger track height: 24–240 px per track, plus "fit all tracks" (`Shift+F`).
 
@@ -500,14 +502,17 @@ Shortcuts are active only while the editor overlay is focused. They are defined 
 | | Zoom history | Ctrl/Cmd+[ / ] |
 | | Fit all tracks | Shift+F |
 | | Show used automation lanes | Shift+A |
-| | Maximize automation lane in detail pane | A |
+| | Clip automation, or the note values | A |
 | | Narrow / widen grid, triplet, snap | Ctrl/Cmd+1 / 2 / 3 / 4 |
 | | Scale fold | Ctrl/Cmd+Shift+F |
 | | Inspector | I |
-| | Switch focus arranger ↔ detail | Tab |
+| | Next pane: the keys stay there until the mouse moves 24 px | Tab |
 | | Maximize focused pane | Shift+Tab or double-click splitter |
-| | Lower pane shows the notes / devices / the mixer | F3 / F4 / F5, or Notes · Devices · Mixer in its header |
-| | Widen / narrow the clips beside the timeline | F2, or the › / ‹ handle on the clips' right edge |
+| Views | Clips / Timeline / Notes / Devices / Mixer; the same key again goes back to where the user was (DECISIONS §224) | F2 / F6 / F3 / F4 / F5 |
+| | Find: clips, tracks, commands, devices, automation (DECISIONS §226) | Ctrl/Cmd+P |
+| Clips panel | Move from clip to clip | Arrows |
+| | Launch the selected clip; stop the track on an empty slot | Enter |
+| | Delete / duplicate the slot's clip | Delete, Ctrl/Cmd+D |
 | | A folded pane (the other one maximized) | its bar keeps its switch: a click brings both panes back |
 | Tracks | Add instrument / drum track | Ctrl/Cmd+T, Ctrl/Cmd+Shift+T |
 | | Select next/prev track | Ctrl/Cmd+Up/Down |
@@ -516,6 +521,9 @@ Shortcuts are active only while the editor overlay is focused. They are defined 
 | General | Help overlay | ? |
 | | Export MIDI (opens the export dialog, DESIGN.md §17) | Ctrl/Cmd+Shift+E |
 | | Close editor | Esc (first Esc clears selection / cancels drag; with nothing left, Esc twice within 1.5 s closes) |
+
+**Before adding a key**, run `*keymap*` in the tests: it fails when two bindings clash in one place, and when a key is one
+Rack keeps for itself. The few pairs that share a key on purpose are listed in the test, with why.
 
 Rule: when two DAWs disagree, prefer the binding that doesn't need a modifier for the most frequent action, then the most common convention among DAWs.
 

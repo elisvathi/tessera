@@ -15,6 +15,7 @@
 #include "interaction/Navigation.hpp"
 #include "interaction/Snap.hpp"
 
+#include <array>
 #include <jansson.h>
 
 #include <map>
@@ -106,8 +107,40 @@ struct NoteCurvePick {
 };
 
 /// What Delete, Ctrl/Cmd+D and Ctrl/Cmd+A act on in the song pane: clips after a click in the lanes, tracks after a
-/// click in the headers, and so on.
-enum class SongTarget { Clips, Tracks, Automation, Range };
+/// click in the headers, the clip launcher's slot after a click there, and so on.
+enum class SongTarget { Clips, Tracks, Automation, Range, Slots };
+
+/// The slot the clips panel's keys act on. It holds while `clip` is still the open clip; picking a clip some other
+/// way moves it (see clipActions::slotCursor). Session only.
+struct SlotCursor {
+    TrackId track;
+    int scene = 0;
+    ClipId clip;         // the open clip when the slot was picked
+    bool reveal = false; // scroll it into view, once
+};
+
+/// The views with a key of their own (docs/DECISIONS.md §224).
+enum class EditorView { Clips, Timeline, Notes, Devices, Mixer };
+constexpr int kEditorViews = 5;
+
+/// What the editor showed and where the keys went, to go back to it when a view's key is pressed again.
+struct ViewLayout {
+    Pane focus = Pane::Detail;
+    std::optional<Pane> maximized;
+    bool clipsWide = false, mixerOpen = false, deviceStrip = false;
+    uint64_t stripOpenedFor = 0;
+    SongTarget songTarget = SongTarget::Tracks;
+};
+
+/// How the lower pane showed a clip when it was left: its zoom, scroll and lane. Opening the clip again brings them
+/// back.
+struct ClipView {
+    TimeAxis::State time{0, 0};
+    PitchAxis::State pitch{0, 0};
+    double pitchHeight = 0;  // how tall the notes were: another height centres on the same rows
+    bool automation = false; // the lower lane showed the clip's automation, else `lane`
+    NoteLane lane = NoteLane::Velocity;
+};
 
 /// A time range across tracks in the arranger (EDITOR_UX §6.4).
 struct ArrangerRange {
@@ -201,6 +234,13 @@ struct EditorState {
     Pane focus = Pane::Detail;
     std::optional<Pane> maximized;
     bool clipsWide = false; // performing: the clips take the width, the timeline folds to a strip (F2)
+    /// Where each view's key goes back to when it is pressed again, by EditorView. Session only.
+    std::array<std::optional<ViewLayout>, kEditorViews> viewBack;
+    /// What the editor shows now, and the reverse.
+    ViewLayout layout() const {
+        return {focus, maximized, clipsWide, mixerOpen, deviceStrip, stripOpenedFor, songTarget};
+    }
+    void restoreLayout(const ViewLayout& l);
     // Where the views are. One editor drives them (EditorContext::drivesView); the other copies. A zero zoom means
     // "not set yet": the view fits its content the first time it opens.
     TimeAxis::State arranger{0, 0};
@@ -208,6 +248,10 @@ struct EditorState {
     PitchAxis::State pitch{0, 0};
     double pitchViewHeight = 0; // how tall the driving editor's notes view is: the other centres on the same rows
     double trackScroll = 0;
+    std::map<uint64_t, ClipView> clipViews; // how each clip was left, by ClipId value
+    static constexpr size_t kMaxClipViews = 512;
+    /// Remembers how `clip` shows now.
+    void rememberClipView(ClipId clip, const ClipView& view);
     TimeAxis::State curveTime{0, 0};         // the curve pane's zoom and scroll, session only
     uint64_t curveTimeFor = 0;               // the ModulatorId `curveTime` belongs to
     std::map<uint64_t, double> trackHeights; // by TrackId value
@@ -303,6 +347,8 @@ struct EditorState {
     // Which editing the panes are in. Here, not in the views: the in-panel editor stays alive behind the full one,
     // and both must agree on what is being edited (docs/DECISIONS.md §220). Session only.
     SongTarget songTarget = SongTarget::Tracks;
+    SlotCursor slotCursor;
+    std::optional<std::pair<Tick, Tick>> revealSpan; // the timeline scrolls this into view, once
     bool clipLaneFocus = false;                      // the piano roll edits the clip lane in its lower pane
     std::optional<curveEdits::ShapeKind> armedShape; // the next drag across a lane places this shape
     std::optional<LiveCurveShape> liveShape;         // a shape with handles, until Keep; session only

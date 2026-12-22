@@ -41,6 +41,10 @@ NVGcolor colorOf(ModulatorId id);
 /// An automation lane's colour: its own, or its track's.
 NVGcolor laneColor(const Song& song, const FoundLane& lane);
 
+/// Adds a device at `index` of a chain (-1 = the end) and shows the devices.
+void addDeviceTo(EditorContext& ctx, ChainOwner owner, DeviceType type, int index);
+/// Adds a modulator and opens its settings; a Curve opens its drawing too.
+void addModulatorTo(EditorContext& ctx, const ModulatorPlace& place, ModulatorType type);
 /// The searchable list of devices; the pick goes in at `index` of the track's chain (-1 = the end).
 void openDeviceBrowser(EditorContext& ctx, ChainOwner owner, int index);
 /// The device list, adding the picked device to a playhead's branch at `index` (-1 = the end).

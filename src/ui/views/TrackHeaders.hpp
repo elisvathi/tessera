@@ -84,6 +84,7 @@ class TrackHeaders : public InteractiveView {
         int row = -1;
         Part part = Part::None;
         uint64_t modulator = 0; // LaneModulator: which one
+        int button = -1;        // AddRow, AddLane: which of the row's buttons, -1 beside them
     };
     Hit hitTest(rack::math::Vec pos);
     float lineY(float top, float height);
@@ -110,6 +111,21 @@ class TrackHeaders : public InteractiveView {
     void drawLaneRow(NVGcontext* vg, int row, float top, float height);
     void drawAddLaneRow(NVGcontext* vg, int row, float top, float height);
     void drawAddRow(NVGcontext* vg);
+    /// One icon of the row under a track's lanes, or of the row under the tracks: what it adds.
+    struct AddButton {
+        const char* paths = nullptr; // or `ring`: a small knob with a name
+        bool ring = false;
+        float value = 0; // where the knob is
+        std::string text;
+        std::string tooltip;
+        std::function<void()> action;
+        rack::math::Rect box;
+    };
+    /// What can be added under a track's lanes: its volume and pan, a knob, a MIDI control, an AUTO output.
+    std::vector<AddButton> laneButtons(int row, float top, float height);
+    /// The tracks that can be added, and the words that open the whole menu.
+    std::vector<AddButton> trackButtons();
+    void drawAddButtons(NVGcontext* vg, const std::vector<AddButton>& buttons, int hot);
     rack::math::Rect masterRowRect();
     rack::math::Rect masterLevelRect();
     /// The Master row's lanes arrow, between its name and its level bar.

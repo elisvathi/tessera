@@ -115,6 +115,23 @@ void dice(NVGcontext* vg, rack::math::Rect r, DicePart part, int32_t variation, 
          fixedHalf ? (fixedLabel ? std::string(fixedLabel) : std::to_string(number)) : std::string("New"));
 }
 
+void valueRing(NVGcontext* vg, rack::math::Vec at, float size, float value, NVGcolor ring, NVGcolor fill) {
+    constexpr float kFrom = 0.75f * float(M_PI), kSweep = 1.5f * float(M_PI);
+    float radius = size / 2 - 1;
+    nvgLineCap(vg, NVG_ROUND);
+    nvgStrokeWidth(vg, 1.8f);
+    nvgBeginPath(vg);
+    nvgArc(vg, at.x, at.y, radius, kFrom, kFrom + kSweep, NVG_CW);
+    nvgStrokeColor(vg, ring);
+    nvgStroke(vg);
+    if (value > 0.005f) {
+        nvgBeginPath(vg);
+        nvgArc(vg, at.x, at.y, radius, kFrom, kFrom + kSweep * std::min(value, 1.f), NVG_CW);
+        nvgStrokeColor(vg, fill);
+        nvgStroke(vg);
+    }
+}
+
 void linePaths(NVGcontext* vg, const char* paths, rack::math::Rect r, NVGcolor color) {
     float scale = std::min(r.size.x, r.size.y) / 20.f;
     float ox = r.pos.x + (r.size.x - 20 * scale) / 2, oy = r.pos.y + (r.size.y - 20 * scale) / 2;

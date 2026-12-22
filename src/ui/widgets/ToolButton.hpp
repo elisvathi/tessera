@@ -17,7 +17,6 @@ enum class Icon {
     Record,
     Loop,
     Follow,
-    Inspector,
     Close,
     Undo,
     Redo,
@@ -38,8 +37,6 @@ enum class Icon {
     ScaleHighlight,
     ScaleSnap,
     Fold,
-    KeySign, // a sharp sign: the song's key
-    Grid,    // a lattice: a snap grid
     // Arranger edit modes
     Range,
     Ripple,
@@ -73,7 +70,8 @@ class ToolButton : public rack::widget::OpaqueWidget {
         std::function<NVGcolor()> swatch;  // a colour square before the text (a clip chip's track colour)
         bool caretBelow = false;           // the chevron sits under the text: for narrow columns
         bool leftAligned = false;          // caret buttons: text from the left edge rather than centred
-        const char* paths = nullptr;       // a line icon drawn on a 20 x 20 grid (draw::linePaths), instead of `icon`
+        const char* paths = nullptr;       // a line icon drawn on a 20 x 20 grid (draw::linePaths), instead of `icon`.
+                                           // With a text it says what the text is the value of ("♯ A Minor")
     };
 
     explicit ToolButton(Options options);
@@ -83,6 +81,9 @@ class ToolButton : public rack::widget::OpaqueWidget {
     void setTooltip(const std::string& text) { tip.setText(text); }
     const std::string& getText() const { return opts.text; }
     void setIcon(Icon icon) { opts.icon = icon; }
+    void setPaths(const char* paths) { opts.paths = paths; }
+    /// The width that shows a line icon and its whole text, up to `most`.
+    float wantedWidth(float most) const;
     /// True when a caret button currently shows an icon (its dynamic icon is set).
     bool isShowingIcon() const { return opts.dynamicIcon ? opts.dynamicIcon() != Icon::None : opts.icon != Icon::None; }
 

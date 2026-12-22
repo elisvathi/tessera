@@ -22,14 +22,7 @@ constexpr float kMinPaneHeight = 90;
 /// Rack's own file and window shortcuts keep working while the editor is open. Everything else is ours, so
 /// no key ever reaches a module hidden behind the overlay.
 bool passToRack(const rack::widget::Widget::KeyBaseEvent& e) {
-    int mods = e.mods & RACK_MOD_MASK;
-    if (e.key == GLFW_KEY_F11)
-        return true;
-    if (mods == RACK_MOD_CTRL)
-        return e.keyName == "s" || e.keyName == "o" || e.keyName == "q" || e.keyName == "n";
-    if (mods == (RACK_MOD_CTRL | GLFW_MOD_SHIFT))
-        return e.keyName == "s";
-    return false;
+    return isRackKey({e.key, e.keyName, Modifiers::fromGlfw(e.mods).bits()});
 }
 
 } // namespace
@@ -60,7 +53,7 @@ EditorWindow::EditorWindow(int64_t moduleId) : EditorHost(moduleId, Surface::Ove
     content = new rack::widget::Widget;
     zoom->addChild(content);
 
-    transport = new TransportBar(ctx, [this] { close(); });
+    transport = new TransportBar(ctx, [this] { close(); }, [this] { runAction(Action::FindAnything); });
     top = new TopPane(ctx);
     detail = new DetailPane(ctx);
     inspector = new Inspector(ctx);
@@ -107,11 +100,12 @@ EditorPane* EditorWindow::focusedPane() {
 
 EditorPane* EditorWindow::paneUnderMouse() { return pickUnderMouse({top, detail}); }
 
+PianoRollView* EditorWindow::pianoRoll() { return detail->pianoRoll(); }
+
 ArrangerView* EditorWindow::arrangerPane() { return top->arranger(); }
 
 void EditorWindow::layout() {
     using namespace theme::metrics;
-    ViewState& view = ctx.view();
     float scale = ctx.state().uiScale > 0 ? ctx.state().uiScale : 1.f;
     zoom->setZoom(scale);
     zoom->box.size = box.size;
@@ -165,6 +159,7 @@ void EditorWindow::step() {
     layout();
     claimKeyboard(this, true);
     trackHolds();
+    followMouse();
     showNotices();
     OpaqueWidget::step();
 

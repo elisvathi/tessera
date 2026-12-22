@@ -29,6 +29,7 @@ class ArrangerView : public EditorPane {
     void layout() override;
     void step() override;
     void draw(const DrawArgs& args) override;
+    rack::math::Rect keyFrame() const override;
 
     TimeViewport viewport;
     TrackAxis tracks; // one entry per row
@@ -65,6 +66,8 @@ class ArrangerView : public EditorPane {
     /// Whether the timeline is folded to its tab (the clips widened past the room): the in-panel editor then stacks
     /// its full-editor button under the pane's maximise, on the tab.
     bool timelineFolded() const;
+    /// Whether the clips are widened and show more scenes than beside the timeline (F2).
+    bool clipsWidened() const { return widened; }
     /// The pane's maximise button, in this view's coordinates.
     rack::math::Rect maximizeRect() const;
     /// The corner's top row of tools, in this view's coordinates: the in-panel editor lines its transport up with it.
@@ -113,6 +116,8 @@ class ArrangerView : public EditorPane {
     bool restored = false;
     double lastStep = 0;
     TrackId revealedTrack;
+    ScrollGlide rowGlide; // brings a track selected by key into view
+    bool widened = false;
     static constexpr float kStrip = theme::metrics::kLaneStrip;
     static constexpr double kEditedLaneMinHeight = 72;
     AutomationId stripLane; // the lane whose row has the strip now

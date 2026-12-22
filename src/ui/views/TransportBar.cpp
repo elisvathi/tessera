@@ -52,7 +52,8 @@ struct Spacer : rack::widget::Widget {
 /// Tempo readout you drag up or down to change. One undo step per drag.
 class BpmField : public rack::widget::OpaqueWidget {
   public:
-    explicit BpmField(EditorContext& ctx) : ctx(ctx), tip("Tempo: drag up or down (Shift: fine). Right-click for the tempo lane") {}
+    explicit BpmField(EditorContext& ctx)
+        : ctx(ctx), tip("Tempo in BPM: drag up or down (Shift: fine). Right-click for the tempo lane") {}
 
     void draw(const DrawArgs& args) override {
         const theme::Palette& c = theme::colors();
@@ -70,12 +71,10 @@ class BpmField : public rack::widget::OpaqueWidget {
             snprintf(text, sizeof(text), "%.2f", m->tempo());
         else
             snprintf(text, sizeof(text), "%.2f", m->params[TesseraModule::BPM_PARAM].getValue());
+        draw::linePaths(args.vg, icons::kTempo, rack::math::Rect(6, box.size.y / 2 - 8, 16, 16), c.text2);
         draw::TextStyle value{theme::fonts::mono(), 15, m->externalClock() ? c.accent : c.text0,
-                              NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE};
-        draw::text(args.vg, value, box.size.x - 34, box.size.y / 2, text);
-        draw::TextStyle unit{theme::fonts::uiStrong(), theme::metrics::kTextRuler, c.text2,
-                             NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
-        draw::text(args.vg, unit, box.size.x - 30, box.size.y / 2 + 1, "BPM");
+                              NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
+        draw::text(args.vg, value, 27, box.size.y / 2, text);
     }
     void step() override {
         tip.step();
@@ -157,14 +156,10 @@ class BpmField : public rack::widget::OpaqueWidget {
 /// brings them all back (docs/DECISIONS.md §185).
 class PlaysSwitch : public rack::widget::OpaqueWidget {
   public:
-    static constexpr float kCaption = 40;
-    static constexpr float kHalf = 70;
-    static constexpr float kWidth = kCaption + 2 * kHalf + 4;
+    static constexpr float kHalf = 38;
+    static constexpr float kWidth = 2 * kHalf + 4;
 
-    explicit PlaysSwitch(EditorContext& ctx)
-        : ctx(ctx), tip("What plays: the clips you launch, or the timeline (PLAYS on the panel). A clip launched "
-                        "while the timeline plays takes only its own track over; Timeline then shows a return "
-                        "arrow: click it to bring every track back to the timeline") {}
+    explicit PlaysSwitch(EditorContext& ctx) : ctx(ctx), tip("") {}
 
     void draw(const DrawArgs& args) override {
         TesseraModule* m = ctx.module();
@@ -172,41 +167,22 @@ class PlaysSwitch : public rack::widget::OpaqueWidget {
             return;
         const theme::Palette& c = theme::colors();
         NVGcontext* vg = args.vg;
-        draw::TextStyle caption{theme::fonts::uiStrong(), theme::metrics::kPanelLabel, c.text2,
-                                NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, theme::metrics::kPanelLabelSpacing};
-        draw::text(vg, caption, 2, box.size.y / 2, "PLAYS");
-        rack::math::Rect well(kCaption, 0, box.size.x - kCaption, box.size.y);
+        rack::math::Rect well(rack::math::Vec(), box.size);
         draw::roundedRect(vg, well, theme::metrics::kRadiusControl + 1, theme::recessed(c, c.bg1, 0.25f));
         bool timeline = m->playMode() == PlayMode::Arranger;
-        bool tracksAway = timeline && m->anyTrackOverridden();
         for (int i = 0; i < 2; i++) {
             bool on = (i == 1) == timeline;
-            rack::math::Rect half(kCaption + 2 + i * kHalf, 2, kHalf, box.size.y - 4);
+            rack::math::Rect half(2 + i * kHalf, 2, kHalf, box.size.y - 4);
             if (on)
                 draw::roundedRect(vg, half, theme::metrics::kRadiusControl, m->playing() ? c.play : c.bg2);
             NVGcolor fg = on ? (m->playing() ? c.ink : c.text0) : hovered == i ? c.text1 : c.text2;
-            draw::TextStyle word{on ? theme::fonts::uiStrong() : theme::fonts::ui(), theme::metrics::kTextUi, fg,
-                                 NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
-            const char* text = i == 0 ? "Clips" : "Timeline";
-            float tw = draw::textWidth(vg, word, text);
-            float x = half.pos.x + (half.size.x - tw - (on ? 12 : 0)) / 2;
-            if (on && i == 1 && tracksAway) {
-                // Tracks left the timeline for launched clips: a click brings them back.
-                slotDraw::drawActionIcon(vg, NextAction::Timeline, rack::math::Vec(x + 4, half.getCenter().y), 9, fg);
-                x += 12;
-            } else if (on) {
-                // A play triangle on the half that plays.
-                float cy = half.getCenter().y;
-                nvgBeginPath(vg);
-                nvgMoveTo(vg, x, cy - 4);
-                nvgLineTo(vg, x + 7, cy);
-                nvgLineTo(vg, x, cy + 4);
-                nvgClosePath(vg);
-                nvgFillColor(vg, fg);
-                nvgFill(vg);
-                x += 12;
-            }
-            draw::text(vg, word, x, half.getCenter().y, text);
+            // Tracks left the timeline for launched clips: a return arrow, and a click brings them back.
+            bool away = on && i == 1 && m->anyTrackOverridden();
+            rack::math::Vec at = half.getCenter().plus(rack::math::Vec(away ? -7 : 0, 0));
+            draw::linePaths(vg, i == 0 ? icons::kClips : icons::kTimeline,
+                            rack::math::Rect(at.minus(rack::math::Vec(8, 8)), rack::math::Vec(16, 16)), fg);
+            if (away)
+                slotDraw::drawActionIcon(vg, NextAction::Timeline, at.plus(rack::math::Vec(16, 0)), 9, fg);
         }
     }
     void step() override {
@@ -215,9 +191,14 @@ class PlaysSwitch : public rack::widget::OpaqueWidget {
     }
     void onHover(const HoverEvent& e) override {
         OpaqueWidget::onHover(e);
-        hovered = halfAt(e.pos.x);
+        int now = halfAt(e.pos.x);
+        if (now == hovered)
+            return;
+        hovered = now;
+        tip.leave();
+        tip.setText(tipFor(now));
+        tip.enter();
     }
-    void onEnter(const EnterEvent& e) override { tip.enter(); }
     void onLeave(const LeaveEvent& e) override {
         hovered = -1;
         tip.leave();
@@ -238,10 +219,15 @@ class PlaysSwitch : public rack::widget::OpaqueWidget {
     }
 
   private:
-    int halfAt(float x) const {
-        if (x < kCaption)
-            return -1;
-        return x < kCaption + 2 + kHalf ? 0 : 1;
+    int halfAt(float x) const { return x < 2 + kHalf ? 0 : 1; }
+    /// What a half does now.
+    std::string tipFor(int half) const {
+        TesseraModule* m = ctx.module();
+        if (half == 0)
+            return "Play the clips you launch (PLAYS on the panel)";
+        if (m && m->playMode() == PlayMode::Arranger && m->anyTrackOverridden())
+            return "Launched clips took tracks over: click to bring every track back to the timeline";
+        return "Play the timeline (PLAYS on the panel). A clip you launch takes over only its own track";
     }
 
     EditorContext& ctx;
@@ -257,7 +243,7 @@ int swingPercent(float swing) { return int(std::lround(50 + 25 * swing)); }
 
 } // namespace
 
-TransportBar::TransportBar(EditorContext& ctx, std::function<void()> onClose) : ctx(ctx) {
+TransportBar::TransportBar(EditorContext& ctx, std::function<void()> onClose, std::function<void()> onFind) : ctx(ctx) {
     auto options = [](Icon icon, const std::string& text, const std::string& tooltip,
                       std::function<void()> action = nullptr) {
         ToolButton::Options o;
@@ -323,7 +309,7 @@ TransportBar::TransportBar(EditorContext& ctx, std::function<void()> onClose) : 
     left.push_back(positionSlot);
     left.push_back(new Spacer(kGroupGap));
     auto* bpm = new BpmField(ctx);
-    bpm->box.size = rack::math::Vec(104, kButton);
+    bpm->box.size = rack::math::Vec(108, kButton);
     left.push_back(bpm);
     left.push_back(new Spacer(kGap));
 
@@ -344,7 +330,7 @@ TransportBar::TransportBar(EditorContext& ctx, std::function<void()> onClose) : 
     left.push_back(new Spacer(kGap));
 
     // Swing has its own chip: it is a separate idea from the time signature.
-    auto swing = options(Icon::None, "Swing off", "Swing: how late the off-beats play", [c] {
+    auto swing = options(Icon::None, "Off", "Swing: how late the off-beats play", [c] {
         TesseraModule* m = c->module();
         if (!m)
             return;
@@ -403,7 +389,7 @@ TransportBar::TransportBar(EditorContext& ctx, std::function<void()> onClose) : 
             icons::kSwing, "Show swing in the editor", "ticks on moved notes, swung grid",
             [c] { return c->module() && c->state().showSwing; }, [c](bool on) { c->state().showSwing = on; }));
     });
-    swing.caret = true;
+    swing.paths = icons::kSwing;
     swingButton = button(swing, 80);
     left.push_back(swingButton);
 
@@ -414,26 +400,37 @@ TransportBar::TransportBar(EditorContext& ctx, std::function<void()> onClose) : 
                        "The song's key: the piano roll, devices that follow the song key and playheads use it. A clip "
                        "can have its own (in the piano roll)",
                        [c] { keyActions::openKeyPicker(*c, std::nullopt, false); });
-    key.caret = true;
-    key.leftAligned = true;
+    key.paths = icons::kKey;
     keyButton = button(key, 80);
     left.push_back(keyButton);
     left.push_back(new Spacer(kGroupGap));
-    auto snap = options(Icon::None, "Snap Adaptive",
-                        "The timeline's grid: where clips, the loop and lane points land. The notes have their own. "
-                        "Alt bypasses it while dragging",
-                        [c] { openSnapMenu(c, Pane::Top); });
-    snap.caret = true;
-    snap.leftAligned = true;
+    auto snap =
+        options(Icon::None, "Adaptive",
+                "The timeline's snap grid: where clips, the loop and lane points land. The notes have their own. "
+                "Alt bypasses it while dragging",
+                [c] { openSnapMenu(c, Pane::Top); });
+    snap.paths = icons::kSnap;
     snapButton = button(snap, 110);
     left.push_back(snapButton);
 
     right.push_back(button(options(Icon::Close, "", withShortcut("Close editor", Action::Close), onClose)));
 
-    auto inspector = options(Icon::Inspector, "", withShortcut("Inspector", Action::ToggleInspector),
+    auto inspector = options(Icon::None, "", withShortcut("Inspector", Action::ToggleInspector),
                              [c] { c->state().inspectorOpen = !c->state().inspectorOpen; });
     inspector.active = [c] { return c->module() && c->state().inspectorOpen; };
+    inspector.paths = icons::kInspector;
     right.push_back(button(inspector));
+    auto help = options(Icon::None, "", withShortcut("Shortcut help", Action::Help), [c] { c->showHelp = true; });
+    help.paths = icons::kHelp;
+    ToolButton* helpButton = button(help);
+    right.push_back(helpButton);
+    auto find =
+        options(Icon::None, "", withShortcut("Find a clip, track, command, device or automation", Action::FindAnything),
+                onFind);
+    find.paths = icons::kFind;
+    ToolButton* findButton = button(find);
+    right.push_back(findButton);
+    right.push_back(new Spacer(kGroupGap));
 
     // A small on/off icon: whether to follow is often toggled, how (page or scroll) is set once in View.
     auto follow = options(Icon::Follow, "", withShortcut("Follow the playhead (page or scroll: View in the notes)",
@@ -460,8 +457,9 @@ TransportBar::TransportBar(EditorContext& ctx, std::function<void()> onClose) : 
     undo.enabled = [] { return APP->history->canUndo(); };
     ToolButton* undoButton = button(undo);
     right.push_back(undoButton);
-    // What gives way first when the window is narrow. Undo and redo stay on Ctrl/Cmd+Z.
-    collapsible = {undoButton, redoButton, snapButton, keyButton};
+    // What gives way first when the window is narrow. Undo and redo stay on Ctrl/Cmd+Z, Find on
+    // Ctrl/Cmd+P.
+    collapsible = {undoButton, redoButton, helpButton, snapButton, keyButton, findButton, swingButton, meter};
 
     for (rack::widget::Widget* w : left)
         addChild(w);
@@ -506,18 +504,16 @@ void TransportBar::step() {
     // Buttons whose text follows state: time signature, follow mode and the top view.
     if (TesseraModule* m = ctx.module()) {
         nameButton->setText(m->instanceName());
-        draw::TextStyle chip{theme::fonts::uiStrong(), theme::metrics::kTextUi, nvgRGB(0, 0, 0), NVG_ALIGN_LEFT};
-        auto fit = [&chip](ToolButton* b, const std::string& text) {
+        auto fit = [](ToolButton* b, const std::string& text) {
             b->setText(text);
-            b->box.size.x = draw::textWidth(APP->window->vg, chip, text) + 25;
+            b->box.size.x = b->wantedWidth(170);
         };
         float swing = m->song().swing;
-        fit(swingButton, swing <= 0.005f ? "Swing off"
-                                         : "Swing " + std::to_string(swingPercent(swing)) + "%" +
+        fit(swingButton, swing <= 0.005f ? "Off"
+                                         : std::to_string(swingPercent(swing)) + "%" +
                                                (m->song().swingStep == kPpq / 2 ? " 1/8" : ""));
-        std::string key = keyActions::keyLabel(m->song(), m->song().scale);
-        fit(keyButton, key == "No key" ? key : "Key " + key);
-        fit(snapButton, "Snap " + snapLabel(ctx.state().songSnap));
+        fit(keyButton, keyActions::keyLabel(m->song(), m->song().scale));
+        fit(snapButton, snapLabel(ctx.state().songSnap));
     }
     layout();
     Widget::step();

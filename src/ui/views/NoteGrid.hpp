@@ -31,6 +31,8 @@ class NoteGrid : public TimelineView {
     double playhead() override;
     /// Fits the selection when there is one, else all notes (or the loop and a middle octave range).
     void zoomToFit() override;
+    void glide(const std::function<void()>& move) override;
+    void stopGlide() override;
 
     void step() override;
 

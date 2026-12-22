@@ -27,8 +27,8 @@ Move it onto a lane, or delete it.
 
 **Lanes | Keys** in the header switches how the same notes are shown. **G** does the same.
 
-- **Lanes** (the default) is the drum editor described here.
-- **Keys** shows them on the piano keys as plain notes, like any piano roll, with all 128 notes. The keys of the
+- **Drum lanes** (the default) is the drum editor described here.
+- **Piano keys** shows them on the piano keys as plain notes, like any piano roll, with all 128 notes. The keys of the
   lanes carry the lanes' names. Use it for free timing, long notes, or notes on no lane.
 
 Zoom, selection and tools carry over when you switch. Roll remembers your choice.
@@ -42,7 +42,7 @@ With the **Draw** tool (D):
 - **Right-click** or **right-drag** removes hits.
 - **Alt+drag** a hit to change its velocity.
 
-A new hit is one step of its lane long, at the last velocity you set. With **Snap Adaptive**, hits land on the lane's
+A new hit is one step of its lane long, at the last velocity you set. With the **Adaptive** grid, hits land on the lane's
 own steps (see **Rate** below), however far you zoom. Pick a fixed snap, like 1/32, to draw finer hits. Hold **Alt**
 while you draw to place hits off the grid.
 
@@ -152,7 +152,7 @@ instead of hitting step 1 again right after step 16. The other tools work on the
 
 ## Kits
 
-The **Kit** button in the header loads a set of lanes:
+The drum icon in the header loads a set of lanes:
 
 - **Standard 8**: Kick, Snare, Clap, Closed hat, Open hat, Low tom, High tom, Rim. New drum tracks start with it.
 - **16 GM-ish**: 16 common sounds: the drum kit plus cowbell, shaker and tambourine.

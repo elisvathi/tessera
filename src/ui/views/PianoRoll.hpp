@@ -201,8 +201,8 @@ class PianoRollView : public EditorPane, public NoteTarget {
     void drawHeader(NVGcontext* vg);
     /// The View menu's items: ghost notes, note badges, hearing notes, follow.
     void appendViewItems(rack::ui::Menu* menu);
-    /// Places the header's chips and buttons. Returns true when it had to use the short forms.
-    bool layoutToolbar(float header);
+    /// Places the header's chips and buttons.
+    void layoutToolbar(float header);
     bool editAction(Action action);
     /// Applies a keyboard edit to the selection (or the whole clip for select-type actions).
     void editSelection(const std::string& name,
@@ -249,6 +249,16 @@ class PianoRollView : public EditorPane, public NoteTarget {
     std::optional<edits::NoteList> preview;
     bool restored = false;
     ClipId shownClip;
+    /// Takes down how the shown clip's view and lane are now, for the next time it opens.
+    void rememberClipView();
+    /// Opens the shown clip as it was left. Returns false for a clip not opened before, or when its notes have moved
+    /// out of that view.
+    bool recallClipView();
+    /// The lower lane as of the last frame: when an action opens a clip together with a lane, that lane wins over the
+    /// one the clip was left with.
+    bool laneAsked = false;
+    uint64_t lowerLaneSeen = 0;
+    NoteLane noteLaneSeen = NoteLane::Velocity;
     bool shownDrum = false;
     double lastStep = 0;
 

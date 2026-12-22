@@ -272,13 +272,13 @@ float fitToolbar(const std::vector<ToolbarItem>& items, float right, float limit
 std::pair<ToolButton*, ToolButton*> makeDrumViewSwitch(EditorContext& ctx) {
     EditorContext* c = &ctx;
     ToolButton::Options lanes;
-    lanes.text = "Lanes";
+    lanes.paths = icons::kStepRows;
     lanes.tooltip = withShortcut("Drum lanes: one row per lane, every step a cell", Action::ToggleDrumView);
     lanes.action = [c] { c->state().drumLanes = true; };
     lanes.active = [c] { return c->module() && c->state().drumLanes; };
     lanes.filled = true;
     ToolButton::Options keys;
-    keys.text = "Keys";
+    keys.paths = icons::kPianoKeys;
     keys.tooltip = withShortcut("The piano keys: every note, drawn as a plain note", Action::ToggleDrumView);
     keys.action = [c] { c->state().drumLanes = false; };
     keys.active = [c] { return c->module() && !c->state().drumLanes; };
@@ -340,7 +340,7 @@ ToolButton* makeClipChip(EditorContext& ctx, std::function<TrackId()> track, std
     EditorContext* c = &ctx;
     ToolButton::Options o;
     o.caret = true;
-    o.tooltip = "This clip: rename, length, loop, save or export";
+    o.tooltip = "Clip: rename, length, loop, save or export";
     o.swatch = [c] {
         const Track* t = c->module() ? c->module()->song().findTrack(c->state().selectedTrack) : nullptr;
         return t ? theme::track(t->color) : nvgRGBAf(0, 0, 0, 0);
@@ -349,9 +349,9 @@ ToolButton* makeClipChip(EditorContext& ctx, std::function<TrackId()> track, std
     return new ToolButton(o);
 }
 
-void placeClipChip(EditorContext& ctx, ToolButton* chip, ClipId clip, bool shortText, float paneWidth) {
+void placeClipChip(EditorContext& ctx, ToolButton* chip, ClipId clip, float paneWidth) {
     constexpr float kMaxWidth = 280;
-    std::string text = clipActions::chipText(ctx, clip, shortText);
+    std::string text = clipActions::chipText(ctx, clip);
     chip->setText(text);
     float width = kMaxWidth;
     if (rack::window::Window* w = APP->window) {

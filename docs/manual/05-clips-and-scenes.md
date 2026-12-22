@@ -29,7 +29,7 @@ A slot can look like this:
 ![Verse queued: its triangles blink yellow until the next launch line](images/clips-queued.png)
 
 **F2** (or the **›** handle on the clips' right edge) widens the clips across the song pane, for performing; the
-timeline keeps whatever room the scenes leave. Press it again to narrow them. You can also drag the clips' right
+timeline keeps whatever room the scenes leave. Press it again to go back to where you were. You can also drag the clips' right
 edge. **Shift+wheel** scrolls through scenes.
 
 ## Making clips
@@ -45,9 +45,12 @@ edge. **Shift+wheel** scrolls through scenes.
   - While playing, it waits for the next **launch line** (by default the next bar), blinking yellow. Then it starts
     exactly on time.
   - While stopped, it starts at once and starts the transport.
+- **From the keyboard:** with the mouse over the clips, or after **F2**, the **arrows** move from clip to clip and
+  **Enter** launches the selected one. A bright outline shows it. On an empty slot, Enter stops the track. **Delete**
+  and **Ctrl+D** delete and duplicate the clip.
 - **Click ▶ on a scene's header** to launch the whole column. Tracks with an empty slot in that scene stop.
 - **Click the ■ in an empty slot** to stop that track (at the launch line).
-- **Stop all** (the ■ next to "Launch 1 bar" above the track names) stops every clip at the launch line.
+- **Stop all** (the ■ next to launch quantize above the track names) stops every clip at the launch line.
 - Only one clip plays per track. Launching another one replaces it at the launch line.
 - A clip with looping off plays once, then the track stops.
 
@@ -57,7 +60,7 @@ plays something.
 
 ## Launch quantize: when clips start
 
-Click **Launch 1 bar ▾** (above the track names) to choose the launch line.
+Click the clock (above the track names; it reads **1 bar**) to choose the launch line.
 
 ![The launch quantize menu](images/launch-menu.png)
 
@@ -168,7 +171,7 @@ launch line before the action, the clip that comes next blinks yellow, as a laun
 shows before it plays. A narrow slot shows the icon alone.
 
 **You stay in charge.** Launching a clip yourself always wins over a next action. To hold everything where it is,
-turn off **Next actions** in the **Launch 1 bar ▾** menu. The tags fade, and every clip keeps looping until you turn it
+turn off **Next actions** in the launch quantize menu. The tags fade, and every clip keeps looping until you turn it
 back on.
 
 Next actions work in the launcher. A track that plays the timeline doesn't use them, and **Record into timeline**

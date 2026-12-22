@@ -6,7 +6,7 @@ others. Nothing is forced until you choose a key.
 ## Choosing a key
 
 A new song has **No key**. Click the key chip in the notes header ("No key ▾" or "A Minor ▾") to open the key picker.
-The top bar has a **Key ▾** chip too, after 4/4: it sets the song's key, without the clip choice and the three
+The top bar has the key (♯) too, after the swing: it sets the song's key, without the clip choice and the three
 switches below.
 
 ![The key picker](images/key-picker.png)

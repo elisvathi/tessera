@@ -11,6 +11,7 @@ namespace tessera {
 
 class EditorPane;
 class ArrangerView;
+class PianoRollView;
 
 /// What every editor surface does the same way, whether it is the full-window overlay or the editor inside
 /// the Tessera panel: keys go through the shortcut table, actions run on the focused pane, Space and Z work
@@ -32,6 +33,8 @@ class EditorHost {
     virtual EditorPane* paneUnderMouse() = 0;
     /// The first of `panes` that is showing and has the mouse over it, or nullptr. Used by paneUnderMouse().
     static EditorPane* pickUnderMouse(std::initializer_list<EditorPane*> panes);
+    /// The piano roll, for the note transforms Find lists.
+    virtual PianoRollView* pianoRoll() { return nullptr; }
     /// The arranger, when this surface has one.
     virtual ArrangerView* arrangerPane() { return nullptr; }
     /// Esc when no drag is running.
@@ -41,6 +44,11 @@ class EditorHost {
     /// views was clicked last. Rack's scene runs some shortcuts (arrows pan the rack) before any hover key
     /// handler sees them, so the editor must take keys through onSelectKey.
     void claimKeyboard(rack::widget::Widget* root, bool always);
+    /// Call every frame. Keys act on the pane under the mouse. A pane chosen another way (a view's key, Tab, opening
+    /// a clip) keeps them until the mouse really moves, so the blue frame always says where a key goes.
+    void followMouse();
+    /// The place the keys go now.
+    Scope keyPlace();
     /// Call every frame. Keeps Space-to-pan from also toggling play.
     void trackHolds();
     /// Call every frame. Shows what Tessera reported since the last frame, such as CCs a take could not record.
@@ -60,6 +68,17 @@ class EditorHost {
     KeyboardPlay keyboard;
 
   private:
+    Scope helpPlace = Scope::Everywhere; // where the keys went when the help opened
+    /// Shows a view and gives it the keys.
+    void showView(EditorView view);
+    /// Whether a view shows with the keys on it, so its key goes back.
+    bool showsView(EditorView view);
+    /// A view's key: shows it, or goes back to where you were.
+    void pressViewKey(EditorView view);
+
+    Pane focusSeen = Pane::Detail;
+    bool focusHeld = false;      // chosen by a key or an action, not by the mouse
+    rack::math::Vec focusHeldAt; // where the mouse was then
     bool spaceUsed = false;
     bool cursorApplied = false;
     uint64_t unlinkedSeen = 0; // the last UnlinkedControls serial shown

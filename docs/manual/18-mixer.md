@@ -8,8 +8,8 @@ play. It appears as soon as the song has an audio track.
 ## Opening it
 
 The mixer shares the lower pane with the notes (or the audio editor) and the devices. The pane's header starts with
-**Notes · Devices · Mixer** (**Audio · Mixer** when an audio track is selected: it has no devices): click **Mixer** to show
-the mixer there and **Notes** to go back, or press **F5** (mixer) and **F3** (notes). Clicking any clip also goes back to it. **Mixer**
+icons for notes, devices and mixer (audio and mixer when an audio track is selected: it has no devices): click the mixer
+icon to show the mixer there and the notes icon to go back, or press **F5** (mixer) and **F3** (notes). Clicking any clip also goes back to it. **Mixer**
 appears once something in the song makes sound.
 
 - It is the same pane: the line between the panes resizes it, its **maximize** button in the top-right corner
@@ -284,7 +284,7 @@ its mixer strip; a send glows with what it sends (its track or part, scaled by t
 
 Right-click a fader, a level bar or a pan knob and choose **Automate in the timeline**. The track gets a **Volume**
 (or **Pan**) lane, starting at the control's value, and its lanes open in the timeline. You can also add one from
-**+ Add automation lane**.
+The row of icons under the track.
 
 - Draw the lane like any other: its scale reads in dB (from **-inf** up to **+6 dB**) or in pan.
 - While the song plays, the fader, the level bar and the pan knob follow the lane, in the mixer and in the track
@@ -298,7 +298,7 @@ Right-click a fader, a level bar or a pan knob and choose **Automate in the time
 
 ## The Master row
 
-After the last track, above **+ Add track**, a thin **Master** row shows the Master's level bar and its volume in
+After the last track, above the **Add a track** row, a thin **Master** row shows the Master's level bar and its volume in
 dB. It works like a track's level bar: drag it sideways, double-click it for 0 dB, scroll over it to move 0.5 dB at
 a time. Click the word **Master** to open the mixer. Like the mixer, it appears once a track makes sound.
 

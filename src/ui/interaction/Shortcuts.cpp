@@ -2,6 +2,7 @@
 
 #include <GLFW/glfw3.h>
 
+#include <algorithm>
 #include <cassert>
 
 namespace tessera {
@@ -35,6 +36,24 @@ std::vector<ActionInfo> buildTable() {
         {Ac::InsertSilence, "Edit", "Insert silence (as long as the range)", {C("i", Ctl | S)}, Sc::TopPane},
         {Ac::ToggleFollow, "Transport", "Follow playhead", {C("f", Ctl)}},
         {Ac::Fill, "Transport", "Fill (hold)", {Hold(K(GLFW_KEY_F1))}},
+
+        // One key per view; the same key again goes back to where you were (docs/DECISIONS.md §224).
+        {Ac::WidenClips, "Views", "Clips (again: go back)", {K(GLFW_KEY_F2)}},
+        {Ac::ShowTimeline, "Views", "Timeline (again: go back)", {K(GLFW_KEY_F6)}},
+        {Ac::ShowNotes, "Views", "Notes (again: go back)", {K(GLFW_KEY_F3)}},
+        {Ac::ToggleDevices, "Views", "Devices (again: go back)", {K(GLFW_KEY_F4)}},
+        {Ac::ToggleMixer, "Views", "Mixer (again: go back)", {K(GLFW_KEY_F5)}},
+        {Ac::ToggleClipAutomation, "Views", "Clip automation, or the note values", {C("a")}},
+        {Ac::ToggleInspector, "Views", "Inspector", {C("i")}},
+        {Ac::SwitchPane, "Views", "Next pane", {K(GLFW_KEY_TAB)}},
+        {Ac::MaximizePane, "Views", "Full size", {K(GLFW_KEY_TAB, S)}},
+        {Ac::FindAnything, "Views", "Find a clip, track, command or device", {C("p", Ctl)}},
+
+        {Ac::LaunchClip, "Clips", "Launch the selected clip", {K(GLFW_KEY_ENTER)}, Sc::Clips},
+        {Ac::ClipLeft, "Clips", "Select the clip on the left", {K(GLFW_KEY_LEFT)}, Sc::Clips},
+        {Ac::ClipRight, "Clips", "Select the clip on the right", {K(GLFW_KEY_RIGHT)}, Sc::Clips},
+        {Ac::ClipUp, "Clips", "Select the clip above", {K(GLFW_KEY_UP)}, Sc::Clips},
+        {Ac::ClipDown, "Clips", "Select the clip below", {K(GLFW_KEY_DOWN)}, Sc::Clips},
 
         {Ac::ToolPointer, "Tools", "Pointer", {C("s"), C("v")}},
         {Ac::ToolDraw, "Tools", "Draw", {C("d"), C("b")}},
@@ -121,14 +140,6 @@ std::vector<ActionInfo> buildTable() {
         {Ac::GridTriplet, "View", "Triplet grid", {C("3", Ctl)}},
         {Ac::SnapToggle, "View", "Snap on / off", {C("4", Ctl)}},
         {Ac::ScaleFold, "View", "Scale fold (only rows of the key)", {C("f", Ctl | S)}, Sc::DetailPane},
-        {Ac::ToggleInspector, "View", "Inspector", {C("i")}},
-        {Ac::SwitchPane, "View", "Switch pane", {K(GLFW_KEY_TAB)}},
-        {Ac::MaximizePane, "View", "Maximize pane", {K(GLFW_KEY_TAB, S)}},
-        {Ac::WidenClips, "View", "Widen / narrow the clips beside the timeline", {K(GLFW_KEY_F2)}},
-        {Ac::ShowNotes, "View", "Show the notes in the lower pane", {K(GLFW_KEY_F3)}},
-        {Ac::ToggleClipAutomation, "View", "Switch the lower lane between note values and clip automation", {C("a")}},
-        {Ac::ToggleDevices, "View", "Devices: above the notes, or in their place in a short pane", {K(GLFW_KEY_F4)}},
-        {Ac::ToggleMixer, "View", "Show the mixer in the lower pane", {K(GLFW_KEY_F5)}},
         {Ac::ToggleDrumView, "View", "Drum lanes / keys", {C("g")}, Sc::DetailPane},
 
         {Ac::AddInstrumentTrack, "Tracks", "Add instrument track", {C("t", Ctl)}},
@@ -207,6 +218,10 @@ std::string keyName(const KeyChord& c) {
         return "F4";
     case GLFW_KEY_F5:
         return "F5";
+    case GLFW_KEY_F6:
+        return "F6";
+    case GLFW_KEY_F11:
+        return "F11";
     default:
         return "?";
     }
@@ -227,15 +242,59 @@ const ActionInfo& actionInfo(Action action) {
     return actionTable().front();
 }
 
-std::optional<Action> findAction(const KeyInput& input, Scope pane) {
-    for (const ActionInfo& info : actionTable()) {
-        if (info.scope != Scope::Everywhere && info.scope != pane)
+bool worksIn(Scope binding, Scope place) {
+    return binding == Scope::Everywhere || binding == place || (binding == Scope::TopPane && place == Scope::Clips);
+}
+
+std::optional<Action> findAction(const KeyInput& input, Scope place) {
+    // Narrowest first: Enter launches a clip in the clips panel, and stops everywhere else.
+    for (Scope scope : {Scope::Clips, Scope::DetailPane, Scope::TopPane, Scope::Everywhere}) {
+        if (!worksIn(scope, place))
             continue;
-        for (const KeyChord& chord : info.chords)
-            if (matches(chord, input))
-                return info.action;
+        for (const ActionInfo& info : actionTable()) {
+            if (info.scope != scope)
+                continue;
+            for (const KeyChord& chord : info.chords)
+                if (matches(chord, input))
+                    return info.action;
+        }
     }
     return std::nullopt;
+}
+
+bool repeatsWhileHeld(Action action) {
+    std::string group = actionInfo(action).group;
+    return group != "Views" && group != "Transport" && group != "General" && action != Action::LaunchClip;
+}
+
+const std::vector<RackKey>& rackKeys() {
+    static const std::vector<RackKey> keys = {
+        {K(GLFW_KEY_F11), "Full screen"}, {C("s", Ctl), "Save the patch"}, {C("s", Ctl | S), "Save the patch as"},
+        {C("o", Ctl), "Open a patch"},    {C("n", Ctl), "New patch"},      {C("q", Ctl), "Quit Rack"},
+    };
+    return keys;
+}
+
+bool isRackKey(const KeyInput& input) {
+    return std::any_of(rackKeys().begin(), rackKeys().end(), [&](const RackKey& k) { return matches(k.chord, input); });
+}
+
+std::vector<KeyConflict> keyConflicts() {
+    std::vector<KeyConflict> out;
+    const std::vector<ActionInfo>& table = actionTable();
+    auto together = [](Scope a, Scope b) { return worksIn(a, b) || worksIn(b, a); };
+    for (size_t i = 0; i < table.size(); i++)
+        for (size_t k = 0; k < table[i].chords.size(); k++) {
+            const KeyChord& chord = table[i].chords[k];
+            for (const RackKey& r : rackKeys())
+                if (r.chord == chord)
+                    out.push_back({chord, table[i].action, std::nullopt});
+            for (size_t j = i; j < table.size(); j++)
+                for (size_t l = j == i ? k + 1 : 0; l < table[j].chords.size(); l++)
+                    if (table[j].chords[l] == chord && together(table[i].scope, table[j].scope))
+                        out.push_back({chord, table[i].action, table[j].action});
+        }
+    return out;
 }
 
 std::string chordLabel(const KeyChord& c) {

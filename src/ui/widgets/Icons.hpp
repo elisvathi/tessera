@@ -99,6 +99,11 @@ inline constexpr const char* kHelp =
 inline constexpr const char* kDrum = "M3 7C3 3.8 17 3.8 17 7C17 10.2 3 10.2 3 7Z|M3 7L3 13C3 16.8 17 16.8 17 13L17 7";
 inline constexpr const char* kAudio = "M3 8.5L3 11.5|M6.5 5.5L6.5 14.5|M10 3L10 17|M13.5 6.5L13.5 13.5|M17 8.5L17 11.5";
 inline constexpr const char* kFullSize = "M12 3L17 3L17 8|M17 3L11.5 8.5|M8 17L3 17L3 12|M3 17L8.5 11.5";
+inline constexpr const char* kPianoKeys =
+    "M3 4L17 4L17 16L3 16Z|M7.7 11L7.7 16|M12.3 11L12.3 16|M6.4 4L6.4 11L9 11L9 4|"
+    "M11 4L11 11L13.6 11L13.6 4";
+inline constexpr const char* kStepRows = "M3 4.5L6 4.5L6 7.5L3 7.5Z|M10 4.5L13 4.5L13 7.5L10 7.5Z|"
+                                         "M6.5 12.5L9.5 12.5L9.5 15.5L6.5 15.5Z|M14 12.5L17 12.5L17 15.5L14 15.5Z";
 inline constexpr const char* kDelete =
     "M4 6L16 6|M8 6L8 3.5L12 3.5L12 6|M5.5 6L6.5 16.5L13.5 16.5L14.5 6|M8.6 9L8.6 13.5|M11.4 9L11.4 13.5";
 inline constexpr const char* kEdit = "M4 16L5 12L13 4L16 7L8 15Z|M11.5 5.5L14.5 8.5";

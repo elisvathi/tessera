@@ -119,19 +119,19 @@ Click the **▾** next to Select and Draw (top left of the song pane):
 
 ## The song pane's grid and key
 
-In the top bar, after the time signature and **Swing ▾**, are two chips:
+In the top bar, after the time signature and the swing, are two values:
 
-- **Key ▾** (**No key ▾**, **Key A Minor ▾**): the song's key. It opens the key picker for the whole song. The
+- **Key** (the sharp sign ♯: **No key**, **A Minor**): the song's key. It opens the key picker for the whole song. The
   piano roll's key chip shows the key of the clip you edit, and a clip can have its own key there (see
   [Keys, scales and chords](10-scales-and-chords.md)).
-- **Snap ▾** (it reads **Snap Adaptive**, **Snap Bar**, **Snap 1/4** and so on): the grid for clips, the loop, markers and lanes on
+- **Snap** (the magnet: **Adaptive**, **Bar**, **1/4** and so on): the grid for clips, the loop, markers and lanes on
   the timeline. The song pane has its own grid, apart from the piano roll's. So you can move clips by bars while you
   draw notes on 1/16. The menu is the same as the piano roll's, tuplets too (see
   [Snap and grid](07-piano-roll.md#snap-and-grid)). **Ctrl+1 / 2 / 3 / 4** change the grid of the pane under the
   mouse.
 
 The editor inside the panel has no top bar. There they are two small icons after Select, Draw and **▾**, top left: a
-grid for **Snap** and a sharp sign (♯) for the **song key**. Point at one to see the current setting, and click it to
+magnet for **Snap** and a sharp sign (♯) for the **song key**. Point at one to see the current setting, and click it to
 change it. If you drag the track column too narrow for them, the **▾** next to Select and Draw holds **Snap ▸** and
 **Song key** instead.
 
@@ -152,7 +152,7 @@ song's own time signature. A chip works like the time signature in the transport
 - Right-click it to **Remove this change**.
 
 What follows the changes: the bar lines and bar numbers on the ruler and the grid, snapping to bars, the metronome,
-launch quantize (**Launch 1 bar** waits for the next bar line), the song position, and the files you export. Clips
+launch quantize (**1 bar** waits for the next bar line), the song position, and the files you export. Clips
 don't move when you add a change: their place is counted in beats. A clip counts its own bars in the song's first time
 signature, so its piano roll looks the same wherever it plays.
 
@@ -203,7 +203,7 @@ loops around them.
 
 You can play the song live from the clips panel and keep the result on the timeline:
 
-1. Open **Launch 1 bar ▾** and turn on **Record into timeline**. The chip turns red.
+1. Open launch quantize (the clock above the track names) and turn on **Record into timeline**. It turns red.
 2. Press play and launch clips and scenes as you like.
 3. Stop the transport, or turn **Record into timeline** off.
 

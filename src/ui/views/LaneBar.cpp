@@ -37,24 +37,6 @@ draw::TextStyle chipText(NVGcolor color) {
     return {theme::fonts::ui(), theme::metrics::kTextUi, color, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
 }
 
-/// A small knob: an open ring, filled up to `value`.
-void drawRing(NVGcontext* vg, Vec at, float value, NVGcolor ring, NVGcolor fill) {
-    constexpr float kFrom = 0.75f * float(M_PI), kSweep = 1.5f * float(M_PI);
-    float radius = kRing / 2 - 1;
-    nvgLineCap(vg, NVG_ROUND);
-    nvgStrokeWidth(vg, 1.8f);
-    nvgBeginPath(vg);
-    nvgArc(vg, at.x, at.y, radius, kFrom, kFrom + kSweep, NVG_CW);
-    nvgStrokeColor(vg, ring);
-    nvgStroke(vg);
-    if (value > 0.005f) {
-        nvgBeginPath(vg);
-        nvgArc(vg, at.x, at.y, radius, kFrom, kFrom + kSweep * std::min(value, 1.f), NVG_CW);
-        nvgStrokeColor(vg, fill);
-        nvgStroke(vg);
-    }
-}
-
 } // namespace
 
 LaneBar::LaneBar(EditorContext& ctx, PianoRollView& owner, std::function<void()> openMore) : ctx(ctx), owner(owner) {
@@ -228,7 +210,8 @@ void LaneBar::draw(const DrawArgs& args) {
             draw::roundedRect(vg, chip.box, theme::metrics::kRadiusItem, shown ? nvgTransRGBAf(c.accent, 0.3f) : c.bg2);
         float x = chip.box.pos.x + kChipPad, y = chip.box.getCenter().y;
         if (automation()) {
-            drawRing(vg, Vec(x + kRing / 2, y), chip.now, c.line1, chip.control.curved ? c.accent : c.text2);
+            draw::valueRing(vg, Vec(x + kRing / 2, y), kRing, chip.now, c.line1,
+                            chip.control.curved ? c.accent : c.text2);
             x += kRing + 4;
         }
         draw::text(vg, chipText(shown || chip.control.curved ? c.text0 : c.text1), x, y, chip.name);

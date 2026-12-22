@@ -22,7 +22,11 @@ constexpr float kRow = 40;
 constexpr float kGroup = 20;
 constexpr float kFooter = 24;
 constexpr float kMaxList = 320;
-
+constexpr float kPaletteWidth = 560;
+constexpr float kPaletteRow = 30;
+constexpr float kPaletteField = 34;
+constexpr float kPaletteList = 420;
+constexpr size_t kPaletteFew = 5; // entries per group before anything is typed
 
 class SearchListWidget;
 
@@ -42,7 +46,10 @@ class SearchListWidget : public rack::widget::OpaqueWidget {
         field = new SearchField;
         field->list = this;
         field->placeholder = opts.placeholder;
-        field->box = Rect(kPad, kPad, kWidth - 2 * kPad, kField);
+        width = opts.palette ? kPaletteWidth : kWidth;
+        rowHeight = opts.palette ? kPaletteRow : kRow;
+        fieldHeight = opts.palette ? kPaletteField : kField;
+        field->box = Rect(kPad, kPad, width - 2 * kPad, fieldHeight);
         addChild(field);
         filter("");
     }
@@ -52,23 +59,47 @@ class SearchListWidget : public rack::widget::OpaqueWidget {
     void filter(const std::string& text) {
         rows.clear();
         shown.clear();
-        float y = 0;
-        std::string group;
+        // The groups in the order they come, each with the entries that fit. The palette puts the best fit first, and
+        // the group it is in on top, so Enter picks it.
+        struct Group {
+            std::string name;
+            std::vector<std::pair<int, int>> fits; // rank, item
+            int best = 0;
+        };
+        std::vector<Group> groups;
         for (size_t i = 0; i < items.size(); i++) {
             const SearchItem& it = items[i];
-            bool match = searchMatches(it.name, it.description, it.keywords, text);
-            if (!match)
+            int rank = searchRank(it.name, it.description, it.keywords, text);
+            if (rank == 0)
                 continue;
-            if (it.group != group || rows.empty()) {
-                group = it.group;
-                if (!group.empty()) {
-                    rows.push_back({true, group, -1, y});
-                    y += kGroup;
-                }
+            if (groups.empty() || groups.back().name != it.group)
+                groups.push_back({it.group, {}, 0});
+            groups.back().fits.push_back({rank, int(i)});
+            groups.back().best = std::max(groups.back().best, rank);
+        }
+        if (opts.palette) {
+            std::stable_sort(groups.begin(), groups.end(),
+                             [](const Group& a, const Group& b) { return a.best > b.best; });
+            for (Group& g : groups)
+                std::stable_sort(g.fits.begin(), g.fits.end(),
+                                 [](const auto& a, const auto& b) { return a.first > b.first; });
+        }
+        bool typed = text.find_first_not_of(' ') != std::string::npos;
+        float y = 0;
+        for (const Group& g : groups) {
+            size_t count = opts.palette && !typed ? std::min(kPaletteFew, g.fits.size()) : g.fits.size();
+            if (!g.name.empty()) {
+                std::string more =
+                    count < g.fits.size() ? std::to_string(count) + " of " + std::to_string(g.fits.size()) : "";
+                rows.push_back({true, g.name, -1, y, more});
+                y += kGroup;
             }
-            rows.push_back({false, it.name, int(i), y});
-            shown.push_back(int(i));
-            y += kRow;
+            for (size_t k = 0; k < count; k++) {
+                int item = g.fits[k].second;
+                rows.push_back({false, items[size_t(item)].name, item, y, ""});
+                shown.push_back(item);
+                y += rowHeight;
+            }
         }
         contentHeight = y;
         selected = 0;
@@ -85,8 +116,10 @@ class SearchListWidget : public rack::widget::OpaqueWidget {
             if (!r.header && r.item == shown[size_t(selected)]) {
                 if (r.y - scroll < 0)
                     scroll = r.y;
-                if (r.y + kRow - scroll > listHeight)
-                    scroll = r.y + kRow - listHeight;
+                if (r.y + rowHeight - scroll > listHeight)
+                    scroll = r.y + rowHeight - listHeight;
+                if (selected == 0)
+                    scroll = 0; // the first group's heading too
             }
     }
 
@@ -128,8 +161,10 @@ class SearchListWidget : public rack::widget::OpaqueWidget {
 
         nvgSave(vg);
         nvgScissor(vg, 0, listTop, box.size.x, listHeight);
-        draw::TextStyle head{theme::fonts::uiStrong(), 9.5f, c.text2, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE,
-                             theme::metrics::kPanelLabelSpacing};
+        draw::TextStyle heading{theme::fonts::uiStrong(), 9.5f, c.text2, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE,
+                                theme::metrics::kPanelLabelSpacing};
+        draw::TextStyle quiet{theme::fonts::uiStrong(), theme::metrics::kTextUi, c.text2,
+                              NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
         draw::TextStyle name{theme::fonts::uiStrong(), theme::metrics::kTextHeader, c.text0,
                              NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE};
         draw::TextStyle what{theme::fonts::ui(), theme::metrics::kTextUi, c.text1, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE};
@@ -137,19 +172,29 @@ class SearchListWidget : public rack::widget::OpaqueWidget {
                               NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE};
         for (const Row& r : rows) {
             float y = listTop + r.y - scroll;
-            if (y > listTop + listHeight || y + kRow < listTop)
+            if (y > listTop + listHeight || y + rowHeight < listTop)
                 continue;
             if (r.header) {
                 std::string upper = r.text;
-                for (char& ch : upper)
-                    ch = char(std::toupper(static_cast<unsigned char>(ch)));
+                draw::TextStyle head = opts.palette ? quiet : heading;
+                if (!opts.palette)
+                    for (char& ch : upper)
+                        ch = char(std::toupper(static_cast<unsigned char>(ch)));
                 draw::text(vg, head, kPad + 4, y + kGroup / 2 + 2, upper);
+                if (!r.right.empty()) {
+                    draw::TextStyle count{theme::fonts::ui(), 10, c.text2, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE};
+                    draw::text(vg, count, box.size.x - kPad - 4, y + kGroup / 2 + 2, r.right);
+                }
                 continue;
             }
             bool on = !shown.empty() && shown[size_t(selected)] == r.item;
-            Rect row(kPad / 2, y, box.size.x - kPad, kRow);
+            Rect row(kPad / 2, y, box.size.x - kPad, rowHeight);
             if (on)
-                draw::roundedRect(vg, row, 5, c.line0);
+                draw::roundedRect(vg, row, 5, opts.palette ? nvgTransRGBAf(c.accent, 0.25f) : c.line0);
+            if (opts.palette) {
+                drawPaletteRow(vg, items[size_t(r.item)], row, on);
+                continue;
+            }
             Rect icon(row.pos.x + 6, y + 7, 26, 26);
             draw::roundedRect(vg, icon, 5, c.bg2);
             badge.color = on ? c.accent : c.text1;
@@ -175,7 +220,7 @@ class SearchListWidget : public rack::widget::OpaqueWidget {
         nvgFillColor(vg, c.line0);
         nvgFill(vg);
         draw::TextStyle hint{theme::fonts::ui(), 10, c.text2, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
-        draw::text(vg, hint, kPad + 2, fy + kFooter / 2, "↑ ↓ choose   Enter add   Esc close");
+        draw::text(vg, hint, kPad + 2, fy + kFooter / 2, "↑ ↓ choose   Enter " + opts.pickVerb + "   Esc close");
         hint.align = NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE;
         draw::text(vg, hint, box.size.x - kPad - 2, fy + kFooter / 2, opts.footer);
 
@@ -199,8 +244,9 @@ class SearchListWidget : public rack::widget::OpaqueWidget {
     }
     void onHover(const HoverEvent& e) override {
         OpaqueWidget::onHover(e);
+        // Only a moving mouse picks, or a list that opens under it would fight the arrow keys.
         int at = itemAt(e.pos);
-        if (at >= 0)
+        if (at >= 0 && !e.mouseDelta.equals(Vec()))
             selected = at;
     }
     void onHoverScroll(const HoverScrollEvent& e) override {
@@ -214,23 +260,55 @@ class SearchListWidget : public rack::widget::OpaqueWidget {
         std::string text;
         int item;
         float y;
+        std::string right; // a heading's count
     };
+
+    /// One line: icon or colour, name, what it is, and its shortcut (or Enter, on the chosen row) at the right.
+    void drawPaletteRow(NVGcontext* vg, const SearchItem& it, Rect row, bool on) {
+        const theme::Palette& c = theme::colors();
+        float cy = row.getCenter().y;
+        Rect icon(row.pos.x + 8, cy - 8, 16, 16);
+        if (it.color)
+            draw::roundedRect(vg, icon.shrink(Vec(2, 2)), 3, *it.color);
+        else if (it.icon)
+            draw::linePaths(vg, it.icon, icon, on ? c.text0 : c.text1);
+        std::string right = it.right.empty() && on ? "Enter" : it.right;
+        float end = row.getRight() - 10;
+        if (!right.empty()) {
+            draw::TextStyle keys{theme::fonts::ui(), theme::metrics::kTextUi, on ? c.text0 : c.text2,
+                                 NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE};
+            draw::text(vg, keys, end, cy, right);
+            end -= draw::textWidth(vg, keys, right) + 12;
+        }
+        draw::TextStyle name{theme::fonts::uiStrong(), theme::metrics::kTextHeader, c.text0,
+                             NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
+        draw::TextStyle what{theme::fonts::ui(), theme::metrics::kTextUi, c.text1, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
+        float x = icon.getRight() + 10;
+        std::string title = draw::ellipsize(vg, name, it.name, std::max(0.f, end - x));
+        draw::text(vg, name, x, cy, title);
+        x += draw::textWidth(vg, name, title) + 10;
+        if (end - x > 30)
+            draw::text(vg, what, x, cy, draw::ellipsize(vg, what, it.description, end - x));
+    }
 
     void relayout() {
         chips.clear();
-        float x = kPad, y = kPad + kField + 6;
+        float x = kPad, y = kPad + fieldHeight + 6;
         for (const std::string& s : opts.scopes) {
-            float w = std::min(kWidth - 2 * kPad, 16 + 6.5f * float(s.size()));
-            if (x + w > kWidth - kPad && x > kPad) { // wrap onto the next line
+            float w = std::min(width - 2 * kPad, 16 + 6.5f * float(s.size()));
+            if (x + w > width - kPad && x > kPad) { // wrap onto the next line
                 x = kPad;
                 y += kChip + 4;
             }
             chips.push_back(Rect(x, y, w, kChip));
             x += w + 4;
         }
-        listTop = chips.empty() ? kPad + kField + 6 : chips.back().getBottom() + 6;
-        listHeight = std::max(kRow, std::min(kMaxList, contentHeight));
-        box.size = Vec(kWidth, listTop + listHeight + 4 + kFooter);
+        listTop = chips.empty() ? kPad + fieldHeight + 6 : chips.back().getBottom() + 6;
+        // In a small window the list gives way, never the field or the line at the bottom.
+        float room = APP->scene->box.size.y - 16 - listTop - 4 - kFooter;
+        float most = std::min(opts.palette ? kPaletteList : kMaxList, std::max(rowHeight, room));
+        listHeight = std::max(rowHeight, std::min(most, contentHeight));
+        box.size = Vec(width, listTop + listHeight + 4 + kFooter);
     }
 
     /// The position in `shown` of the item under `pos`, or -1.
@@ -239,7 +317,7 @@ class SearchListWidget : public rack::widget::OpaqueWidget {
             return -1;
         float y = pos.y - listTop + scroll;
         for (const Row& r : rows)
-            if (!r.header && y >= r.y && y < r.y + kRow)
+            if (!r.header && y >= r.y && y < r.y + rowHeight)
                 for (size_t k = 0; k < shown.size(); k++)
                     if (shown[k] == r.item)
                         return int(k);
@@ -253,6 +331,7 @@ class SearchListWidget : public rack::widget::OpaqueWidget {
     std::vector<int> shown; // item indices that match, in order
     std::vector<Rect> chips;
     int selected = 0;
+    float width = kWidth, rowHeight = kRow, fieldHeight = kField;
     float scroll = 0, contentHeight = 0, listTop = 0, listHeight = 0;
 };
 
@@ -321,9 +400,14 @@ void SearchField::onChange(const ChangeEvent& e) { list->filter(getText()); }
 
 void openSearchList(std::vector<SearchItem> items, SearchListOptions options) {
     auto* overlay = new rack::ui::MenuOverlay;
+    if (options.palette)
+        overlay->bgColor = nvgTransRGBAf(theme::colors().bg0, 0.5f);
     APP->scene->addChild(overlay);
     auto* list = new SearchListWidget(std::move(items), std::move(options));
     Vec pos = APP->scene->mousePos;
+    // The palette stays in one place, so the eye and the hands know where it opens: centred, near the top.
+    if (options.palette)
+        pos = Vec((APP->scene->box.size.x - list->box.size.x) / 2, APP->scene->box.size.y * 0.12f);
     Vec limit = APP->scene->box.size.minus(list->box.size).minus(Vec(8, 8));
     list->box.pos = Vec(std::clamp(pos.x, 8.f, std::max(8.f, limit.x)), std::clamp(pos.y, 8.f, std::max(8.f, limit.y)));
     overlay->addChild(list);

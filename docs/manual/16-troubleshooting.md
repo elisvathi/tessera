@@ -56,7 +56,7 @@ Choose **Auto**. Also check that your oscillator and envelope are polyphonic.
 ## A clip doesn't start when I click it
 
 While the transport plays, clips wait for the next **launch line** (by default the next bar), blinking yellow. Choose
-**None** in **Launch 1 bar ▾** to start clips at once.
+**None** in launch quantize (the clock above the track names) to start clips at once.
 
 ## I recorded but got nothing
 
@@ -106,30 +106,31 @@ Give each Roll its own **Instance name** (module menu). Output modules show the 
 
 | Looking for | Find it in |
 |---|---|
-| Swing | **Swing ▾** in the transport bar |
+| Anything by its name | **Ctrl+P**, or the magnifier in the top bar (see [Find](03-editor.md#find)) |
+| Swing | After the time signature in the top bar: **Off**, or a percentage |
 | Time signature | The **4 / 4** numbers in the transport bar: drag, scroll or double-click to type |
 | A time signature change later in the song | Right-click the song ruler → **Time signature from bar…**, then type it |
 | Tempo changes | Right-click the BPM field → **Draw tempo changes (tempo lane)** |
-| The key | The key chip in the notes header, or the song's key under the song pane's tools |
-| The timeline's grid | **Snap ▾** under the song pane's tools |
+| The key | The key chip in the notes header, or the song's key (♯) in the top bar |
+| The timeline's grid | The magnet in the top bar |
 | Count-in | The ▾ next to the record button |
 | Devices for one clip only | **CLIP** on the upright switch at the left of the device strip, or a clip's menu › **Devices** |
-| Ghost notes | **View ▾** in the notes header |
-| Flats instead of sharps | **View ▾ → Name notes with flats** |
+| Ghost notes | **View** (the eye) in the notes header |
+| Flats instead of sharps | **View → Name notes with flats** |
 | Colour scheme | **Roll ▾ → Colour scheme** |
-| Quantize | **Notes ▾ → Quantize…**, or **Q** |
+| Quantize | **Change notes** (the wand) → **Quantize…**, or **Q** |
 | Clip length | The clip chip at the left of the notes header |
-| Launch quantize | **Launch 1 bar ▾** above the track names |
+| Launch quantize | The clock above the track names (**1 bar**) |
 | A clip that plays the next one by itself | A clip's menu › **Next action**, or the inspector's **Clip** tab |
-| Holding every clip where it is | **Launch 1 bar ▾ → Next actions** off |
-| Back to the timeline after launching a clip | One track: the ↩ at the end of its row in the clips panel. All: the ↩ at the top of that column, or **↩ Timeline** on the Plays switch |
+| Holding every clip where it is | Launch quantize (the clock) → **Next actions** off |
+| Back to the timeline after launching a clip | One track: the ↩ at the end of its row in the clips panel. All: the ↩ at the top of that column, or the timeline half of the Plays switch, which shows ↩ |
 | Ripple, Stack, Automation follows clips | The ▾ next to Select and Draw in the song pane |
 | MPE input | The ▾ next to the record button |
 | Merge, Stack or Replace when recording on the timeline | The ▾ next to the record button: **Recording over timeline clips** |
 | Whether moved MIDI controls get a lane | The ▾ next to the record button: **MIDI controls with no lane** |
 | Recording a lane (the old lane arm) | Arm the track; the lane menu's **Recording ▸ Records from** picks the source |
-| Automating a rack knob | **Add automation lane → Automate a knob: touch it in the rack** |
-| A sustain, mod wheel or other CC lane | **Add automation lane → MIDI control** |
+| Automating a rack knob | The knob icon in the row under the track's lanes |
+| A sustain, mod wheel or other CC lane | The MIDI icon in the row under the track's lanes |
 | An LFO (or Steps, Random, Curve, Ramp) moving a rack knob | **Add automation lane → Modulator**, then **Mapped knobs ▸ Map a knob** in the lane's menu |
 | The clip tools (launch quantize, stop all, snap) while a lane is edited | In the song pane's corner, as always: the curve toolbox now sits on the lane itself |
 | Stamp a shape and Randomize on a lane | The curve toolbox's shapes: Wobble, Ramp, Swell, Steps, and Jitter for random |
@@ -143,11 +144,11 @@ Give each Roll its own **Instance name** (module menu). Output modules show the 
 | A curve, a modulation or a lane on a device setting | Click its tag: **Modulate, automate…** in its panel |
 | How far a lane or modulator moves a setting | The thin bar under its tag; hover the tag for the values |
 | A playhead's rarer settings (Notes, Invert, Length, Path…) | Right-click its chip on the Playheads card |
-| Devices in the small editor | **Devices** in the **Notes · Devices · Mixer** switch at the left of the lower pane's header, as in the full editor |
+| Devices in the small editor | The devices icon at the left of the lower pane's header, as in the full editor |
 | A playhead's segment moving as the song plays | Right-click the segment on the piano roll's ruler |
 | What a Curve moves, its CV out | **Moves ▾** in the curve pane's top row |
 | Every shortcut | Press **?** in the editor |
-| The mixer | The **Mixer** bar under the notes pane (only when the song has an audio track), or **F4** |
+| The mixer | The mixer icon at the left of the lower pane's header (once a track makes sound), or **F5** |
 | Where audio comes out | **MAIN L** and **MAIN R** on the Roll panel |
 | Launching clips from a MIDI controller | **Roll ▾ → Clip control**, or right-click the Roll panel → **Clip control** |
 | A clip's tempo, follow tempo, sound type | Right-click the audio clip, or the inspector's **Clip** tab |

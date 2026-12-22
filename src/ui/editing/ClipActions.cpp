@@ -142,6 +142,33 @@ void select(EditorContext& ctx, TrackId track, ClipId clip) {
     ctx.state().mixerOpen = false;
 }
 
+void pickSlot(EditorContext& ctx, TrackId track, int scene, bool reveal) {
+    TesseraModule* m = ctx.module();
+    if (!m || !m->song().findTrack(track))
+        return;
+    EditorState& state = ctx.state();
+    const Clip* clip = clipAt(m->song(), track, scene);
+    state.selectedTrack = track;
+    state.selectedTracks = {track};
+    if (clip)
+        state.selectedClip = clip->id;
+    state.inspector.show(clip ? InspectorTab::Clip : InspectorTab::Track);
+    // A slot's clip has no timeline length, so the timeline's selection goes (the piano roll would show its length).
+    state.clipSelection.clear();
+    state.songTarget = SongTarget::Slots;
+    state.slotCursor = {track, scene, state.selectedClip, reveal};
+}
+
+int pickedScene(EditorContext& ctx) {
+    const EditorState& state = ctx.state();
+    const SlotCursor& cursor = state.slotCursor;
+    if (cursor.track == state.selectedTrack && cursor.clip == state.selectedClip)
+        return cursor.scene;
+    const Track* t = ctx.module() ? ctx.module()->song().findTrack(state.selectedTrack) : nullptr;
+    int slot = t && state.selectedClip.valid() ? slotOf(*t, state.selectedClip) : -1;
+    return slot >= 0 ? slot : cursor.scene;
+}
+
 void editTogether(EditorContext& ctx, const std::vector<ClipId>& clips, TrackId track, ClipId open) {
     std::vector<ClipId> unique;
     for (ClipId id : clips)
@@ -511,21 +538,28 @@ void appendLengthItems(rack::ui::Menu* menu, EditorContext& ctx, ClipId clipId) 
     menu->addChild(halve);
 }
 
-std::string chipText(EditorContext& ctx, ClipId clip, bool shortText) {
+std::string chipText(EditorContext& ctx, ClipId clip) {
     TesseraModule* m = ctx.module();
     const Track* t = m ? m->song().findTrack(ctx.state().selectedTrack) : nullptr;
-    std::string text = t ? t->name : "No track";
-    if (shortText)
-        return text;
-    if (const Clip* cl = m ? m->song().findClip(clip) : nullptr) {
-        text += "  ·  " + (cl->name.empty() ? std::string("Clip") : cl->name);
-        text += "  ·  " + lengthLabel(m->song(), *cl);
-        if (cl->usesOwnChain())
-            text += "  ·  own devices";
-        if (const Device* d = t ? activePlayheads(*t, cl) : nullptr) {
-            size_t n = d->playheads.size();
-            text += "  ·  read by " + std::to_string(n) + (n == 1 ? " playhead" : " playheads");
-        }
+    const Clip* cl = m ? m->song().findClip(clip) : nullptr;
+    if (cl && !cl->name.empty())
+        return cl->name;
+    return t ? t->name : "No track";
+}
+
+std::string statusText(EditorContext& ctx, ClipId clip) {
+    TesseraModule* m = ctx.module();
+    const Track* t = m ? m->song().findTrack(ctx.state().selectedTrack) : nullptr;
+    const Clip* cl = m ? m->song().findClip(clip) : nullptr;
+    if (!t || !cl)
+        return "";
+    std::string text = cl->name.empty() || cl->name == t->name ? "" : t->name + "  ·  ";
+    text += lengthLabel(m->song(), *cl);
+    if (cl->usesOwnChain())
+        text += "  ·  own devices";
+    if (const Device* d = activePlayheads(*t, cl)) {
+        size_t n = d->playheads.size();
+        text += "  ·  read by " + std::to_string(n) + (n == 1 ? " playhead" : " playheads");
     }
     return text;
 }

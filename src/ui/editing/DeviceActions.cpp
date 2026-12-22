@@ -175,6 +175,29 @@ void setKnob(EditorContext& ctx, const ParamRef& ref, float value) {
         m->perform(setParam(m->song(), ref, value));
 }
 
+void addDeviceTo(EditorContext& ctx, ChainOwner owner, DeviceType type, int index) {
+    TesseraModule* m = moduleOf(ctx);
+    if (!m || !devicesOf(m->song(), owner))
+        return;
+    m->perform(addDevice(m->song(), owner, type, index, m->ids()));
+    ctx.state().mixerOpen = false;
+    setStripOpen(ctx, true);
+}
+
+void addModulatorTo(EditorContext& ctx, const ModulatorPlace& place, ModulatorType type) {
+    TesseraModule* m = moduleOf(ctx);
+    ModulatorId added;
+    CommandPtr command = m ? addModulator(m->song(), place, type, m->ids(), &added) : nullptr;
+    if (!command)
+        return;
+    m->perform(std::move(command));
+    ctx.state().mixerOpen = false;
+    setStripOpen(ctx, true);
+    ctx.state().openModulator = added.value;
+    if (type == ModulatorType::Curve)
+        showCurve(ctx, added);
+}
+
 void openDeviceBrowser(EditorContext& ctx, ChainOwner owner, int index) {
     TesseraModule* m = moduleOf(ctx);
     const std::vector<Device>* chain = m ? devicesOf(m->song(), owner) : nullptr;
@@ -183,11 +206,7 @@ void openDeviceBrowser(EditorContext& ctx, ChainOwner owner, int index) {
     const std::vector<Device>& devices = *chain;
     EditorContext* c = &ctx;
     std::function<void(DeviceType, int)> pick = [c, owner, index](DeviceType type, int) {
-        if (TesseraModule* mod = c->module()) {
-            CommandPtr command = addDevice(mod->song(), owner, type, index, mod->ids());
-            mod->perform(std::move(command));
-            setStripOpen(*c, true);
-        }
+        addDeviceTo(*c, owner, type, index);
     };
     SearchListOptions options;
     options.placeholder = "Search devices: arp, delay, key…";

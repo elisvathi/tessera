@@ -76,6 +76,19 @@ void NoteGrid::showVerticalRange(double y0, double y1) {
 
 double NoteGrid::playhead() { return owner.source.playhead(); }
 
+void NoteGrid::glide(const std::function<void()>& move) {
+    PitchAxis::State from = owner.pitch.state();
+    TimelineView::glide(move);
+    PitchAxis::State to = owner.pitch.state();
+    owner.pitch.restore(from);
+    owner.pitch.glideTo(to, kGlideSeconds);
+}
+
+void NoteGrid::stopGlide() {
+    TimelineView::stopGlide();
+    owner.pitch.stop();
+}
+
 void NoteGrid::zoomToFit() {
     const Clip* clip = owner.clip();
     double start = 0, end = double(ticksPerBar(owner.timeSig()));

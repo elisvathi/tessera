@@ -14,8 +14,8 @@ class ToolButton;
 /// and view toggles. Buttons show their shortcut in the tooltip.
 class TransportBar : public rack::widget::Widget {
   public:
-    /// `onClose` closes the editor.
-    TransportBar(EditorContext& ctx, std::function<void()> onClose);
+    /// `onClose` closes the editor; `onFind` opens Find.
+    TransportBar(EditorContext& ctx, std::function<void()> onClose, std::function<void()> onFind);
 
     void step() override;
     void draw(const DrawArgs& args) override;

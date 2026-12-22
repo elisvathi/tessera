@@ -401,45 +401,74 @@ void addSelectItems(rack::ui::Menu* menu, PianoRollView& view) {
     menu->addChild(menus::item("Notes with operators", "", now(ops)));
 }
 
+/// One transform of the menu: with settings (`make`), or done at once (`direct`).
+struct Entry {
+    const char* group;
+    std::string name;
+    std::function<Transform()> make;
+    std::function<NoteList(const NoteList&, const IdSet&)> direct;
+};
+
+/// Every transform, in the menu's order. The menu and Find both read it.
+std::vector<Entry> entries(PianoRollView& view) {
+    PianoRollView* v = &view;
+    return {
+        {"Timing", "Quantize", quantize, nullptr},
+        {"Timing", "Humanize", humanize, nullptr},
+        {"Timing", "Legato", legato, nullptr},
+        {"Timing", "Strum", strum, nullptr},
+        {"Timing", "Flam", flam, nullptr},
+        {"Timing", "Chop", chop, nullptr},
+        {"Timing", "Glue", nullptr, tf::glue},
+        {"Pitch", "Transpose", transpose, nullptr},
+        {"Pitch", "Arpeggiate", arpeggiate, nullptr},
+        {"Pitch", "Connect", connect, nullptr},
+        {"Pitch", "Invert", [v] { return invert(contextOf(*v)); }, nullptr},
+        {"Pitch", "Reverse", nullptr, tf::reverse},
+        {"Pitch", "Retrograde", nullptr, tf::retrograde},
+        {"Values", "Scale velocity", scaleVelocity, nullptr},
+        {"Values", "Shape velocity", shaper, nullptr},
+        {"Values", "Scale length", scaleLength, nullptr},
+        {"Values", "Randomize", randomize, nullptr},
+    };
+}
+
+std::string labelOf(const Entry& e) { return e.make ? e.name + "…" : e.name; }
+
+std::function<void()> runOf(PianoRollView& view, const Entry& e) {
+    PianoRollView* v = &view;
+    if (e.make)
+        return [v, make = e.make] { openPanel(*v, make()); };
+    return [v, name = e.name, direct = e.direct] { applyNow(*v, name, direct); };
+}
+
 } // namespace
+
+std::vector<Command> commands(PianoRollView& view) {
+    std::vector<Command> out;
+    if (view.clip() && !view.committedNotes().empty())
+        for (const Entry& e : entries(view))
+            out.push_back({labelOf(e), runOf(view, e)});
+    return out;
+}
 
 void addItems(rack::ui::Menu* menu, PianoRollView& view) {
     PianoRollView* v = &view;
     bool any = !view.committedNotes().empty();
-    auto panel = [&](const std::string& label, std::function<Transform()> make) {
-        auto* item = menus::item(label + "…", "", [v, make] { openPanel(*v, make()); });
-        item->disabled = !any;
-        menu->addChild(item);
-    };
-    auto direct = [&](const std::string& label, std::function<NoteList(const NoteList&, const IdSet&)> f) {
-        auto* item = menus::item(label, "", [v, label, f] { applyNow(*v, label, f); });
-        item->disabled = !any;
-        menu->addChild(item);
-    };
     menu->addChild(menus::label(view.selectedIds().empty() ? "Transform the whole clip"
                                                            : "Transform " + countNotes(view.selectedIds().size())));
-    menu->addChild(menus::label("Timing"));
-    panel("Quantize", quantize);
-    panel("Humanize", humanize);
-    panel("Legato", legato);
-    panel("Strum", strum);
-    panel("Flam", flam);
-    panel("Chop", chop);
-    direct("Glue", tf::glue);
-    menu->addChild(menus::separator());
-    menu->addChild(menus::label("Pitch"));
-    panel("Transpose", transpose);
-    panel("Arpeggiate", arpeggiate);
-    panel("Connect", connect);
-    panel("Invert", [v] { return invert(contextOf(*v)); });
-    direct("Reverse", tf::reverse);
-    direct("Retrograde", tf::retrograde);
-    menu->addChild(menus::separator());
-    menu->addChild(menus::label("Values"));
-    panel("Scale velocity", scaleVelocity);
-    panel("Shape velocity", shaper);
-    panel("Scale length", scaleLength);
-    panel("Randomize", randomize);
+    std::string group;
+    for (const Entry& e : entries(view)) {
+        if (group != e.group) {
+            if (!group.empty())
+                menu->addChild(menus::separator());
+            group = e.group;
+            menu->addChild(menus::label(group));
+        }
+        auto* item = menus::item(labelOf(e), "", runOf(view, e));
+        item->disabled = !any;
+        menu->addChild(item);
+    }
     menu->addChild(menus::separator());
     auto* euclid = menus::item("Euclidean fill…", "", [v] { openPanel(*v, euclidean(*v, contextOf(*v))); });
     euclid->disabled = !view.clip();

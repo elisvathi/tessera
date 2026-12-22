@@ -19,7 +19,7 @@ constexpr float kToolSize = 22;
 constexpr float kCharWidth = 6.6f; // of the header's font, near enough to size a chip
 constexpr float kChipPadding = 16;
 constexpr float kCaretWidth = 18; // room for a chip's chevron
-constexpr float kSnapWide = 108;
+constexpr float kSnapWide = 104;
 constexpr float kSnapShort = 74;
 constexpr float kClipMenuWidth = 104;
 constexpr float kClipMenuShort = 56;
@@ -141,7 +141,7 @@ AudioHeader::AudioHeader(EditorContext& context, rack::widget::Widget* parentWid
     parent->addChild(clipMenu);
 
     ToolButton::Options snap;
-    snap.caret = true;
+    snap.paths = icons::kSnap;
     snap.tooltip = "Snap: the grid that splits, part edges and warp markers stick to. Alt bypasses it while dragging";
     snap.action = [c] { openSnapMenu(c); };
     snapButton = new ToolButton(snap);
@@ -193,7 +193,7 @@ float AudioHeader::layout(float left, float right, float y, float height) {
     float x = right;
     snapButton->visible = snapWidth > 0;
     if (snapWidth > 0) {
-        snapButton->setText(snapWidth == kSnapWide ? "Snap " + grid : grid);
+        snapButton->setText(grid);
         x -= snapWidth;
         snapButton->box = rack::math::Rect(x, y, snapWidth, height);
         x -= 8;

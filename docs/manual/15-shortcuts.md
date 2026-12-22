@@ -3,14 +3,15 @@
 Press **?** (Shift+/) in the editor to see this list on screen. On a Mac, use **Cmd** for **Ctrl** and **Option**
 for **Alt**.
 
-Keys act on the pane under the mouse. Keys marked *song pane* or *notes pane* only work there.
+Keys act on the pane under the mouse, or the one **Tab** or a view key moved them to. Keys marked *song pane*, *notes
+pane* or *clips panel* only work there.
 
 ## Transport
 
 | Key | What it does |
 |---|---|
 | Space | Play / stop |
-| Enter | Stop; press it again while stopped to go back to the start (as the **■** button does) |
+| Enter (not in the clips panel) or Num Enter | Stop; press it again while stopped to go back to the start (as the **■** button does) |
 | Shift+Space | Play from the mouse (or the selection's start) |
 | R | Record |
 | Ctrl+Shift+R | Capture what you just played as a clip |
@@ -18,6 +19,33 @@ Keys act on the pane under the mouse. Keys marked *song pane* or *notes pane* on
 | Ctrl+L | Set the loop to the selection (clips, notes, steps or a range) |
 | Ctrl+F | Follow the playhead |
 | F1 (hold) | Fill |
+
+## Views
+
+Press a view's key again to go back to where you were.
+
+| Key | What it does |
+|---|---|
+| F2 | Clips, wide beside the timeline |
+| F6 | Timeline |
+| F3 | Notes |
+| F4 | Devices: above the notes, or in their place in a short pane |
+| F5 | Mixer, once a track makes sound |
+| A | Clip automation, or the note values |
+| I | Inspector |
+| Tab | Next pane |
+| Shift+Tab | Full size, or restore the panes |
+| Ctrl+P | Find a clip, track, command, device or automation |
+
+## Clips
+
+In the *clips panel*:
+
+| Key | What it does |
+|---|---|
+| Arrows | Move from clip to clip |
+| Enter | Launch the selected clip; on an empty slot, stop the track |
+| Delete / Ctrl+D | Delete / duplicate the clip |
 
 ## Tools
 
@@ -94,14 +122,6 @@ Keys act on the pane under the mouse. Keys marked *song pane* or *notes pane* on
 | Ctrl+3 | Triplet grid |
 | Ctrl+4 | Snap on / off |
 | Ctrl+Shift+F | Fold to the key's rows (*notes pane*) |
-| I | Inspector |
-| Tab | Switch pane (song, lower pane) |
-| Shift+Tab | Maximize the pane, or restore the panes |
-| F2 | Widen / narrow the clips beside the timeline |
-| F3 | Show the notes in the lower pane |
-| A | Switch the lower lane between note values and clip automation |
-| F4 | Devices: above the notes, or in their place in a short pane |
-| F5 | Show the mixer in the lower pane |
 | Ctrl+B | Bounce the selected track to a new track |
 | Ctrl+Alt+E | Export audio |
 | G | Drum lanes / keys (*notes pane*) |

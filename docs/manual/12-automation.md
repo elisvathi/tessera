@@ -25,17 +25,22 @@ tempo changes, see [Tempo changes](06-timeline.md#tempo-changes)).
 1. Click the arrow (▸) after the track's number, or choose **Show lanes, parts and sends** in the track menu. The
    track's own lanes come first. A lane that moves a part's level or pan sits under that part, and a send's lane
    under that send.
-2. Click **+ Add automation lane** under the track (or **Add automation lane** in the track menu) and choose:
-   - **Empty lane (draw it)**: takes the first free AUTO channel.
-   - **Modulator**: **LFO**, **Steps**, **Random**, **Curve** or **Ramp**: a lane that moves by itself, in time with
-     the song. See [A lane moved by a modulator](#a-lane-moved-by-a-modulator).
-   - **Automate a knob: touch it in the rack**: see [Turning knobs without cables](#turning-knobs-without-cables).
-   - **MIDI control**: **Pitch bend**, **Pressure**, **Mod wheel**, **Sustain** and other common controls by name,
-     or any CC by typing its number. The lane is named, records that control when the track records, and plays
-     where it belongs: pitch bend on **V/OCT**, pressure on **PRESS**, a CC on the next free AUTO channel. If the
-     lane is already there, it is shown instead.
-   - **Volume (the fader)** and **Pan**, on audio tracks: the lane moves the track's own fader or pan. See
-     [The mixer](18-mixer.md#automating-the-fader-and-pan).
+2. Click an icon in the row under the track:
+   - **Volume** and **Pan** (small knobs, on tracks with sound): the lane moves the track's own fader or pan.
+   - **The knob**: touch a knob in the rack, and the lane turns it.
+   - **The MIDI plug**: a lane for a MIDI control.
+   - **The jack**: an empty lane on the first free AUTO output.
+   - **⋯**, or a right-click on the row: everything, also in the track menu as **Add automation lane**:
+     - **Empty lane (draw it)**: takes the first free AUTO channel.
+     - **Modulator**: **LFO**, **Steps**, **Random**, **Curve** or **Ramp**: a lane that moves by itself, in time with
+       the song. See [A lane moved by a modulator](#a-lane-moved-by-a-modulator).
+     - **Automate a knob: touch it in the rack**: see [Turning knobs without cables](#turning-knobs-without-cables).
+     - **MIDI control**: **Pitch bend**, **Pressure**, **Mod wheel**, **Sustain** and other common controls by name,
+       or any CC by typing its number. The lane is named, records that control when the track records, and plays
+       where it belongs: pitch bend on **V/OCT**, pressure on **PRESS**, a CC on the next free AUTO channel. If the
+       lane is already there, it is shown instead.
+     - **Volume (the fader)** and **Pan**, on audio tracks: the lane moves the track's own fader or pan. See
+       [The mixer](18-mixer.md#automating-the-fader-and-pan).
 
 ![Adding a lane for a MIDI control](images/add-lane-menu.png)
 
@@ -179,7 +184,7 @@ then the lane's own:
 
 ## Turning knobs without cables
 
-A track lane can turn up to four knobs anywhere in the rack. The quickest way: **Add automation lane → Automate a
+A track lane can turn up to four knobs anywhere in the rack. The quickest way: the knob icon under the track, or **Add automation lane → Automate a
 knob: touch it in the rack**. It makes a lane, and the knob you touch is mapped to it, names it, and is what it
 records. To map a knob to a lane you already have:
 
@@ -202,7 +207,7 @@ A lane can move by itself, in time with the song, instead of following points yo
 For example: a slow LFO on a filter's cutoff, or three lanes with LFOs of different lengths, each turning one
 oscillator's knob.
 
-1. Click **+ Add automation lane** under the track, choose **Modulator**, then **LFO**, **Steps**, **Random**,
+1. Right-click the row of icons under the track, choose **Modulator**, then **LFO**, **Steps**, **Random**,
    **Curve** or **Ramp**.
 2. The new lane is named after the modulator ("LFO") and takes the first free AUTO channel, so it plays on that jack
    of Track Out, Drum Out and Auto Out. The modulator's settings open in the device strip. A Curve also opens its

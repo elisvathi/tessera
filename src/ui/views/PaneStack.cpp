@@ -5,6 +5,7 @@
 #include "../editing/DeviceActions.hpp"
 #include "../interaction/Shortcuts.hpp"
 #include "../widgets/Draw.hpp"
+#include "../widgets/Icons.hpp"
 #include "../widgets/Splitter.hpp"
 #include "../widgets/ToolButton.hpp"
 #include "EditorPane.hpp"
@@ -27,23 +28,27 @@ class FoldedBar : public rack::widget::OpaqueWidget {
                 then(*c);
             };
         };
-        notes = button("Notes", withShortcut("Bring the lower pane back with the notes", Action::ShowNotes),
+        notes = button(icons::kNotes, withShortcut("Bring the lower pane back with the notes", Action::ShowNotes),
                        show(Pane::Detail, [](EditorContext& e) {
                            e.state().mixerOpen = false;
                            if (e.devicesFillPane && e.module())
                                deviceActions::setStripOpen(e, false);
                        }));
-        devices = button("Devices", withShortcut("Bring the lower pane back with the devices", Action::ToggleDevices),
-                         show(Pane::Detail, [](EditorContext& e) {
-                             e.state().mixerOpen = false;
-                             deviceActions::setStripOpen(e, true);
-                         }));
-        mixer = button("Mixer", withShortcut("Bring the lower pane back with the mixer", Action::ToggleMixer),
+        devices =
+            button(icons::kDevices, withShortcut("Bring the lower pane back with the devices", Action::ToggleDevices),
+                   show(Pane::Detail, [](EditorContext& e) {
+                       e.state().mixerOpen = false;
+                       deviceActions::setStripOpen(e, true);
+                   }));
+        mixer = button(icons::kMixer, withShortcut("Bring the lower pane back with the mixer", Action::ToggleMixer),
                        show(Pane::Detail, [](EditorContext& e) { e.state().mixerOpen = true; }));
-        clips = button("Clips", withShortcut("Bring the song pane back with the clips across it", Action::WidenClips),
-                       show(Pane::Top, [](EditorContext& e) { e.state().clipsWide = true; }));
-        timeline = button("Timeline", "Bring the song pane back with the timeline beside the clips",
-                          show(Pane::Top, [](EditorContext& e) { e.state().clipsWide = false; }));
+        clips =
+            button(icons::kClips, withShortcut("Bring the song pane back with the clips across it", Action::WidenClips),
+                   show(Pane::Top, [](EditorContext& e) { e.state().clipsWide = true; }));
+        timeline =
+            button(icons::kTimeline,
+                   withShortcut("Bring the song pane back with the timeline beside the clips", Action::ShowTimeline),
+                   show(Pane::Top, [](EditorContext& e) { e.state().clipsWide = false; }));
         ToolButton::Options r;
         r.icon = Icon::Restore;
         r.tooltip = withShortcut("Restore both panes", Action::MaximizePane);
@@ -57,7 +62,7 @@ class FoldedBar : public rack::widget::OpaqueWidget {
         const Track* t = m ? m->song().findTrack(ctx.state().selectedTrack) : nullptr;
         bool audio = t && t->type == TrackType::Audio;
         bool lower = folded == Pane::Detail;
-        notes->setText(audio ? "Audio" : "Notes");
+        notes->setPaths(audio ? icons::kAudio : icons::kNotes);
         notes->visible = lower;
         devices->visible = lower && !audio;
         mixer->visible = lower && m && m->makesSound();
@@ -67,9 +72,9 @@ class FoldedBar : public rack::widget::OpaqueWidget {
         for (ToolButton* b : {notes, devices, mixer, clips, timeline}) {
             if (!b->visible)
                 continue;
-            float w = draw::textWidth(APP->window->vg, label, b->getText()) + 16;
-            b->box = rack::math::Rect(x, 3, w, h);
-            x += w + 2;
+            constexpr float kWidth = 34;
+            b->box = rack::math::Rect(x, 3, kWidth, h);
+            x += kWidth + 2;
         }
         restore->box = rack::math::Rect(box.size.x - h - 4, 3, h, h);
         OpaqueWidget::step();
@@ -102,13 +107,11 @@ class FoldedBar : public rack::widget::OpaqueWidget {
   private:
     EditorContext& ctx;
     ToolButton *notes, *devices, *mixer, *clips, *timeline, *restore;
-    draw::TextStyle label{theme::fonts::uiStrong(), theme::metrics::kTextUi, theme::colors().text0,
-                          NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
 
-    /// A text button of the bar.
-    ToolButton* button(const char* text, std::string tooltip, std::function<void()> action) {
+    /// An icon button of the bar.
+    ToolButton* button(const char* paths, std::string tooltip, std::function<void()> action) {
         ToolButton::Options o;
-        o.text = text;
+        o.paths = paths;
         o.tooltip = std::move(tooltip);
         o.action = std::move(action);
         o.filled = true;
