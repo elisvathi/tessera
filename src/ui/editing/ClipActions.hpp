@@ -42,6 +42,14 @@ void appendColorMenu(rack::ui::Menu* menu, EditorContext& ctx, std::vector<ClipI
 /// "Devices ▸": whether the note clips play through their track's devices or their own (docs/DECISIONS.md §157), and
 /// throwing their own away; for one clip, making its own the track's too.
 void appendDevicesMenu(rack::ui::Menu* menu, EditorContext& ctx, std::vector<ClipId> clips);
+/// What the Devices submenu holds: the track's devices or the clips' own.
+void appendDevicesItems(rack::ui::Menu* menu, EditorContext& ctx, std::vector<ClipId> clips);
+/// When a launched clip starts: the song's setting, or its own.
+void appendClipQuantizeItems(rack::ui::Menu* menu, EditorContext& ctx, ClipId clip);
+/// What a launcher clip can move, ticked where it has a curve; picking one opens the clip on it, ready to draw.
+void appendAutomationItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId track, ClipId clip);
+/// Loops the clip, or lets it play once.
+void setLoop(EditorContext& ctx, ClipId clip, bool on);
 /// Opens a name field for the clip under the mouse; Enter or closing it renames the clip (one undo step).
 void startRename(EditorContext& ctx, ClipId clip);
 

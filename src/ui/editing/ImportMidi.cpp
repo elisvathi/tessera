@@ -4,6 +4,7 @@
 #include "../../model/LauncherCommands.hpp"
 #include "../../model/MidiImport.hpp"
 #include "../../module/TesseraModule.hpp"
+#include "../widgets/Menus.hpp"
 #include "ClipActions.hpp"
 
 #include <osdialog.h>
@@ -49,14 +50,14 @@ void chooseClip(EditorContext& ctx, const std::string& path, std::function<void(
         return;
     }
     auto notes = [](size_t n) { return std::to_string(n) + (n == 1 ? " note" : " notes"); };
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel("Import from " + file));
-    menu->addChild(rack::createMenuItem("All parts, as one clip", notes(midiImport::noteCount(*in)), [make] { make(-1); }));
-    menu->addChild(new rack::ui::MenuSeparator);
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label("Import from " + file));
+    menu->addChild(menus::item("All parts, as one clip", notes(midiImport::noteCount(*in)), [make] { make(-1); }));
+    menu->addChild(menus::separator());
     for (size_t i = 0; i < in->parts.size(); i++) {
         int part = int(i);
         std::string name = in->parts[i].name + (in->parts[i].drum ? "  (drums)" : "");
-        menu->addChild(rack::createMenuItem(name, notes(in->parts[i].notes.size()), [make, part] { make(part); }));
+        menu->addChild(menus::item(name, notes(in->parts[i].notes.size()), [make, part] { make(part); }));
     }
 }
 

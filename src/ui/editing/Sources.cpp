@@ -7,7 +7,10 @@
 #include "../ModuleUndo.hpp"
 #include "../Theme.hpp"
 #include "../views/AudioClipDraw.hpp"
+#include "../widgets/Draw.hpp"
+#include "../widgets/Icons.hpp"
 #include "../widgets/MenuTextField.hpp"
+#include "../widgets/Menus.hpp"
 #include "AudioActions.hpp"
 #include "TrackActions.hpp"
 
@@ -126,12 +129,6 @@ struct LevelSlider : rack::ui::Slider {
         next.db = faderDbOfPos(level.pos);
         level.target.commit(next, "Source level " + audioDraw::dbText(next.db));
     }
-    void step() override {
-        // As wide as the menu it sits in, like the items around it.
-        if (parent)
-            box.size.x = std::max(box.size.x, parent->box.size.x);
-        Slider::step();
-    }
     void onDragEnd(const DragEndEvent& e) override {
         Slider::onDragEnd(e);
         commit();
@@ -143,50 +140,39 @@ struct LevelSlider : rack::ui::Slider {
 };
 
 /// A source's Use, its name and a small live meter; a click toggles Use and keeps the list open.
-struct UseItem : rack::ui::MenuItem {
-    Target target;
-    std::string name;
-
-    void step() override {
-        SourceLevel l = target.level();
-        text = name;
+rack::ui::MenuItem* useItem(Target target, const std::string& name) {
+    menus::Row row;
+    row.text = name;
+    row.keepOpen = true;
+    row.rightNow = [target] {
         // An effect loop's amount is its Mix, shown on its own slider.
         OutputModuleBase* o = moduleById(target.module);
         if (o && o->isLoop())
-            rightText = CHECKMARK(l.use);
-        else
-            rightText = (l.use ? audioDraw::dbText(l.db) : std::string("off")) + "  " + CHECKMARK(l.use);
-        MenuItem::step();
-        box.size.x = std::max(box.size.x, 240.f);
-    }
-    void draw(const DrawArgs& args) override {
-        MenuItem::draw(args);
-        OutputModuleBase* o = moduleById(target.module);
-        if (!o)
-            return;
-        // What it brings in now, -60..+6 dB, left of the level text.
-        float db = gainToDb(o->inputLevel() / kFullScaleVolts);
-        float fill = rack::math::clamp((db + 60) / 66, 0.f, 1.f);
-        rack::math::Rect r(box.size.x - 120, box.size.y / 2 - 2, 40, 4);
-        nvgBeginPath(args.vg);
-        nvgRect(args.vg, r.pos.x, r.pos.y, r.size.x, r.size.y);
-        const theme::Palette& c = theme::colors();
-        nvgFillColor(args.vg, theme::recessed(c, c.bg0, 0.5f));
-        nvgFill(args.vg);
-        if (fill > 0) {
-            nvgBeginPath(args.vg);
-            nvgRect(args.vg, r.pos.x, r.pos.y, r.size.x * fill, r.size.y);
-            nvgFillColor(args.vg, db > 0 ? c.record : c.play);
-            nvgFill(args.vg);
-        }
-    }
-    void onAction(const ActionEvent& e) override {
+            return std::string();
+        SourceLevel l = target.level();
+        return l.use ? audioDraw::dbText(l.db) : std::string("off");
+    };
+    row.checked = [target] { return target.level().use; };
+    row.action = [target] {
         SourceLevel next = target.level();
         next.use = !next.use;
         target.commit(next, next.use ? "Use source" : "Don't use source");
-        e.consume(this);
-    }
-};
+    };
+    row.meter = [target](NVGcontext* vg, rack::math::Rect r) {
+        OutputModuleBase* o = moduleById(target.module);
+        if (!o)
+            return;
+        // What it brings in now, -60..+6 dB.
+        const theme::Palette& c = theme::colors();
+        float db = gainToDb(o->inputLevel() / kFullScaleVolts);
+        float fill = rack::math::clamp((db + 60) / 66, 0.f, 1.f);
+        draw::roundedRect(vg, r, 2, c.line2);
+        if (fill > 0)
+            draw::roundedRect(vg, rack::math::Rect(r.pos, rack::math::Vec(r.size.x * fill, r.size.y)), 2,
+                              db > 0 ? c.record : c.play);
+    };
+    return menus::row(std::move(row));
+}
 
 /// A loop's Mix change as one Rack undo step: it lives in the module's patch data.
 struct MixAction : rack::history::ModuleAction {
@@ -243,11 +229,6 @@ struct MixSlider : rack::ui::Slider {
         mix.value = mixOf(module);
         quantity = &mix;
         box.size.x = 220;
-    }
-    void step() override {
-        if (parent)
-            box.size.x = std::max(box.size.x, parent->box.size.x);
-        Slider::step();
     }
     void onDragEnd(const DragEndEvent& e) override {
         Slider::onDragEnd(e);
@@ -306,18 +287,15 @@ void openList(EditorContext& ctx, TrackId track) {
     bool master = track == song.master.id;
     if (!t && !master)
         return;
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel((t ? t->name : std::string("Master")) + " · sources"));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label((t ? t->name : std::string("Master")) + " · sources"));
     for (const Row& row : rowsOf(*m, track)) {
-        menu->addChild(new rack::ui::MenuSeparator);
+        menu->addChild(menus::separator());
         Target target{row.module ? row.module->id : -1, m->id, track};
         if (row.countedOnce) {
-            menu->addChild(rack::createMenuLabel(row.name + ": same cable as another source · counted once"));
+            menu->addChild(menus::label(row.name + ": same cable as another source · counted once"));
         } else {
-            auto* use = new UseItem;
-            use->target = target;
-            use->name = row.name;
-            menu->addChild(use);
+            menu->addChild(useItem(target, row.name));
             if (row.module && row.module->isLoop())
                 menu->addChild(new MixSlider(row.module->id));
             else
@@ -325,29 +303,25 @@ void openList(EditorContext& ctx, TrackId track) {
         }
         if (row.module) {
             int64_t id = row.module->id;
-            menu->addChild(rack::createMenuItem("Show " + row.name + " in the rack", "", [id] {
-                audioActions::showInRack(moduleById(id));
-            }));
+            menu->addChild(menus::item(icons::kView, "Show " + row.name + " in the rack", "",
+                                       [id] { audioActions::showInRack(moduleById(id)); }));
         }
     }
-    menu->addChild(new rack::ui::MenuSeparator);
+    menu->addChild(menus::separator());
     bool drum = t && t->type == TrackType::Drum;
     EditorContext* c = &ctx;
-    menu->addChild(rack::createMenuItem(drum ? "Add another Drum Out" : "Add another Track Out", "",
-                                        [c, m, track] { c->toast(audioActions::addOutputFor(m, track)); }));
+    menu->addChild(menus::item(drum ? "Add another Drum Out" : "Add another Track Out", "",
+                               [c, m, track] { c->toast(audioActions::addOutputFor(m, track)); }));
 }
 
 void appendModuleItems(rack::ui::Menu* menu, OutputModuleBase* module) {
     if (!module || !module->source())
         return;
     Target target{module->id, module->source()->id, module->boundTrack()};
-    menu->addChild(new rack::ui::MenuSeparator);
+    menu->addChild(menus::separator());
     bool loop = module->isLoop();
-    menu->addChild(rack::createMenuLabel(loop ? "As an effect loop of its track" : "As a source of its track"));
-    auto* use = new UseItem;
-    use->target = target;
-    use->name = loop ? "On" : "Use";
-    menu->addChild(use);
+    menu->addChild(menus::label(loop ? "As an effect loop of its track" : "As a source of its track"));
+    menu->addChild(useItem(target, loop ? "On" : "Use"));
     if (loop)
         menu->addChild(new MixSlider(module->id));
     else
@@ -462,7 +436,7 @@ void renameInput(OutputModuleBase* module, const std::string& name) {
 void appendInputNameItem(rack::ui::Menu* menu, OutputModuleBase* module) {
     if (!module || module->isLoop())
         return;
-    menu->addChild(rack::createMenuLabel("Input name (empty: what is patched into IN)"));
+    menu->addChild(menus::hint("Input name (empty: what is patched into IN)"));
     int64_t id = module->id;
     menu->addChild(new MenuTextField(module->inputName(), [id](const std::string& text) {
         if (OutputModuleBase* o = moduleById(id); o && text != o->inputName())

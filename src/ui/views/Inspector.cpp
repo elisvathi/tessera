@@ -1,30 +1,31 @@
 #include "Inspector.hpp"
 
-#include "../../model/NoteCurves.hpp"
-#include "../../model/Sends.hpp"
-#include "../../model/Ties.hpp"
-#include "../editing/SendActions.hpp"
-
-#include "../editing/AudioActions.hpp"
-#include "AudioClipDraw.hpp"
-
 #include "../../model/Arrangement.hpp"
 #include "../../model/DeviceCommands.hpp"
 #include "../../model/DeviceLookup.hpp"
 #include "../../model/DeviceTypes.hpp"
+#include "../../model/NoteCurves.hpp"
+#include "../../model/Sends.hpp"
+#include "../../model/Ties.hpp"
 #include "../../model/TrackColors.hpp"
 #include "../../module/Registry.hpp"
 #include "../../module/TesseraModule.hpp"
 #include "../Theme.hpp"
+#include "../editing/AudioActions.hpp"
 #include "../editing/ClipActions.hpp"
+#include "../editing/ClipAutomationActions.hpp"
 #include "../editing/DeviceActions.hpp"
 #include "../editing/KeyActions.hpp"
 #include "../editing/NextActionMenu.hpp"
 #include "../editing/NoteTarget.hpp"
+#include "../editing/SendActions.hpp"
 #include "../editing/TrackActions.hpp"
 #include "../interaction/ClickOrDrag.hpp"
 #include "../widgets/Draw.hpp"
+#include "../widgets/Icons.hpp"
 #include "../widgets/MenuTextField.hpp"
+#include "../widgets/Menus.hpp"
+#include "AudioClipDraw.hpp"
 #include "PianoRoll.hpp"
 #include "TimelineDraw.hpp"
 
@@ -38,17 +39,16 @@ using fields::Field;
 using fields::Operator;
 using rack::math::Rect;
 using rack::math::Vec;
+using namespace theme::metrics;
 
 namespace {
 
 constexpr float kPad = 12;
-constexpr float kRowHeight = 20;
-constexpr float kFieldHeight = 22;
-constexpr float kSlider = 18; // a field's bar height
-constexpr float kChipHeight = 20;
-constexpr float kSectionGap = 14;
+constexpr float kGap = 6; // under a section's last row
 constexpr float kPassHeight = 18;
 constexpr float kChartHeight = 46;
+constexpr float kSwitchW = 28, kSwitchH = 16;
+constexpr float kBarSnapPx = 5;
 constexpr double kSpreadPx = 80; // dragging Spread this far doubles (or halves) the distance from the mean
 constexpr double kChaosPx = 200; // dragging Chaos this far scatters by the field's whole range
 
@@ -62,26 +62,21 @@ std::string bars(Tick ticks, TimeSig ts) {
     return buf;
 }
 
-// Occurrence choices as buttons, in the model's order; Always is "off".
+// When a note plays, in the model's order; Always is "no condition".
 const char* const kOccurrences[] = {"Always",       "First pass", "Not first", "After played",
                                     "After silent", "Fill",       "Not fill"};
 
-const Field kNoteFields[] = {Field::Start,    Field::Length,  Field::Pitch, Field::Channel,
-                             Field::Velocity, Field::Release, Field::Micro};
-// Drum hits also take a pitch, timbre and pressure each (the Drum Out's PITCH, TIMBRE and PRESS jacks).
-const Field kHitFields[] = {Field::Start, Field::Length, Field::Pitch,    Field::Channel, Field::Velocity,
-                            Field::Bend,  Field::Timbre, Field::Pressure, Field::Release, Field::Micro};
-
-std::vector<Field> operatorFields(Operator op) {
-    switch (op) {
-    case Operator::Chance:
-        return {Field::Chance};
-    case Operator::Repeats:
-        return {Field::Repeats, Field::RepeatCurve, Field::RepeatVelocityEnd, Field::RepeatGate};
-    default:
-        return {};
-    }
+/// "Centre", "30% left".
+std::string panText(float pan) {
+    if (std::fabs(pan) < 0.005f)
+        return "Centre";
+    char text[24];
+    snprintf(text, sizeof text, "%.0f%% %s", double(std::fabs(pan) * 100), pan < 0 ? "left" : "right");
+    return text;
 }
+
+/// The level at a fader position, exactly 0 dB at the detent.
+float dbAt(float pos) { return std::fabs(pos - faderPosOfDb(0)) < 1e-4f ? 0.f : faderDbOfPos(pos); }
 
 /// Fields on a fixed scale get a chart with several notes; start and length have no scale to chart against.
 bool chartable(Field f) {
@@ -128,25 +123,84 @@ class FieldDrag : public DragGesture {
     edits::IdSet ids;
 };
 
+/// Drags a level bar sideways: heard at once, one undo step on release. Shift or Ctrl/Cmd for fine, Alt skips the
+/// detent.
+class BarDrag : public DragGesture {
+  public:
+    struct Spec {
+        std::string key;
+        float start = 0;  // 0..1
+        float detent = 0; // where it holds: 0 dB, or the centre
+        float width = 1;
+        std::function<std::string(float)> text;
+        std::function<void(float)> preview, commit;
+        std::function<void()> cancel;
+    };
+    BarDrag(Inspector::HeldBar& held, Spec spec, Vec press)
+        : held(held), spec(std::move(spec)), press(press), now(this->spec.start) {}
+    ~BarDrag() override { held = {}; }
+    void update(Vec pos, Modifiers mods) override {
+        float scale = mods.shift || mods.ctrl ? 0.1f : 1.f;
+        now = std::clamp(spec.start + (pos.x - press.x) / spec.width * scale, 0.f, 1.f);
+        if (!mods.alt && std::fabs(now - spec.detent) * spec.width < kBarSnapPx * scale)
+            now = spec.detent;
+        held = {spec.key, now, spec.text(now)};
+        spec.preview(now);
+    }
+    void commit() override {
+        if (now != spec.start)
+            spec.commit(now);
+        else
+            spec.cancel();
+    }
+    void cancel() override { spec.cancel(); }
+    std::string readout() const override { return spec.text(now); }
+    CursorShape cursor() const override { return CursorShape::ResizeH; }
+
+  private:
+    Inspector::HeldBar& held;
+    Spec spec;
+    Vec press;
+    float now = 0;
+};
+
+/// Whether an item can be dragged.
+bool drags(const Inspector::Item& item) {
+    using Kind = Inspector::Item::Kind;
+    return item.kind == Kind::Field || item.kind == Kind::Mean || item.kind == Kind::Spread ||
+           item.kind == Kind::Chaos || item.drag;
+}
+
+/// The small arrow of a list or a section.
+void drawCaret(NVGcontext* vg, float x, float y, bool down, NVGcolor color) {
+    nvgBeginPath(vg);
+    nvgMoveTo(vg, x - (down ? 3 : 1.5f), y - (down ? 1.5f : 3));
+    nvgLineTo(vg, x + (down ? 0 : 1.5f), y + (down ? 1.5f : 0));
+    nvgLineTo(vg, x + (down ? 3 : -1.5f), y + (down ? -1.5f : 3));
+    nvgStrokeColor(vg, color);
+    nvgStrokeWidth(vg, 1.3f);
+    nvgStroke(vg);
+}
+
 } // namespace
 
 /// Spread or Chaos in a chart, dragged sideways (a histogram). The control springs back when
 /// released: it is a tool applied to the notes, not a setting of theirs.
 class ChartDrag : public DragGesture {
   public:
-    ChartDrag(Inspector& inspector, NoteTarget& editor, Inspector::Region::Kind kind, Field field, Vec press)
+    ChartDrag(Inspector& inspector, NoteTarget& editor, Inspector::Item::Kind kind, Field field, Vec press)
         : inspector(inspector), editor(editor), kind(kind), field(field), press(press), before(editor.committedNotes()),
           ids(editor.selectedIds()), seed(rack::random::u32()) {
         inspector.dragging = kind;
     }
     ~ChartDrag() override {
-        inspector.dragging = Inspector::Region::Kind::Field;
+        inspector.dragging = Inspector::Item::Kind::Field;
         inspector.dragText.clear();
     }
     void update(Vec pos, Modifiers mods) override {
         double moved = ((pos.x - press.x) + (press.y - pos.y)) * (mods.shift ? 0.25 : 1);
         char text[32];
-        if (kind == Inspector::Region::Kind::Spread) {
+        if (kind == Inspector::Item::Kind::Spread) {
             double factor = std::pow(2.0, moved / kSpreadPx);
             result = fields::spreadAroundMean(before, ids, field, factor);
             snprintf(text, sizeof(text), "%.0f%%", factor * 100);
@@ -162,19 +216,19 @@ class ChartDrag : public DragGesture {
         editor.clearPreview();
         if (result.empty() || result == before)
             return;
-        std::string verb = kind == Inspector::Region::Kind::Spread ? "Spread " : "Scatter ";
+        std::string verb = kind == Inspector::Item::Kind::Spread ? "Spread " : "Scatter ";
         editor.commit(verb + fields::lowerName(field) + " of " + countNotes(ids.size()), before, result);
     }
     void cancel() override { editor.clearPreview(); }
     std::string readout() const override {
-        return (kind == Inspector::Region::Kind::Spread ? "Spread " : "Chaos ") + inspector.dragText;
+        return (kind == Inspector::Item::Kind::Spread ? "Spread " : "Chaos ") + inspector.dragText;
     }
     CursorShape cursor() const override { return CursorShape::ResizeH; }
 
   private:
     Inspector& inspector;
     NoteTarget& editor;
-    Inspector::Region::Kind kind;
+    Inspector::Item::Kind kind;
     Field field;
     Vec press;
     edits::NoteList before, result;
@@ -184,120 +238,722 @@ class ChartDrag : public DragGesture {
 
 // ---- Layout -------------------------------------------------------------------------------------------------
 
+float Inspector::top() const { return kInspectorTabs; }
+
+float Inspector::controlLeft() const { return kPad + kInspectorLabel; }
+
+float Inspector::maxScroll() const { return std::max(0.f, contentHeight - (box.size.y - top())); }
+
+const Track* Inspector::selectedTrack() const {
+    return ctx.module() ? ctx.module()->song().findTrack(ctx.state().selectedTrack) : nullptr;
+}
+
+void Inspector::layout() {
+    items.clear();
+    contentHeight = 0;
+    if (!ctx.module())
+        return;
+    layoutTabs();
+    y = 0;
+    const Song& song = ctx.module()->song();
+    const Track* track = selectedTrack();
+    const Clip* clip = track ? song.findClip(clipActions::shownClip(ctx, *track)) : nullptr;
+    switch (ctx.state().inspector.tab()) {
+    case InspectorTab::Note:
+        layoutNote();
+        break;
+    case InspectorTab::Clip:
+        if (clip) {
+            layoutClip(*track, *clip);
+        } else if (track) {
+            header("No clip", track->name, 0, nullptr);
+            if (track->type != TrackType::Audio) {
+                EditorContext* c = &ctx;
+                button("Create clip", [c, id = track->id] { clipActions::createInFirstEmpty(*c, id); });
+            }
+        }
+        break;
+    case InspectorTab::Track:
+        if (track)
+            layoutTrack(*track);
+        break;
+    }
+    if (!track)
+        words("No track selected");
+    contentHeight = y + kPad;
+}
+
+void Inspector::layoutTabs() {
+    static const struct {
+        const char* icon;
+        const char* name;
+    } tabs[] = {{icons::kNotes, "Note"}, {icons::kClips, "Clip"}, {icons::kLanes, "Track"}};
+    float w = (box.size.x - 2 * 8 - 2 * 4) / 3;
+    for (int i = 0; i < 3; i++) {
+        Item t;
+        t.kind = Item::Kind::Tab;
+        t.rect = t.hit = Rect(8 + i * (w + 4), 6, w, kInspectorTabs - 12);
+        t.index = i;
+        t.icon = tabs[i].icon;
+        t.label = tabs[i].name;
+        t.enabled = i != int(InspectorTab::Note) || !selected.empty();
+        if (t.enabled)
+            t.click = [this, i] { ctx.state().inspector.show(InspectorTab(i)); };
+        items.push_back(std::move(t));
+    }
+    fixedItems = items.size();
+}
+
+void Inspector::header(const std::string& name, const std::string& where, uint32_t color,
+                       std::function<void()> rename) {
+    Item h;
+    h.kind = Item::Kind::Header;
+    h.rect = Rect(0, y, box.size.x, kInspectorHeader);
+    h.hit = Rect(kPad - 4, y + 3, box.size.x - 2 * kPad + 8, 22);
+    h.label = name;
+    h.value = where;
+    h.color = color;
+    h.click = std::move(rename);
+    items.push_back(std::move(h));
+    y += kInspectorHeader;
+}
+
+bool Inspector::section(const char* icon, const std::string& title, bool openByDefault) {
+    InspectorFocus& focus = ctx.state().inspector;
+    bool open = focus.sectionOpen(title, openByDefault);
+    Item s;
+    s.kind = Item::Kind::Section;
+    s.rect = s.hit = Rect(0, y, box.size.x, kInspectorSection);
+    s.icon = icon;
+    s.label = title;
+    s.amount = open;
+    s.click = [&focus, title, open] { focus.setSection(title, !open); };
+    items.push_back(std::move(s));
+    y += kInspectorSection;
+    return open;
+}
+
+void Inspector::endSection() { y += kGap; }
+
+Inspector::Item& Inspector::add(Item::Kind kind, const std::string& label, const std::string& value,
+                                std::function<void()> click) {
+    Item i;
+    i.kind = kind;
+    float x = controlLeft();
+    i.rect = Rect(x, y + (kInspectorRow - kInspectorControl) / 2, box.size.x - kPad - x, kInspectorControl);
+    i.hit = Rect(kPad, y, box.size.x - 2 * kPad, kInspectorRow);
+    i.label = label;
+    i.value = value;
+    i.click = std::move(click);
+    items.push_back(std::move(i));
+    y += kInspectorRow;
+    return items.back();
+}
+
+void Inspector::toggle(const std::string& label, float on, std::function<void()> click) {
+    Item& i = add(Item::Kind::Switch, label, "", std::move(click));
+    i.amount = on;
+}
+
+void Inspector::button(const std::string& text, std::function<void()> click) {
+    Item& i = add(Item::Kind::Button, "", text, std::move(click));
+    i.rect = Rect(kPad, i.rect.pos.y, box.size.x - 2 * kPad, i.rect.size.y);
+}
+
+void Inspector::words(const std::string& text) {
+    if (text.empty())
+        return;
+    draw::TextStyle s{theme::fonts::ui(), kTextUi, theme::colors().text1, NVG_ALIGN_LEFT | NVG_ALIGN_TOP};
+    float width = std::max(20.f, box.size.x - 2 * kPad);
+    // Words don't break where the measure does, so leave some room.
+    float lines = std::max(1.f, std::ceil(draw::textWidth(APP->window->vg, s, text) / width + 0.15f));
+    Item i;
+    i.kind = Item::Kind::Words;
+    i.rect = Rect(kPad, y + 3, width, lines * kTextUi * 1.3f);
+    i.label = text;
+    y += i.rect.size.y + 8;
+    items.push_back(std::move(i));
+}
+
+// ---- The Note tab
+
 size_t Inspector::countOn(Operator op) {
     size_t n = 0;
     for (const Note& note : editor->notes())
-        if (editor->isSelected(note.id) && fields::isOn(note, op))
+        if (selected.count(note.id) && fields::isOn(note, op))
             n++;
     return n;
 }
 
-void Inspector::layoutRegions() {
-    regions.clear();
-    titles.clear();
-    recurrenceHint = -1;
-    notesBottom = 36;
-    if (!ctx.module() || !editor || editor->selectedIds().empty() || !editor->clip())
+void Inspector::field(Field f, float beside) {
+    Item& i = add(Item::Kind::Field, fieldLabel(f), "");
+    i.field = f;
+    i.rect.size.x -= beside;
+    i.hit.size.x -= beside;
+    if (selected.size() < 2 || !chartable(f) || !chartOpen || chartField != f)
+        return;
+    float w = box.size.x - 2 * kPad;
+    auto part = [&](Item::Kind kind, Rect r) {
+        Item c;
+        c.kind = kind;
+        c.field = f;
+        c.rect = c.hit = r;
+        items.push_back(std::move(c));
+    };
+    part(Item::Kind::Chart, Rect(kPad, y + 2, w, kChartHeight));
+    y += kChartHeight + 6;
+    float cw = (w - 8) / 3;
+    part(Item::Kind::Mean, Rect(kPad, y, cw, kInspectorControl));
+    part(Item::Kind::Spread, Rect(kPad + cw + 4, y, cw, kInspectorControl));
+    part(Item::Kind::Chaos, Rect(kPad + 2 * (cw + 4), y, cw, kInspectorControl));
+    y += kInspectorControl + 6;
+}
+
+void Inspector::layoutNote() {
+    const Clip* clip = editor ? editor->clip() : nullptr;
+    const Track* track = selectedTrack();
+    if (selected.empty() || !clip)
         return;
     // A transform preview can replace the selected notes (arpeggiate); then there is nothing to show yet.
-    edits::IdSet selected = editor->selectedIds();
-    bool present = false;
-    for (const Note& n : editor->notes())
-        present = present || selected.count(n.id);
-    if (!present)
-        return;
-    bool multi = selected.size() > 1;
-    float w = box.size.x;
-    float y = notesBottom;
-    auto field = [&](Field f) {
-        regions.push_back(
-            {Region::Kind::Field, f, 0, Rect(kPad, y + (kFieldHeight - kSlider) / 2, w - 2 * kPad, kSlider)});
-        y += kFieldHeight;
-        if (multi && chartable(f) && chartOpen && chartField == f) {
-            regions.push_back({Region::Kind::Chart, f, 0, Rect(kPad, y + 2, w - 2 * kPad, kChartHeight)});
-            y += kChartHeight + 6;
-            float cw = (w - 2 * kPad - 8) / 3;
-            regions.push_back({Region::Kind::Mean, f, 0, Rect(kPad, y, cw, kChipHeight)});
-            regions.push_back({Region::Kind::Spread, f, 0, Rect(kPad + cw + 4, y, cw, kChipHeight)});
-            regions.push_back({Region::Kind::Chaos, f, 0, Rect(kPad + 2 * (cw + 4), y, cw, kChipHeight)});
-            y += kChipHeight + 6;
-        }
-    };
-
-    titles.push_back({y, (multi ? "NOTES (" + std::to_string(selected.size()) + ")" : std::string("NOTE"))});
-    y += kRowHeight;
-    if (drumTrack()) {
-        for (Field f : kHitFields)
-            field(f);
-        // The note curve on show in the lower pane gets a row too, so eight curves never mean eight more rows.
-        const Track* t = ctx.module() ? ctx.module()->song().findTrack(ctx.state().selectedTrack) : nullptr;
-        int slot = ctx.state().lowerLane == 0 ? curveSlotOf(ctx.state().noteLane) : -1;
-        if (t && slot >= 0 && findNoteCurve(*t, slot))
-            field(fields::curveField(slot));
-    } else {
-        for (Field f : kNoteFields)
-            field(f);
-        // The tie switch, and the glide of the tied notes (docs/design/TIES_VOICES.md).
-        regions.push_back({Region::Kind::Tie, Field::Count, 0, Rect(kPad, y, w - 2 * kPad, kChipHeight)});
-        y += kChipHeight + 4;
-        bool anyTied = false;
-        for (const Note& n : editor->notes())
-            anyTied = anyTied || (n.tied && selected.count(n.id));
-        if (anyTied) {
-            field(Field::GlideBefore);
-            field(Field::GlideAfter);
-        }
-    }
-    y += kSectionGap / 2;
-
-    titles.push_back({y, "OPERATORS"});
-    y += kRowHeight;
-    // The switches, two by two. Varying each play isn't one: it lives under the values it varies.
-    const Operator rows[2][2] = {{Operator::Chance, Operator::Repeats}, {Operator::Occurrence, Operator::Recurrence}};
-    for (const auto& row : rows) {
-        float cw = (w - 2 * kPad - 4) / 2;
-        for (int i = 0; i < 2; i++)
-            regions.push_back(
-                {Region::Kind::Chip, Field::Count, int(row[i]), Rect(kPad + i * (cw + 4), y, cw, kChipHeight)});
-        y += kChipHeight + 4;
-    }
-    y += 4;
-
-    for (int o = 0; o < int(Operator::Count); o++) {
-        Operator op = Operator(o);
-        if (op == Operator::Spread || countOn(op) == 0)
+    const Note* first = nullptr;
+    size_t tied = 0;
+    Occurrence occurrence = Occurrence::Always;
+    bool mixedOccurrence = false;
+    for (const Note& n : editor->notes()) {
+        if (!selected.count(n.id))
             continue;
-        titles.push_back({y, fields::operatorName(op)});
-        y += kRowHeight - 2;
-        for (Field f : operatorFields(op))
-            field(f);
-        if (op == Operator::Occurrence) {
-            float cw = (w - 2 * kPad - 4) / 2;
-            for (int i = 1; i < 7; i++) {
-                int k = i - 1;
-                regions.push_back({Region::Kind::Occurrence, Field::Count, i,
-                                   Rect(kPad + (k % 2) * (cw + 4), y + (k / 2) * (kChipHeight + 4), cw, kChipHeight)});
-            }
-            y += 3 * (kChipHeight + 4);
+        if (!first) {
+            first = &n;
+            occurrence = n.ops.occurrence;
         }
-        if (op == Operator::Recurrence) {
-            float cw = (w - 2 * kPad - 15 * 2) / 16;
-            for (int p = 0; p < 16; p++)
-                regions.push_back({Region::Kind::Pass, Field::Count, p, Rect(kPad + p * (cw + 2), y, cw, kPassHeight)});
-            y += kPassHeight + 2;
-            recurrenceHint = y;
-            y += kRowHeight;
-        }
-        y += 4;
+        mixedOccurrence = mixedOccurrence || n.ops.occurrence != occurrence;
+        tied += n.tied;
     }
+    if (!first)
+        return;
+    std::string clipName = clip->name.empty() ? "Clip" : clip->name;
+    size_t count = selected.size();
+    std::string name = count == 1 ? pitchName(first->pitch) : countNotes(count);
+    if (count == 1 && drumTrack() && track)
+        for (const DrumLane& lane : track->drumLanes)
+            if (lane.pitch == first->pitch && !lane.name.empty())
+                name = lane.name;
+    header(name, clipName, track ? track->color : 0, nullptr);
 
+    bool drum = drumTrack();
+    if (section(icons::kPosition, "Position")) {
+        field(Field::Start);
+        field(Field::Length);
+        if (!drum) {
+            // The tie switch, and the glide of the tied notes (docs/design/TIES_VOICES.md).
+            toggle("Tie to the note before", tied == 0 ? 0.f : tied == count ? 1.f : 0.5f, [this] { toggleTie(); });
+            if (tied > 0) {
+                field(Field::GlideBefore);
+                field(Field::GlideAfter);
+            }
+        }
+        endSection();
+    }
+    if (section(icons::kVolume, "Sound")) {
+        field(Field::Pitch);
+        field(Field::Velocity);
+        if (drum) {
+            // Drum hits also take a pitch, timbre and pressure each (the Drum Out's PITCH, TIMBRE and PRESS jacks).
+            field(Field::Bend);
+            field(Field::Timbre);
+            field(Field::Pressure);
+            // The note curve on show in the lower pane gets a row too, so eight curves never mean eight more rows.
+            int slot = ctx.state().lowerLane == 0 ? curveSlotOf(ctx.state().noteLane) : -1;
+            if (track && slot >= 0 && findNoteCurve(*track, slot))
+                field(fields::curveField(slot));
+        }
+        field(Field::Release);
+        field(Field::Micro);
+        field(Field::Channel);
+        endSection();
+    }
+    if (section(icons::kDice, "Conditions")) {
+        auto state = [&](Operator op) {
+            size_t on = countOn(op);
+            return on == 0 ? 0.f : on == count ? 1.f : 0.5f;
+        };
+        // An operator's main value and its switch share a row.
+        auto valueRow = [&](Operator op, Field f) {
+            if (state(op) == 0) {
+                toggle(fields::operatorName(op), 0, [this, op] { toggleOperator(op); });
+                return;
+            }
+            float rowTop = y;
+            field(f, kSwitchW + 8);
+            float after = y;
+            y = rowTop;
+            Item& s = add(Item::Kind::Switch, "", "", [this, op] { toggleOperator(op); });
+            s.amount = state(op);
+            s.hit = Rect(box.size.x - kPad - kSwitchW - 4, rowTop, kSwitchW + 4, kInspectorRow);
+            y = after;
+        };
+        valueRow(Operator::Chance, Field::Chance);
+        valueRow(Operator::Repeats, Field::Repeats);
+        if (state(Operator::Repeats) > 0)
+            for (Field f : {Field::RepeatCurve, Field::RepeatVelocityEnd, Field::RepeatGate})
+                field(f);
+        add(Item::Kind::Pick, "Play", mixedOccurrence ? "Mixed" : kOccurrences[int(occurrence)],
+            [this] { openOccurrenceMenu(); });
+        toggle(fields::operatorName(Operator::Recurrence), state(Operator::Recurrence),
+               [this] { toggleOperator(Operator::Recurrence); });
+        if (state(Operator::Recurrence) > 0) {
+            float cw = (box.size.x - 2 * kPad - 15 * 2) / 16;
+            for (int p = 0; p < 16; p++) {
+                Item i;
+                i.kind = Item::Kind::Pass;
+                i.index = p;
+                i.rect = i.hit = Rect(kPad + p * (cw + 2), y + 2, cw, kPassHeight);
+                items.push_back(std::move(i));
+            }
+            y += kPassHeight + 6;
+            words("Click: play or skip. Right-click: end the cycle here");
+        }
+        endSection();
+    }
     // Motion (docs/design/PLAYHEADS.md §6): which Motion device the notes move with; its knobs are on its card.
-    titles.push_back({y, "MOTION"});
-    y += kRowHeight;
-    regions.push_back({Region::Kind::Motion, Field::Count, 0, Rect(kPad, y, w - 2 * kPad, kChipHeight)});
-    y += kChipHeight + 4;
-    notesBottom = y;
+    if (section(icons::kMotion, "Motion")) {
+        bool mixed = false;
+        DeviceId id = sharedMotion(&mixed);
+        const Device* d = id.valid() ? findDevice(ctx.module()->song(), id) : nullptr;
+        Item& i = add(Item::Kind::Pick, "Device", d ? d->name : mixed ? "Mixed" : "None", [this] { openMotionMenu(); });
+        i.color = d ? d->color : 0;
+        endSection();
+    }
 }
+
+// ---- The Clip tab
+
+void Inspector::layoutClip(const Track& track, const Clip& clip) {
+    TesseraModule* m = ctx.module();
+    EditorContext* c = &ctx;
+    const Song& song = m->song();
+    ClipId id = clip.id;
+    int slot = clipActions::slotOf(track, id);
+    // A copy selected on the timeline is what the user works on, even when the clip also sits in a slot.
+    const ArrangerClip* placed = placedCopy(track, clip);
+    std::string where = "Timeline";
+    if (slot >= 0 && !placed) {
+        const Scene* scene = slot < int(song.scenes.size()) ? &song.scenes[size_t(slot)] : nullptr;
+        where = scene && !scene->name.empty() ? scene->name : "Scene " + std::to_string(slot + 1);
+    }
+    header(clip.name.empty() ? "Untitled" : clip.name, track.name + " \u00b7 " + where,
+           clip.ownColor ? clip.ownColor : track.color, [c, id] { clipActions::startRename(*c, id); });
+
+    if (section(icons::kEdit, "Content")) {
+        if (clip.isAudio())
+            add(Item::Kind::Fact, "Length", bars(clip.length, song.timeSig));
+        else
+            add(Item::Kind::Pick, "Length", bars(clipActions::shownLength(song, clip), song.timeSig),
+                [c, id] { clipActions::openLengthMenu(*c, id); });
+        if (track.type == TrackType::Instrument)
+            add(Item::Kind::Pick, "Key",
+                clip.scaleOverride ? keyActions::keyLabel(song, *clip.scaleOverride)
+                                   : "Song (" + keyActions::keyLabel(song, song.scale) + ")",
+                [c, id] { keyActions::openKeyPicker(*c, id); });
+        if (int uses = song.clipUses(id); uses > 1)
+            add(Item::Kind::Fact, "Linked copies", std::to_string(uses));
+        endSection();
+    }
+    if (clip.isAudio())
+        layoutAudio(clip);
+
+    if (section(icons::kLoop, "Playback")) {
+        bool loops = clip.loopMode == LoopMode::Loop;
+        ClipSpan span = clipSpan(clip, track.type == TrackType::Drum ? &track.drumLanes : nullptr);
+        toggle("Loop", loops, [c, id, loops] { clipActions::setLoop(*c, id, !loops); });
+        if (!clip.isAudio() && activePlayheads(track, &clip))
+            items.back().value = "Set by playheads";
+        else if (!clip.isAudio() && loops && span.looping)
+            items.back().value = timeline::positionText(double(span.start), song.timeSig) + " – " +
+                                 timeline::positionText(double(span.end), song.timeSig);
+        if (slot >= 0)
+            add(Item::Kind::Pick, "Quantize",
+                clip.launchQuantize ? clipActions::quantizeLabel(*clip.launchQuantize)
+                                    : "Song (" + clipActions::quantizeLabel(song.launchQuantize) + ")",
+                [c, id] {
+                    rack::ui::Menu* menu = menus::open();
+                    menu->addChild(menus::label("Launch quantize"));
+                    clipActions::appendClipQuantizeItems(menu, *c, id);
+                });
+        if (slot >= 0)
+            layoutNextAction(track, clip);
+        if (!clip.isAudio()) {
+            // The clip's dice for its notes' chance (docs/DECISIONS.md §163): the dice and the [17 | New] switch.
+            float rowTop = y;
+            float x = controlLeft();
+            const struct {
+                draw::DicePart part;
+                float width, gap;
+            } pieces[] = {{draw::DicePart::Roll, 22, 4}, {draw::DicePart::Fixed, 36, 0}, {draw::DicePart::New, 40, 0}};
+            for (const auto& piece : pieces) {
+                y = rowTop;
+                int32_t number = variationNumber(clip.variation);
+                draw::DicePart part = piece.part;
+                Item& i =
+                    add(Item::Kind::Dice, part == draw::DicePart::Roll ? "Chance" : "", "", [c, id, number, part] {
+                        TesseraModule* mod = c->module();
+                        int32_t next = part == draw::DicePart::New ? -number
+                                       : part == draw::DicePart::Fixed
+                                           ? number
+                                           : int32_t(1 + (rack::random::u32() % uint32_t(kMaxVariation)));
+                        std::string name =
+                            next < 0 ? "Chance: new every play" : "Chance: variation " + std::to_string(next);
+                        if (CommandPtr command = setClipField(mod->song(), id, &Clip::variation, next, name))
+                            mod->perform(std::move(command));
+                    });
+                i.index = int(part);
+                i.variation = clip.variation;
+                i.color = track.color;
+                i.rect = i.hit = Rect(x, i.rect.pos.y, piece.width, i.rect.size.y);
+                x += piece.width + piece.gap;
+            }
+        }
+        endSection();
+    }
+    if (placed)
+        layoutPlacement(track, clip, *placed);
+    if (slot >= 0 && !clip.isAudio() && section(icons::kAutomation, "Automation")) {
+        for (const ClipControl& control : clipAutomation::controls(ctx, track.id, id))
+            if (control.curved)
+                add(Item::Kind::Edit, control.like.name, "Edit curve", [c, trackId = track.id, id, control] {
+                    clipActions::select(*c, trackId, id);
+                    clipAutomation::showControl(*c, control);
+                });
+        button("Add automation", [c, trackId = track.id, id] {
+            rack::ui::Menu* menu = menus::open();
+            menu->addChild(menus::label("Automation"));
+            clipActions::appendAutomationItems(menu, *c, trackId, id);
+        });
+        endSection();
+    }
+    if (!clip.isAudio() && section(icons::kDevices, "Devices", false)) {
+        add(Item::Kind::Pick, "Play through", clip.usesOwnChain() ? "Its own" : "Track's", [c, id] {
+            rack::ui::Menu* menu = menus::open();
+            menu->addChild(menus::label("Devices"));
+            clipActions::appendDevicesItems(menu, *c, {id});
+        });
+        endSection();
+    }
+}
+
+void Inspector::layoutAudio(const Clip& clip) {
+    TesseraModule* m = ctx.module();
+    EditorContext* c = &ctx;
+    ClipId id = clip.id;
+    const AudioContent& a = *clip.audio;
+    static const char* const kFollow[] = {"Stretch", "Repitch", "Off"};
+    static const char* const kSound[] = {"Drums", "Melody", "Voice", "Full mix"};
+    using Append = void (*)(rack::ui::Menu*, EditorContext&, ClipId);
+    auto pick = [&](const char* label, const std::string& value, Append append) {
+        add(Item::Kind::Pick, label, value, [c, id, label, append] {
+            rack::ui::Menu* menu = menus::open();
+            menu->addChild(menus::label(label));
+            append(menu, *c, id);
+        });
+    };
+    if (section(icons::kAudio, "Audio")) {
+        char tempo[32];
+        snprintf(tempo, sizeof tempo, "%.4g BPM", a.sourceTempo);
+        pick("Tempo", tempo, audioActions::appendTempoItems);
+        pick("Follow", kFollow[int(a.follow)], audioActions::appendFollowItems);
+        pick("Sound", kSound[int(a.sound)], audioActions::appendSoundItems);
+        // Only a Stretch clip keeps its own pitch: Repitch and Off clips change pitch with their speed.
+        if (a.follow == TempoFollow::Stretch)
+            pick("Pitch", audioDraw::pitchText(a), audioActions::appendPitchItems);
+        pick("Gain", audioDraw::dbText(a.gainDb), audioActions::appendGainItems);
+        add(Item::Kind::Pick, "Reverse", regions::playsBackwards(a) ? "On" : "Off",
+            [c, id] { audioActions::appendAudioClipMenu(menus::open(), *c, id); });
+        endSection();
+    }
+    audioDraw::ClipState state = audioDraw::stateOf(*m, clip);
+    if (section(icons::kFile, "File")) {
+        if (const AudioSource* src = state.source) {
+            char file[96];
+            snprintf(file, sizeof file, "%.1f s, %.1f kHz, %s", src->seconds(), src->sampleRate / 1000,
+                     src->channels == 1 ? "mono" : "stereo");
+            add(Item::Kind::Fact, "Name", src->name);
+            words(file);
+            if (src->fileChannels > src->channels)
+                words(std::to_string(src->fileChannels) + " channels mixed down to " + std::to_string(src->channels));
+        }
+        std::string st = audioDraw::rendering(state) ? audioDraw::renderingText(state) : audioDraw::stateText(state);
+        words(st == "!" ? "Couldn't make the stretched version" : st);
+        endSection();
+    }
+}
+
+void Inspector::layoutNextAction(const Track& track, const Clip& clip) {
+    EditorContext* c = &ctx;
+    const NextActionSettings& n = clip.next;
+    using Part = nextActionMenu::Part;
+    auto pick = [&](const char* label, const std::string& value, Part part) {
+        add(Item::Kind::Pick, label, value, [c, id = clip.id, part] {
+            if (c->module()->song().findClip(id))
+                nextActionMenu::appendItems(menus::open(), *c, id, part);
+        });
+    };
+    pick("Next action", nextActionMenu::label(n.action), Part::Do);
+    if (n.action == NextAction::None && n.chance >= 100)
+        return;
+    pick("After", nextActionMenu::afterLabel(n), Part::After);
+    pick("How often", nextActionMenu::howOftenLabel(n), Part::HowOften);
+    if (n.chance < 100)
+        pick("Otherwise", nextActionMenu::label(n.otherwise), Part::Otherwise);
+    pick("Pick from", nextActionMenu::pickFromLabel(n), Part::PickFrom);
+    words(nextActionMenu::summary(ctx.module()->song(), track, clip));
+}
+
+const ArrangerClip* Inspector::placedCopy(const Track& track, const Clip& clip) const {
+    const arrange::IdSet& picked = ctx.state().clipSelection;
+    if (picked.size() != 1)
+        return nullptr;
+    for (const ArrangerClip& a : track.arrangement)
+        if (picked.count(a.id) && a.clip == clip.id)
+            return &a;
+    return nullptr;
+}
+
+void Inspector::layoutPlacement(const Track& track, const Clip& clip, const ArrangerClip& instance) {
+    if (!section(icons::kTimeline, "On the timeline"))
+        return;
+    TesseraModule* m = ctx.module();
+    const Song& song = m->song();
+    add(Item::Kind::Fact, "Start", timeline::positionText(double(instance.position), song.meter()));
+    add(Item::Kind::Fact, "Length", bars(instance.length, song.timeSig));
+    add(Item::Kind::Fact, "Offset", bars(instance.offset, song.timeSig));
+    if (clip.isAudio()) {
+        double bpm = m->tempo() > 0 ? m->tempo() : 120;
+        auto fade = [&](const Fade& f) {
+            if (f.length == 0)
+                return std::string("None");
+            char text[48];
+            snprintf(text, sizeof text, "%.0f ms · curve %+.0f%%", double(f.length) * secondsPerTick(bpm) * 1000,
+                     double(f.curve) * 100);
+            return std::string(text);
+        };
+        // Where the instance overlaps a neighbour, the crossfade takes that side's fade (§6.3).
+        auto crossfade = [&](bool before) -> std::pair<std::string, std::string> {
+            for (const ArrangerClip& o : track.arrangement) {
+                if (o.id == instance.id || o.muted)
+                    continue;
+                Tick shared = before ? std::min(instanceEnd(o), instanceEnd(instance)) - instance.position
+                                     : std::min(instanceEnd(o), instanceEnd(instance)) - o.position;
+                bool side = before ? o.position < instance.position : o.position > instance.position;
+                if (!side || shared <= 0)
+                    continue;
+                const Clip* other = song.findClip(o.clip);
+                char text[48];
+                snprintf(text, sizeof text, "Crossfade · %.0f ms", double(shared) * secondsPerTick(bpm) * 1000);
+                return {text, "with " + (other && !other->name.empty() ? other->name : std::string("a clip"))};
+            }
+            return {};
+        };
+        auto fadeRows = [&](const char* label, bool before, const Fade& f) {
+            auto [cross, with] = crossfade(before);
+            add(Item::Kind::Fact, label, cross.empty() ? fade(f) : cross);
+            if (!with.empty())
+                add(Item::Kind::Fact, "", with);
+        };
+        fadeRows("Fade in", true, instance.fadeIn);
+        fadeRows("Fade out", false, instance.fadeOut);
+    } else {
+        add(Item::Kind::Fact, "Transpose", (instance.transpose > 0 ? "+" : "") + std::to_string(instance.transpose));
+        char stretch[16];
+        snprintf(stretch, sizeof stretch, "×%.3g", double(instance.stretch));
+        add(Item::Kind::Fact, "Stretch", stretch);
+    }
+    add(Item::Kind::Fact, "Muted", instance.muted ? "Yes" : "No");
+    endSection();
+}
+
+// ---- The Track tab
+
+void Inspector::layoutTrack(const Track& track) {
+    TesseraModule* m = ctx.module();
+    EditorContext* c = &ctx;
+    const Song& song = m->song();
+    TrackId id = track.id;
+    static const char* const kTypes[] = {"Instrument", "Drums", "Audio"};
+    header(track.name, "Track " + std::to_string(song.trackIndex(id) + 1) + " \u00b7 " + kTypes[int(track.type)],
+           track.color, [this, c, id] {
+               const Track* t = selectedTrack();
+               rack::ui::Menu* menu = menus::open();
+               menu->addChild(menus::label("Track name"));
+               auto* box = new MenuTextField(t ? t->name : "",
+                                             [c, id](const std::string& name) { trackActions::rename(*c, id, name); });
+               menu->addChild(box);
+               APP->event->setSelectedWidget(box);
+           });
+    bool audio = track.type == TrackType::Audio;
+    if (track.type == TrackType::Instrument && section(icons::kVoices, "Voices")) {
+        add(Item::Kind::Pick, "Voices", trackActions::voicesLabel(song, track), [c, id] {
+            rack::ui::Menu* menu = menus::open();
+            menu->addChild(menus::label("Voices"));
+            trackActions::appendVoicesItems(menu, *c, {id});
+        });
+        endSection();
+    }
+    if (!audio && section(icons::kInput, "Input")) {
+        add(Item::Kind::Pick, "Notes from", trackActions::inputLabel(song, track),
+            [c, id] { trackActions::appendInputItems(menus::open(), *c, id); });
+        static const char* const inputs[] = {"Any input", "REC CV inputs", "MIDI"};
+        std::string recording = inputs[int(track.recordInput)];
+        if (track.recordInput != RecordInput::Cv && track.midiChannel != 0)
+            recording += ", ch " + std::to_string(track.midiChannel);
+        add(Item::Kind::Pick, "Record from", recording, [c, id] {
+            rack::ui::Menu* menu = menus::open();
+            menu->addChild(menus::label("Recording"));
+            trackActions::appendRecordMenu(menu, *c, {id});
+        });
+        toggle("Arm", track.armed, [c, id] { trackActions::toggleArm(*c, id, false); });
+        endSection();
+    }
+    if (section(icons::kOutput, "Output")) {
+        // The row names the module that plays the track; with none, it is the button that adds one.
+        std::vector<OutputModuleBase*> outputs = audioActions::outputsFor(m, id);
+        if (audio)
+            add(Item::Kind::Fact, "Plays to", m->mainPatched() ? "MAIN" : "MAIN (not patched)");
+        else if (outputs.empty())
+            button(track.type == TrackType::Drum ? "Add Drum Out" : "Add Track Out",
+                   [c, id] { c->toast(audioActions::addOutputFor(c->module(), id)); });
+        else
+            add(Item::Kind::Pick, "Module",
+                audioActions::outputName(outputs.front()) +
+                    (outputs.size() > 1 ? " +" + std::to_string(outputs.size() - 1) : ""),
+                [c, id] { audioActions::appendOutputItems(menus::open(), *c, id); });
+        int index = m->soundIndex(id);
+        if (audio || index >= 0) {
+            float volume = track.channel.volumeDb, pan = track.channel.pan, now;
+            if (index >= 0 && m->audioPlayer().automated(index, false, now))
+                volume = now;
+            if (index >= 0 && m->audioPlayer().automated(index, true, now))
+                pan = now;
+            if (m->audioPlayer().held(id.value, false, now))
+                volume = gainToDb(now);
+            if (m->audioPlayer().held(id.value, true, now))
+                pan = now;
+            Channel saved = track.channel;
+            auto set = [c, id](Channel ch, const std::string& name) {
+                TesseraModule* mod = c->module();
+                mod->perform(setChannel(mod->song(), id, ch, name));
+                mod->releaseChannelHolds();
+            };
+            auto cancel = [c] { c->module()->audioPlayer().releaseHolds(); };
+            Item& v = add(Item::Kind::Bar, "Volume", audioDraw::dbText(volume));
+            v.amount = faderPosOfDb(volume);
+            v.key = "volume";
+            v.click = [this, set, saved] {
+                openNumber("Volume, dB", rack::string::f("%.1f", saved.volumeDb), [set, saved](float db) {
+                    float level = std::clamp(db, kSilentDb, dbAt(1));
+                    set({level, saved.pan}, "Volume " + audioDraw::dbText(level));
+                });
+            };
+            v.reset = [set, saved] { set({0, saved.pan}, "Volume 0 dB"); };
+            v.drag = [this, c, id, set, cancel, saved, width = v.rect.size.x](Vec press) {
+                BarDrag::Spec spec;
+                spec.key = "volume";
+                spec.start = faderPosOfDb(saved.volumeDb);
+                spec.detent = faderPosOfDb(0);
+                spec.width = width;
+                spec.text = [](float p) { return audioDraw::dbText(dbAt(p)); };
+                spec.preview = [c, id, saved](float p) { c->module()->holdChannel(id, dbAt(p), saved.pan, false); };
+                spec.commit = [set, saved](float p) {
+                    set({dbAt(p), saved.pan}, "Volume " + audioDraw::dbText(dbAt(p)));
+                };
+                spec.cancel = cancel;
+                return std::make_unique<BarDrag>(held, spec, press);
+            };
+            Item& p = add(Item::Kind::Bar, "Pan", panText(pan));
+            p.amount = (pan + 1) / 2;
+            p.centred = true;
+            p.key = "pan";
+            p.click = [this, set, saved] {
+                openNumber("Pan, -100 (left) to 100 (right)", rack::string::f("%.0f", saved.pan * 100),
+                           [set, saved](float percent) {
+                               set({saved.volumeDb, std::clamp(percent / 100, -1.f, 1.f)}, "Pan");
+                           });
+            };
+            p.reset = [set, saved] { set({saved.volumeDb, 0}, "Pan centre"); };
+            p.drag = [this, c, id, set, cancel, saved, width = p.rect.size.x](Vec press) {
+                BarDrag::Spec spec;
+                spec.key = "pan";
+                spec.start = (saved.pan + 1) / 2;
+                spec.detent = 0.5f;
+                spec.width = width;
+                spec.text = [](float at) { return panText(at * 2 - 1); };
+                spec.preview = [c, id, saved](float at) {
+                    c->module()->holdChannel(id, saved.volumeDb, at * 2 - 1, true);
+                };
+                spec.commit = [set, saved](float at) { set({saved.volumeDb, at * 2 - 1}, "Pan"); };
+                spec.cancel = cancel;
+                return std::make_unique<BarDrag>(held, spec, press);
+            };
+        }
+        endSection();
+    }
+    layoutSends(track);
+}
+
+void Inspector::layoutSends(const Track& track) {
+    TesseraModule* m = ctx.module();
+    EditorContext* c = &ctx;
+    const Song& song = m->song();
+    // Only tracks that make sound send or receive.
+    if ((m->soundIndex(track.id) < 0 && track.sends.empty()) || !section(icons::kSend, "Sends"))
+        return;
+    for (size_t k = 0; k < track.sends.size(); k++) {
+        const Send& s = track.sends[k];
+        const Track* to = song.findTrack(s.to);
+        if (!to)
+            continue;
+        // A part's send is named after the part too ("Snare → Reverb").
+        std::string part = sendActions::partName(*m, track, s.from);
+        Item& i = add(Item::Kind::Bar, part.empty() ? to->name : part + " → " + to->name, audioDraw::dbText(s.db));
+        i.amount = faderPosOfDb(s.db);
+        i.key = "send " + std::to_string(k);
+        auto set = [c, id = track.id, s](float db) {
+            TesseraModule* mod = c->module();
+            if (const Send* now = findSend(mod->song(), id, s.to, s.from)) {
+                Send next = *now;
+                next.db = db;
+                mod->perform(setSend(mod->song(), id, next, "Send " + audioDraw::dbText(db)));
+            }
+            mod->releaseChannelHolds();
+        };
+        // The list holds the rest of the send: before or after the fader, its automation, removing it.
+        i.click = [c, id = track.id, s] { sendActions::appendSendItems(menus::open(), *c, id, s.to, s.from); };
+        i.reset = [set] { set(kSilentDb); }; // as in the mixer
+        i.drag = [this, c, id = track.id, s, set, key = i.key, width = i.rect.size.x](Vec press) {
+            BarDrag::Spec spec;
+            spec.key = key;
+            spec.start = faderPosOfDb(s.db);
+            spec.detent = faderPosOfDb(0);
+            spec.width = width;
+            spec.text = [](float p) { return audioDraw::dbText(dbAt(p)); };
+            spec.preview = [c, id, s](float p) {
+                c->module()->audioPlayer().holdSend(id.value, s.to.value, dbToGain(dbAt(p)), s.from.key());
+            };
+            spec.commit = [set](float p) { set(dbAt(p)); };
+            spec.cancel = [c] { c->module()->audioPlayer().releaseHolds(); };
+            return std::make_unique<BarDrag>(held, spec, press);
+        };
+    }
+    button("Add send", [c, id = track.id] { sendActions::appendAddSendItems(menus::open(), *c, id); });
+    std::string names;
+    for (const SendRef& ref : sendsInto(song, track.id))
+        if (const Track* f = song.findTrack(ref.track))
+            names += (names.empty() ? "" : ", ") + sendActions::senderName(*m, *f, ref.send.from);
+    if (!names.empty())
+        words("Gets sends from " + names);
+    endSection();
+}
+
+// ---- Editing the selected notes ------------------------------------------------------------------------------
 
 DeviceId Inspector::sharedMotion(bool* mixed) {
     if (mixed)
@@ -330,165 +986,79 @@ void Inspector::openMotionMenu() {
     deviceActions::openMotionMenu(ctx, clip->id, notes, sharedMotion());
 }
 
-const Inspector::Region* Inspector::regionAt(Vec pos) const {
-    Vec p(pos.x, pos.y + scroll);
-    // Buttons first: they sit beside their field.
-    for (const Region& r : regions)
-        if (r.kind != Region::Kind::Field && r.rect.contains(p))
-            return &r;
-    for (const Region& r : regions)
-        if (r.rect.contains(p))
-            return &r;
-    return nullptr;
+void Inspector::toggleOperator(Operator op) {
+    // A switch that is on for every selected note turns off; otherwise it turns on.
+    edits::NoteList before = editor->committedNotes();
+    bool on = countOn(op) < selected.size();
+    editor->commit((on ? "Turn on " : "Turn off ") + std::string(fields::operatorName(op)) + " for " +
+                       countNotes(selected.size()),
+                   before, fields::setOperator(before, selected, op, on));
 }
 
-void Inspector::step() {
-    editor = target ? target() : nullptr;
-    if (pendingClick && ctx.now() - pendingClickAt > kDoubleClickWait) {
-        std::function<void()> click = std::move(pendingClick);
-        pendingClick = nullptr;
-        if (editor)
-            click();
+void Inspector::toggleTie() {
+    edits::NoteList before = editor->committedNotes();
+    if (ties::allTied(before, selected)) {
+        editor->commit("Untie " + countNotes(selected.size()), before, ties::untie(before, selected, true));
+        return;
     }
-    layoutRegions();
-    InteractiveView::step();
+    edits::IdSet tied;
+    edits::NoteList after = ties::tie(before, selected, &tied);
+    if (tied.empty())
+        ctx.toast("Nothing to tie: a note ties to the one before it, at most 1/16 apart, on its channel");
+    else
+        editor->commit("Tie " + countNotes(tied.size()), before, after);
 }
 
-// ---- Input --------------------------------------------------------------------------------------------------
-
-namespace {} // namespace
-
-std::unique_ptr<DragGesture> Inspector::startGesture(Vec pos, int button, Modifiers mods) {
-    const Region* r = regionAt(pos);
-    if (button != GLFW_MOUSE_BUTTON_LEFT || !r || !editor)
-        return nullptr;
-    Field field = r->field;
-    bool multi = editor->selectedIds().size() > 1;
-    switch (r->kind) {
-    case Region::Kind::Field: {
-        // With several notes a click opens the field's chart; typing is the Mean's job there.
-        bool chart = multi && chartable(field);
-        return std::make_unique<ClickOrDrag>(std::make_unique<FieldDrag>(*editor, field, pos, timeSig()), pos,
-                                             [this, field, chart] {
-                                                 if (ctx.now() - doubleClickedAt < kDoubleClickWait)
-                                                     return;
-                                                 pendingClickAt = ctx.now();
-                                                 pendingClick = [this, field, chart] {
-                                                     if (chart)
-                                                         toggleChart(field);
-                                                     else
-                                                         openTyping(field);
-                                                 };
-                                             });
+void Inspector::openOccurrenceMenu() {
+    if (!editor)
+        return;
+    std::optional<int> now;
+    for (const Note& n : editor->notes())
+        if (selected.count(n.id)) {
+            if (now && *now != int(n.ops.occurrence)) {
+                now = -1;
+                break;
+            }
+            now = int(n.ops.occurrence);
+        }
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label("Play"));
+    for (int k = 0; k < 7; k++) {
+        if (k == 1)
+            menu->addChild(menus::separator());
+        menu->addChild(menus::check(
+            kOccurrences[k], "", [now, k] { return now == k; },
+            [view = editor, k] {
+                edits::NoteList before = view->committedNotes(), after = before;
+                edits::IdSet ids = view->selectedIds();
+                for (Note& n : after)
+                    if (ids.count(n.id))
+                        n.ops.occurrence = Occurrence(k);
+                view->commit("Set when to play " + countNotes(ids.size()), before, after);
+            }));
     }
-    case Region::Kind::Mean:
-        return std::make_unique<ClickOrDrag>(std::make_unique<FieldDrag>(*editor, field, pos, timeSig()), pos,
-                                             [this, field] { openTyping(field); });
-    case Region::Kind::Spread:
-    case Region::Kind::Chaos:
-        return std::make_unique<ChartDrag>(*this, *editor, r->kind, field, pos);
-    default:
-        return nullptr;
-    }
+}
+
+void Inspector::clickPass(int pass, bool left) {
+    edits::NoteList before = editor->committedNotes();
+    int length = 1;
+    bool on = false;
+    for (const Note& n : before)
+        if (selected.count(n.id)) {
+            length = std::clamp<int>(n.ops.recurrenceLength, 1, 16);
+            on = (n.ops.recurrenceMask >> pass) & 1;
+            break;
+        }
+    // A right-click ends the cycle at this pass; a click on a grey pass grows the cycle to it. Every selected note
+    // follows the first one's toggle.
+    edits::NoteList after = !left || pass >= length ? fields::setRecurrenceLength(before, selected, pass + 1)
+                                                    : fields::setRecurrencePass(before, selected, pass, !on);
+    editor->commit("Set which passes play " + countNotes(selected.size()), before, after);
 }
 
 void Inspector::toggleChart(Field field) {
     chartOpen = !(chartOpen && chartField == field);
     chartField = field;
-}
-
-void Inspector::click(Vec pos, int button, Modifiers mods) {
-    if (button == GLFW_MOUSE_BUTTON_LEFT)
-        for (const SettingRow& s : settingRows)
-            if (s.rect.contains(Vec(pos.x, pos.y + scroll))) {
-                openSetting(s.which, s.target);
-                return;
-            }
-    const Region* hit = regionAt(pos);
-    if (!hit || !editor)
-        return;
-    Region r = *hit;
-    edits::NoteList before = editor->committedNotes();
-    edits::IdSet ids = editor->selectedIds();
-    bool left = button == GLFW_MOUSE_BUTTON_LEFT;
-    std::string notes = countNotes(ids.size());
-    switch (r.kind) {
-    case Region::Kind::Motion:
-        openMotionMenu();
-        break;
-    case Region::Kind::Tie: {
-        if (!left)
-            return;
-        if (ties::allTied(before, ids)) {
-            editor->commit("Untie " + notes, before, ties::untie(before, ids, true));
-        } else {
-            edits::IdSet tied;
-            edits::NoteList after = ties::tie(before, ids, &tied);
-            if (tied.empty())
-                ctx.toast("Nothing to tie: a note ties to the one before it, at most 1/16 apart, on its channel");
-            else
-                editor->commit("Tie " + countNotes(tied.size()), before, after);
-        }
-        break;
-    }
-    case Region::Kind::Chip: {
-        if (!left)
-            return;
-        Operator op = Operator(r.index);
-        // A switch that is on (for every selected note) turns off; otherwise it turns on.
-        bool on = countOn(op) < ids.size();
-        std::string name = fields::operatorName(op);
-        editor->commit((on ? "Turn on " : "Turn off ") + name + " for " + notes, before,
-                       fields::setOperator(before, ids, op, on));
-        break;
-    }
-    case Region::Kind::Occurrence: {
-        if (!left)
-            return;
-        edits::NoteList after = before;
-        for (Note& n : after)
-            if (ids.count(n.id))
-                n.ops.occurrence = Occurrence(r.index);
-        editor->commit("Set when to play " + notes, before, after);
-        break;
-    }
-    case Region::Kind::Pass: {
-        int length = 1;
-        bool on = false;
-        for (const Note& n : before)
-            if (ids.count(n.id)) {
-                length = std::clamp<int>(n.ops.recurrenceLength, 1, 16);
-                on = (n.ops.recurrenceMask >> r.index) & 1;
-                break;
-            }
-        edits::NoteList after;
-        if (!left) // right-click: the cycle ends at this pass
-            after = fields::setRecurrenceLength(before, ids, r.index + 1);
-        else if (r.index >= length) // a grey pass: the cycle grows to it
-            after = fields::setRecurrenceLength(before, ids, r.index + 1);
-        else // every selected note follows the first one's toggle
-            after = fields::setRecurrencePass(before, ids, r.index, !on);
-        editor->commit("Set which passes play " + notes, before, after);
-        break;
-    }
-    default:
-        break;
-    }
-}
-
-void Inspector::doubleClick(Vec pos, Modifiers mods) {
-    pendingClick = nullptr;
-    doubleClickedAt = ctx.now();
-    const Region* r = regionAt(pos);
-    if (!r || r->kind != Region::Kind::Field || !editor)
-        return;
-    Field f = r->field;
-    if (f == Field::Start || f == Field::Length || f == Field::Pitch)
-        return; // no sensible default
-    edits::NoteList before = editor->committedNotes();
-    edits::IdSet ids = editor->selectedIds();
-    editor->commit("Reset " + fields::lowerName(f) + " of " + countNotes(ids.size()), before,
-                   fields::setAll(before, ids, f, fields::defaultValue(f)));
 }
 
 void Inspector::openTyping(Field field) {
@@ -497,13 +1067,13 @@ void Inspector::openTyping(Field field) {
     edits::NoteList notes = editor->committedNotes();
     edits::IdSet ids = editor->selectedIds();
     auto [lo, hi] = fields::range(notes, ids, field);
-    rack::ui::Menu* menu = rack::createMenu();
+    rack::ui::Menu* menu = menus::open();
     // Name and hint on two lines keep the box narrow, so it opens beside the field instead of against the edge.
-    menu->addChild(rack::createMenuLabel(field == Field::Length ? "Length in beats" : fieldLabel(field)));
+    menu->addChild(menus::label(field == Field::Length ? "Length in beats" : fieldLabel(field)));
     if (field == Field::Start)
-        menu->addChild(rack::createMenuLabel("A position like 2.1.1, or +1 beat"));
+        menu->addChild(menus::hint("A position like 2.1.1, or +1 beat"));
     else if (ids.size() > 1)
-        menu->addChild(rack::createMenuLabel("A value, or +10, -5%, *0.8, =64"));
+        menu->addChild(menus::hint("A value, or +10, -5%, *0.8, =64"));
     TimeSig ts = timeSig();
     char current[32];
     snprintf(current, sizeof(current), "%g",
@@ -522,8 +1092,21 @@ void Inspector::openTyping(Field field) {
     APP->event->setSelectedWidget(typing);
 }
 
+void Inspector::openNumber(const std::string& title, const std::string& now, std::function<void(float)> set) {
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label(title));
+    auto* typing = new MenuTextField(now, [set](const std::string& text) {
+        char* end = nullptr;
+        float value = std::strtof(text.c_str(), &end);
+        if (end != text.c_str() && std::isfinite(value))
+            set(value);
+    });
+    menu->addChild(typing);
+    APP->event->setSelectedWidget(typing);
+}
+
 bool Inspector::drumTrack() const {
-    const Track* t = ctx.module() ? ctx.module()->song().findTrack(ctx.state().selectedTrack) : nullptr;
+    const Track* t = selectedTrack();
     return t && t->type == TrackType::Drum;
 }
 
@@ -531,372 +1114,432 @@ std::string Inspector::fieldLabel(Field f) const {
     // On a drum hit the note's own pitch only picks the lane; "Pitch" is the hit's tuning.
     if (f == Field::Pitch && drumTrack())
         return "Note";
-    const Track* t = ctx.module() ? ctx.module()->song().findTrack(ctx.state().selectedTrack) : nullptr;
-    return fieldName(t, f);
+    switch (f) { // they stand under Repeats
+    case Field::RepeatCurve:
+        return "Curve";
+    case Field::RepeatVelocityEnd:
+        return "End velocity";
+    case Field::RepeatGate:
+        return "Gate";
+    default:
+        return fieldName(selectedTrack(), f);
+    }
 }
 
 TimeSig Inspector::timeSig() const { return ctx.module() ? ctx.module()->song().timeSig : TimeSig(); }
 
-void Inspector::wheel(Vec pos, Vec delta, Modifiers mods) { scroll = std::max(0.f, scroll - delta.y); }
+// ---- Input --------------------------------------------------------------------------------------------------
+
+const Inspector::Item* Inspector::itemAt(Vec pos) const {
+    if (pos.y < top()) {
+        for (size_t i = 0; i < std::min(fixedItems, items.size()); i++)
+            if (items[i].hit.contains(pos))
+                return &items[i];
+        return nullptr;
+    }
+    Vec p(pos.x, pos.y - top() + scroll);
+    // The last one wins: a switch sits on the end of its field's row.
+    for (size_t i = items.size(); i-- > fixedItems;)
+        if (items[i].hit.contains(p))
+            return &items[i];
+    return nullptr;
+}
+
+void Inspector::step() {
+    editor = target ? target() : nullptr;
+    selected = editor && editor->clip() ? editor->selectedIds() : edits::IdSet();
+    InspectorFocus& focus = ctx.state().inspector;
+    uint64_t mark = selected.empty() ? 0 : editor->clip()->id.value;
+    for (NoteId id : selected)
+        mark += id.value * 0x9E3779B97F4A7C15ull; // a sum: the set has no order
+    focus.notes(selected.size(), mark);
+    if (focus.tab() != scrolledTab) {
+        scrolledTab = focus.tab();
+        scroll = 0;
+        pendingClick = nullptr;
+    }
+    if (pendingClick && ctx.now() - pendingClickAt > kDoubleClickWait) {
+        std::function<void()> click = std::move(pendingClick);
+        pendingClick = nullptr;
+        click();
+    }
+    layout();
+    scroll = std::clamp(scroll, 0.f, maxScroll());
+    InteractiveView::step();
+}
+
+std::function<void()> Inspector::under(const Item& item, std::function<void()> act) {
+    if (!act)
+        return nullptr;
+    Rect r = item.kind == Item::Kind::Header ? item.hit : item.rect;
+    if (item.kind != Item::Kind::Tab)
+        r.pos.y += top() - scroll;
+    Rect control(getAbsoluteOffset(r.pos), r.size.mult(getAbsoluteZoom()));
+    return [control, act] {
+        menus::Anchor anchor(control);
+        act();
+    };
+}
+
+std::unique_ptr<DragGesture> Inspector::startGesture(Vec pos, int button, Modifiers mods) {
+    const Item* item = itemAt(pos);
+    if (button != GLFW_MOUSE_BUTTON_LEFT || !item || !drags(*item))
+        return nullptr;
+    // What a click does waits until it can't become a double-click, which resets.
+    auto later = [this](std::function<void()> act) {
+        return [this, act] {
+            if (ctx.now() - doubleClickedAt < kDoubleClickWait)
+                return;
+            pendingClickAt = ctx.now();
+            pendingClick = act;
+        };
+    };
+    if (item->drag)
+        return std::make_unique<ClickOrDrag>(item->drag(pos), pos, later(under(*item, item->click)));
+    if (!editor)
+        return nullptr;
+    Field f = item->field;
+    if (item->kind == Item::Kind::Spread || item->kind == Item::Kind::Chaos)
+        return std::make_unique<ChartDrag>(*this, *editor, item->kind, f, pos);
+    // With several notes a click opens the field's chart; typing is the Mean's job there.
+    bool chart = item->kind == Item::Kind::Field && selected.size() > 1 && chartable(f);
+    std::function<void()> click = chart                            ? later([this, f] { toggleChart(f); })
+                                  : item->kind == Item::Kind::Mean ? under(*item, [this, f] { openTyping(f); })
+                                                                   : later(under(*item, [this, f] { openTyping(f); }));
+    return std::make_unique<ClickOrDrag>(std::make_unique<FieldDrag>(*editor, f, pos, timeSig()), pos, click);
+}
+
+void Inspector::click(Vec pos, int button, Modifiers mods) {
+    const Item* item = itemAt(pos);
+    bool left = button == GLFW_MOUSE_BUTTON_LEFT;
+    if (!item || (!left && button != GLFW_MOUSE_BUTTON_RIGHT))
+        return;
+    if (item->kind == Item::Kind::Pass) {
+        if (editor)
+            clickPass(item->index, left);
+        return;
+    }
+    if (item->click && left)
+        under(*item, item->click)();
+}
+
+void Inspector::doubleClick(Vec pos, Modifiers mods) {
+    pendingClick = nullptr;
+    doubleClickedAt = ctx.now();
+    const Item* item = itemAt(pos);
+    if (!item)
+        return;
+    if (std::function<void()> reset = item->reset) {
+        reset();
+        return;
+    }
+    if (item->kind != Item::Kind::Field || !editor)
+        return;
+    Field f = item->field;
+    if (f == Field::Start || f == Field::Length || f == Field::Pitch)
+        return; // no sensible default
+    edits::NoteList before = editor->committedNotes();
+    editor->commit("Reset " + fields::lowerName(f) + " of " + countNotes(selected.size()), before,
+                   fields::setAll(before, selected, f, fields::defaultValue(f)));
+}
+
+void Inspector::wheel(Vec pos, Vec delta, Modifiers mods) { scroll = std::clamp(scroll - delta.y, 0.f, maxScroll()); }
 
 CursorShape Inspector::hoverCursor(Vec pos, Modifiers mods) {
-    hoveredSetting = -1;
-    for (size_t i = 0; i < settingRows.size(); i++)
-        if (settingRows[i].rect.contains(Vec(pos.x, pos.y + scroll)))
-            hoveredSetting = int(i);
-    if (hoveredSetting >= 0)
-        return CursorShape::Hand;
-    const Region* r = regionAt(pos);
-    hovered = r ? int(r - regions.data()) : -1;
-    if (!r || r->kind == Region::Kind::Chart)
+    mouse = pos;
+    const Item* item = itemAt(pos);
+    if (!item)
         return CursorShape::Arrow;
-    bool drags = r->kind == Region::Kind::Field || r->kind == Region::Kind::Mean || r->kind == Region::Kind::Spread ||
-                 r->kind == Region::Kind::Chaos;
-    return drags ? CursorShape::ResizeH : CursorShape::Hand;
+    if (drags(*item))
+        return CursorShape::ResizeH;
+    return item->click || item->kind == Item::Kind::Pass ? CursorShape::Hand : CursorShape::Arrow;
+}
+
+void Inspector::onLeave(const LeaveEvent& e) {
+    mouse = Vec(-1, -1);
+    InteractiveView::onLeave(e);
 }
 
 // ---- Drawing ------------------------------------------------------------------------------------------------
 
-float Inspector::section(NVGcontext* vg, float y, const char* title) {
+void Inspector::drawView(const DrawArgs& args) {
+    NVGcontext* vg = args.vg;
     const theme::Palette& c = theme::colors();
-    draw::TextStyle style{theme::fonts::uiStrong(), theme::metrics::kTextRuler, c.text2,
-                          NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, theme::metrics::kPanelLabelSpacing};
-    draw::text(vg, style, kPad, y + kRowHeight / 2, title);
-    return y + kRowHeight;
-}
-
-float Inspector::row(NVGcontext* vg, float y, const std::string& label, const std::string& value) {
-    const theme::Palette& c = theme::colors();
-    draw::TextStyle l{theme::fonts::ui(), theme::metrics::kTextUi, c.text1, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
-    draw::TextStyle v{theme::fonts::mono(), theme::metrics::kTextUi, c.text0, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE};
-    draw::text(vg, l, kPad, y + kRowHeight / 2, label);
-    draw::text(vg, v, box.size.x - kPad, y + kRowHeight / 2, draw::ellipsize(vg, v, value, box.size.x * 0.6f - kPad));
-    return y + kRowHeight;
-}
-
-float Inspector::settingRow(NVGcontext* vg, float y, const std::string& label, const std::string& value,
-                            Setting which, uint64_t target) {
-    const theme::Palette& c = theme::colors();
-    draw::TextStyle l{theme::fonts::ui(), theme::metrics::kTextUi, c.text1, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
-    draw::TextStyle v{theme::fonts::ui(), theme::metrics::kTextUi, c.text0, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE};
-    draw::text(vg, l, kPad, y + kRowHeight / 2, label);
-    std::string text = draw::ellipsize(vg, v, value, box.size.x * 0.6f - kPad - 14);
-    float width = draw::textWidth(vg, v, text) + 22;
-    Rect chip(box.size.x - kPad - width, y + 2, width, kRowHeight - 4);
-    bool hot = hoveredSetting == int(settingRows.size());
-    draw::roundedRect(vg, chip, theme::metrics::kRadiusControl, hot ? c.line0 : c.bg2);
-    draw::text(vg, v, chip.getRight() - 16, y + kRowHeight / 2, text);
-    float cx = chip.getRight() - 9, cy = y + kRowHeight / 2;
-    nvgBeginPath(vg);
-    nvgMoveTo(vg, cx - 2.5f, cy - 1.2f);
-    nvgLineTo(vg, cx, cy + 1.3f);
-    nvgLineTo(vg, cx + 2.5f, cy - 1.2f);
-    nvgStrokeColor(vg, c.text1);
-    nvgStrokeWidth(vg, 1.2f);
-    nvgStroke(vg);
-    settingRows.push_back({Rect(kPad, y, box.size.x - 2 * kPad, kRowHeight), which, target});
-    return y + kRowHeight;
-}
-
-float Inspector::diceRow(NVGcontext* vg, float y, const Clip& clip) {
-    const theme::Palette& c = theme::colors();
-    draw::TextStyle l{theme::fonts::ui(), theme::metrics::kTextUi, c.text1, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
-    draw::text(vg, l, kPad, y + kRowHeight / 2, "Chance");
-    float right = box.size.x - kPad;
-    struct Piece {
-        Setting which;
-        draw::DicePart part;
-        float width;
+    auto fill = [&](Rect r, NVGcolor color) {
+        nvgBeginPath(vg);
+        nvgRect(vg, RECT_ARGS(r));
+        nvgFillColor(vg, color);
+        nvgFill(vg);
     };
-    float x = right - 34 - 30 - 4 - 20;
-    for (Piece p :
-         {Piece{Setting::DiceRoll, draw::DicePart::Roll, 20}, Piece{Setting::DiceFixed, draw::DicePart::Fixed, 30},
-          Piece{Setting::DiceNew, draw::DicePart::New, 34}}) {
-        Rect r(x, y + 2, p.width, kRowHeight - 4);
-        bool hot = hoveredSetting == int(settingRows.size());
-        draw::dice(vg, r, p.part, clip.variation, hot, theme::track(clip.color));
-        settingRows.push_back({r, p.which, clip.id.value});
-        x += p.width + (p.which == Setting::DiceRoll ? 4 : 0);
-    }
-    return y + kRowHeight;
-}
-
-float Inspector::nextActionRows(NVGcontext* vg, float y, const Track& t, const Clip& clip) {
-    if (clipActions::slotOf(t, clip.id) < 0)
-        return y;
-    const theme::Palette& c = theme::colors();
-    const NextActionSettings& n = clip.next;
-    using Part = nextActionMenu::Part;
-    y += kSectionGap;
-    y = section(vg, y, "NEXT ACTION");
-    y = settingRow(vg, y, "Do", nextActionMenu::label(n.action), Setting::NextAction, uint64_t(Part::Do));
-    if (n.action == NextAction::None && n.chance >= 100)
-        return y;
-    y = settingRow(vg, y, "After", nextActionMenu::afterLabel(n), Setting::NextAction, uint64_t(Part::After));
-    y = settingRow(vg, y, "How often", nextActionMenu::howOftenLabel(n), Setting::NextAction,
-                   uint64_t(Part::HowOften));
-    if (n.chance < 100)
-        y = settingRow(vg, y, "Otherwise", nextActionMenu::label(n.otherwise), Setting::NextAction,
-                       uint64_t(Part::Otherwise));
-    y = settingRow(vg, y, "Pick from", nextActionMenu::pickFromLabel(n), Setting::NextAction,
-                   uint64_t(Part::PickFrom));
-    std::string text = nextActionMenu::summary(ctx.module()->song(), t, clip);
-    if (text.empty())
-        return y;
-    draw::TextStyle s{theme::fonts::ui(), theme::metrics::kTextUi, c.text1, NVG_ALIGN_LEFT | NVG_ALIGN_TOP};
-    float width = box.size.x - 2 * kPad;
-    float lines = width > 0 ? std::ceil(draw::textWidth(vg, s, text) / width + 0.15f) : 1;
-    draw::textBox(vg, s, kPad, y + 4, width, text);
-    return y + 6 + std::max(lines, 1.f) * theme::metrics::kTextUi * 1.3f;
-}
-
-void Inspector::openSetting(Setting which, uint64_t target) {
-    TesseraModule* m = ctx.module();
-    if (m && (which == Setting::DiceRoll || which == Setting::DiceFixed || which == Setting::DiceNew)) {
-        const Clip* clip = m->song().findClip(ClipId(target));
-        if (!clip)
-            return;
-        int32_t number = variationNumber(clip->variation);
-        int32_t next = which == Setting::DiceNew     ? -number
-                       : which == Setting::DiceFixed ? number
-                                                     : int32_t(1 + (rack::random::u32() % uint32_t(kMaxVariation)));
-        if (CommandPtr command =
-                setClipField(m->song(), clip->id, &Clip::variation, next,
-                             next < 0 ? "Chance: new every play" : "Chance: variation " + std::to_string(next)))
-            m->perform(std::move(command));
-        return;
-    }
-    const Track* t = m ? m->song().findTrack(ctx.state().selectedTrack) : nullptr;
-    if (!t)
-        return;
-    if (which == Setting::Output && audioActions::outputsFor(m, t->id).empty()) {
-        ctx.toast(audioActions::addOutputFor(m, t->id));
-        return;
-    }
-    if (which == Setting::NextAction) {
-        ClipId clip = clipActions::shownClip(ctx, *t);
-        if (!m->song().findClip(clip))
-            return;
-        rack::ui::Menu* menu = rack::createMenu();
-        nextActionMenu::appendItems(menu, ctx, clip, nextActionMenu::Part(target));
-        return;
-    }
-    rack::ui::Menu* menu = rack::createMenu();
-    if (which == Setting::Output) {
-        audioActions::appendOutputItems(menu, ctx, t->id);
-    } else if (which == Setting::Send) {
-        if (target < t->sends.size()) {
-            const Send& send = t->sends[size_t(target)];
-            sendActions::appendSendItems(menu, ctx, t->id, send.to, send.from);
-        }
-    } else if (which == Setting::AddSend) {
-        sendActions::appendAddSendItems(menu, ctx, t->id);
-    } else if (which == Setting::Voices) {
-        menu->addChild(rack::createMenuLabel("Voices"));
-        trackActions::appendVoicesItems(menu, ctx, {t->id});
-    } else if (which == Setting::Audio) {
-        audioActions::appendAudioClipMenu(menu, ctx, clipActions::shownClip(ctx, *t));
-    } else if (which == Setting::Input) {
-        trackActions::appendInputItems(menu, ctx, t->id);
-    } else {
-        menu->addChild(rack::createMenuLabel("Recording"));
-        trackActions::appendRecordMenu(menu, ctx, {t->id});
-    }
-}
-
-void Inspector::drawRegion(NVGcontext* vg, const Region& r, bool hot) {
-    const theme::Palette& c = theme::colors();
-    const edits::NoteList& notes = editor->notes();
-    edits::IdSet ids = editor->selectedIds();
-    Rect rect = r.rect;
-    draw::TextStyle label{theme::fonts::ui(), theme::metrics::kTextUi, c.text1, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
-    draw::TextStyle value{theme::fonts::mono(), theme::metrics::kTextUi, c.text0, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE};
-    draw::TextStyle centered{theme::fonts::uiStrong(), theme::metrics::kTextRuler, c.text1,
-                             NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE};
-    float radius = theme::metrics::kRadiusItem;
-    switch (r.kind) {
-    case Region::Kind::Field: {
-        // A slider: the bar fills to the value (from zero for values that can go negative); with several notes,
-        // a band covers their range and a tick marks each note.
-        const fields::Info& info = fields::info(r.field);
-        bool multi = ids.size() > 1;
-        draw::roundedRect(vg, rect, radius, hot ? c.line0 : c.bg2);
-        auto [lo, hi] = fields::range(notes, ids, r.field);
-        bool open = info.max - info.min > 1000; // start and length: no fixed scale, show the selection's spread
-        double min = open ? lo : info.min, max = open ? hi : info.max;
-        auto xOf = [&](double v) {
-            double f = max > min ? (v - min) / (max - min) : 0.5;
-            return rect.pos.x + float(std::clamp(f, 0.0, 1.0)) * rect.size.x;
-        };
+    fill(Rect(Vec(), box.size), c.bg1);
+    if (ctx.module()) {
+        const Item* over = itemAt(mouse);
         nvgSave(vg);
-        nvgIntersectScissor(vg, rect.pos.x, rect.pos.y, rect.size.x, rect.size.y);
-        if (!open) {
-            double zero = std::clamp(0.0, info.min, info.max);
-            float a = xOf(multi && hi > lo ? lo : zero), b = xOf(hi);
-            if (a > b)
-                std::swap(a, b);
-            draw::roundedRect(vg, Rect(a, rect.pos.y, std::max(2.f, b - a), rect.size.y), radius,
-                              nvgTransRGBAf(c.accent, multi ? 0.25f : 0.35f));
+        nvgIntersectScissor(vg, 0, 0, box.size.x, box.size.y);
+        for (size_t i = 0; i < std::min(fixedItems, items.size()); i++)
+            drawItem(vg, items[i], over == &items[i]);
+        nvgSave(vg);
+        nvgIntersectScissor(vg, 0, top(), box.size.x, std::max(0.f, box.size.y - top()));
+        nvgTranslate(vg, 0, top() - scroll);
+        for (size_t i = fixedItems; i < items.size(); i++) {
+            const Rect& r = items[i].rect;
+            if (r.getBottom() >= scroll && r.pos.y <= scroll + box.size.y)
+                drawItem(vg, items[i], over == &items[i]);
         }
         nvgRestore(vg);
-        if (multi && (hi > lo || open)) {
-            nvgBeginPath(vg);
-            for (const Note& n : notes)
-                if (ids.count(n.id))
-                    nvgRect(vg, xOf(fields::get(n, r.field)) - 0.5f, rect.getBottom() - 5, 1, 4);
-            nvgFillColor(vg, c.accent);
-            nvgFill(vg);
+        if (float most = maxScroll(); most > 0) {
+            float view = box.size.y - top();
+            float length = std::max(16.f, view * view / contentHeight);
+            draw::roundedRect(vg, Rect(box.size.x - 5, top() + (view - length) * scroll / most, 3, length), 1.5f,
+                              c.line2);
         }
-        float mid = rect.getCenter().y;
-        float labelX = rect.pos.x + 6;
-        if (multi && chartable(r.field)) {
-            // A disclosure triangle: this row opens a chart.
-            bool shown = chartOpen && chartField == r.field;
-            float cx = rect.pos.x + 9;
-            nvgBeginPath(vg);
-            if (shown) {
-                nvgMoveTo(vg, cx - 3.5f, mid - 2);
-                nvgLineTo(vg, cx + 3.5f, mid - 2);
-                nvgLineTo(vg, cx, mid + 2.5f);
-            } else {
-                nvgMoveTo(vg, cx - 2, mid - 3.5f);
-                nvgLineTo(vg, cx + 2.5f, mid);
-                nvgLineTo(vg, cx - 2, mid + 3.5f);
-            }
-            nvgClosePath(vg);
-            nvgFillColor(vg, shown ? c.text0 : c.text2);
-            nvgFill(vg);
-            labelX += 10;
-        }
-        std::string name = fieldLabel(r.field);
-        draw::text(vg, label, labelX, mid, name);
-        std::string text = fields::format(r.field, lo, timeSig());
-        if (hi != lo)
-            text += " – " + fields::format(r.field, hi, timeSig());
-        bool shaped = false;
-        for (const Note& n : notes)
-            shaped = shaped || (ids.count(n.id) && fields::shaped(n, r.field));
-        if (shaped)
-            text += ", curve"; // the value is where the curve starts; editing moves the whole curve
-        float nameWidth = draw::textWidth(vg, label, name) + (labelX - rect.pos.x);
-        std::string shown = draw::ellipsize(vg, value, text, rect.size.x - nameWidth - 12);
-        draw::text(vg, value, rect.getRight() - 6, mid, shown);
-        if (r.field == Field::Channel) {
-            // The channel's colour, as its notes show it (the lowest one, when the notes are on several).
-            const Track* t = ctx.module()->song().findTrack(ctx.state().selectedTrack);
-            uint32_t color = channelColor(t ? t->color : 0x9AA1AB, int(lo));
-            float x = rect.getRight() - 6 - draw::textWidth(vg, value, shown) - 12;
-            draw::roundedRect(vg, Rect(x, mid - 4, 8, 8), 2, theme::track(color));
-        }
+        nvgRestore(vg);
+    }
+    fill(Rect(0, 0, 1, box.size.y), c.line1);
+}
+
+void Inspector::drawItem(NVGcontext* vg, const Item& item, bool hot) {
+    const theme::Palette& c = theme::colors();
+    const Rect& r = item.rect;
+    float mid = r.getCenter().y;
+    constexpr int kLeft = NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, kCentre = NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE;
+    draw::TextStyle label{theme::fonts::ui(), kInspectorText, c.text1, kLeft};
+    draw::TextStyle value{theme::fonts::ui(), kInspectorText, c.text0, kLeft};
+    draw::TextStyle small{theme::fonts::uiStrong(), kTextRuler, c.text1, kCentre};
+    auto fitted = [&](const draw::TextStyle& style, float x, const std::string& text, float width) {
+        draw::text(vg, style, x, mid, draw::ellipsize(vg, style, text, width));
+    };
+    auto drawLabel = [&] {
+        if (!item.label.empty())
+            fitted(label, kPad, item.label, r.pos.x - kPad - 6);
+    };
+    NVGcolor raised = hot ? c.line1 : c.bg2;
+    switch (item.kind) {
+    case Item::Kind::Field:
+        drawField(vg, item, hot);
+        break;
+    case Item::Kind::Chart:
+        drawChart(vg, item);
+        break;
+    case Item::Kind::Tab: {
+        bool on = item.index == int(ctx.state().inspector.tab());
+        if (on || (hot && item.enabled))
+            draw::roundedRect(vg, r, kRadiusControl, on ? nvgTransRGBAf(c.accent, 0.28f) : c.bg2);
+        NVGcolor ink = on ? c.text0 : item.enabled ? c.text1 : nvgTransRGBAf(c.text2, 0.55f);
+        draw::TextStyle name{on ? theme::fonts::uiStrong() : theme::fonts::ui(), kInspectorText, ink, kLeft};
+        float width = 16 + 6 + draw::textWidth(vg, name, item.label);
+        float x = r.getCenter().x - width / 2;
+        draw::linePaths(vg, item.icon, Rect(x, mid - 8, 16, 16), on ? c.accent : ink);
+        draw::text(vg, name, x + 22, mid, item.label);
         break;
     }
-    case Region::Kind::Chart:
-        drawChart(vg, r);
-        break;
-    case Region::Kind::Mean:
-    case Region::Kind::Spread:
-    case Region::Kind::Chaos: {
-        bool active = dragging == r.kind;
-        draw::roundedRect(vg, rect, theme::metrics::kRadiusControl,
-                          active ? nvgTransRGBAf(c.accent, 0.35f)
-                          : hot  ? c.line0
-                                 : c.bg2);
-        std::string text;
-        if (r.kind == Region::Kind::Mean)
-            text = "Mean " + fields::format(r.field, fields::mean(notes, ids, r.field));
-        else
-            text = std::string(r.kind == Region::Kind::Spread ? "Spread" : "Chaos") +
-                   (active && !dragText.empty() ? " " + dragText : "");
-        centered.color = active || hot ? c.text0 : c.text1;
-        draw::text(vg, centered, rect.getCenter().x, rect.getCenter().y,
-                   draw::ellipsize(vg, centered, text, rect.size.x - 6));
+    case Item::Kind::Header: {
+        if (hot && item.click)
+            draw::roundedRect(vg, item.hit, kRadiusControl, c.bg2);
+        float x = kPad;
+        if (item.color) {
+            draw::roundedRect(vg, Rect(x, r.pos.y + 8, 12, 12), kRadiusItem, theme::track(item.color));
+            x += 20;
+        }
+        draw::TextStyle name{theme::fonts::uiStrong(), kInspectorTitle, c.text0, kLeft};
+        float room = r.size.x - kPad - x - (hot && item.click ? 20 : 0);
+        draw::text(vg, name, x, r.pos.y + 14, draw::ellipsize(vg, name, item.label, room));
+        if (hot && item.click)
+            draw::linePaths(vg, icons::kRename, Rect(r.getRight() - kPad - 16, r.pos.y + 6, 16, 16), c.text1);
+        draw::TextStyle where{theme::fonts::ui(), kTextUi, c.text1, kLeft};
+        draw::text(vg, where, x, r.pos.y + 33, draw::ellipsize(vg, where, item.value, r.size.x - kPad - x));
         break;
     }
-    case Region::Kind::Motion: {
-        // "Motion 1 ⌄" in its colour when the notes move with one, else a quiet "Not moving ⌄".
-        bool mixed = false;
-        DeviceId id = sharedMotion(&mixed);
-        const Device* d = id.valid() && ctx.module() ? findDevice(ctx.module()->song(), id) : nullptr;
-        draw::roundedRect(vg, rect, theme::metrics::kRadiusControl, hot ? c.line0 : c.bg2);
-        if (d)
-            draw::roundedRectStroke(vg, rect, theme::metrics::kRadiusControl, theme::playheadColor(d->color), 1);
-        centered.color = d ? c.text0 : c.text1;
-        std::string text = d ? d->name : mixed ? "Several" : "Not moving";
-        draw::text(vg, centered, rect.getCenter().x, rect.getCenter().y, text);
-        // A small arrow at the right end: it opens a list.
-        float ax = rect.getRight() - 10, ay = rect.getCenter().y;
+    case Item::Kind::Section: {
         nvgBeginPath(vg);
-        nvgMoveTo(vg, ax - 3, ay - 1.5f);
-        nvgLineTo(vg, ax, ay + 1.5f);
-        nvgLineTo(vg, ax + 3, ay - 1.5f);
-        nvgStrokeColor(vg, c.text1);
-        nvgStrokeWidth(vg, 1.2f);
-        nvgStroke(vg);
+        nvgRect(vg, 0, r.pos.y, r.size.x, 1);
+        nvgFillColor(vg, c.line1);
+        nvgFill(vg);
+        NVGcolor ink = hot ? c.text0 : c.text1;
+        draw::linePaths(vg, item.icon, Rect(kPad - 1, mid - 8, 16, 16), ink);
+        draw::TextStyle title{theme::fonts::uiStrong(), kInspectorText, c.text0, kLeft};
+        draw::text(vg, title, kPad + 23, mid, item.label);
+        drawCaret(vg, r.getRight() - kPad - 5, mid, item.amount > 0, ink);
         break;
     }
-    case Region::Kind::Tie: {
-        size_t on = 0;
-        for (const Note& n : notes)
-            on += n.tied && ids.count(n.id) ? 1 : 0;
-        bool all = on > 0 && on == ids.size(), some = on > 0;
-        NVGcolor fill = all ? c.accent : some ? nvgTransRGBAf(c.accent, 0.3f) : (hot ? c.line0 : c.bg2);
-        draw::roundedRect(vg, rect, theme::metrics::kRadiusControl, fill);
-        centered.color = all ? c.ink : some ? c.text0 : c.text1;
-        draw::text(vg, centered, rect.getCenter().x, rect.getCenter().y,
-                   all ? "Tied: no new gate" : "Tie to the note before");
+    case Item::Kind::Pick:
+    case Item::Kind::Edit:
+        drawLabel();
+        draw::roundedRect(vg, r, kRadiusControl, raised);
+        if (item.color)
+            draw::roundedRectStroke(vg, r, kRadiusControl, theme::playheadColor(item.color), 1);
+        fitted(value, r.pos.x + 7, item.value, r.size.x - 14 - (item.kind == Item::Kind::Pick ? 12 : 0));
+        if (item.kind == Item::Kind::Pick)
+            drawCaret(vg, r.getRight() - 10, mid, true, c.text1);
+        break;
+    case Item::Kind::Fact:
+        drawLabel();
+        fitted(value, r.pos.x + 7, item.value, r.size.x - 7);
+        break;
+    case Item::Kind::Bar: {
+        drawLabel();
+        bool mine = !held.key.empty() && held.key == item.key;
+        float at = std::clamp(mine ? held.amount : item.amount, 0.f, 1.f);
+        draw::roundedRect(vg, r, kRadiusControl, hot || mine ? c.bg2 : c.bg0);
+        nvgSave(vg);
+        nvgIntersectScissor(vg, RECT_ARGS(r));
+        float from = item.centred ? 0.5f : 0.f;
+        float a = std::min(from, at) * r.size.x, b = std::max(from, at) * r.size.x;
+        draw::roundedRect(vg, Rect(r.pos.x + a, r.pos.y, std::max(2.f, b - a), r.size.y),
+                          item.centred ? 0 : kRadiusControl, nvgTransRGBAf(c.accent, 0.42f));
+        nvgRestore(vg);
+        draw::roundedRectStroke(vg, r, kRadiusControl, c.line1, 1);
+        fitted(value, r.pos.x + 7, mine ? held.text : item.value, r.size.x - 14);
         break;
     }
-    case Region::Kind::Chip: {
-        size_t on = countOn(Operator(r.index));
-        bool all = on == ids.size(), some = on > 0;
-        NVGcolor fill = all ? c.accent : some ? nvgTransRGBAf(c.accent, 0.3f) : (hot ? c.line0 : c.bg2);
-        if (all && hot)
-            fill = nvgLerpRGBA(fill, c.text0, 0.15f);
-        draw::roundedRect(vg, rect, theme::metrics::kRadiusControl, fill);
-        centered.color = all ? c.ink : some ? c.text0 : c.text1;
-        draw::text(vg, centered, rect.getCenter().x, rect.getCenter().y, fields::operatorName(Operator(r.index)));
+    case Item::Kind::Switch: {
+        Rect s(r.getRight() - kSwitchW, mid - kSwitchH / 2, kSwitchW, kSwitchH);
+        if (!item.label.empty())
+            fitted(label, kPad, item.label, (item.value.empty() ? s.pos.x : r.pos.x) - kPad - 6);
+        if (!item.value.empty())
+            fitted(value, r.pos.x + 7, item.value, s.pos.x - r.pos.x - 13);
+        bool on = item.amount >= 1;
+        draw::roundedRect(vg, s, kSwitchH / 2,
+                          item.amount > 0 ? nvgTransRGBAf(c.accent, on ? 1.f : 0.5f)
+                          : hot           ? c.line2
+                                          : c.line1);
+        float d = kSwitchH - 4;
+        draw::roundedRect(vg, Rect(s.pos.x + 2 + (kSwitchW - 4 - d) * item.amount, s.pos.y + 2, d, d), d / 2,
+                          on ? c.ink : c.text0);
         break;
     }
-    case Region::Kind::Occurrence: {
-        bool current = false, seen = false;
-        for (const Note& n : notes)
-            if (ids.count(n.id) && !seen) {
-                current = int(n.ops.occurrence) == r.index;
-                seen = true;
-            }
-        draw::roundedRect(vg, rect, radius, current ? c.accent : (hot ? c.line0 : c.bg2));
-        centered.color = current ? c.ink : c.text1;
-        draw::text(vg, centered, rect.getCenter().x, rect.getCenter().y, kOccurrences[r.index]);
+    case Item::Kind::Button: {
+        draw::roundedRect(vg, r, kRadiusControl, raised);
+        draw::TextStyle text{theme::fonts::ui(), kInspectorText, hot ? c.text0 : c.text1, kLeft};
+        float width = 18 + draw::textWidth(vg, text, item.value);
+        float x = r.getCenter().x - width / 2;
+        draw::linePaths(vg, icons::kAdd, Rect(x, mid - 7, 14, 14), text.color);
+        draw::text(vg, text, x + 18, mid, item.value);
         break;
     }
-    case Region::Kind::Pass: {
+    case Item::Kind::Dice:
+        drawLabel();
+        draw::dice(vg, r, draw::DicePart(item.index), item.variation, hot, theme::track(item.color));
+        break;
+    case Item::Kind::Words: {
+        draw::TextStyle text{theme::fonts::ui(), kTextUi, c.text1, NVG_ALIGN_LEFT | NVG_ALIGN_TOP};
+        draw::textBox(vg, text, r.pos.x, r.pos.y, r.size.x, item.label);
+        break;
+    }
+    case Item::Kind::Mean:
+    case Item::Kind::Spread:
+    case Item::Kind::Chaos: {
+        bool active = dragging == item.kind;
+        draw::roundedRect(vg, r, kRadiusControl, active ? nvgTransRGBAf(c.accent, 0.35f) : raised);
+        std::string text;
+        if (item.kind == Item::Kind::Mean)
+            text = "Mean " + fields::format(item.field, fields::mean(editor->notes(), selected, item.field));
+        else
+            text = std::string(item.kind == Item::Kind::Spread ? "Spread" : "Chaos") +
+                   (active && !dragText.empty() ? " " + dragText : "");
+        small.color = active || hot ? c.text0 : c.text1;
+        draw::text(vg, small, r.getCenter().x, mid, draw::ellipsize(vg, small, text, r.size.x - 6));
+        break;
+    }
+    case Item::Kind::Pass: {
         int length = 1;
         bool on = false;
-        for (const Note& n : notes)
-            if (ids.count(n.id)) {
+        for (const Note& n : editor->notes())
+            if (selected.count(n.id)) {
                 length = std::clamp<int>(n.ops.recurrenceLength, 1, 16);
-                on = (n.ops.recurrenceMask >> r.index) & 1;
+                on = (n.ops.recurrenceMask >> item.index) & 1;
                 break;
             }
-        bool inCycle = r.index < length;
-        NVGcolor fill = !inCycle ? nvgTransRGBAf(c.bg2, hot ? 1.f : 0.5f) : on ? c.accent : (hot ? c.line0 : c.bg2);
-        draw::roundedRect(vg, rect, 2, fill);
+        bool inCycle = item.index < length;
+        draw::roundedRect(vg, r, 2, !inCycle ? nvgTransRGBAf(c.bg2, hot ? 1.f : 0.5f) : on ? c.accent : raised);
         if (inCycle && !on)
-            draw::roundedRectStroke(vg, rect, 2, c.line2, 1);
-        if (inCycle && rect.size.x >= 9) {
-            centered.color = on ? c.ink : c.text2;
-            centered.size = 9;
-            draw::text(vg, centered, rect.getCenter().x, rect.getCenter().y, std::to_string(r.index + 1));
+            draw::roundedRectStroke(vg, r, 2, c.line2, 1);
+        if (inCycle && r.size.x >= 9) {
+            small.color = on ? c.ink : c.text2;
+            small.size = 9;
+            draw::text(vg, small, r.getCenter().x, mid, std::to_string(item.index + 1));
         }
         break;
     }
     }
 }
 
-void Inspector::drawChart(NVGcontext* vg, const Region& r) {
+void Inspector::drawField(NVGcontext* vg, const Item& item, bool hot) {
+    // A slider: the bar fills to the value (from zero for values that can go negative); with several notes, a band
+    // covers their range and a tick marks each note.
     const theme::Palette& c = theme::colors();
     const edits::NoteList& notes = editor->notes();
-    edits::IdSet ids = editor->selectedIds();
+    const Rect& r = item.rect;
+    const fields::Info& info = fields::info(item.field);
+    bool multi = selected.size() > 1;
+    auto [lo, hi] = fields::range(notes, selected, item.field);
+    bool open = info.max - info.min > 1000; // start and length: no fixed scale, show the selection's spread
+    double min = open ? lo : info.min, max = open ? hi : info.max;
+    auto xOf = [&, lo = lo](double v) {
+        double f = max > min ? (v - min) / (max - min) : 0.5;
+        return r.pos.x + float(std::clamp(f, 0.0, 1.0)) * r.size.x;
+    };
+    draw::roundedRect(vg, r, kRadiusControl, hot ? c.bg2 : c.bg0);
+    if (!open) {
+        nvgSave(vg);
+        nvgIntersectScissor(vg, RECT_ARGS(r));
+        double zero = std::clamp(0.0, info.min, info.max);
+        float a = xOf(multi && hi > lo ? lo : zero), b = xOf(hi);
+        if (a > b)
+            std::swap(a, b);
+        draw::roundedRect(vg, Rect(a, r.pos.y, std::max(2.f, b - a), r.size.y), info.min < 0 ? 0 : kRadiusControl,
+                          nvgTransRGBAf(c.accent, multi ? 0.3f : 0.42f));
+        nvgRestore(vg);
+    }
+    if (multi && (hi > lo || open)) {
+        nvgBeginPath(vg);
+        for (const Note& n : notes)
+            if (selected.count(n.id))
+                nvgRect(vg, xOf(fields::get(n, item.field)) - 0.5f, r.getBottom() - 5, 1, 4);
+        nvgFillColor(vg, c.accent);
+        nvgFill(vg);
+    }
+    draw::roundedRectStroke(vg, r, kRadiusControl, c.line1, 1);
+
+    float mid = r.getCenter().y;
+    draw::TextStyle label{theme::fonts::ui(), kInspectorText, c.text1, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
+    draw::TextStyle value{theme::fonts::ui(), kInspectorText, c.text0, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
+    float x = kPad;
+    if (multi && chartable(item.field)) {
+        // This row opens a chart.
+        bool shown = chartOpen && chartField == item.field;
+        drawCaret(vg, x + 3, mid, shown, shown ? c.text0 : c.text2);
+        x += 12;
+    }
+    draw::text(vg, label, x, mid, draw::ellipsize(vg, label, item.label, r.pos.x - x - 5));
+    std::string text = fields::format(item.field, lo, timeSig());
+    if (hi != lo) {
+        // "0.94 – 1.44 beats": the unit once, so both ends fit.
+        std::string high = fields::format(item.field, hi, timeSig());
+        size_t a = text.find(' '), b = high.find(' ');
+        if (a != std::string::npos && b != std::string::npos && text.substr(a) == high.substr(b))
+            text.resize(a);
+        text += " – " + high;
+    }
+    for (const Note& n : notes)
+        if (selected.count(n.id) && fields::shaped(n, item.field)) {
+            text += ", curve"; // the value is where the curve starts; editing moves the whole curve
+            break;
+        }
+    x = r.pos.x + 7;
+    if (item.field == Field::Channel) {
+        // The channel's colour, as its notes show it (the lowest one, when the notes are on several).
+        const Track* t = selectedTrack();
+        draw::roundedRect(vg, Rect(x, mid - 4, 8, 8), 2, theme::track(channelColor(t ? t->color : 0x9AA1AB, int(lo))));
+        x += 13;
+    }
+    draw::text(vg, value, x, mid, draw::ellipsize(vg, value, text, r.getRight() - 6 - x));
+}
+
+void Inspector::drawChart(NVGcontext* vg, const Item& r) {
+    const theme::Palette& c = theme::colors();
+    const edits::NoteList& notes = editor->notes();
+    const edits::IdSet& ids = selected;
     const fields::Info& info = fields::info(r.field);
     Rect rect = r.rect;
     draw::roundedRect(vg, rect, theme::metrics::kRadiusItem, c.bg0);
@@ -948,273 +1591,17 @@ void Inspector::drawChart(NVGcontext* vg, const Region& r) {
     draw::text(vg, ends, rect.getRight() - 4, rect.getBottom() - 1, fields::format(r.field, high));
 
     // What the control under the mouse does, written on the chart it changes.
-    Region::Kind tool = dragging;
-    if (tool == Region::Kind::Field && hovered >= 0 && size_t(hovered) < regions.size() &&
-        regions[size_t(hovered)].field == r.field)
-        tool = regions[size_t(hovered)].kind;
-    const char* hint = tool == Region::Kind::Mean     ? "Drag: move every note.  Click: type a value"
-                       : tool == Region::Kind::Spread ? "Drag right: wider apart.  Left: closer to the mean"
-                       : tool == Region::Kind::Chaos  ? "Drag right: scatter at random"
-                                                      : nullptr;
+    const Item* over = itemAt(mouse);
+    Item::Kind tool = dragging;
+    if (tool == Item::Kind::Field && over && over->field == r.field)
+        tool = over->kind;
+    const char* hint = tool == Item::Kind::Mean     ? "Drag: move every note.  Click: type a value"
+                       : tool == Item::Kind::Spread ? "Drag right: wider apart.  Left: closer to the mean"
+                       : tool == Item::Kind::Chaos  ? "Drag right: scatter at random"
+                                                    : nullptr;
     if (hint) {
         draw::TextStyle h{theme::fonts::ui(), 9.5f, c.text1, NVG_ALIGN_LEFT | NVG_ALIGN_TOP};
         draw::text(vg, h, rect.pos.x + 5, rect.pos.y + 3, draw::ellipsize(vg, h, hint, rect.size.x - 10));
-    }
-}
-
-void Inspector::drawView(const DrawArgs& args) {
-    NVGcontext* vg = args.vg;
-    const theme::Palette& c = theme::colors();
-    nvgBeginPath(vg);
-    nvgRect(vg, 0, 0, box.size.x, box.size.y);
-    nvgFillColor(vg, c.bg1);
-    nvgFill(vg);
-    nvgBeginPath(vg);
-    nvgRect(vg, 0, 0, 1, box.size.y);
-    nvgFillColor(vg, c.line1);
-    nvgFill(vg);
-    if (!ctx.module())
-        return;
-    nvgSave(vg);
-    nvgScissor(vg, 0, 0, box.size.x, box.size.y);
-    nvgTranslate(vg, 0, -scroll);
-    draw::TextStyle title{theme::fonts::uiStrong(), theme::metrics::kTextHeader, c.text0,
-                          NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
-    draw::text(vg, title, kPad, 18, "Inspector");
-    for (const Title& t : titles)
-        section(vg, t.y, t.text.c_str());
-    for (size_t i = 0; i < regions.size(); i++)
-        drawRegion(vg, regions[i], int(i) == hovered);
-    if (recurrenceHint >= 0) {
-        draw::TextStyle hint{theme::fonts::ui(), theme::metrics::kTextRuler, c.text2,
-                             NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
-        draw::text(vg, hint, kPad, recurrenceHint + kRowHeight / 2 - 2,
-                   draw::ellipsize(vg, hint, "Click: play / skip · grey: lengthen · right-click: end here",
-                                   box.size.x - 2 * kPad));
-    }
-    drawFacts(vg, regions.empty() ? notesBottom : notesBottom + kSectionGap);
-    nvgRestore(vg);
-}
-
-void Inspector::drawAudioClipFacts(NVGcontext* vg, float y, const Track& t) {
-    TesseraModule* m = ctx.module();
-    const Song& song = m->song();
-    const Clip* clip = song.findClip(clipActions::shownClip(ctx, t));
-    y = section(vg, y, "CLIP");
-    if (!clip || !clip->audio) {
-        row(vg, y, "No clip", "");
-        return;
-    }
-    const AudioContent& a = *clip->audio;
-    int uses = song.clipUses(clip->id);
-    y = row(vg, y, "Name", clip->name.empty() ? "Untitled" : clip->name);
-    if (uses > 1)
-        y = row(vg, y, "Linked", std::to_string(uses) + " copies");
-    static const char* const kFollow[] = {"Stretch", "Repitch", "Off (own speed)"};
-    static const char* const kSound[] = {"Drums", "Melody", "Voice", "Full mix"};
-    char tempo[32];
-    snprintf(tempo, sizeof tempo, "%.4g BPM", a.sourceTempo);
-    y = settingRow(vg, y, "Tempo", tempo, Setting::Audio);
-    y = settingRow(vg, y, "Follow", kFollow[int(a.follow)], Setting::Audio);
-    y = settingRow(vg, y, "Sound", kSound[int(a.sound)], Setting::Audio);
-    // Only a Stretch clip keeps its own pitch: Repitch and Off clips change pitch with their speed.
-    if (a.follow == TempoFollow::Stretch)
-        y = settingRow(vg, y, "Pitch", audioDraw::pitchText(a), Setting::Audio);
-    y = settingRow(vg, y, "Gain", audioDraw::dbText(a.gainDb), Setting::Audio);
-    y = settingRow(vg, y, "Reverse", regions::playsBackwards(a) ? "On" : "Off", Setting::Audio);
-    y = row(vg, y, "Length", bars(clip->length, song.timeSig));
-    y = row(vg, y, "Loop", clip->loopMode == LoopMode::Loop ? "On" : "Off");
-    audioDraw::ClipState state = audioDraw::stateOf(*m, *clip);
-    if (const AudioSource* src = state.source) {
-        char file[96];
-        snprintf(file, sizeof file, "%.1f s · %.1f kHz · %s", src->seconds(), src->sampleRate / 1000,
-                 src->channels == 1 ? "mono" : "stereo");
-        y = row(vg, y, "File", src->name);
-        y = row(vg, y, "", file);
-        if (src->fileChannels > src->channels)
-            y = row(vg, y, "", std::to_string(src->fileChannels) + " channels mixed down to " +
-                                   std::to_string(src->channels));
-    }
-    std::string st = audioDraw::rendering(state) ? audioDraw::renderingText(state) : audioDraw::stateText(state);
-    if (!st.empty())
-        y = row(vg, y, "State", st == "!" ? "Couldn't make the stretched version" : st);
-
-    y = nextActionRows(vg, y, t, *clip);
-
-    const ArrangerClip* instance = nullptr;
-    if (ctx.state().clipSelection.size() == 1)
-        for (const ArrangerClip& i : t.arrangement)
-            if (ctx.state().clipSelection.count(i.id) && i.clip == clip->id)
-                instance = &i;
-    if (instance) {
-        y += kSectionGap;
-        y = section(vg, y, "INSTANCE");
-        y = row(vg, y, "Start", timeline::positionText(double(instance->position), song.meter()));
-        y = row(vg, y, "Length", bars(instance->length, song.timeSig));
-        y = row(vg, y, "Offset", bars(instance->offset, song.timeSig));
-        double bpm = m->tempo() > 0 ? m->tempo() : 120;
-        auto fade = [&](const Fade& f) {
-            if (f.length == 0)
-                return std::string("None");
-            char text[48];
-            snprintf(text, sizeof text, "%.0f ms · curve %+.0f%%", double(f.length) * secondsPerTick(bpm) * 1000,
-                     double(f.curve) * 100);
-            return std::string(text);
-        };
-        // Where the instance overlaps a neighbour, the crossfade takes that side's fade (§6.3).
-        auto crossfade = [&](bool before) -> std::pair<std::string, std::string> {
-            for (const ArrangerClip& o : t.arrangement) {
-                if (o.id == instance->id || o.muted)
-                    continue;
-                Tick shared = before ? std::min(instanceEnd(o), instanceEnd(*instance)) - instance->position
-                                     : std::min(instanceEnd(o), instanceEnd(*instance)) - o.position;
-                bool side = before ? o.position < instance->position : o.position > instance->position;
-                if (!side || shared <= 0)
-                    continue;
-                const Clip* other = song.findClip(o.clip);
-                char text[48];
-                snprintf(text, sizeof text, "Crossfade · %.0f ms", double(shared) * secondsPerTick(bpm) * 1000);
-                return {text, "with " + (other && !other->name.empty() ? other->name : std::string("a clip"))};
-            }
-            return {};
-        };
-        auto fadeRows = [&](const char* label, bool before, const Fade& f) {
-            auto [cross, with] = crossfade(before);
-            y = row(vg, y, label, cross.empty() ? fade(f) : cross);
-            if (!with.empty())
-                y = row(vg, y, "", with);
-        };
-        fadeRows("Fade in", true, instance->fadeIn);
-        fadeRows("Fade out", false, instance->fadeOut);
-        y = row(vg, y, "Muted", instance->muted ? "Yes" : "No");
-    }
-}
-
-float Inspector::drawSends(NVGcontext* vg, float y, const Track& t) {
-    TesseraModule* m = ctx.module();
-    const Song& song = m->song();
-    std::vector<SendRef> from = sendsInto(song, t.id);
-    // Only tracks that make sound send or receive; the others keep the inspector as it was.
-    if (m->soundIndex(t.id) < 0 && t.sends.empty())
-        return y;
-    y += kSectionGap;
-    y = section(vg, y, "SENDS");
-    for (size_t k = 0; k < t.sends.size(); k++) {
-        const Send& s = t.sends[k];
-        const Track* to = song.findTrack(s.to);
-        if (!to)
-            continue;
-        // A part's send is named after the part too ("Snare → Reverb"); it always goes after the part's own level.
-        std::string part = sendActions::partName(*m, t, s.from);
-        std::string where = !s.from.whole() ? "" : s.preFader ? " · before fader" : " · after fader";
-        y = settingRow(vg, y, part.empty() ? to->name : part + " \xE2\x86\x92 " + to->name,
-                       audioDraw::dbText(s.db) + where, Setting::Send, k);
-    }
-    y = settingRow(vg, y, "Send to", "+", Setting::AddSend);
-    if (!from.empty()) {
-        std::string names;
-        for (const SendRef& ref : from)
-            if (const Track* f = song.findTrack(ref.track))
-                names += (names.empty() ? "" : ", ") + sendActions::senderName(*m, *f, ref.send.from);
-        y = row(vg, y, "Gets sends from", names);
-    }
-    return y;
-}
-
-void Inspector::drawFacts(NVGcontext* vg, float y) {
-    settingRows.clear();
-    TesseraModule* m = ctx.module();
-    const Song& song = m->song();
-    const Track* t = song.findTrack(ctx.state().selectedTrack);
-    if (!t) {
-        row(vg, y, "No track selected", "");
-        return;
-    }
-    // The track's settings you can change here, instead of only from its right-click menu.
-    y = section(vg, y, "TRACK");
-    y = row(vg, y, "Name", t->name);
-    if (t->type == TrackType::Audio) {
-        // An audio track plays through the mixer to MAIN: no voices, inputs or output modules yet (Phase 2).
-        float volumeDb = t->channel.volumeDb, panValue = t->channel.pan, dragged;
-        if (m->audioPlayer().held(t->id.value, false, dragged))
-            volumeDb = gainToDb(dragged);
-        if (m->audioPlayer().held(t->id.value, true, dragged))
-            panValue = dragged;
-        y = row(vg, y, "Volume", audioDraw::dbText(volumeDb));
-        char pan[24];
-        snprintf(pan, sizeof pan,
-                 panValue == 0  ? "Centre"
-                 : panValue < 0 ? "%.0f%% left"
-                                : "%.0f%% right",
-                 double(std::abs(panValue) * 100));
-        y = row(vg, y, "Pan", pan);
-        y = row(vg, y, "Output", m->mainPatched() ? "MAIN" : "MAIN (not patched)");
-        y = drawSends(vg, y, *t);
-        y += kSectionGap;
-        drawAudioClipFacts(vg, y, *t);
-        return;
-    }
-    if (t->type == TrackType::Instrument)
-        y = settingRow(vg, y, "Voices", trackActions::voicesLabel(song, *t), Setting::Voices);
-    if (t->type != TrackType::Audio)
-        y = settingRow(vg, y, "Input", trackActions::inputLabel(song, *t), Setting::Input);
-    static const char* const inputs[] = {"Any input", "REC CV inputs", "MIDI"};
-    std::string recording = t->type == TrackType::Audio ? "" : inputs[int(t->recordInput)];
-    if (t->recordInput != RecordInput::Cv)
-        recording += t->midiChannel == 0 ? ", all channels" : ", ch " + std::to_string(t->midiChannel);
-    if (t->armed)
-        recording = "Armed · " + recording;
-    if (t->type != TrackType::Audio)
-        y = settingRow(vg, y, "Recording", recording, Setting::Recording);
-    // The Output row names the module that plays the track; with none, it is the button that adds one.
-    std::vector<OutputModuleBase*> outputs = audioActions::outputsFor(m, t->id);
-    std::string output = t->type == TrackType::Drum ? "+ Add Drum Out" : "+ Add Track Out";
-    if (!outputs.empty())
-        output = audioActions::outputName(outputs.front()) +
-                 (outputs.size() > 1 ? " + " + std::to_string(outputs.size() - 1) + " more" : "");
-    y = settingRow(vg, y, "Output", output, Setting::Output);
-    y = drawSends(vg, y, *t);
-    y += kSectionGap;
-
-    const Clip* clip = song.findClip(clipActions::shownClip(ctx, *t));
-    y = section(vg, y, "CLIP");
-    if (!clip) {
-        row(vg, y, "No clip", "");
-        return;
-    }
-    y = row(vg, y, "Name", clip->name.empty() ? "Untitled" : clip->name);
-    y = row(vg, y, "Length", bars(clipActions::shownLength(song, *clip), song.timeSig));
-    ClipSpan span = clipSpan(*clip, t->type == TrackType::Drum ? &t->drumLanes : nullptr);
-    y = row(vg, y, "Loop",
-            activePlayheads(*t, clip) ? "Playheads decide"
-            : !span.looping
-                ? "Off"
-                : timeline::positionText(double(span.start), song.timeSig) + " – " +
-                      timeline::positionText(double(span.end), song.timeSig) + (span.cycles() ? " (lanes)" : ""));
-    if (t->type == TrackType::Instrument)
-        y = row(vg, y, "Key",
-                clip->scaleOverride ? keyActions::keyLabel(song, *clip->scaleOverride)
-                                    : "Song (" + keyActions::keyLabel(song, song.scale) + ")");
-    y = diceRow(vg, y, *clip);
-    y = nextActionRows(vg, y, *t, *clip);
-
-    // The selected arranger instance of this clip: what it changes on top of the clip.
-    const ArrangerClip* instance = nullptr;
-    if (ctx.state().clipSelection.size() == 1)
-        for (const ArrangerClip& a : t->arrangement)
-            if (ctx.state().clipSelection.count(a.id) && a.clip == clip->id)
-                instance = &a;
-    if (instance) {
-        y += kSectionGap;
-        y = section(vg, y, "INSTANCE");
-        y = row(vg, y, "Start", timeline::positionText(double(instance->position), song.meter()));
-        y = row(vg, y, "Length", bars(instance->length, song.timeSig));
-        y = row(vg, y, "Offset", bars(instance->offset, song.timeSig));
-        y = row(vg, y, "Transpose", (instance->transpose > 0 ? "+" : "") + std::to_string(instance->transpose));
-        char stretch[16];
-        snprintf(stretch, sizeof(stretch), "×%.3g", double(instance->stretch));
-        y = row(vg, y, "Stretch", stretch);
-        y = row(vg, y, "Muted", instance->muted ? "Yes" : "No");
     }
 }
 

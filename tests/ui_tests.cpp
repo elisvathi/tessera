@@ -653,3 +653,46 @@ TEST_CASE("note bars: notes less than a pixel apart on one pitch become one bar"
     mergeNoteBars({{60, 0, 10}, {60, 12, 20}}, 1.5f, bars);
     CHECK(bars.size() == 2);
 }
+
+TEST_CASE("Inspector tab: follows what is selected, and nothing else") {
+    InspectorFocus f;
+    CHECK(f.tab() == InspectorTab::Clip);
+    f.notes(0, 0);
+    CHECK(f.tab() == InspectorTab::Clip);
+
+    f.notes(2, 11); // notes selected
+    CHECK(f.tab() == InspectorTab::Note);
+    f.notes(0, 0); // deselected
+    CHECK(f.tab() == InspectorTab::Clip);
+
+    f.show(InspectorTab::Track); // a click on a track's name
+    f.notes(0, 0);
+    CHECK(f.tab() == InspectorTab::Track);
+}
+
+TEST_CASE("Inspector tab: one picked by hand stays until something else is selected") {
+    InspectorFocus f;
+    f.notes(2, 11);
+    f.show(InspectorTab::Track);
+    for (int frame = 0; frame < 3; frame++)
+        f.notes(2, 11); // the same notes, frame after frame
+    CHECK(f.tab() == InspectorTab::Track);
+    f.notes(2, 12); // other notes
+    CHECK(f.tab() == InspectorTab::Note);
+    f.show(InspectorTab::Track);
+    f.notes(0, 0); // letting go of the notes leaves a tab picked by hand alone
+    CHECK(f.tab() == InspectorTab::Track);
+}
+
+TEST_CASE("Inspector sections: folds are remembered in the patch") {
+    EditorState s;
+    CHECK(s.inspector.sectionOpen("Playback", true));
+    CHECK_FALSE(s.inspector.sectionOpen("Devices", false));
+    s.inspector.setSection("Playback", false);
+    s.inspector.setSection("Devices", true);
+    json::Ref saved(s.toJson());
+    EditorState back = EditorState::fromJson(saved.get());
+    CHECK_FALSE(back.inspector.sectionOpen("Playback", true));
+    CHECK(back.inspector.sectionOpen("Devices", false));
+    CHECK(back.inspector.sectionOpen("Content", true));
+}

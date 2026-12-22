@@ -5,6 +5,10 @@
 #include "../Theme.hpp"
 #include "../interaction/Shortcuts.hpp"
 #include "Draw.hpp"
+#include "Menus.hpp"
+
+#include "Menus.hpp"
+#include <algorithm>
 
 namespace tessera {
 
@@ -13,7 +17,8 @@ namespace {
 using namespace icons;
 
 constexpr float kGroupGap = 9; // room for the divider between groups
-constexpr size_t kShapesRow = 1; // the shapes' place in curveTools
+/// The groups of curveTools, in order.
+enum GroupIndex : size_t { kToolGroup, kShapeGroup, kChangeGroup, kKindGroup, kClipboardGroup };
 constexpr float kBackWidth = 46;
 constexpr float kTitleWidth = 82;
 constexpr float kHintGap = 14;
@@ -26,7 +31,8 @@ std::vector<std::vector<CurveTool>> curveTools(EditorContext& ctx, const CurveTo
     auto add = [](std::vector<CurveTool>& group, const char* paths, const char* name, std::string tooltip,
                   std::function<void()> action, std::function<bool()> active = nullptr,
                   std::function<bool()> enabled = nullptr) {
-        group.push_back({paths, name, std::move(tooltip), std::move(action), std::move(active), std::move(enabled)});
+        group.push_back(
+            {paths, name, "", std::move(tooltip), std::move(action), std::move(active), std::move(enabled)});
     };
     auto tool = [h, c](Tool t, bool line) {
         return [h, c, t, line] {
@@ -98,6 +104,7 @@ std::vector<std::vector<CurveTool>> curveTools(EditorContext& ctx, const CurveTo
     add(changes, kReverse, "Reverse", "Reverse: plays the part backwards", change(Ch::Reverse), nullptr, points);
     add(changes, kInvert, "Invert", "Invert: turns the part upside down within its range", change(Ch::Invert), nullptr,
         points);
+    changes[2].right = shortcutLabel(Action::Quantize);
     out.push_back(std::move(changes));
 
     std::vector<CurveTool> kinds;
@@ -127,17 +134,58 @@ std::vector<std::vector<CurveTool>> curveTools(EditorContext& ctx, const CurveTo
         nullptr, [h, c] { return !c->state().copiedShape.empty() && h.hasPart && h.hasPart(); });
     add(shape, kClear, "Clear", "Clear: removes the points in the part (or all of them)", change(Ch::Clear), nullptr,
         points);
+    shape[0].right = shortcutLabel(Action::Copy);
+    shape[1].right = shortcutLabel(Action::Paste);
     out.push_back(std::move(shape));
 
     return out;
 }
 
-void appendCurveTools(rack::ui::Menu* menu, EditorContext& ctx, const CurveToolboxHost& host, ShapeSpot spot) {
+namespace {
+
+/// What a change acts on: the picked part, or the whole curve.
+std::string scopeOf(const CurveToolboxHost& host) {
+    if (host.hasPart && host.hasPart())
+        return "Selected part";
+    return host.whole ? host.whole() : "Whole curve";
+}
+
+/// A tool as a menu row.
+rack::ui::MenuItem* toolRow(const CurveTool& tool) {
+    return menus::item(tool.paths, tool.name, tool.right, tool.action, tool.enabled && !tool.enabled());
+}
+
+/// A group of tools as one row with a submenu headed by `scope`, what the tools act on.
+rack::ui::MenuItem* toolSubmenu(const char* icon, const std::string& name, const std::string& scope,
+                                const std::vector<CurveTool>& tools) {
+    bool usable = std::any_of(tools.begin(), tools.end(), [](const CurveTool& t) { return !t.enabled || t.enabled(); });
+    return menus::submenu(
+        icon, name, "",
+        [scope, tools](rack::ui::Menu* sub) {
+            sub->addChild(menus::label(scope));
+            for (const CurveTool& tool : tools)
+                sub->addChild(toolRow(tool));
+        },
+        !usable);
+}
+
+} // namespace
+
+void appendCurveTitle(rack::ui::Menu* menu, const CurveToolboxHost& host, const CurveMenu& about) {
+    std::string where = scopeOf(host);
+    if (about.forPoint)
+        where = "point";
+    else if (about.spot.pick && !(host.hasPart && host.hasPart()))
+        where = about.spot.name;
+    std::string text = about.name.empty() ? where : about.name + " \u00b7 " + rack::string::lowercase(where);
+    menu->addChild(about.color ? menus::title(text, about.color) : menus::label(text));
+}
+
+void appendCurveTools(rack::ui::Menu* menu, EditorContext& ctx, const CurveToolboxHost& host, const CurveMenu& about) {
     bool part = host.hasPart && host.hasPart();
-    menu->addChild(rack::createMenuLabel(part ? "Selected part" : host.whole ? host.whole() : "Whole curve"));
+    std::string scope = scopeOf(host);
     CurveToolboxHost h = host;
-    bool placesHere = !part && spot.pick;
-    if (placesHere)
+    if (ShapeSpot spot = about.spot; !part && spot.pick)
         h.shape = [host, spot](curveEdits::ShapeKind kind) {
             if (host.settle)
                 host.settle();
@@ -145,11 +193,22 @@ void appendCurveTools(rack::ui::Menu* menu, EditorContext& ctx, const CurveToolb
             if (host.shape)
                 host.shape(kind);
         };
-    std::vector<std::vector<CurveTool>> rows = curveTools(ctx, h);
-    if (placesHere)
-        for (CurveTool& shape : rows[kShapesRow])
-            shape.name += " (" + spot.name + ")";
-    menu->addChild(new ToolGrid(std::move(rows)));
+    std::vector<std::vector<CurveTool>> groups = curveTools(ctx, h);
+    menu->addChild(menus::separator());
+    if (about.forPoint)
+        menu->addChild(toolSubmenu(kWobble, "Shape", scope, groups[kShapeGroup]));
+    else
+        for (const CurveTool& shape : groups[kShapeGroup])
+            menu->addChild(toolRow(shape));
+    if (!about.forPoint)
+        menu->addChild(menus::separator());
+    menu->addChild(toolSubmenu(kSmooth, "Adjust", scope, groups[kChangeGroup]));
+    if (!about.forPoint)
+        menu->addChild(toolSubmenu(kCurved, "Point type", scope, groups[kKindGroup]));
+    menu->addChild(menus::separator());
+    for (const CurveTool& tool : groups[kClipboardGroup])
+        menu->addChild(toolRow(tool));
+    menu->addChild(menus::separator());
 }
 
 CurveToolbox::CurveToolbox(EditorContext& ctx, CurveToolboxHost h) : ctx(ctx), host(std::move(h)) {
@@ -280,15 +339,14 @@ std::string CurveToolbox::hint() const {
 }
 
 void CurveToolbox::openMore() {
-    std::vector<std::vector<CurveTool>> folded;
+    rack::ui::Menu* menu = menus::open();
     for (const Group& g : groups) {
         if (!g.folded)
             continue;
-        folded.emplace_back();
+        menu->addChild(menus::separator());
         for (const Item& item : g.items)
-            folded.back().push_back(item.tool);
+            menu->addChild(toolRow(item.tool));
     }
-    rack::createMenu()->addChild(new ToolGrid(std::move(folded)));
 }
 
 void CurveToolbox::draw(const DrawArgs& args) {

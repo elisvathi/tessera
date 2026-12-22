@@ -5,6 +5,8 @@
 #include "../editing/AudioActions.hpp"
 #include "../interaction/Shortcuts.hpp"
 #include "../interaction/Snap.hpp"
+#include "../widgets/Icons.hpp"
+#include "../widgets/Menus.hpp"
 #include "AudioClipDraw.hpp"
 #include "AudioEditor.hpp"
 
@@ -53,7 +55,7 @@ void AudioHeader::addChip(std::function<std::string(int)> text, const std::strin
     o.caret = menu != nullptr;
     o.active = std::move(active);
     if (menu)
-        o.action = [menu] { menu(rack::createMenu()); };
+        o.action = [menu] { menu(menus::open()); };
     else
         o.action = action ? std::move(action) : [] {};
     Chip chip;
@@ -127,12 +129,12 @@ AudioHeader::AudioHeader(EditorContext& context, rack::widget::Widget* parentWid
     menu.caret = true;
     menu.tooltip = "This clip's tempo, follow, sound, pitch, gain and more";
     menu.action = [this, c, id] {
-        rack::ui::Menu* m = rack::createMenu();
+        rack::ui::Menu* m = menus::open();
         audioActions::appendAudioClipMenu(m, *c, id());
         if (!snapButton->visible) {
-            m->addChild(new rack::ui::MenuSeparator);
-            m->addChild(rack::createSubmenuItem("Snap", snapLabel(c->state().snap),
-                                                [c](rack::ui::Menu* sub) { appendSnapItems(sub, c); }));
+            m->addChild(menus::separator());
+            m->addChild(menus::submenu(icons::kSnap, "Snap", snapLabel(c->state().snap),
+                                       [c](rack::ui::Menu* sub) { appendSnapItems(sub, c); }));
         }
     };
     clipMenu = new ToolButton(menu);

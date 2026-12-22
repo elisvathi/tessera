@@ -7,7 +7,9 @@
 #include "../../model/Playheads.hpp"
 #include "../../module/TesseraModule.hpp"
 #include "../Theme.hpp"
+#include "../widgets/Icons.hpp"
 #include "../widgets/MenuTextField.hpp"
+#include "../widgets/Menus.hpp"
 #include "../widgets/SearchList.hpp"
 #include "ClipActions.hpp"
 
@@ -317,8 +319,8 @@ void openModulatorBrowser(EditorContext& ctx, ChainOwner owner, DeviceId device,
 uint32_t freshRoll() { return rack::random::u32() | 1u; }
 
 void openVariationTyping(EditorContext& ctx, DeviceId device, ModulatorId modulator, int32_t now) {
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel("Variation (1 to " + std::to_string(kMaxVariation) + ")"));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label("Variation (1 to " + std::to_string(kMaxVariation) + ")"));
     EditorContext* c = &ctx;
     menu->addChild(
         new MenuTextField(std::to_string(variationNumber(now)), [c, device, modulator](const std::string& text) {
@@ -479,21 +481,21 @@ void openDirectionMenu(EditorContext& ctx, PlayheadId id) {
     int direction = int(playheadValue(*p, kDirection)), order = int(playheadValue(*p, kOrder));
     int step = int(playheadValue(*p, kOrderStep));
     EditorContext* c = &ctx;
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel("Direction"));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label("Direction"));
     for (int d = 0; d < 4; d++)
-        menu->addChild(rack::createCheckMenuItem(
+        menu->addChild(menus::check(
             kDirections[d], "", [=] { return order == 0 && direction == d; },
             [c, id, d] { setPlayheadValues(*c, id, {{kDirection, float(d)}, {kOrder, 0}}, "Set direction"); }));
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuLabel("Steps in another order"));
+    menu->addChild(menus::separator());
+    menu->addChild(menus::label("Steps in another order"));
     const std::vector<std::string>& steps = playheads::orderStepNames();
     for (int o = 1; o < 5; o++)
-        menu->addChild(rack::createSubmenuItem(
-            kOrders[o], order == o ? steps[size_t(step)] + " ✓" : "", [=, &steps](rack::ui::Menu* sub) {
-                sub->addChild(rack::createMenuLabel("Step size"));
+        menu->addChild(
+            menus::submenu(kOrders[o], order == o ? steps[size_t(step)] + " ✓" : "", [=, &steps](rack::ui::Menu* sub) {
+                sub->addChild(menus::label("Step size"));
                 for (int s = 0; s < int(steps.size()); s++)
-                    sub->addChild(rack::createCheckMenuItem(
+                    sub->addChild(menus::check(
                         steps[size_t(s)], "", [=] { return order == o && step == s; },
                         [c, id, o, s] {
                             setPlayheadValues(*c, id, {{kOrder, float(o)}, {kOrderStep, float(s)}}, "Set order");
@@ -563,17 +565,18 @@ void openPlayheadMenu(EditorContext& ctx, PlayheadId id) {
         if (TesseraModule* mod = c->module())
             mod->perform(make(mod->song(), mod));
     };
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel(p->name));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label(p->name));
     menu->addChild(new MenuTextField(p->name, [run, id](const std::string& name) {
         run([&](const Song& s, TesseraModule*) { return renamePlayhead(s, id, name); });
     }));
     int channel = p->channel;
-    menu->addChild(rack::createSubmenuItem(
-        "Channel", channel == 0 ? "Each note's own" : std::to_string(channel), [run, id, channel](rack::ui::Menu* sub) {
-            sub->addChild(rack::createMenuLabel("Pick it on a Track Out to give this playhead its own sound"));
+    menu->addChild(menus::submenu(
+        icons::kMidi, "Channel", channel == 0 ? "Each note's own" : std::to_string(channel),
+        [run, id, channel](rack::ui::Menu* sub) {
+            sub->addChild(menus::hint("Pick it on a Track Out to give this playhead its own sound"));
             for (int ch = 0; ch <= 16; ch++)
-                sub->addChild(rack::createCheckMenuItem(
+                sub->addChild(menus::check(
                     ch == 0 ? "Each note's own" : "Channel " + std::to_string(ch), "",
                     [channel, ch] { return channel == ch; },
                     [run, id, ch] {
@@ -581,13 +584,13 @@ void openPlayheadMenu(EditorContext& ctx, PlayheadId id) {
                     }));
         }));
     bool solo = p->solo;
-    menu->addChild(rack::createCheckMenuItem(
+    menu->addChild(menus::check(
         "Solo", "", [solo] { return solo; },
         [run, id, solo] { run([&](const Song& s, TesseraModule*) { return setPlayheadSolo(s, id, !solo); }); }));
     // On and the rarer settings, each its own choice list, with the same Modulate, automate… as the settings' tags on
     // the card.
     using namespace playheads::knob;
-    menu->addChild(new rack::ui::MenuSeparator);
+    menu->addChild(menus::separator());
     for (int k : {kOn, kNotes, kOnJump, kInvert, kLength, kFixedLength, kPath, kPathCycle}) {
         const devices::ParamInfo& info = devices::playheadInfo().params[size_t(k)];
         float now = k == kOn ? (playheads::isOn(*p) ? 1.f : 0.f) : playheadValue(*p, k);
@@ -596,9 +599,9 @@ void openPlayheadMenu(EditorContext& ctx, PlayheadId id) {
         ParamRef ref{ParamRef::Kind::Playhead, id.value, uint16_t(k)};
         bool curved = curveOn(m->song(), ref).valid();
         std::string shown = choices[size_t(std::clamp(int(now), 0, int(choices.size()) - 1))];
-        menu->addChild(rack::createSubmenuItem(info.name, curved ? shown + " ~" : shown, [=](rack::ui::Menu* sub) {
+        menu->addChild(menus::submenu(info.name, curved ? shown + " ~" : shown, [=](rack::ui::Menu* sub) {
             for (int i = 0; i < int(choices.size()); i++)
-                sub->addChild(rack::createCheckMenuItem(
+                sub->addChild(menus::check(
                     choices[size_t(i)], k == kOn ? "Shift+M" : "", [now, i] { return int(now) == i; },
                     [c, run, id, k, i, name = std::string(info.name)] {
                         if (k == kOn)
@@ -606,18 +609,20 @@ void openPlayheadMenu(EditorContext& ctx, PlayheadId id) {
                         else
                             setPlayheadValues(*c, id, {{k, float(i)}}, "Set " + name);
                     }));
-            sub->addChild(new rack::ui::MenuSeparator);
-            sub->addChild(rack::createMenuItem("Modulate, automate…", "", [c, ref] { openKnobMenu(*c, ref); }));
+            sub->addChild(menus::separator());
+            sub->addChild(
+                menus::item(icons::kAutomation, "Modulate, automate…", "", [c, ref] { openKnobMenu(*c, ref); }));
         }));
     }
     menu->addChild(
-        rack::createMenuItem("Draw its path in the time map", "", [c] { c->state().lowerLane = kTimeMapLane; }));
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuItem("Duplicate", "", [run, id] {
+        menus::item(icons::kDraw, "Draw its path in the time map", "", [c] { c->state().lowerLane = kTimeMapLane; }));
+    menu->addChild(menus::separator());
+    menu->addChild(menus::item(icons::kDuplicate, "Duplicate", "", [run, id] {
         run([&](const Song& s, TesseraModule* mod) { return duplicatePlayhead(s, id, mod->ids()); });
     }));
-    menu->addChild(rack::createMenuItem(
-        "Delete", "", [run, id] { run([&](const Song& s, TesseraModule*) { return removePlayhead(s, id); }); }));
+    menu->addChild(menus::item(icons::kDelete, "Delete", "", [run, id] {
+        run([&](const Song& s, TesseraModule*) { return removePlayhead(s, id); });
+    }));
 }
 
 void openDeviceMenu(EditorContext& ctx, DeviceId id, std::function<void(rack::ui::Menu*)> top) {
@@ -627,17 +632,18 @@ void openDeviceMenu(EditorContext& ctx, DeviceId id, std::function<void(rack::ui
     if (!d)
         return;
     EditorContext* c = &ctx;
-    rack::ui::Menu* menu = rack::createMenu();
+    rack::ui::Menu* menu = menus::open();
     // A device that was never renamed shows its type's name on its card; the menu shows the same.
     std::string shown = d->name.empty() ? devices::deviceInfo(d->type).name : d->name;
-    menu->addChild(rack::createMenuLabel(shown));
+    menu->addChild(menus::label(shown));
     menu->addChild(new MenuTextField(shown, [c, id](const std::string& name) {
         if (TesseraModule* mod = c->module())
             mod->perform(renameDevice(mod->song(), id, name));
     }));
     if (top) {
         top(menu);
-        menu->addChild(new rack::ui::MenuSeparator);
+        if (d->type == DeviceType::Playheads)
+            menu->addChild(menus::separator());
     }
     if (d->type == DeviceType::Playheads) {
         // The settings every playhead shares, set once.
@@ -650,10 +656,10 @@ void openDeviceMenu(EditorContext& ctx, DeviceId id, std::function<void(rack::ui
                 for (int v = int(p.min); v <= int(p.max); v++)
                     choices.push_back(std::to_string(v) + " " + p.unit);
             int first = p.choices.empty() ? int(p.min) : 0;
-            menu->addChild(rack::createSubmenuItem(
+            menu->addChild(menus::submenu(
                 p.name, choices[size_t(std::clamp(now - first, 0, int(choices.size()) - 1))], [=](rack::ui::Menu* sub) {
                     for (int i = 0; i < int(choices.size()); i++)
-                        sub->addChild(rack::createCheckMenuItem(
+                        sub->addChild(menus::check(
                             choices[size_t(i)], "", [now, i, first] { return now == i + first; },
                             [c, id, k, i, first, p] {
                                 setKnob(*c, {ParamRef::Kind::Device, id.value, uint16_t(k)},
@@ -661,13 +667,13 @@ void openDeviceMenu(EditorContext& ctx, DeviceId id, std::function<void(rack::ui
                             }));
                 }));
         }
-        menu->addChild(new rack::ui::MenuSeparator);
+        menu->addChild(menus::separator());
     }
-    menu->addChild(rack::createMenuItem("Duplicate", "Ctrl+D", [c, id] {
+    menu->addChild(menus::item(icons::kDuplicate, "Duplicate", "Ctrl+D", [c, id] {
         if (TesseraModule* mod = c->module())
             mod->perform(duplicateDevice(mod->song(), id, mod->ids()));
     }));
-    menu->addChild(rack::createMenuItem("Reset all settings", "", [c, id] {
+    menu->addChild(menus::item(icons::kReset, "Reset all settings", "", [c, id] {
         TesseraModule* mod = c->module();
         const Device* dev = mod ? findDevice(mod->song(), id) : nullptr;
         if (!dev)
@@ -685,7 +691,7 @@ void openDeviceMenu(EditorContext& ctx, DeviceId id, std::function<void(rack::ui
     const Track* t = m->song().findTrack(trackId);
     if (pitch && t && t->type == TrackType::Drum) {
         bool affect = d->affectDrumLanes;
-        menu->addChild(rack::createCheckMenuItem(
+        menu->addChild(menus::check(
             "Change drum lanes", "", [affect] { return affect; },
             [c, id, affect] {
                 if (TesseraModule* mod = c->module())
@@ -693,10 +699,10 @@ void openDeviceMenu(EditorContext& ctx, DeviceId id, std::function<void(rack::ui
             }));
     }
     ChainOwner chain = ownerOf(m->song(), id);
-    menu->addChild(rack::createMenuItem("Add a modulator to this device…", "",
-                                        [c, chain, id] { openModulatorBrowser(*c, chain, id); }));
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuItem("Delete", "Delete", [c, id] {
+    menu->addChild(menus::item(icons::kAdd, "Add a modulator to this device…", "",
+                               [c, chain, id] { openModulatorBrowser(*c, chain, id); }));
+    menu->addChild(menus::separator());
+    menu->addChild(menus::item(icons::kDelete, "Delete", "Delete", [c, id] {
         if (TesseraModule* mod = c->module())
             performChainEdit(*c, removeDevice(mod->song(), id));
     }));
@@ -793,16 +799,16 @@ void appendMotionItems(rack::ui::Menu* menu, EditorContext& ctx, ClipId clip, co
         if (d.type != DeviceType::Motion)
             continue;
         DeviceId id = d.id;
-        menu->addChild(rack::createCheckMenuItem(
+        menu->addChild(menus::check(
             "Move with " + d.name, "", [current, id] { return current == id; },
             [c, clip, notes, id] {
                 if (TesseraModule* mod = c->module())
                     mod->perform(setNotesMotion(mod->song(), clip, notes, id));
             }));
     }
-    menu->addChild(rack::createMenuItem("New motion", "", [c, clip, notes] { newMotion(*c, clip, notes); }));
+    menu->addChild(menus::item(icons::kAdd, "New motion", "", [c, clip, notes] { newMotion(*c, clip, notes); }));
     if (current.valid())
-        menu->addChild(rack::createMenuItem("Leave motion", "", [c, clip, notes] {
+        menu->addChild(menus::item(icons::kClear, "Leave motion", "", [c, clip, notes] {
             if (TesseraModule* mod = c->module())
                 mod->perform(setNotesMotion(mod->song(), clip, notes, DeviceId()));
         }));
@@ -811,8 +817,8 @@ void appendMotionItems(rack::ui::Menu* menu, EditorContext& ctx, ClipId clip, co
 void openMotionMenu(EditorContext& ctx, ClipId clip, const std::vector<NoteId>& notes, DeviceId current) {
     if (!moduleOf(ctx) || notes.empty())
         return;
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel(notes.size() == 1 ? "1 note" : std::to_string(notes.size()) + " notes"));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label(notes.size() == 1 ? "1 note" : std::to_string(notes.size()) + " notes"));
     appendMotionItems(menu, ctx, clip, notes, current);
 }
 
@@ -826,20 +832,20 @@ void openKnobMenu(EditorContext& ctx, const ParamRef& ref) {
     if (!p || !value || !p->movable())
         return;
     EditorContext* c = &ctx;
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel(std::string(p->name) + " · " + devices::format(*p, *value)));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label(std::string(p->name) + " · " + devices::format(*p, *value)));
     float def = devices::defaultNormalized(*p);
-    menu->addChild(rack::createMenuItem("Reset to " + devices::format(*p, def), "double-click",
-                                        [c, ref, def] { setKnob(*c, ref, def); }));
+    menu->addChild(menus::item(icons::kReset, "Reset to " + devices::format(*p, def), "double-click",
+                               [c, ref, def] { setKnob(*c, ref, def); }));
     const Device* owner = ref.kind == ParamRef::Kind::Device ? findDevice(song, DeviceId(ref.owner)) : nullptr;
     if (owner && owner->type == DeviceType::Motion && p->kind != devices::ParamInfo::Kind::Toggle)
-        menu->addChild(rack::createSubmenuItem("Drift per pass", "", [c, ref](rack::ui::Menu* sub) {
-            sub->addChild(rack::createMenuItem("Up a little each pass, 4 passes, then back down", "",
-                                               [c, ref] { addDrift(*c, ref, true); }));
-            sub->addChild(rack::createMenuItem("Up a little each pass, 4 passes, then start again", "",
-                                               [c, ref] { addDrift(*c, ref, false); }));
+        menu->addChild(menus::submenu(icons::kMotion, "Drift per pass", "", [c, ref](rack::ui::Menu* sub) {
+            sub->addChild(menus::item("Up a little each pass, 4 passes, then back down", "",
+                                      [c, ref] { addDrift(*c, ref, true); }));
+            sub->addChild(menus::item("Up a little each pass, 4 passes, then start again", "",
+                                      [c, ref] { addDrift(*c, ref, false); }));
         }));
-    menu->addChild(rack::createMenuItem("Type a value…", "", [c, ref] { openTyping(*c, ref); }));
+    menu->addChild(menus::item(icons::kEdit, "Type a value…", "", [c, ref] { openTyping(*c, ref); }));
 
     // Modulators that may reach this knob, and those already on it.
     std::vector<std::pair<ModulatorId, std::string>> can;
@@ -853,12 +859,12 @@ void openKnobMenu(EditorContext& ctx, const ParamRef& ref) {
         if (routeProblem(song, mod.id, route).empty())
             can.push_back({mod.id, mod.name + " (" + whereName(song, place) + ")"});
     });
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createSubmenuItem("Modulate with", "", [c, ref, can](rack::ui::Menu* sub) {
+    menu->addChild(menus::separator());
+    menu->addChild(menus::submenu(icons::kWobble, "Modulate with", "", [c, ref, can](rack::ui::Menu* sub) {
         if (can.empty())
-            sub->addChild(rack::createMenuLabel("No modulator can reach this knob"));
+            sub->addChild(menus::hint("No modulator can reach this knob"));
         for (const auto& [id, name] : can)
-            sub->addChild(rack::createMenuItem(name, "+50%", [c, ref, id = id] {
+            sub->addChild(menus::item(name, "+50%", [c, ref, id = id] {
                 TesseraModule* mod = c->module();
                 if (!mod)
                     return;
@@ -867,15 +873,14 @@ void openKnobMenu(EditorContext& ctx, const ParamRef& ref) {
                 route.amount = 0.5f;
                 mod->perform(addRoute(mod->song(), id, route));
             }));
-        sub->addChild(new rack::ui::MenuSeparator);
+        sub->addChild(menus::separator());
         // A device's knob: the new modulator lives on that device unless another chip is picked.
         DeviceId device = ref.kind == ParamRef::Kind::Device ? DeviceId(ref.owner) : DeviceId();
-        sub->addChild(rack::createMenuItem("A new modulator…", "+50%", [c, ref, device] {
-            openModulatorBrowser(*c, shownChain(*c), device, ref);
-        }));
+        sub->addChild(menus::item(icons::kAdd, "A new modulator…", "+50%",
+                                  [c, ref, device] { openModulatorBrowser(*c, shownChain(*c), device, ref); }));
     }));
     if (!on.empty()) {
-        menu->addChild(rack::createSubmenuItem("Remove modulation", "", [c, on](rack::ui::Menu* sub) {
+        menu->addChild(menus::submenu(icons::kDelete, "Remove modulation", "", [c, on](rack::ui::Menu* sub) {
             TesseraModule* mod = c->module();
             if (!mod)
                 return;
@@ -885,7 +890,7 @@ void openKnobMenu(EditorContext& ctx, const ParamRef& ref) {
                     continue;
                 char amount[16];
                 snprintf(amount, sizeof(amount), "%+.0f%%", double(mm->routes[size_t(index)].amount) * 100);
-                sub->addChild(rack::createMenuItem(mm->name, amount, [c, id = id, index = index] {
+                sub->addChild(menus::item(mm->name, amount, [c, id = id, index = index] {
                     if (TesseraModule* m2 = c->module())
                         m2->perform(removeRoute(m2->song(), id, index));
                 }));
@@ -893,13 +898,13 @@ void openKnobMenu(EditorContext& ctx, const ParamRef& ref) {
         }));
     }
     // Automation (docs/DEVICES.md §1.3): a lane sets the knob while the song plays.
-    menu->addChild(new rack::ui::MenuSeparator);
+    menu->addChild(menus::separator());
     std::vector<FoundLane> lanes = lanesTurning(song, ref);
     if (!lanes.empty()) {
         LaneOwner owner = lanes.front().owner;
         AutomationId id = lanes.front().lane->id;
-        menu->addChild(rack::createMenuItem("Show its lane", owner.track.valid() ? "timeline" : "clip",
-                                            [c, owner, id] { showLane(*c, owner, id); }));
+        menu->addChild(menus::item(icons::kAutomation, "Show its lane", owner.track.valid() ? "timeline" : "clip",
+                                   [c, owner, id] { showLane(*c, owner, id); }));
     } else {
         TrackId trackId = trackOf(song, ref);
         if (!trackId.valid())
@@ -909,13 +914,13 @@ void openKnobMenu(EditorContext& ctx, const ParamRef& ref) {
         // A clip's own devices are automated in the clip, so the lane travels with them.
         ChainOwner chain = ownerOf(song, ref);
         ClipId clip = chain.isClip() ? chain.clip : t ? clipActions::shownClip(ctx, *t) : ClipId();
-        auto* arranger =
-            rack::createMenuItem("Automate in the timeline", chain.isClip() ? "own devices: in the clip" : "",
-                                 [c, ref, trackId] { automateKnob(*c, ref, LaneOwner::ofTrack(trackId)); });
+        auto* arranger = menus::item(icons::kAutomation, "Automate in the timeline",
+                                     chain.isClip() ? "own devices: in the clip" : "",
+                                     [c, ref, trackId] { automateKnob(*c, ref, LaneOwner::ofTrack(trackId)); });
         arranger->disabled = !trackId.valid() || chain.isClip();
         menu->addChild(arranger);
-        auto* inClip = rack::createMenuItem("Automate in this clip", "",
-                                            [c, ref, clip] { automateKnob(*c, ref, LaneOwner::ofClip(clip)); });
+        auto* inClip = menus::item(icons::kAutomation, "Automate in this clip", "",
+                                   [c, ref, clip] { automateKnob(*c, ref, LaneOwner::ofClip(clip)); });
         inClip->disabled = !clip.valid();
         menu->addChild(inClip);
     }
@@ -927,26 +932,26 @@ void openModulatorMenu(EditorContext& ctx, ModulatorId id, std::function<void(ra
     if (!mod)
         return;
     EditorContext* c = &ctx;
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel(mod->name));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label(mod->name));
     menu->addChild(new MenuTextField(mod->name, [c, id](const std::string& name) {
         if (TesseraModule* m2 = c->module())
             m2->perform(renameModulator(m2->song(), id, name));
     }));
     if (top) {
         top(menu);
-        menu->addChild(new rack::ui::MenuSeparator);
+        menu->addChild(menus::separator());
     }
     if (mod->type == ModulatorType::Curve) {
-        menu->addChild(rack::createMenuItem("Show its curve", "", [c, id] { showCurve(*c, id); }));
-        menu->addChild(rack::createMenuItem("CV out…", "", [c, id] { openCvOutMenu(*c, id); }));
+        menu->addChild(menus::item(icons::kAutomation, "Show its curve", "", [c, id] { showCurve(*c, id); }));
+        menu->addChild(menus::item(icons::kJack, "CV out…", "", [c, id] { openCvOutMenu(*c, id); }));
     }
-    menu->addChild(rack::createMenuItem("Map to settings", "", [c, id] {
+    menu->addChild(menus::item(icons::kTurnKnob, "Map to settings", "", [c, id] {
         c->mappingModulator = id.value;
         c->state().openModulator = 0;
     }));
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuItem("Remove", "", [c, id] {
+    menu->addChild(menus::separator());
+    menu->addChild(menus::item(icons::kDelete, "Remove", "", [c, id] {
         if (TesseraModule* m2 = c->module()) {
             performChainEdit(*c, removeModulator(m2->song(), id));
             if (c->state().openModulator == id.value)
@@ -977,39 +982,23 @@ void drawCurveIcon(NVGcontext* vg, rack::math::Rect r, int index, NVGcolor color
 
 namespace {
 
-/// One shape in the Curve list: its picture at the left, then its name.
-struct CurveMenuItem : rack::ui::MenuItem {
-    int curve = 0;
-    std::function<void()> pick;
-    void draw(const DrawArgs& args) override {
-        rack::ui::MenuItem::draw(args);
-        NVGcolor color = bndGetTheme()->menuItemTheme.textColor;
-        drawCurveIcon(args.vg, rack::math::Rect(9, 4, 22, box.size.y - 8), curve, color, 1.3f);
-    }
-    void onAction(const ActionEvent& e) override {
-        if (pick)
-            pick();
-    }
-};
-
 /// The Curve setting's list: each shape drawn beside its name, the families apart.
 void openCurveMenu(EditorContext& ctx, const ParamRef& ref, const devices::ParamInfo& info, int current) {
     EditorContext* c = &ctx;
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel(ref.param == playheads::knob::kSpeedCurve
-                                             ? "Speed curve: how the speed rises and falls"
-                                             : "Curve: how the repeats are spaced"));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label(ref.param == playheads::knob::kSpeedCurve ? "Speed curve: how the speed rises and falls"
+                                                                          : "Curve: how the repeats are spaced"));
     const std::vector<std::string>& names = playheads::curveNames();
     for (int i = 0; i < int(names.size()); i++) {
         if (i > 0 && playheads::curveShape(i).first != playheads::curveShape(i - 1).first)
-            menu->addChild(new rack::ui::MenuSeparator);
-        auto* item = new CurveMenuItem;
-        item->curve = i;
-        item->text = "         " + names[size_t(i)];
-        item->rightText = i == current ? CHECKMARK_STRING : "";
+            menu->addChild(menus::separator());
         float n = devices::normalize(info, float(i));
-        item->pick = [c, ref, n] { setKnob(*c, ref, n); };
-        menu->addChild(item);
+        menus::Row row;
+        row.text = names[size_t(i)];
+        row.picture = [i](NVGcontext* vg, rack::math::Rect r, NVGcolor ink) { drawCurveIcon(vg, r, i, ink, 1.3f); };
+        row.checked = [i, current] { return i == current; };
+        row.action = [c, ref, n] { setKnob(*c, ref, n); };
+        menu->addChild(menus::row(std::move(row)));
     }
 }
 
@@ -1060,8 +1049,8 @@ void openChoiceMenu(EditorContext& ctx, const ParamRef& ref) {
         openCurveMenu(ctx, ref, *p, current);
         return;
     }
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel(p->name));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label(p->name));
     const Track* t = trackOfModulator(m->song(), ref);
     for (size_t i = 0; i < p->choices.size(); i++) {
         // Only the note curves the track has are offered (the one chosen stays, so it can be seen).
@@ -1069,7 +1058,7 @@ void openChoiceMenu(EditorContext& ctx, const ParamRef& ref) {
         if (slot >= 0 && !(t && findNoteCurve(*t, slot)) && current != int(i))
             continue;
         float n = devices::normalize(*p, float(i));
-        menu->addChild(rack::createCheckMenuItem(
+        menu->addChild(menus::check(
             choiceText(m->song(), ref, *p, int(i)), "", [current, i] { return current == int(i); },
             [c, ref, n] { setKnob(*c, ref, n); }));
     }
@@ -1085,8 +1074,8 @@ void openTyping(EditorContext& ctx, const ParamRef& ref) {
         return;
     EditorContext* c = &ctx;
     devices::ParamInfo info = *p;
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel(std::string(p->name) + (p->unit[0] ? std::string(" (") + p->unit + ")" : "")));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label(std::string(p->name) + (p->unit[0] ? std::string(" (") + p->unit + ")" : "")));
     char current[32];
     if (p->kind == devices::ParamInfo::Kind::Choice)
         snprintf(current, sizeof(current), "%s", devices::format(*p, *value).c_str());
@@ -1172,7 +1161,7 @@ void appendLaneItems(rack::ui::Menu* menu, EditorContext& ctx, ModulatorId id, T
             return r.kind == Modulation::Kind::AutoChannel && r.track == trackId && r.channel == ch;
         });
         std::string label = lane.name + "  (AUTO " + std::to_string(ch + 1) + ")";
-        menu->addChild(rack::createCheckMenuItem(
+        menu->addChild(menus::check(
             label, "", [sent] { return sent; },
             [c, id, trackId, ch, sent] {
                 TesseraModule* m2 = c->module();
@@ -1189,7 +1178,8 @@ void appendLaneItems(rack::ui::Menu* menu, EditorContext& ctx, ModulatorId id, T
                     c->toast(routeProblem(m2->song(), id, route));
             }));
     }
-    menu->addChild(rack::createMenuItem("New lane", "", [c, id, trackId] { sendToNewLane(*c, id, trackId, false); }));
+    menu->addChild(
+        menus::item(icons::kAdd, "New lane", "", [c, id, trackId] { sendToNewLane(*c, id, trackId, false); }));
 }
 
 } // namespace
@@ -1201,27 +1191,27 @@ void openCvOutMenu(EditorContext& ctx, ModulatorId id) {
     if (!mod)
         return;
     EditorContext* c = &ctx;
-    rack::ui::Menu* menu = rack::createMenu();
+    rack::ui::Menu* menu = menus::open();
     // Everything that leaves Tessera goes through a lane: its AUTO jack, and the knobs it turns (DECISIONS §211).
-    menu->addChild(rack::createMenuLabel("Send " + mod->name + " out through an automation lane"));
+    menu->addChild(menus::label("Send " + mod->name + " out through an automation lane"));
     TrackId knobTrack = place.level == ModLevel::Song ? (track(ctx) ? track(ctx)->id : TrackId()) : place.track;
     if (place.level == ModLevel::Song) {
-        menu->addChild(rack::createSubmenuItem("Lane of", "", [c, id](rack::ui::Menu* sub) {
+        menu->addChild(menus::submenu(icons::kAutomation, "Lane of", "", [c, id](rack::ui::Menu* sub) {
             TesseraModule* m2 = c->module();
             if (!m2)
                 return;
             for (const Track& t : m2->song().tracks) {
                 TrackId tid = t.id;
-                sub->addChild(rack::createSubmenuItem(
-                    t.name, "", [c, id, tid](rack::ui::Menu* s) { appendLaneItems(s, *c, id, tid); }));
+                sub->addChild(
+                    menus::submenu(t.name, "", [c, id, tid](rack::ui::Menu* s) { appendLaneItems(s, *c, id, tid); }));
             }
         }));
     } else {
         appendLaneItems(menu, ctx, id, place.track);
     }
-    menu->addChild(new rack::ui::MenuSeparator);
-    auto* knob = rack::createMenuItem("A knob in the rack, through a new lane (touch it next)", "",
-                                      [c, id, knobTrack] { sendToNewLane(*c, id, knobTrack, true); });
+    menu->addChild(menus::separator());
+    auto* knob = menus::item(icons::kTurnKnob, "A knob in the rack, through a new lane (touch it next)", "",
+                             [c, id, knobTrack] { sendToNewLane(*c, id, knobTrack, true); });
     knob->disabled = !knobTrack.valid();
     menu->addChild(knob);
 }

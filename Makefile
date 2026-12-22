@@ -82,7 +82,8 @@ TEST_SOURCES := $(wildcard tests/*.cpp src/model/*.cpp src/engine/*.cpp) \
 	src/ui/interaction/Search.cpp src/ui/interaction/DeviceTags.cpp \
 	$(wildcard src/audio/*.cpp src/audio/stretch/*.cpp)
 TEST_HEADERS := $(wildcard tests/*.h tests/*.hpp src/model/*.hpp src/engine/*.hpp) \
-	src/ui/interaction/Axes.hpp src/ui/interaction/Navigation.hpp src/ui/interaction/Shortcuts.hpp \
+	src/ui/interaction/Axes.hpp src/ui/interaction/InspectorFocus.hpp src/ui/interaction/Navigation.hpp \
+	src/ui/interaction/Shortcuts.hpp \
 	src/ui/interaction/Snap.hpp src/ui/editing/NoteHitTest.hpp src/ui/interaction/TrackRows.hpp \
 	src/ui/EditorState.hpp src/ui/interaction/DeviceTags.hpp \
 	src/module/OutputBus.hpp src/module/AudioHandoff.hpp src/module/PasteRemaps.hpp

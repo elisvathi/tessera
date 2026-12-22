@@ -3,6 +3,8 @@
 #include "../../model/Transforms.hpp"
 #include "../Theme.hpp"
 #include "../views/PianoRoll.hpp"
+#include "../widgets/Icons.hpp"
+#include "../widgets/Menus.hpp"
 #include "../widgets/SettingsPanel.hpp"
 
 #include <cmath>
@@ -361,7 +363,7 @@ void addSelectItems(rack::ui::Menu* menu, PianoRollView& view) {
     muted.by = tf::SelectBy::Muted;
     tf::SelectOptions ops;
     ops.by = tf::SelectBy::WithOperators;
-    menu->addChild(rack::createMenuItem("Velocity range…", "", [v] {
+    menu->addChild(menus::item("Velocity range…", "", [v] {
         openPanel(*v, selectBy("Select by velocity",
                                {number("From", 0, 100, 1, 0, percent), number("To", 0, 100, 1, 100, percent)},
                                [](const std::vector<double>& x) {
@@ -373,7 +375,7 @@ void addSelectItems(rack::ui::Menu* menu, PianoRollView& view) {
                                }));
     }));
     for (bool off : {true, false})
-        menu->addChild(rack::createMenuItem(off ? "Off the grid…" : "On the grid…", "", [v, off] {
+        menu->addChild(menus::item(off ? "Off the grid…" : "On the grid…", "", [v, off] {
             openPanel(*v, selectBy(off ? "Select off the grid" : "Select on the grid", {tupletGrid("Grid", 0)},
                                    [off](const std::vector<double>& x) {
                                        tf::SelectOptions o;
@@ -382,7 +384,7 @@ void addSelectItems(rack::ui::Menu* menu, PianoRollView& view) {
                                        return o;
                                    }));
         }));
-    menu->addChild(rack::createMenuItem("Every Nth note…", "", [v] {
+    menu->addChild(menus::item(icons::kSelect, "Every Nth note…", "", [v] {
         openPanel(*v,
                   selectBy("Select every Nth",
                            {number("Every", 2, 16, 1, 2, plain),
@@ -395,8 +397,8 @@ void addSelectItems(rack::ui::Menu* menu, PianoRollView& view) {
                                return o;
                            }));
     }));
-    menu->addChild(rack::createMenuItem("Muted notes", "", now(muted)));
-    menu->addChild(rack::createMenuItem("Notes with operators", "", now(ops)));
+    menu->addChild(menus::item(icons::kMute, "Muted notes", "", now(muted)));
+    menu->addChild(menus::item("Notes with operators", "", now(ops)));
 }
 
 } // namespace
@@ -405,19 +407,18 @@ void addItems(rack::ui::Menu* menu, PianoRollView& view) {
     PianoRollView* v = &view;
     bool any = !view.committedNotes().empty();
     auto panel = [&](const std::string& label, std::function<Transform()> make) {
-        auto* item = rack::createMenuItem(label + "…", "", [v, make] { openPanel(*v, make()); });
+        auto* item = menus::item(label + "…", "", [v, make] { openPanel(*v, make()); });
         item->disabled = !any;
         menu->addChild(item);
     };
     auto direct = [&](const std::string& label, std::function<NoteList(const NoteList&, const IdSet&)> f) {
-        auto* item = rack::createMenuItem(label, "", [v, label, f] { applyNow(*v, label, f); });
+        auto* item = menus::item(label, "", [v, label, f] { applyNow(*v, label, f); });
         item->disabled = !any;
         menu->addChild(item);
     };
-    menu->addChild(rack::createMenuLabel(view.selectedIds().empty()
-                                             ? "Transform the whole clip"
-                                             : "Transform " + countNotes(view.selectedIds().size())));
-    menu->addChild(rack::createMenuLabel("Timing"));
+    menu->addChild(menus::label(view.selectedIds().empty() ? "Transform the whole clip"
+                                                           : "Transform " + countNotes(view.selectedIds().size())));
+    menu->addChild(menus::label("Timing"));
     panel("Quantize", quantize);
     panel("Humanize", humanize);
     panel("Legato", legato);
@@ -425,25 +426,25 @@ void addItems(rack::ui::Menu* menu, PianoRollView& view) {
     panel("Flam", flam);
     panel("Chop", chop);
     direct("Glue", tf::glue);
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuLabel("Pitch"));
+    menu->addChild(menus::separator());
+    menu->addChild(menus::label("Pitch"));
     panel("Transpose", transpose);
     panel("Arpeggiate", arpeggiate);
     panel("Connect", connect);
     panel("Invert", [v] { return invert(contextOf(*v)); });
     direct("Reverse", tf::reverse);
     direct("Retrograde", tf::retrograde);
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuLabel("Values"));
+    menu->addChild(menus::separator());
+    menu->addChild(menus::label("Values"));
     panel("Scale velocity", scaleVelocity);
     panel("Shape velocity", shaper);
     panel("Scale length", scaleLength);
     panel("Randomize", randomize);
-    menu->addChild(new rack::ui::MenuSeparator);
-    auto* euclid = rack::createMenuItem("Euclidean fill…", "", [v] { openPanel(*v, euclidean(*v, contextOf(*v))); });
+    menu->addChild(menus::separator());
+    auto* euclid = menus::item("Euclidean fill…", "", [v] { openPanel(*v, euclidean(*v, contextOf(*v))); });
     euclid->disabled = !view.clip();
     menu->addChild(euclid);
-    menu->addChild(rack::createSubmenuItem("Select", "", [v](rack::ui::Menu* sub) { addSelectItems(sub, *v); }));
+    menu->addChild(menus::submenu(icons::kSelect, "Select", "", [v](rack::ui::Menu* sub) { addSelectItems(sub, *v); }));
 }
 
 void quantizeNow(PianoRollView& view) {
@@ -474,7 +475,7 @@ void openQuantize(PianoRollView& view) {
 void open(PianoRollView& view) {
     if (!view.clip())
         return;
-    rack::ui::Menu* menu = rack::createMenu();
+    rack::ui::Menu* menu = menus::open();
     addItems(menu, view);
 }
 

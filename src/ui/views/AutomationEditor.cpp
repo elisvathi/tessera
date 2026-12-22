@@ -14,7 +14,9 @@
 #include "../interaction/ClickOrDrag.hpp"
 #include "../interaction/Snap.hpp"
 #include "../widgets/Draw.hpp"
+#include "../widgets/Icons.hpp"
 #include "../widgets/MenuTextField.hpp"
+#include "../widgets/Menus.hpp"
 #include "../widgets/VoltageRangeMenu.hpp"
 #include "AudioClipDraw.hpp"
 
@@ -1072,49 +1074,49 @@ void AutomationEditor::click(const LaneFrame& f, Vec pos, int button, Modifiers 
         openPointMenu(f, size_t(h.point));
         return;
     }
-    rack::ui::Menu* menu = rack::createMenu();
+    rack::ui::Menu* menu = menus::open();
     appendLaneMenu(menu, ctx, f.owner, f.lane, f.snap, tickAt(f, pos.x));
 }
 
 void AutomationEditor::openPointMenu(const LaneFrame& f, size_t point) {
-    rack::ui::Menu* menu = rack::createMenu();
+    rack::ui::Menu* menu = menus::open();
     Selection s = selection(f);
-    appendCurveTools(menu, ctx, toolHost(ctx, f.owner, f.lane, f.snap));
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuLabel(s.size() == 1 ? "Point" : std::to_string(s.size()) + " points"));
-    menu->addChild(rack::createMenuLabel("Curve to the next point"));
+    std::string count = s.size() == 1 ? "point" : std::to_string(s.size()) + " points";
+    const AutomationEnvelope* named = lane(f);
+    menu->addChild(menus::label((named ? named->name + " \u00b7 " : "") + count));
     // The toolbox's names (Hold, Straight, Curved), plus the one kind it has no button for.
     static const char* const curves[] = {"Hold", "Straight", "Slow, then fast", "Curved"};
+    static const char* const pictures[] = {icons::kHold, icons::kStraight, icons::kRamp, icons::kCurved};
     const Points& p = points(f);
     CurveType current = point < p.size() ? p[point].curve : CurveType::Linear;
     LaneFrame frame = f;
     for (int c = 0; c < 4; c++) {
         CurveType curve = CurveType(c);
-        menu->addChild(rack::createCheckMenuItem(
-            curves[c], "", [current, curve] { return current == curve; },
+        menu->addChild(menus::check(
+            pictures[c], curves[c], "", [current, curve] { return current == curve; },
             [this, frame, s, curve] {
                 commit(frame, autoEdits::setCurve(points(frame), s, curve), "Set automation curve", s);
             }));
     }
-    menu->addChild(new rack::ui::MenuSeparator);
+    menu->addChild(menus::separator());
     const AutomationEnvelope* l = lane(f);
     const devices::ParamInfo* knob =
         l && l->paramTarget.valid() ? deviceActions::infoOf(ctx.module()->song(), l->paramTarget) : nullptr;
     if (knob && point < p.size()) {
         // A knob lane: values in the knob's own units, choices by name.
         if (knob->kind == devices::ParamInfo::Kind::Choice) {
-            menu->addChild(rack::createMenuLabel("Value"));
+            menu->addChild(menus::label("Value"));
             for (size_t i = 0; i < knob->choices.size(); i++) {
                 float v = devices::normalize(*knob, float(i));
-                menu->addChild(rack::createCheckMenuItem(
+                menu->addChild(menus::check(
                     knob->choices[i], "", [cur = p[point].value, v] { return std::fabs(cur - v) < 1e-4f; },
                     [this, frame, s, v] {
                         commit(frame, autoEdits::setValue(points(frame), s, v), "Set automation value", s);
                     }));
             }
         } else {
-            menu->addChild(rack::createMenuLabel(std::string("Value") + (*knob->unit ? " (" : "") + knob->unit +
-                                                 (*knob->unit ? ")" : "")));
+            menu->addChild(
+                menus::label(std::string("Value") + (*knob->unit ? " (" : "") + knob->unit + (*knob->unit ? ")" : "")));
             char text[32];
             snprintf(text, sizeof(text), "%g", double(devices::display(*knob, p[point].value)));
             devices::ParamInfo info = *knob;
@@ -1128,7 +1130,7 @@ void AutomationEditor::openPointMenu(const LaneFrame& f, size_t point) {
             }));
         }
     } else if (l && !l->paramTarget.valid() && point < p.size()) {
-        menu->addChild(rack::createMenuLabel("Value (volts)"));
+        menu->addChild(menus::label("Value (volts)"));
         char text[32];
         snprintf(text, sizeof(text), "%.3f", double(toVolts(*l, p[point].value)));
         menu->addChild(new MenuTextField(text, [this, frame, s](const std::string& typed) {
@@ -1141,9 +1143,14 @@ void AutomationEditor::openPointMenu(const LaneFrame& f, size_t point) {
                    s);
         }));
     }
-    menu->addChild(rack::createMenuItem("Delete", shortcutLabel(Action::Delete), [this, frame, s] {
-        commit(frame, autoEdits::deletePoints(points(frame), s), "Delete automation points", {});
-    }));
+    menu->addChild(menus::item(icons::kDelete, s.size() == 1 ? "Delete point" : "Delete points",
+                               shortcutLabel(Action::Delete), [this, frame, s] {
+                                   commit(frame, autoEdits::deletePoints(points(frame), s), "Delete automation points",
+                                          {});
+                               }));
+    CurveMenu about;
+    about.forPoint = true;
+    appendCurveTools(menu, ctx, toolHost(ctx, f.owner, f.lane, f.snap), about);
 }
 
 // ---- Keyboard -----------------------------------------------------------------------------------------------
@@ -1278,65 +1285,66 @@ void AutomationEditor::appendRecordingItems(rack::ui::Menu* menu, EditorContext&
     EditorContext* c = &ctx;
     AutomationId id = lane.id;
     auto learnItem = [&](const char* text) {
-        auto* item = rack::createMenuItem(text, "", [c, owner, id] {
+        auto* item = menus::item(text, "", [c, owner, id] {
             if (TesseraModule* m = c->module())
                 m->startLearn(owner, id);
         });
         menu->addChild(item);
     };
     if (lane.paramTarget.valid()) {
-        menu->addChild(rack::createMenuLabel("Records the device knob as you turn it"));
+        menu->addChild(menus::hint("Records the device knob as you turn it"));
     } else if (owner.clip.valid()) {
         // Knobs and AUTO REC are set on the track's lane; a clip lane can be linked to a MIDI control.
-        menu->addChild(rack::createMenuLabel(lane.midi.valid() ? "Records " + midiControlName(lane.midi)
-                                                               : "Records what the track's lane on " +
-                                                                     laneOutputLabel(lane) + " records"));
+        menu->addChild(menus::label(lane.midi.valid()
+                                        ? "Records " + midiControlName(lane.midi)
+                                        : "Records what the track's lane on " + laneOutputLabel(lane) + " records"));
         learnItem("Learn: move a MIDI control");
     } else {
         std::string from = lane.midi.valid()               ? midiControlName(lane.midi)
                            : lane.source == AutoSource::Cv ? std::string("AUTO REC input")
                            : !lane.targets.empty()         ? std::string("The mapped knob")
                                                            : std::string("Nothing (you draw it)");
-        menu->addChild(rack::createSubmenuItem("Records from", from, [edit, lane, c, owner, id](rack::ui::Menu* sub) {
-            sub->addChild(rack::createMenuLabel("A MIDI control"));
-            for (MidiControl control : trackActions::commonMidiControls())
-                sub->addChild(rack::createCheckMenuItem(
-                    midiControlName(control), "", [l = lane, control] { return l.midi == control; },
-                    edit("Record " + midiControlName(control),
-                         [control](AutomationEnvelope& l) { l.midi = control; })));
-            if (lane.midi.valid() &&
-                std::find(trackActions::commonMidiControls().begin(), trackActions::commonMidiControls().end(),
-                          lane.midi) == trackActions::commonMidiControls().end())
-                sub->addChild(rack::createCheckMenuItem(midiControlName(lane.midi), "", [] { return true; }, [] {}));
-            sub->addChild(rack::createMenuItem("Another: move it on your controller", "", [c, owner, id] {
-                if (TesseraModule* m = c->module())
-                    m->startLearn(owner, id);
+        menu->addChild(
+            menus::submenu(icons::kInput, "Records from", from, [edit, lane, c, owner, id](rack::ui::Menu* sub) {
+                sub->addChild(menus::label("A MIDI control"));
+                for (MidiControl control : trackActions::commonMidiControls())
+                    sub->addChild(menus::check(
+                        midiControlName(control), "", [l = lane, control] { return l.midi == control; },
+                        edit("Record " + midiControlName(control),
+                             [control](AutomationEnvelope& l) { l.midi = control; })));
+                if (lane.midi.valid() &&
+                    std::find(trackActions::commonMidiControls().begin(), trackActions::commonMidiControls().end(),
+                              lane.midi) == trackActions::commonMidiControls().end())
+                    sub->addChild(menus::check(midiControlName(lane.midi), "", [] { return true; }, [] {}));
+                sub->addChild(menus::item("Another: move it on your controller", "", [c, owner, id] {
+                    if (TesseraModule* m = c->module())
+                        m->startLearn(owner, id);
+                }));
+                sub->addChild(menus::separator());
+                sub->addChild(menus::check(
+                    "The mapped knob (turn it by hand)", "",
+                    [l = lane] { return !l.midi.valid() && l.source == AutoSource::Knob && !l.targets.empty(); },
+                    edit("Record from the knob", [](AutomationEnvelope& l) {
+                        l.midi = MidiControl();
+                        l.source = AutoSource::Knob;
+                    })));
+                sub->addChild(menus::check(
+                    "AUTO REC input", "", [l = lane] { return !l.midi.valid() && l.source == AutoSource::Cv; },
+                    edit("Record from AUTO REC", [](AutomationEnvelope& l) {
+                        l.midi = MidiControl();
+                        // A CV moves on its own: Touch would miss it while it holds still.
+                        if (l.source != AutoSource::Cv)
+                            l.recordMode = AutoRecordMode::Write;
+                        l.source = AutoSource::Cv;
+                    })));
             }));
-            sub->addChild(new rack::ui::MenuSeparator);
-            sub->addChild(rack::createCheckMenuItem(
-                "The mapped knob (turn it by hand)", "",
-                [l = lane] { return !l.midi.valid() && l.source == AutoSource::Knob && !l.targets.empty(); },
-                edit("Record from the knob", [](AutomationEnvelope& l) {
-                    l.midi = MidiControl();
-                    l.source = AutoSource::Knob;
-                })));
-            sub->addChild(rack::createCheckMenuItem(
-                "AUTO REC input", "", [l = lane] { return !l.midi.valid() && l.source == AutoSource::Cv; },
-                edit("Record from AUTO REC", [](AutomationEnvelope& l) {
-                    l.midi = MidiControl();
-                    // A CV moves on its own: Touch would miss it while it holds still.
-                    if (l.source != AutoSource::Cv)
-                        l.recordMode = AutoRecordMode::Write;
-                    l.source = AutoSource::Cv;
-                })));
-        }));
         learnItem("Learn what to record: move a MIDI control or touch a knob");
         if (!lane.midi.valid() && lane.source == AutoSource::Cv) {
             int channel = lane.recInput >= 0 ? lane.recInput : lane.outputIndex;
-            menu->addChild(rack::createSubmenuItem(
-                "AUTO REC channel", std::to_string(channel + 1), [edit, channel](rack::ui::Menu* sub) {
+            menu->addChild(menus::submenu(
+                icons::kInput, "AUTO REC channel", std::to_string(channel + 1), [edit, channel](rack::ui::Menu* sub) {
                     for (int k = 0; k < kMaxAutomationLanes; k++)
-                        sub->addChild(rack::createCheckMenuItem(
+                        sub->addChild(menus::check(
                             "Channel " + std::to_string(k + 1), "", [k, channel] { return k == channel; },
                             edit("Set AUTO REC channel", [k](AutomationEnvelope& l) { l.recInput = k; })));
                 }));
@@ -1346,17 +1354,17 @@ void AutomationEditor::appendRecordingItems(rack::ui::Menu* menu, EditorContext&
         static const char* const modes[] = {"Touch (while it moves)", "Latch (from the first move)",
                                             "Write (all the time)"};
         static const char* const modeNames[] = {"Touch", "Latch", "Write"};
-        menu->addChild(
-            rack::createSubmenuItem("Record mode", modeNames[int(lane.recordMode)], [edit, lane](rack::ui::Menu* sub) {
+        menu->addChild(menus::submenu(
+            icons::kRecording, "Record mode", modeNames[int(lane.recordMode)], [edit, lane](rack::ui::Menu* sub) {
                 for (int i = 0; i < 3; i++) {
                     AutoRecordMode mode = AutoRecordMode(i);
-                    sub->addChild(rack::createCheckMenuItem(
+                    sub->addChild(menus::check(
                         modes[i], "", [cur = lane.recordMode, mode] { return cur == mode; },
                         edit("Set record mode", [mode](AutomationEnvelope& l) { l.recordMode = mode; })));
                 }
             }));
     }
-    menu->addChild(rack::createCheckMenuItem(
+    menu->addChild(menus::check(
         "Don't record this lane (keep what's there)", "", [k = lane.noRecord] { return k; },
         edit("Toggle don't record", [](AutomationEnvelope& l) { l.noRecord = !l.noRecord; })));
 }
@@ -1392,30 +1400,13 @@ CurveToolboxHost AutomationEditor::toolHost(EditorContext& ctx, LaneOwner owner,
     return host;
 }
 
-void AutomationEditor::appendLaneMenu(rack::ui::Menu* menu, EditorContext& ctx, LaneOwner owner, AutomationId id,
-                                      double grid, std::optional<double> at) {
-    TesseraModule* m = ctx.module();
-    const AutomationEnvelope* lane = m ? laneAt(ctx, owner, id) : nullptr;
-    if (!lane)
-        return;
-    EditorContext* c = &ctx;
-    ShapeSpot spot;
-    if (at) {
-        // The bar under the pointer: a shape chosen here lands here, with handles, and no drag changes its meaning.
-        Tick bar = ticksPerBar(m->song().timeSig);
-        Tick from = Tick(std::max(0.0, std::floor(*at / double(bar)))) * bar;
-        spot.name = "this bar";
-        spot.pick = [c, owner, id, from, bar] {
-            editLane(*c, owner, id);
-            c->state().autoSelection.part = curveEdits::Part{from, from + bar};
-        };
-    }
-    appendCurveTools(menu, ctx, toolHost(ctx, owner, id, grid), spot);
-    if (!findLane(m->song(), owner, id))
-        return; // nothing drawn yet: the lane has no settings of its own
-    menu->addChild(new rack::ui::MenuSeparator);
-    // Changes a copy of the lane and records it.
-    LaneEdit edit = [c, owner, id](const std::string& name, std::function<void(AutomationEnvelope&)> change) {
+namespace {
+
+using LaneEdit = std::function<std::function<void()>(const std::string&, std::function<void(AutomationEnvelope&)>)>;
+
+/// Makes a change to a lane as one undo step: `change` gets a copy, which then replaces the lane.
+LaneEdit laneEdit(EditorContext* c, LaneOwner owner, AutomationId id) {
+    return [c, owner, id](const std::string& name, std::function<void(AutomationEnvelope&)> change) {
         return std::function<void()>([c, owner, id, name, change] {
             TesseraModule* m = c->module();
             const AutomationEnvelope* l = m ? findLane(m->song(), owner, id) : nullptr;
@@ -1426,24 +1417,35 @@ void AutomationEditor::appendLaneMenu(rack::ui::Menu* menu, EditorContext& ctx, 
             m->perform(replaceLane(m->song(), owner, next, name));
         });
     };
-    menu->addChild(rack::createMenuLabel(lane->name));
+}
+
+/// The lane's name, output, range and smoothing, and how a clip's lane joins the track's.
+void appendLaneSettings(rack::ui::Menu* menu, EditorContext& ctx, LaneOwner owner, AutomationId id) {
+    TesseraModule* m = ctx.module();
+    const AutomationEnvelope* lane = m ? findLane(m->song(), owner, id) : nullptr;
+    if (!lane)
+        return;
+    EditorContext* c = &ctx;
+    LaneEdit edit = laneEdit(c, owner, id);
+    menu->addChild(menus::label("Name"));
     menu->addChild(new MenuTextField(lane->name, [edit](const std::string& name) {
         if (!name.empty())
             edit("Rename lane", [name](AutomationEnvelope& l) { l.name = name; })();
     }));
+    menu->addChild(menus::separator());
     // A knob lane turns a device knob: it has no output, voltage range or slew.
     bool knob = lane->paramTarget.valid();
     if (lane->drive == LaneDrive::Tempo) {
         // The lane adds to the knob, so its range is how far it reaches either way.
-        menu->addChild(rack::createMenuLabel("Adds to the TEMPO knob: turning it moves the whole lane"));
+        menu->addChild(menus::hint("Adds to the TEMPO knob: turning it moves the whole lane"));
         char now[24];
         snprintf(now, sizeof(now), "±%g BPM", double(lane->rangeMax));
-        menu->addChild(rack::createSubmenuItem("Range", now, [edit, lane](rack::ui::Menu* sub) {
+        menu->addChild(menus::submenu(icons::kRange, "Range", now, [edit, lane](rack::ui::Menu* sub) {
             for (float span : kTempoSpans) {
                 char name[24];
                 snprintf(name, sizeof(name), "±%g BPM", double(span));
                 // The points keep their tempo: only the scale changes.
-                sub->addChild(rack::createCheckMenuItem(
+                sub->addChild(menus::check(
                     name, "", [span, cur = lane->rangeMax] { return cur == span; },
                     edit(std::string("Tempo range ") + name, [span](AutomationEnvelope& l) {
                         for (AutoPoint& p : l.points)
@@ -1457,24 +1459,25 @@ void AutomationEditor::appendLaneMenu(rack::ui::Menu* menu, EditorContext& ctx, 
         std::string turns = deviceActions::infoOf(m->song(), lane->paramTarget)
                                 ? "Turns " + deviceActions::paramName(m->song(), lane->paramTarget)
                                 : "Its knob was deleted (target missing)";
-        menu->addChild(rack::createMenuLabel(turns));
+        menu->addChild(menus::label(turns));
     } else {
-        menu->addChild(rack::createSubmenuItem(
-            "Output", "AUTO " + std::to_string(lane->outputIndex + 1), [c, owner, id, lane](rack::ui::Menu* sub) {
-                for (int o = 0; o < kMaxAutomationLanes; o++)
-                    sub->addChild(rack::createCheckMenuItem(
-                        "AUTO channel " + std::to_string(o + 1), "",
-                        [o, current = lane->outputIndex] { return current == o; },
-                        [c, owner, id, o] {
-                            TesseraModule* m = c->module();
-                            if (!m)
-                                return;
-                            if (CommandPtr command = setLaneOutput(m->song(), owner, id, o))
-                                m->perform(std::move(command));
-                        }));
-            }));
-        menu->addChild(rack::createSubmenuItem(
-            "Voltage range", voltageRangeText(lane->rangeMin, lane->rangeMax), [edit, lane](rack::ui::Menu* sub) {
+        menu->addChild(menus::submenu(icons::kOutput, "Output", "AUTO " + std::to_string(lane->outputIndex + 1),
+                                      [c, owner, id, lane](rack::ui::Menu* sub) {
+                                          for (int o = 0; o < kMaxAutomationLanes; o++)
+                                              sub->addChild(menus::check(
+                                                  "AUTO channel " + std::to_string(o + 1), "",
+                                                  [o, current = lane->outputIndex] { return current == o; },
+                                                  [c, owner, id, o] {
+                                                      TesseraModule* m = c->module();
+                                                      if (!m)
+                                                          return;
+                                                      if (CommandPtr command = setLaneOutput(m->song(), owner, id, o))
+                                                          m->perform(std::move(command));
+                                                  }));
+                                      }));
+        menu->addChild(menus::submenu(
+            icons::kRange, "Voltage range", voltageRangeText(lane->rangeMin, lane->rangeMax),
+            [edit, lane](rack::ui::Menu* sub) {
                 appendVoltageRangeItems(
                     sub, lane->rangeMin, lane->rangeMax,
                     [edit](std::optional<float> bottom, std::optional<float> top, const std::string& name) {
@@ -1487,155 +1490,210 @@ void AutomationEditor::appendLaneMenu(rack::ui::Menu* menu, EditorContext& ctx, 
                         })();
                     });
             }));
-        menu->addChild(
-            rack::createSubmenuItem("Slew", lane->slewMs > 0 ? std::to_string(int(lane->slewMs)) + " ms" : "Off",
-                                    [edit, lane](rack::ui::Menu* sub) {
-                                        for (float ms : {0.f, 2.f, 5.f, 10.f, 25.f, 50.f, 100.f})
-                                            sub->addChild(rack::createCheckMenuItem(
-                                                ms == 0 ? "Off" : std::to_string(int(ms)) + " ms", "",
-                                                [ms, cur = lane->slewMs] { return cur == ms; },
-                                                edit("Set slew", [ms](AutomationEnvelope& l) { l.slewMs = ms; })));
-                                    }));
+        menu->addChild(menus::submenu(icons::kSmooth, "Slew",
+                                      lane->slewMs > 0 ? std::to_string(int(lane->slewMs)) + " ms" : "Off",
+                                      [edit, lane](rack::ui::Menu* sub) {
+                                          for (float ms : {0.f, 2.f, 5.f, 10.f, 25.f, 50.f, 100.f})
+                                              sub->addChild(menus::check(
+                                                  ms == 0 ? "Off" : std::to_string(int(ms)) + " ms", "",
+                                                  [ms, cur = lane->slewMs] { return cur == ms; },
+                                                  edit("Set slew", [ms](AutomationEnvelope& l) { l.slewMs = ms; })));
+                                      }));
     }
     if (owner.clip.valid())
-        menu->addChild(rack::createSubmenuItem(
-            "With the track's lane", lane->combine == CombineMode::Override ? "Override" : "Modulate",
+        menu->addChild(menus::submenu(
+            icons::kTogether, "With the track's lane", lane->combine == CombineMode::Override ? "Override" : "Modulate",
             [edit, lane](rack::ui::Menu* sub) {
-                sub->addChild(rack::createCheckMenuItem(
+                sub->addChild(menus::check(
                     "Override (the clip wins)", "", [m = lane->combine] { return m == CombineMode::Override; },
                     edit("Clip lane overrides", [](AutomationEnvelope& l) { l.combine = CombineMode::Override; })));
-                sub->addChild(rack::createCheckMenuItem(
+                sub->addChild(menus::check(
                     "Modulate (added around the middle)", "",
                     [m = lane->combine] { return m == CombineMode::Modulate; },
                     edit("Clip lane modulates", [](AutomationEnvelope& l) { l.combine = CombineMode::Modulate; })));
             }));
-    menu->addChild(rack::createCheckMenuItem(
-        "Mute", "", [mute = lane->mute] { return mute; },
-        edit("Toggle lane mute", [](AutomationEnvelope& l) { l.mute = !l.mute; })));
-    // The master has no arm, so its lane never records.
-    bool masterLane = owner.track.valid() && owner.track == m->song().master.id;
-    if (!masterLane) {
-        menu->addChild(new rack::ui::MenuSeparator);
-        menu->addChild(rack::createMenuLabel("Recording (when the track records)"));
-        appendRecordingItems(menu, ctx, owner, *lane, edit);
-    }
+}
 
-    // The modulators adding onto the lane's AUTO channel (DECISIONS §211).
-    if (owner.track.valid() && drivesOutput(*lane) && !masterLane) {
-        menu->addChild(new rack::ui::MenuSeparator);
-        menu->addChild(rack::createMenuLabel("Modulators on this lane"));
-        TrackId track = owner.track;
-        int channel = lane->outputIndex;
-        std::vector<ModulatorId> mods = laneModulators(m->song(), track, channel);
-        for (ModulatorId modId : mods) {
-            const Modulator* mod = findModulator(m->song(), modId);
-            if (!mod)
-                continue;
-            int routes = 0, here = -1;
-            for (size_t i = 0; i < mod->routes.size(); i++) {
-                const Modulation& r = mod->routes[i];
-                routes++;
-                if (r.kind == Modulation::Kind::AutoChannel && r.track == track && r.channel == channel)
-                    here = int(i);
-            }
-            menu->addChild(rack::createSubmenuItem("~ " + mod->name, "", [c, modId, routes, here](rack::ui::Menu* sub) {
-                sub->addChild(rack::createMenuItem("Open its settings", "click its chip",
-                                                   [c, modId] { deviceActions::showModulator(*c, modId); }));
-                // One that moves other things too only leaves this lane.
-                if (routes > 1)
-                    sub->addChild(rack::createMenuItem("Take it off this lane", "", [c, modId, here] {
-                        if (TesseraModule* m2 = c->module())
-                            m2->perform(removeRoute(m2->song(), modId, here));
-                    }));
-                else
-                    sub->addChild(rack::createMenuItem("Delete modulator", "", [c, modId] {
-                        if (TesseraModule* m2 = c->module())
-                            m2->perform(removeModulator(m2->song(), modId));
-                    }));
-            }));
+/// The modulators adding onto the lane's AUTO channel (DECISIONS §211), and a new one.
+void appendLaneModulators(rack::ui::Menu* menu, EditorContext& ctx, LaneOwner owner, AutomationId id) {
+    TesseraModule* m = ctx.module();
+    const AutomationEnvelope* lane = m ? findLane(m->song(), owner, id) : nullptr;
+    if (!lane)
+        return;
+    EditorContext* c = &ctx;
+    TrackId track = owner.track;
+    int channel = lane->outputIndex;
+    std::vector<ModulatorId> mods = laneModulators(m->song(), track, channel);
+    for (ModulatorId modId : mods) {
+        const Modulator* mod = findModulator(m->song(), modId);
+        if (!mod)
+            continue;
+        int routes = 0, here = -1;
+        for (size_t i = 0; i < mod->routes.size(); i++) {
+            const Modulation& r = mod->routes[i];
+            routes++;
+            if (r.kind == Modulation::Kind::AutoChannel && r.track == track && r.channel == channel)
+                here = int(i);
         }
-        if (!mods.empty()) {
-            auto* convert = rack::createMenuItem("Convert to points", "", [c, track, id] {
-                TesseraModule* m2 = c->module();
-                if (!m2)
-                    return;
-                if (CommandPtr command = convertToPoints(m2->song(), track, id, convertEnd(m2->song())))
-                    m2->perform(std::move(command));
-            });
-            convert->disabled = !convertToPoints(m->song(), track, id, convertEnd(m->song()));
-            menu->addChild(convert);
-        }
-        menu->addChild(rack::createSubmenuItem("Add a modulator", "", [c, track, channel](rack::ui::Menu* sub) {
-            for (ModulatorType type : {ModulatorType::Lfo, ModulatorType::Steps, ModulatorType::Random,
-                                       ModulatorType::Curve, ModulatorType::Ramp})
-                sub->addChild(rack::createMenuItem(devices::modulatorInfo(type).name, "", [c, track, channel, type] {
-                    TesseraModule* m2 = c->module();
-                    if (!m2)
-                        return;
-                    ModulatorId added;
-                    CommandPtr command = addLaneModulator(m2->song(), track, channel, type, m2->ids(), &added);
-                    if (!command) {
-                        c->toast("This track has " + std::to_string(kMaxTrackModulators) +
-                                 " modulators, the most it can hold");
-                        return;
-                    }
-                    m2->perform(std::move(command));
-                    deviceActions::showModulator(*c, added);
+        menu->addChild(menus::submenu("~ " + mod->name, "", [c, modId, routes, here](rack::ui::Menu* sub) {
+            sub->addChild(menus::item(icons::kSettings, "Open its settings", "click its chip",
+                                      [c, modId] { deviceActions::showModulator(*c, modId); }));
+            // One that moves other things too only leaves this lane.
+            if (routes > 1)
+                sub->addChild(menus::item(icons::kDelete, "Take it off this lane", "", [c, modId, here] {
+                    if (TesseraModule* m2 = c->module())
+                        m2->perform(removeRoute(m2->song(), modId, here));
+                }));
+            else
+                sub->addChild(menus::item(icons::kDelete, "Delete modulator", "", [c, modId] {
+                    if (TesseraModule* m2 = c->module())
+                        m2->perform(removeModulator(m2->song(), modId));
                 }));
         }));
     }
-
-    menu->addChild(new rack::ui::MenuSeparator);
-    // The engine plays track lanes only; the master's lane moves its fader and nothing else.
-    if (owner.track.valid() && !knob && !masterLane) {
-        menu->addChild(rack::createMenuLabel("Knobs this lane turns (no cable needed)"));
-        const char* mapLabel =
-            lane->targets.empty() ? "Map a knob: touch it in the rack" : "Map another knob: touch it in the rack";
-        auto* learn = rack::createMenuItem(mapLabel, "", [c, owner, id] {
-            if (TesseraModule* m = c->module())
-                m->startLearn(owner.track, id);
+    menu->addChild(menus::separator());
+    if (!mods.empty()) {
+        auto* convert = menus::item(icons::kCurved, "Convert to points", "", [c, track, id] {
+            TesseraModule* m2 = c->module();
+            if (!m2)
+                return;
+            if (CommandPtr command = convertToPoints(m2->song(), track, id, convertEnd(m2->song())))
+                m2->perform(std::move(command));
         });
-        learn->disabled = lane->targets.size() >= 4;
-        menu->addChild(learn);
-        for (size_t k = 0; k < lane->targets.size(); k++) {
-            ParamTarget target = lane->targets[k];
-            std::string name = TesseraModule::targetName(target);
-            if (m->targetTakenOver(id, int(k)))
-                name += " (taken over)";
-            menu->addChild(rack::createSubmenuItem(name, "", [edit, k, target](rack::ui::Menu* sub) {
-                struct Span {
-                    const char* name;
-                    float min, max;
-                };
-                static const Span spans[] = {{"Full range", 0, 1},
-                                             {"Lower half", 0, 0.5f},
-                                             {"Upper half", 0.5f, 1},
-                                             {"Middle half", 0.25f, 0.75f},
-                                             {"Reversed", 1, 0}};
-                sub->addChild(rack::createMenuLabel("How far the lane turns it"));
-                for (const Span& span : spans)
-                    sub->addChild(rack::createCheckMenuItem(
-                        span.name, "", [target, span] { return target.min == span.min && target.max == span.max; },
-                        edit("Set mapped range", [k, span](AutomationEnvelope& l) {
-                            if (k < l.targets.size()) {
-                                l.targets[k].min = span.min;
-                                l.targets[k].max = span.max;
-                            }
-                        })));
-                sub->addChild(new rack::ui::MenuSeparator);
-                sub->addChild(
-                    rack::createMenuItem("Remove mapping", "", edit("Remove mapping", [k](AutomationEnvelope& l) {
-                                             if (k < l.targets.size())
-                                                 l.targets.erase(l.targets.begin() + long(k));
-                                         })));
-            }));
-        }
-    } else {
-        menu->addChild(rack::createMenuLabel("Knobs are mapped on the track's lane for this AUTO channel"));
+        convert->disabled = !convertToPoints(m->song(), track, id, convertEnd(m->song()));
+        menu->addChild(convert);
     }
+    menu->addChild(menus::submenu(icons::kWobble, "Add a modulator", "", [c, track, channel](rack::ui::Menu* sub) {
+        for (ModulatorType type : {ModulatorType::Lfo, ModulatorType::Steps, ModulatorType::Random,
+                                   ModulatorType::Curve, ModulatorType::Ramp})
+            sub->addChild(menus::item(devices::modulatorInfo(type).name, "", [c, track, channel, type] {
+                TesseraModule* m2 = c->module();
+                if (!m2)
+                    return;
+                ModulatorId added;
+                CommandPtr command = addLaneModulator(m2->song(), track, channel, type, m2->ids(), &added);
+                if (!command) {
+                    c->toast("This track has " + std::to_string(kMaxTrackModulators) +
+                             " modulators, the most it can hold");
+                    return;
+                }
+                m2->perform(std::move(command));
+                deviceActions::showModulator(*c, added);
+            }));
+    }));
+}
 
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuItem("Delete lane", "", [c, owner, id] {
+/// The knobs in the rack that the lane turns.
+void appendLaneKnobs(rack::ui::Menu* menu, EditorContext& ctx, LaneOwner owner, AutomationId id) {
+    TesseraModule* m = ctx.module();
+    const AutomationEnvelope* lane = m ? findLane(m->song(), owner, id) : nullptr;
+    if (!lane)
+        return;
+    EditorContext* c = &ctx;
+    LaneEdit edit = laneEdit(c, owner, id);
+    const char* mapLabel =
+        lane->targets.empty() ? "Map a knob: touch it in the rack" : "Map another knob: touch it in the rack";
+    auto* learn = menus::item(mapLabel, "", [c, owner, id] {
+        if (TesseraModule* m = c->module())
+            m->startLearn(owner.track, id);
+    });
+    learn->disabled = lane->targets.size() >= 4;
+    menu->addChild(learn);
+    for (size_t k = 0; k < lane->targets.size(); k++) {
+        ParamTarget target = lane->targets[k];
+        std::string name = TesseraModule::targetName(target);
+        if (m->targetTakenOver(id, int(k)))
+            name += " (taken over)";
+        menu->addChild(menus::submenu(name, "", [edit, k, target](rack::ui::Menu* sub) {
+            struct Span {
+                const char* name;
+                float min, max;
+            };
+            static const Span spans[] = {{"Full range", 0, 1},
+                                         {"Lower half", 0, 0.5f},
+                                         {"Upper half", 0.5f, 1},
+                                         {"Middle half", 0.25f, 0.75f},
+                                         {"Reversed", 1, 0}};
+            sub->addChild(menus::hint("How far the lane turns it"));
+            for (const Span& span : spans)
+                sub->addChild(menus::check(
+                    span.name, "", [target, span] { return target.min == span.min && target.max == span.max; },
+                    edit("Set mapped range", [k, span](AutomationEnvelope& l) {
+                        if (k < l.targets.size()) {
+                            l.targets[k].min = span.min;
+                            l.targets[k].max = span.max;
+                        }
+                    })));
+            sub->addChild(menus::separator());
+            sub->addChild(
+                menus::item(icons::kDelete, "Remove mapping", "", edit("Remove mapping", [k](AutomationEnvelope& l) {
+                                if (k < l.targets.size())
+                                    l.targets.erase(l.targets.begin() + long(k));
+                            })));
+        }));
+    }
+}
+
+} // namespace
+
+void AutomationEditor::appendLaneMenu(rack::ui::Menu* menu, EditorContext& ctx, LaneOwner owner, AutomationId id,
+                                      double grid, std::optional<double> at) {
+    TesseraModule* m = ctx.module();
+    const AutomationEnvelope* lane = m ? laneAt(ctx, owner, id) : nullptr;
+    if (!lane)
+        return;
+    EditorContext* c = &ctx;
+    CurveMenu about;
+    about.name = lane->name;
+    const Track* track = m->song().findTrack(owner.track.valid() ? owner.track : ctx.state().selectedTrack);
+    about.color = track ? track->color : 0;
+    if (at) {
+        // The bar under the pointer: a shape chosen here lands here, with handles, and no drag changes its meaning.
+        Tick bar = ticksPerBar(m->song().timeSig);
+        Tick from = Tick(std::max(0.0, std::floor(*at / double(bar)))) * bar;
+        about.spot.name = "this bar";
+        about.spot.pick = [c, owner, id, from, bar] {
+            editLane(*c, owner, id);
+            c->state().autoSelection.part = curveEdits::Part{from, from + bar};
+        };
+    }
+    CurveToolboxHost host = toolHost(ctx, owner, id, grid);
+    appendCurveTitle(menu, host, about);
+    appendCurveTools(menu, ctx, host, about);
+    if (!findLane(m->song(), owner, id))
+        return; // nothing drawn yet: the lane has no settings of its own
+
+    // What belongs to the lane rather than its curve, folded so the curve commands stay on top.
+    LaneEdit edit = laneEdit(c, owner, id);
+    bool knob = lane->paramTarget.valid();
+    // The master has no arm, so its lane never records.
+    bool masterLane = owner.track.valid() && owner.track == m->song().master.id;
+    std::string output = knob || !drivesOutput(*lane) ? "" : "AUTO " + std::to_string(lane->outputIndex + 1);
+    menu->addChild(menus::submenu(icons::kSettings, "Lane settings", output,
+                                  [c, owner, id](rack::ui::Menu* sub) { appendLaneSettings(sub, *c, owner, id); }));
+    if (!masterLane)
+        menu->addChild(menus::submenu(icons::kRecording, "Recording", "", [c, owner, id](rack::ui::Menu* sub) {
+            const AutomationEnvelope* l = c->module() ? findLane(c->module()->song(), owner, id) : nullptr;
+            if (!l)
+                return;
+            sub->addChild(menus::hint("Used while the track records"));
+            appendRecordingItems(sub, *c, owner, *l, laneEdit(c, owner, id));
+        }));
+    if (owner.track.valid() && drivesOutput(*lane) && !masterLane) {
+        size_t count = laneModulators(m->song(), owner.track, lane->outputIndex).size();
+        menu->addChild(
+            menus::submenu(icons::kDevices, "Modulators", count ? std::to_string(count) : "",
+                           [c, owner, id](rack::ui::Menu* sub) { appendLaneModulators(sub, *c, owner, id); }));
+    }
+    // The engine plays track lanes only; the master's lane moves its fader and nothing else.
+    if (owner.track.valid() && !knob && !masterLane)
+        menu->addChild(menus::submenu(icons::kTurnKnob, "Mapped knobs",
+                                      lane->targets.empty() ? "" : std::to_string(lane->targets.size()),
+                                      [c, owner, id](rack::ui::Menu* sub) { appendLaneKnobs(sub, *c, owner, id); }));
+    menu->addChild(menus::check(
+        icons::kMute, "Mute", "", [mute = lane->mute] { return mute; },
+        edit("Toggle lane mute", [](AutomationEnvelope& l) { l.mute = !l.mute; })));
+    menu->addChild(menus::item(icons::kDelete, "Delete lane", "", [c, owner, id] {
         if (TesseraModule* m = c->module())
             m->perform(deleteLane(m->song(), owner, id));
     }));

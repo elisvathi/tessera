@@ -91,11 +91,13 @@ A picked part has two handles at its top left. Drag **Scale** up to make the par
 rests, or down to flatten it. Drag **Offset** up or down to move the whole part. **Shift** gives fine steps. Each
 button and each drag is one undo step. **Esc** lets go of the part.
 
-When the lane is narrow, the groups that don't fit go into a **⋯** menu, as the same icons.
+When the lane is narrow, the groups that don't fit go into a **⋯** menu.
 
-**Right-click** any curve for the same icons, right where you are. Rest on an icon to read its name. With no part
-picked, a shape goes on the bar you clicked (on notes: on the note you clicked; on a Curve modulator or a drum hit:
-across all of it).
+**Right-click** any curve for the same commands, right where you are: the five shapes, **Adjust ▸** (Smooth, Simplify,
+Quantize, Reverse, Invert), **Point type ▸** (Hold, Straight, Curved), then copy, paste and clear. The title says what
+they act on, such as **Cutoff · this bar**. With no part picked, a shape goes on the bar you clicked (on notes: on the
+note you clicked; on a Curve modulator or a drum hit: across all of it). On a point, the point's own settings come first
+and the shapes are under **Shape ▸**.
 
 ![The curve tools in a lane's right-click menu](images/curve-menu.png)
 
@@ -158,22 +160,21 @@ The readout always shows the real output voltage.
 
 ## The lane menu
 
-Right-click the lane header, or the lane.
+Right-click the lane header, or the lane. The curve commands come first (see [The curve toolbox](#the-curve-toolbox)),
+then the lane's own:
 
 ![The automation lane menu](images/automation-lane-menu.png)
 
 | Item | What it does |
 |---|---|
-| **Name** | The name shown in the header and on the Auto Out. |
-| **Output** | The AUTO channel, 1 to 8. The lane's modulators move with it. |
-| **Voltage range** | Pick 0 to 10 V, −5 to 5 V, 0 to 5 V, −10 to 10 V or 0 to 1 V, or type any **Top** and **Bottom** (−12 to 12 V). A lane with no points sends 0 V. When 0 V is outside the range, as in 2 to 8 V, it sends the end nearest 0 V, and the menu says which. A thin line marks 0 V on the lane when it falls inside the range. |
-| **Slew** | Smooths jumps, from Off to 100 ms. |
+| **Lane settings ▸ Name** | The name shown in the header and on the Auto Out. |
+| **Lane settings ▸ Output** | The AUTO channel, 1 to 8. The lane's modulators move with it. |
+| **Lane settings ▸ Voltage range** | Pick 0 to 10 V, −5 to 5 V, 0 to 5 V, −10 to 10 V or 0 to 1 V, or type any **Top** and **Bottom** (−12 to 12 V). A lane with no points sends 0 V. When 0 V is outside the range, as in 2 to 8 V, it sends the end nearest 0 V, and the menu says which. A thin line marks 0 V on the lane when it falls inside the range. |
+| **Lane settings ▸ Slew** | Smooths jumps, from Off to 100 ms. |
+| **Recording ▸** | What the lane records, and how. See [Recording automation](#recording-automation). |
+| **Modulators ▸** | Each modulator that moves the lane, **Convert to points** and **Add a modulator**. See [A lane moved by a modulator](#a-lane-moved-by-a-modulator). |
+| **Mapped knobs ▸** | The knobs in the rack the lane turns, and **Map a knob: touch it in the rack**. See below. |
 | **Mute** | The lane stops sending. |
-| **Records from**, **Learn what to record**, **AUTO REC channel**, **Record mode**, **Don't record this lane** | See [Recording automation](#recording-automation). |
-| **Smooth**, **Simplify**, **Quantize**, **Reverse**, **Invert**, **Hold**, **Straight**, **Curved**, **Copy shape**, **Paste shape**, **Clear** | The curve toolbox's buttons (see [The curve toolbox](#the-curve-toolbox)). The label above them says whether they act on the picked part or the whole lane. Greyed out while the lane has no points. |
-| **Shape** | Wobble, Ramp, Swell, Steps or Jitter, as the toolbox's shape buttons (see [Shapes](#shapes)). |
-| **Modulators on this lane**: each modulator, **Convert to points**, **Add a modulator** | See [A lane moved by a modulator](#a-lane-moved-by-a-modulator). |
-| **Map a knob: touch it in the rack** (**Map another knob** once it has one) | See below. |
 | **Delete lane** | Removes the lane, and the modulators that move it. A modulator that also moves something else keeps that, and stops moving this lane's channel. |
 
 ## Turning knobs without cables
@@ -182,13 +183,14 @@ A track lane can turn up to four knobs anywhere in the rack. The quickest way: *
 knob: touch it in the rack**. It makes a lane, and the knob you touch is mapped to it, names it, and is what it
 records. To map a knob to a lane you already have:
 
-1. In the lane menu, choose **Map a knob: touch it in the rack** (**Map another knob** for a second one), or
-   **Learn what to record: move a MIDI control or touch a knob**, which also makes the knob what the lane records.
+1. In the lane menu, choose **Mapped knobs ▸ Map a knob: touch it in the rack** (**Map another knob** for a second
+   one), or **Recording ▸ Learn what to record: move a MIDI control or touch a knob**, which also makes the knob what the lane records.
 2. The editor shrinks to a banner. Click the banner to cancel.
 3. Turn or click the knob you want, for example a filter's cutoff. The editor comes back.
 4. The lane header now names the knob ("→ VCF · Cutoff"). The knob shows a small mark in the track's colour.
 
-While the song plays, the knob follows the lane. Each mapped knob is listed in the lane menu, where you can set how far
+While the song plays, the knob follows the lane. Each mapped knob is listed under **Mapped knobs ▸** in the lane menu,
+where you can set how far
 the lane turns it: **Full range**, **Lower half**, **Upper half**, **Middle half** or **Reversed**. A knob only moves when the lane's value changes, so a still lane never fights your
 hand. If the knob is already mapped by another module, Roll asks before taking it over.
 
@@ -205,7 +207,8 @@ oscillator's knob.
 2. The new lane is named after the modulator ("LFO") and takes the first free AUTO channel, so it plays on that jack
    of Track Out, Drum Out and Auto Out. The modulator's settings open in the device strip. A Curve also opens its
    drawing in the lower pane.
-3. To have the lane turn a knob in the rack too, choose **Map a knob: touch it in the rack** in its lane menu. See
+3. To have the lane turn a knob in the rack too, choose **Mapped knobs ▸ Map a knob: touch it in the
+   rack** in its lane menu. See
    [Turning knobs without cables](#turning-knobs-without-cables).
 
 ![The Modulator item in the add-lane menu: LFO, Steps, Random, Curve, Ramp](images/add-lane-modulator.png)
@@ -225,7 +228,7 @@ under **Moves** to make it move less. The value never goes past the lane's range
 starts with one point in the middle and the Curve adds at half amount: a point's height in the drawing is the lane's
 value.
 
-In the lane menu, under **Modulators on this lane**:
+In the lane menu, under **Modulators ▸**:
 
 - Each modulator by name: **Open its settings**, and **Delete modulator**. A modulator that also moves something else
   offers **Take it off this lane** instead, which keeps it for the rest.
@@ -240,7 +243,7 @@ In the lane menu, under **Modulators on this lane**:
 modulator moves, so it starts still. (An older patch can have a modulator sent to an AUTO channel with no
 lane. A new lane takes that channel only when no other is free, and then shows the modulator as a chip.)
 
-![The lane menu's Modulators on this lane section: the LFO, Convert to points, Add a modulator](images/lane-modulator-menu.png)
+![The lane menu's Modulators submenu: the LFO, Convert to points, Add a modulator](images/lane-modulator-menu.png)
 
 A modulator you made in the device strip can move a lane too: **CV out** in its settings lists the track's lanes. See
 [Sending a modulator out through a lane](13-devices.md#sending-a-modulator-out-through-a-lane).
@@ -281,7 +284,7 @@ A clip in the clips panel that has a curve shows it as a thin line.
 
 Right-click a name for the curve tools and the lane's settings: its range, its output, muting and deleting it.
 
-When a clip lane and a track lane use the same AUTO channel, the lane menu decides how they mix:
+When a clip lane and a track lane use the same AUTO channel, **Lane settings ▸** in the lane menu decides how they mix:
 
 - **Override**: the clip lane wins.
 - **Modulate**: the clip lane moves the track lane's value up and down around its middle.
@@ -308,7 +311,7 @@ change clips and automation together.
 There is one switch: **arm the track**. When it records, every lane that has something to record from records too,
 into the same take as the notes, as one undo step.
 
-What a lane records from (lane menu, **Records from**):
+What a lane records from (lane menu, **Recording ▸ Records from**):
 
 - **A MIDI control**: pick it by name, or choose **Another: move it on your controller**. Moving a control while
   recording also makes its lane in the clip for you (see [Recording](11-recording.md#expression-and-controls)).
@@ -338,4 +341,4 @@ To protect a lane, choose **Don't record this lane (keep what's there)** in its 
 Each pass is drawn in red while it records. When recording stops (or the loop wraps), it is thinned to a few points.
 While you record a mapped knob, its playback pauses so your hand wins.
 
-Device knobs inside Roll can be automated too. See [Devices](13-devices.md#automating-a-device-knob).
+Device knobs inside Roll can be automated too. See [Devices](13-devices.md#automating-a-device-setting).

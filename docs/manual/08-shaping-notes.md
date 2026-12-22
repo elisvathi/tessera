@@ -5,12 +5,21 @@ bends, transforms and MIDI channels.
 
 ## The inspector
 
-The inspector is the panel on the right of the editor. Press **I** to show or hide it. It shows what is selected:
+The inspector is the panel on the right of the editor. Press **I** to show or hide it. It has three tabs, and it opens
+the one for what you select:
 
-- **NOTES**: the selected notes (or **NOTE** for one).
-- **TRACK**: the selected track's name, **Voices**, **Input**, **Recording** and **Output**.
-- **CLIP**: the clip's name, length, loop and key.
-- **INSTANCE**: a selected timeline clip's start, length, offset, transpose, stretch and mute.
+| Tab | Opens when you | What it has |
+|---|---|---|
+| **Note** | select notes | **Position**, **Sound**, **Conditions** and **Motion** of the selected notes. Grey while no notes are selected. |
+| **Clip** | click a clip, in the clips panel or on the timeline, or let go of the notes | **Content** (length, key), **Playback** (loop, quantize, next action, the chance dice), **Automation** (its curves) and **Devices**. A clip picked on the timeline adds **On the timeline**. An audio clip has **Audio** and **File**. |
+| **Track** | click a track's name | **Voices**, **Input**, **Output** (with volume and pan when the track makes sound) and **Sends**. |
+
+Only your own selection changes the tab. Playing, launching clips and changing scenes never do. A tab you click stays
+until you select something else.
+
+Click a section's title to fold it; the patch remembers which are folded. Click the name at the top of the Clip or Track
+tab to rename the clip or the track. Fields with a small arrow open a list. Drag a bar to change its value, or
+double-click it to reset it.
 
 ![The inspector with five notes selected and the velocity chart open](images/inspector-notes.png)
 
@@ -33,8 +42,8 @@ and a tick marks each note.
 **Micro-timing** moves a note a little early or late (up to half a sixteenth) while it stays on the grid in the
 editor.
 
-Under the fields, **Tie to the note before** ties the selected notes (see [Ties and glides](#ties-and-glides)). On
-tied notes it reads **Tied: no new gate**, and two more fields appear: **Glide before** and **Glide after**.
+**Tie to the note before** ties the selected notes (see [Ties and glides](#ties-and-glides)). On tied notes two more
+fields appear: **Glide before** and **Glide after**.
 
 ### The chart: Mean, Spread and Chaos
 
@@ -52,7 +61,7 @@ smooth ramp across the notes, use **Notes ▾ → Shape velocity…**.
 ## Operators: notes that change from pass to pass
 
 Operators make a note play differently on different passes of the loop, without changing the written note. Select
-notes, then switch an operator on in the inspector's **OPERATORS** section. Each switch starts with a value you can
+notes, then switch an operator on in the inspector's **Conditions** section, on the **Note** tab. Each switch starts with a value you can
 hear at once. Switching it off puts the note back to normal. A switch is half lit when only some selected notes use
 it.
 
@@ -62,11 +71,11 @@ it.
 |---|---|
 | **Chance** | The note plays only some of the time: 50% means about every other pass. |
 | **Repeats** | Ratchets: the note is split into fast repeated hits. Set the **number** (a negative number means "this many per beat"), the **curve** (speeding up or slowing down), the **end velocity** (fade in or out) and the **gate** (how long each hit is). |
-| **Only when…** | The note plays only on a condition: **First pass**, **Not first**, **After played** (the note before it played), **After silent** (the note before it didn't play), **Fill**, **Not fill**. Fill follows the panel's **FILL** button, the **FILL** input, or the **F1** key. |
+| **Play** | When the note plays: **Always**, or only on a condition: **First pass**, **Not first**, **After played** (the note before it played), **After silent** (the note before it didn't play), **Fill**, **Not fill**. Fill follows the panel's **FILL** button, the **FILL** input, or the **F1** key. |
 | **Every … passes** | The note plays only on some passes of a cycle. A row of 16 bars shows the passes: click a bar to play or skip that pass, click a grey bar to make the cycle longer, right-click to end the cycle there. For example, a cycle of 4 with pass 4 on plays the note only every fourth loop. |
 
 **The dice.** Each clip decides its chance, velocity spread and timing spread with a dice of its own, in the
-inspector's CLIP section, on the **Chance** row: a dice button and a two-part switch.
+inspector's **Clip** tab, on the **Chance** row: a dice button and a two-part switch.
 
 - **New** (where a new clip starts): the choices are made again on every play and every pass of the song loop.
 - **17**, or any number from 1 to 999: the same choices every time, so a loop you like stays. Click the number half to
@@ -122,7 +131,7 @@ While a curve is edited:
 | Click empty space | Lets go of the part, then of the picked notes. |
 | Drag a curve's line up or down | Adds a point there and moves it. |
 | Drag a point | Moves it. Drag the hollow handle in the middle of a segment to bend it. Double-click a point to delete it. |
-| Right-click | The curve tools as icons, where you are. With nothing picked, a shape goes on the note you clicked, and only on that one. |
+| Right-click | The shapes, **Adjust ▸** and **Point type ▸**, where you are. With nothing picked, a shape goes on the note you clicked, and only on that one. |
 | **Erase** across the notes | Removes the points you sweep over, on the note under the pointer only. |
 | A shape (Wobble, Ramp…) | Lands on the part, or across the picked notes, with its handles. A shape across a phrase is one shape: each note takes the slice under it, so a slow wobble keeps going from note to note. **Keep** turns it into points, one undo step. |
 | **Paste shape** | Fits the copied shape into the part, or into each picked note's length. |

@@ -12,6 +12,8 @@
 #include "../interaction/Navigation.hpp"
 #include "../widgets/CurveToolbox.hpp"
 #include "../widgets/Draw.hpp"
+#include "../widgets/Icons.hpp"
+#include "../widgets/Menus.hpp"
 #include "AutomationEditor.hpp"
 #include "PianoRoll.hpp"
 #include "TimelineDraw.hpp"
@@ -816,14 +818,14 @@ void CurveView::openLengthMenu() {
     CurveView* view = this;
     Tick bar = std::max<Tick>(1, ticksPerBar(owner.timeSig()));
     Tick now = shown().length;
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel("How long the drawing is"));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label("Drawing length"));
     for (int bars : {1, 2, 4, 8, 16, 32, 64, 128, 256}) {
         Tick length = std::min<Tick>(kMaxCurveLength, Tick(bars) * bar);
-        menu->addChild(rack::createCheckMenuItem(
+        menu->addChild(menus::check(
             lengthLabel(length), "", [=] { return now == length; }, [view, length] { view->setLength(length); }));
     }
-    menu->addChild(rack::createMenuLabel("The segment on the ruler says which part plays"));
+    menu->addChild(menus::hint("The segment on the ruler sets the part that plays"));
 }
 
 ShapeSpot CurveView::wholeSpot() {
@@ -840,27 +842,31 @@ void CurveView::openPointMenu(int index) {
     if (!isPicked(size_t(index)))
         picked = {size_t(index)};
     auto setKind = [view](CurveType kind) { view->setPickedKind(kind); };
-    rack::ui::Menu* menu = rack::createMenu();
-    appendCurveTools(menu, ctx, tools->actions(), wholeSpot());
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuLabel(format(d.points[size_t(index)].value)));
-    menu->addChild(rack::createCheckMenuItem(
-        "Hold", "until the next point", [kind] { return kind == CurveType::Hold; },
+    rack::ui::Menu* menu = menus::open();
+    std::string value = picked.size() > 1 ? std::to_string(picked.size()) + " points"
+                                          : "point at " + format(d.points[size_t(index)].value);
+    menu->addChild(menus::label(title() + " \u00b7 " + value));
+    menu->addChild(menus::check(
+        icons::kHold, "Hold", "until the next point", [kind] { return kind == CurveType::Hold; },
         [setKind] { setKind(CurveType::Hold); }));
-    menu->addChild(rack::createCheckMenuItem(
-        "Straight", "to the next point", [kind] { return kind == CurveType::Linear; },
+    menu->addChild(menus::check(
+        icons::kStraight, "Straight", "to the next point", [kind] { return kind == CurveType::Linear; },
         [setKind] { setKind(CurveType::Linear); }));
-    menu->addChild(rack::createCheckMenuItem(
-        "Curved", "easing into the next point", [kind] { return kind == CurveType::SCurve; },
+    menu->addChild(menus::check(
+        icons::kCurved, "Curved", "easing into the next point", [kind] { return kind == CurveType::SCurve; },
         [setKind] { setKind(CurveType::SCurve); }));
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuItem("Delete point", "", [view, index] {
+    menu->addChild(menus::separator());
+    menu->addChild(menus::item(icons::kDelete, "Delete point", "double-click", [view, index] {
         CurveDrawing now = view->shown();
         if (index < int(now.points.size())) {
             now.points.erase(now.points.begin() + index);
             view->commit(now);
         }
     }));
+    CurveMenu about;
+    about.spot = wholeSpot();
+    about.forPoint = true;
+    appendCurveTools(menu, ctx, tools->actions(), about);
 }
 
 std::string CurveView::movesText() {
@@ -887,10 +893,10 @@ void CurveView::openMovesMenu() {
     EditorContext* c = &ctx;
     ModulatorId id = mod->id;
     int drawn = mods::drawnRoute(*mod);
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel(mod->name + " moves"));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label(mod->name + " moves"));
     if (mod->routes.empty())
-        menu->addChild(rack::createMenuLabel("Nothing yet"));
+        menu->addChild(menus::hint("No targets"));
     for (size_t r = 0; r < mod->routes.size(); r++) {
         std::string amount;
         if (int(r) == drawn) {
@@ -901,20 +907,20 @@ void CurveView::openMovesMenu() {
             amount = text;
         }
         int index = int(r);
-        menu->addChild(rack::createSubmenuItem(deviceActions::targetName(m->song(), mod->routes[r]), amount,
-                                               [c, id, index](rack::ui::Menu* sub) {
-                                                   sub->addChild(rack::createMenuItem("Remove", "", [c, id, index] {
-                                                       if (TesseraModule* mm = c->module())
-                                                           mm->perform(removeRoute(mm->song(), id, index));
-                                                   }));
-                                               }));
+        menu->addChild(menus::submenu(deviceActions::targetName(m->song(), mod->routes[r]), amount,
+                                      [c, id, index](rack::ui::Menu* sub) {
+                                          sub->addChild(menus::item(icons::kDelete, "Remove", "", [c, id, index] {
+                                              if (TesseraModule* mm = c->module())
+                                                  mm->perform(removeRoute(mm->song(), id, index));
+                                          }));
+                                      }));
     }
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuItem("Map to more knobs", "", [c, id] {
+    menu->addChild(menus::separator());
+    menu->addChild(menus::item(icons::kTurnKnob, "Map to more knobs", "", [c, id] {
         c->mappingModulator = id.value;
         c->state().openModulator = 0;
     }));
-    menu->addChild(rack::createMenuItem("CV out…", "", [c, id] { deviceActions::openCvOutMenu(*c, id); }));
+    menu->addChild(menus::item(icons::kJack, "CV out…", "", [c, id] { deviceActions::openCvOutMenu(*c, id); }));
 }
 
 void CurveView::openMenu() {
@@ -922,25 +928,25 @@ void CurveView::openMenu() {
         return;
     EditorContext* c = &ctx;
     CurveView* view = this;
-    rack::ui::Menu* menu = rack::createMenu();
+    rack::ui::Menu* menu = menus::open();
     if (modulator()) {
-        appendCurveTools(menu, ctx, tools->actions(), wholeSpot());
-        menu->addChild(new rack::ui::MenuSeparator);
+        CurveMenu about;
+        about.name = title();
+        about.spot = wholeSpot();
+        appendCurveTitle(menu, tools->actions(), about);
+        appendCurveTools(menu, ctx, tools->actions(), about);
+    } else {
+        menu->addChild(menus::label(title()));
     }
-    menu->addChild(rack::createMenuLabel(title()));
-    menu->addChild(rack::createMenuItem("Show the whole drawing", "", [view] { view->fitAll(); }));
-    menu->addChild(rack::createMenuItem("Line up under the notes", "", [view] { view->fit(); }));
+    menu->addChild(menus::item(icons::kFullSize, "Fit the drawing", "", [view] { view->fitAll(); }));
+    menu->addChild(menus::item(icons::kPosition, "Align with the notes", "", [view] { view->fit(); }));
     if (const Modulator* mod = modulator()) {
         ModulatorId id = mod->id;
-        menu->addChild(rack::createMenuItem("Delete this modulator", "", [c, id] {
+        menu->addChild(menus::item(icons::kDelete, "Delete modulator", "", [c, id] {
             if (TesseraModule* m = c->module())
                 m->perform(removeModulator(m->song(), id));
         }));
     }
-    menu->addChild(rack::createMenuLabel("Click to add a point, double-click to delete; Alt: off the grid"));
-    menu->addChild(rack::createMenuLabel("Drag across with Select to pick a part for the toolbox"));
-    menu->addChild(rack::createMenuLabel("Right-click a point: Hold, Straight or Curved"));
-    menu->addChild(rack::createMenuLabel("Ctrl+wheel zooms across, Alt+wheel up and down"));
 }
 
 CursorShape CurveView::hoverCursor(Vec pos, Modifiers mods) {

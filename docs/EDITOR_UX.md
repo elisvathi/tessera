@@ -248,9 +248,21 @@ Per-note expression curves (Pitch, Timbre, Pressure):
   open a glide evenly; on a selected tie drag its start or end handle, or its hollow middle handle to bend it. These
   handles go before note edges. J ties or unties; the tie's right-click menu removes the glide or unties without it.
 
-### 4.7 Inspector (selection editing panel)
+### 4.7 Inspector
 
-The inspector shows the current note selection and is the main place for multi-note edits.
+Three tabs: **Note**, **Clip** and **Track** (DECISIONS §223).
+
+- **The tab follows the user's selection.** Selecting notes shows Note, letting go of them shows Clip, clicking a clip
+  shows Clip, clicking a track's name shows Track. Playback, launches, undo and loading never change it. A tab clicked
+  by hand stays until something else is selected. Note is greyed out while no notes are selected.
+- Each tab has a header (colour, name, where it is; click the name to rename) and sections with an icon, a title and a
+  fold arrow. Folds are saved with the patch.
+- **Note**: Position, Sound, Conditions, Motion. **Clip**: Content, Audio and File (audio clips), Playback, On the
+  timeline (one copy selected there), Automation, Devices. **Track**: Voices, Input, Output, Sends.
+- One row is one setting: label left, control right. A list opens under its control, or above it with no room below.
+  Volume, pan and send levels are bars: drag, double-click to reset, click to type.
+
+The Note tab is the main place for multi-note edits:
 
 - Fields: start, length, pitch, velocity, release velocity, plus every operator from §4.5.
 - **Single note**: values shown and editable directly (drag the field vertically, or click and type).
@@ -386,7 +398,7 @@ instead of pitch rows (DESIGN.md §9). Differences:
 
 - `Ctrl/Cmd+D`: duplicate selection after itself. `Ctrl/Cmd+E`: split at the playhead or mouse. `Ctrl/Cmd+J`: consolidate (glue) the selected clips on a track into one clip. `Ctrl/Cmd+U`: make unique.
 - Magnetic snap: in addition to the grid, clip edges snap to other clips' edges, markers, the loop edges and the playhead when within 8 px (Alt bypasses).
-- Instance properties (inspector when a clip is selected): name, color, loop on/off, start offset, transpose, time-stretch factor, mute, link status, "Show in launcher slot".
+- Instance properties (inspector, **Clip** tab, On the timeline): name, color, loop on/off, start offset, transpose, time-stretch factor, mute, link status, "Show in launcher slot".
 
 ### 6.4 Time selection and range editing
 
@@ -420,7 +432,7 @@ The same automation editing component is used in three places: track lanes in th
 | Drag point | Move in time and value (time snaps; Alt bypasses snap; Shift constrains axis then fine-adjusts value) |
 | Drag segment midpoint (the small handle shown on hover) | Bend the curve (tension), live preview |
 | Alt + click a segment | Insert a point exactly on the existing curve (does not change the shape) |
-| Right-click anywhere on a curve | The curve tools as icons, then the point's items (kind, exact value, delete) or the lane's. With no part picked, a shape goes on the bar, note or drawing under the pointer |
+| Right-click anywhere on a curve | The shapes, Adjust ▸, Point type ▸, copy and paste, then the lane's items. On a point: its kind, exact value and delete first, with the shapes under Shape ▸. With no part picked, a shape goes on the bar, note or drawing under the pointer |
 | Drag a whole segment vertically (Ctrl/Cmd+drag on the line between points) | Move both its points' values together |
 
 **Drawing**

@@ -20,8 +20,9 @@
 #include "../editing/TransformMenu.hpp"
 #include "../interaction/ClickOrDrag.hpp"
 #include "../widgets/CachedLayer.hpp"
-#include "../widgets/ColorMenuItem.hpp"
 #include "../widgets/Draw.hpp"
+#include "../widgets/Icons.hpp"
+#include "../widgets/Menus.hpp"
 #include "ExpressionLane.hpp"
 #include "PianoRoll.hpp"
 #include "TimelineDraw.hpp"
@@ -581,19 +582,22 @@ void NoteGrid::onLeave(const LeaveEvent& e) {
 // ---- Menus --------------------------------------------------------------------------------------------------
 
 void NoteGrid::openNoteMenu(NoteId id) {
-    rack::ui::Menu* menu = rack::createMenu();
+    rack::ui::Menu* menu = menus::open();
     PianoRollView* view = &owner;
     size_t count = owner.selectedIds().size();
-    menu->addChild(rack::createMenuLabel(countNotes(count)));
+    menu->addChild(menus::label(countNotes(count)));
     menu->addChild(
-        rack::createMenuItem("Delete", shortcutLabel(Action::Delete), [view] { view->handleAction(Action::Delete); }));
-    menu->addChild(rack::createMenuItem("Duplicate", shortcutLabel(Action::Duplicate),
-                                        [view] { view->handleAction(Action::Duplicate); }));
+        menus::item(icons::kCut, "Cut", shortcutLabel(Action::Cut), [view] { view->handleAction(Action::Cut); }));
     menu->addChild(
-        rack::createMenuItem("Copy", shortcutLabel(Action::Copy), [view] { view->handleAction(Action::Copy); }));
-    menu->addChild(
-        rack::createMenuItem("Cut", shortcutLabel(Action::Cut), [view] { view->handleAction(Action::Cut); }));
-    menu->addChild(rack::createMenuItem("Mute / unmute", "", [view] {
+        menus::item(icons::kCopy, "Copy", shortcutLabel(Action::Copy), [view] { view->handleAction(Action::Copy); }));
+    menu->addChild(menus::item(icons::kPaste, "Paste", shortcutLabel(Action::Paste),
+                               [view] { view->handleAction(Action::Paste); }));
+    menu->addChild(menus::item(icons::kDuplicate, "Duplicate", shortcutLabel(Action::Duplicate),
+                               [view] { view->handleAction(Action::Duplicate); }));
+    menu->addChild(menus::item(icons::kDelete, "Delete", shortcutLabel(Action::Delete),
+                               [view] { view->handleAction(Action::Delete); }));
+    menu->addChild(menus::separator());
+    menu->addChild(menus::item(icons::kMute, "Mute / unmute", "", [view] {
         IdSet ids = view->selectedIds();
         NoteList before = view->committedNotes();
         bool anyPlaying = false;
@@ -610,11 +614,12 @@ void NoteGrid::openNoteMenu(NoteId id) {
             shared = shared == 0 || shared == n.channel ? n.channel : -1;
     const Track* track = owner.track();
     uint32_t base = track ? track->color : 0x9AA1AB;
-    menu->addChild(rack::createSubmenuItem(
-        "Channel", shared > 0 ? std::to_string(shared) : "mixed", [view, shared, base](rack::ui::Menu* sub) {
+    menu->addChild(menus::submenu(
+        icons::kMidi, "Channel", shared > 0 ? std::to_string(shared) : "mixed",
+        [view, shared, base](rack::ui::Menu* sub) {
             for (int ch = 1; ch <= kMaxNoteChannel; ch++)
-                sub->addChild(new ColorMenuItem(
-                    "Channel " + std::to_string(ch), channelColor(base, ch), shared == ch, [view, ch] {
+                sub->addChild(
+                    menus::dot("Channel " + std::to_string(ch), channelColor(base, ch), shared == ch, [view, ch] {
                         IdSet ids = view->selectedIds();
                         NoteList before = view->committedNotes();
                         view->commit("Put " + countNotes(ids.size()) + " on channel " + std::to_string(ch), before,
@@ -623,24 +628,26 @@ void NoteGrid::openNoteMenu(NoteId id) {
                     }));
         }));
     if (owner.keyActive())
-        menu->addChild(rack::createMenuItem("Fit to key", "nearest key note", [view] {
+        menu->addChild(menus::item(icons::kKey, "Fit to key", "nearest key note", [view] {
             IdSet ids = view->selectedIds();
             NoteList before = view->committedNotes();
             NoteList after = edits::resolveOverlaps(edits::fitToScale(before, ids, view->scale()), ids);
             view->commit("Fit " + countNotes(ids.size()) + " to key", before, after);
         }));
     if (owner.drumMode()) {
-        menu->addChild(new rack::ui::MenuSeparator);
+        menu->addChild(menus::separator());
         drumActions::appendHitOperators(menu, owner);
-        menu->addChild(new rack::ui::MenuSeparator);
+        menu->addChild(menus::separator());
     }
     if (!owner.drumMode()) {
         bool tied = ties::allTied(owner.committedNotes(), owner.selectedIds());
-        menu->addChild(rack::createMenuItem(tied ? "Untie, keep the glide" : "Tie to the note before",
-                                            shortcutLabel(Action::Tie), [view] { view->handleAction(Action::Tie); }));
+        menu->addChild(menus::item(tied ? icons::kUnlink : icons::kLink,
+                                   tied ? "Untie, keep the glide" : "Tie to the note before",
+                                   shortcutLabel(Action::Tie), [view] { view->handleAction(Action::Tie); }));
     }
-    menu->addChild(
-        rack::createSubmenuItem("Transform", "", [view](rack::ui::Menu* sub) { transformMenu::addItems(sub, *view); }));
+    menu->addChild(menus::separator());
+    menu->addChild(menus::submenu(icons::kChange, "Transform", "",
+                                  [view](rack::ui::Menu* sub) { transformMenu::addItems(sub, *view); }));
     if (!owner.drumMode() && owner.clip()) {
         // Which Motion device the selected notes move with.
         ClipId clipId = owner.clip()->id;
@@ -658,13 +665,14 @@ void NoteGrid::openNoteMenu(NoteId id) {
             current = DeviceId();
         const Device* d = current.valid() && ctx.module() ? findDevice(ctx.module()->song(), current) : nullptr;
         EditorContext* c = &ctx;
-        menu->addChild(
-            rack::createSubmenuItem("Motion", d ? d->name : "", [c, clipId, notes, current](rack::ui::Menu* sub) {
-                deviceActions::appendMotionItems(sub, *c, clipId, notes, current);
-            }));
+        menu->addChild(menus::submenu(icons::kMotion, "Motion", d ? d->name : "",
+                                      [c, clipId, notes, current](rack::ui::Menu* sub) {
+                                          deviceActions::appendMotionItems(sub, *c, clipId, notes, current);
+                                      }));
     }
+    menu->addChild(menus::separator());
     const char* samePitch = owner.drumMode() ? "Select all hits of this lane" : "Select all notes of this pitch";
-    menu->addChild(rack::createMenuItem(samePitch, "", [view, id] {
+    menu->addChild(menus::item(icons::kSelectAll, samePitch, "", [view, id] {
         const Note* n = view->clip() ? view->clip()->findNote(id) : nullptr;
         if (!n)
             return;
@@ -674,7 +682,7 @@ void NoteGrid::openNoteMenu(NoteId id) {
                 same.insert(other.id);
         view->select(same);
     }));
-    menu->addChild(rack::createMenuItem("Select all notes on this channel", "", [view, id] {
+    menu->addChild(menus::item(icons::kSelectAll, "Select all notes on this channel", "", [view, id] {
         const Note* n = view->clip() ? view->clip()->findNote(id) : nullptr;
         if (!n)
             return;
@@ -687,22 +695,22 @@ void NoteGrid::openNoteMenu(NoteId id) {
 }
 
 void NoteGrid::openGridMenu() {
-    rack::ui::Menu* menu = rack::createMenu();
+    rack::ui::Menu* menu = menus::open();
     PianoRollView* view = &owner;
-    menu->addChild(
-        rack::createMenuItem("Paste", shortcutLabel(Action::Paste), [view] { view->handleAction(Action::Paste); }));
-    menu->addChild(rack::createMenuItem("Select all", shortcutLabel(Action::SelectAll),
-                                        [view] { view->handleAction(Action::SelectAll); }));
-    menu->addChild(
-        rack::createSubmenuItem("Transform", "", [view](rack::ui::Menu* sub) { transformMenu::addItems(sub, *view); }));
+    menu->addChild(menus::item(icons::kPaste, "Paste", shortcutLabel(Action::Paste),
+                               [view] { view->handleAction(Action::Paste); }));
+    menu->addChild(menus::item(icons::kSelectAll, "Select all", shortcutLabel(Action::SelectAll),
+                               [view] { view->handleAction(Action::SelectAll); }));
+    menu->addChild(menus::submenu(icons::kChange, "Transform", "",
+                                  [view](rack::ui::Menu* sub) { transformMenu::addItems(sub, *view); }));
 }
 
 void NoteGrid::openSliceMenu(NoteId id) {
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel("Split into equal parts"));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label("Split into equal parts"));
     PianoRollView* view = &owner;
     for (int parts : {2, 3, 4, 6, 8}) {
-        menu->addChild(rack::createMenuItem(std::to_string(parts) + " parts", "", [view, id, parts] {
+        menu->addChild(menus::item(std::to_string(parts) + " parts", "", [view, id, parts] {
             NoteList before = view->committedNotes();
             NoteList after = edits::sliceEqual(before, id, parts, [view] { return view->newNoteId(); });
             view->commit("Split note into " + std::to_string(parts), before, after);
@@ -1624,17 +1632,17 @@ void NoteGrid::openTieMenu(NoteId tied) {
     bool glides = false;
     for (const Note& n : owner.committedNotes())
         glides = glides || (ids.count(n.id) && n.tied && (n.glideBefore > 0 || n.glideAfter > 0));
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel(ids.size() == 1 ? "Tie" : std::to_string(ids.size()) + " notes"));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label(ids.size() == 1 ? "Tie" : std::to_string(ids.size()) + " notes"));
     auto untie = [view, ids](bool keep) {
         NoteList before = view->committedNotes();
         view->commit("Untie " + countNotes(ids.size()), before, ties::untie(before, ids, keep));
     };
-    menu->addChild(rack::createMenuItem(glides ? "Untie, keep the glide" : "Untie", shortcutLabel(Action::Tie),
-                                        [untie] { untie(true); }));
+    menu->addChild(
+        menus::item(glides ? "Untie, keep the glide" : "Untie", shortcutLabel(Action::Tie), [untie] { untie(true); }));
     if (glides) {
-        menu->addChild(rack::createMenuItem("Untie, remove the glide", "", [untie] { untie(false); }));
-        menu->addChild(rack::createMenuItem("No glide (jump)", "", [view, ids] {
+        menu->addChild(menus::item(icons::kUnlink, "Untie, remove the glide", "", [untie] { untie(false); }));
+        menu->addChild(menus::item(icons::kHold, "No glide (jump)", "", [view, ids] {
             NoteList before = view->committedNotes(), after = before;
             for (Note& n : after)
                 if (ids.count(n.id) && n.tied) {
@@ -1644,8 +1652,8 @@ void NoteGrid::openTieMenu(NoteId tied) {
             view->commit("Remove glide", before, after);
         }));
     }
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuLabel("Drag the dot sideways for a glide"));
+    menu->addChild(menus::separator());
+    menu->addChild(menus::hint("Drag the dot sideways for a glide"));
 }
 
 void NoteGrid::drawBadges(NVGcontext* vg, const Note& n, Rect r, float labelRight) {

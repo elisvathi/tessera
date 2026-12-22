@@ -3959,9 +3959,41 @@ time, and the user could not find it.
 - **Recording**: a clip's Volume and Pan lanes now record, as its device knob lanes did. When both the clip and the
   track have a lane for the same thing, only the clip's records. The Record dot arms the track, launches the clip and
   toggles recording. It leaves the track armed: arming is the user's to undo.
-- **Curve tools in every right-click menu** (`appendCurveTools`), from the one list the toolbox uses (`curveTools`), as
-  icons with the name under them (`ToolGrid`). A shape chosen there with nothing picked lands on what was clicked
-  (`ShapeSpot`) instead of waiting for the next drag. On notes, and on a drum hit's curve, right-click used to delete a point: double-click does
-  that on every curve now, and the menu has **Delete point**.
+- **Curve tools in every right-click menu** (`appendCurveTools`), from the one list the toolbox uses (`curveTools`),
+  as icons with the name under them (`ToolGrid`, replaced by rows in §222). A shape chosen there with nothing picked
+  lands on what was clicked (`ShapeSpot`) instead of waiting for the next drag. On notes, and on a drum hit's curve,
+  right-click used to delete a point: double-click does that on every curve now, and the menu has **Delete point**.
 - **One icon set** (`Icons.hpp`): a note icon in place of the word Notes in the toolbox.
 - **Left out**: a lane with its own loop length; clip automation on audio clips (their editor has no lower lane).
+
+## 222. One style of menu for the whole editor (22 Dec)
+
+Replaces Rack's own menus inside the editor, and the icon grid of §221 (icons above text rows read as two menus glued
+together).
+
+- **`tessera::menus`** (`src/ui/widgets/Menus.hpp`): every row is an icon, a name, and its key or state on the right.
+  Groups have a divider, a menu for one thing has its name and colour as a title, colours are swatches. Same colours as
+  the editor's scheme. A row added to one of Rack's own menus still draws as Rack's: the module's right-click menu keeps
+  Rack's look, since it belongs to the rack.
+- **One order**: play or open it; the thing itself (rename, colour, duplicate, delete); how it plays; what is in it;
+  where it goes. Long groups became submenus: **Files ▸** on clips, **Output ▸** on tracks, and **Lane settings ▸**,
+  **Recording ▸**, **Modulators ▸** and **Mapped knobs ▸** on lanes.
+- **A button's menu drops from the button** (`menus::Anchor`), above it with no room below. A menu always stays inside
+  the window.
+- **The arrow keys work in every menu.** A row is picked only when the mouse moves over it, so a menu that opens under
+  a resting mouse picks nothing and doesn't fight the keys.
+
+## 223. The inspector has three tabs that follow the selection (22 Dec)
+
+One long list mixed the notes', the track's and the clip's settings, and what the user had just clicked was often below
+the fold. Now: **Note**, **Clip**, **Track** (EDITOR_UX §4.7).
+
+- **Only the user's selection changes the tab** (`InspectorFocus`). The clip or track the editor shows can change by
+  itself (a launch, undo, a deleted clip), and a tab that jumps then would be worse than one that stays.
+- Views say what was clicked (`InspectorFocus::show`). Notes are watched instead, because many gestures select them:
+  `notes(count, mark)` compares the selection with the last frame. The mark is a sum over the note IDs, since `IdSet`
+  has no order.
+- **"Only when…" and its four buttons became one list, Play.** A note has one such condition at a time, so a list says
+  it better than buttons.
+- Start, length and offset of a timeline copy are read-only here: they are set by dragging on the timeline.
+- The in-panel editor still has no inspector: there is no width for it.

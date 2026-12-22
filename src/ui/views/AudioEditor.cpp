@@ -5,10 +5,12 @@
 #include "../../model/AudioEdits.hpp"
 #include "../../module/TesseraModule.hpp"
 #include "../Theme.hpp"
+#include "../editing/AudioActions.hpp"
 #include "../interaction/Snap.hpp"
 #include "../widgets/Draw.hpp"
+#include "../widgets/Icons.hpp"
 #include "../widgets/MenuTextField.hpp"
-#include "../editing/AudioActions.hpp"
+#include "../widgets/Menus.hpp"
 #include "AudioClipDraw.hpp"
 
 #include <cmath>
@@ -740,25 +742,31 @@ void AudioEditor::pasteAt(Tick at) {
 
 void AudioEditor::appendRangeItems(rack::ui::Menu* menu) {
     bool has = activeRange().has_value();
-    menu->addChild(rack::createMenuItem("Copy", shortcutLabel(Action::Copy), [this] { copyActive(); }, !has));
+    menu->addChild(menus::item(icons::kCopy, "Copy", shortcutLabel(Action::Copy), [this] { copyActive(); }, !has));
     double step = gridStep();
     double tick = xToTick(localMouse().x);
     Tick at = step > 0 ? snapPosition(tick, step) : Tick(std::llround(tick));
-    menu->addChild(rack::createMenuItem("Paste", shortcutLabel(Action::Paste), [this, at] { pasteAt(at); },
-                                        clipboard.parts.empty()));
-    menu->addChild(rack::createMenuItem("Duplicate", shortcutLabel(Action::Duplicate), [this] {
-        if (std::optional<std::pair<Tick, Tick>> active = activeRange(); active && copyActive())
-            pasteAt(active->second);
-    }, !has));
-    menu->addChild(rack::createMenuItem("Crop to selection", "", [this] {
-        TesseraModule* m = ctx.module();
-        if (std::optional<std::pair<Tick, Tick>> active = activeRange(); active && m) {
-            m->perform(regions::cropToRange(m->song(), clip, active->first, active->second, m->ids()));
-            range.reset();
-            selected.clear();
-            fit();
-        }
-    }, !has));
+    menu->addChild(menus::item(
+        icons::kPaste, "Paste", shortcutLabel(Action::Paste), [this, at] { pasteAt(at); }, clipboard.parts.empty()));
+    menu->addChild(menus::item(
+        icons::kDuplicate, "Duplicate", shortcutLabel(Action::Duplicate),
+        [this] {
+            if (std::optional<std::pair<Tick, Tick>> active = activeRange(); active && copyActive())
+                pasteAt(active->second);
+        },
+        !has));
+    menu->addChild(menus::item(
+        icons::kSplit, "Crop to selection", "",
+        [this] {
+            TesseraModule* m = ctx.module();
+            if (std::optional<std::pair<Tick, Tick>> active = activeRange(); active && m) {
+                m->perform(regions::cropToRange(m->song(), clip, active->first, active->second, m->ids()));
+                range.reset();
+                selected.clear();
+                fit();
+            }
+        },
+        !has));
 }
 
 regions::Files AudioEditor::files() {
@@ -1220,20 +1228,20 @@ void AudioEditor::takeMenu(int take) {
     if (!m || !c)
         return;
     ClipId id = clip;
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel(regions::takeName(*c->audio, take)));
-    menu->addChild(rack::createMenuItem("Use for the whole clip", "",
-                                        [m, id, take] { m->perform(regions::useTake(m->song(), id, take, m->ids())); }));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label(regions::takeName(*c->audio, take)));
+    menu->addChild(menus::item(icons::kLoop, "Use for the whole clip", "",
+                               [m, id, take] { m->perform(regions::useTake(m->song(), id, take, m->ids())); }));
     if (take < 0)
         return;
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuLabel("Name"));
+    menu->addChild(menus::separator());
+    menu->addChild(menus::label("Name"));
     menu->addChild(new MenuTextField(c->audio->takes[size_t(take)].name, [m, id, take](const std::string& text) {
         m->perform(regions::renameTake(m->song(), id, take, text));
     }));
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuItem("Delete this take", "",
-                                        [m, id, take] { m->perform(regions::removeTake(m->song(), id, take)); }));
+    menu->addChild(menus::separator());
+    menu->addChild(menus::item(icons::kDelete, "Delete this take", "",
+                               [m, id, take] { m->perform(regions::removeTake(m->song(), id, take)); }));
 }
 
 void AudioEditor::partMenu(const Hit& hit, Tick at) {
@@ -1242,27 +1250,27 @@ void AudioEditor::partMenu(const Hit& hit, Tick at) {
     const AudioRegion* r = find(list, id);
     if (!r)
         return;
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel("Part of this clip"));
-    menu->addChild(rack::createMenuItem("Split here", shortcutLabel(Action::Split), [this, at] { cutAt(at); }));
-    menu->addChild(rack::createSubmenuItem("Split at…", "", [this, id](rack::ui::Menu* sub) {
-        sub->addChild(rack::createMenuItem("Every hit", "", [this, id] { cutAtHits(id); }));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label("Part of this clip"));
+    menu->addChild(menus::item(icons::kSplit, "Split here", shortcutLabel(Action::Split), [this, at] { cutAt(at); }));
+    menu->addChild(menus::submenu(icons::kSplit, "Split at…", "", [this, id](rack::ui::Menu* sub) {
+        sub->addChild(menus::item("Every hit", "", [this, id] { cutAtHits(id); }));
         TesseraModule* m = ctx.module();
         Tick beat = m ? ticksPerBeat(m->song().timeSig) : kPpq;
-        sub->addChild(rack::createMenuItem("Every 1/16", "", [this, id] { cutEvery(id, kPpq / 4); }));
-        sub->addChild(rack::createMenuItem("Every 1/8", "", [this, id] { cutEvery(id, kPpq / 2); }));
-        sub->addChild(rack::createMenuItem("Every beat", "", [this, id, beat] { cutEvery(id, beat); }));
+        sub->addChild(menus::item("Every 1/16", "", [this, id] { cutEvery(id, kPpq / 4); }));
+        sub->addChild(menus::item("Every 1/8", "", [this, id] { cutEvery(id, kPpq / 2); }));
+        sub->addChild(menus::item(icons::kSplit, "Every beat", "", [this, id, beat] { cutEvery(id, beat); }));
     }));
-    menu->addChild(new rack::ui::MenuSeparator);
+    menu->addChild(menus::separator());
     bool muted = r->muted, backwards = r->reverse;
-    menu->addChild(rack::createMenuItem(muted ? "Unmute" : "Mute", "", [this, id, muted] {
+    menu->addChild(menus::item(muted ? "Unmute" : "Mute", "", [this, id, muted] {
         regions::List next = parts();
         for (AudioRegion& p : next)
             if (p.id == id)
                 p.muted = !muted;
         store(next, muted ? "Unmute part" : "Mute part");
     }));
-    menu->addChild(rack::createMenuItem(backwards ? "Play forwards" : "Reverse", "", [this, id, backwards] {
+    menu->addChild(menus::item(backwards ? "Play forwards" : "Reverse", "", [this, id, backwards] {
         regions::List next = parts();
         for (AudioRegion& p : next)
             if (p.id == id) {
@@ -1271,14 +1279,14 @@ void AudioEditor::partMenu(const Hit& hit, Tick at) {
             }
         store(next, backwards ? "Play part forwards" : "Reverse part");
     }));
-    menu->addChild(new rack::ui::MenuSeparator);
+    menu->addChild(menus::separator());
     regions::Ids ids = selected.count(id) ? selected : regions::Ids{id};
     appendRangeItems(menu);
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuItem("Delete", shortcutLabel(Action::Delete),
-                                        [this, ids] { removeParts(ids, false); }));
-    menu->addChild(rack::createMenuItem("Delete and close the gap", shortcutLabel(Action::DeleteClosingGap),
-                                        [this, ids] { removeParts(ids, true); }));
+    menu->addChild(menus::separator());
+    menu->addChild(
+        menus::item(icons::kDelete, "Delete", shortcutLabel(Action::Delete), [this, ids] { removeParts(ids, false); }));
+    menu->addChild(menus::item(icons::kDelete, "Delete and close the gap", shortcutLabel(Action::DeleteClosingGap),
+                               [this, ids] { removeParts(ids, true); }));
 }
 
 void AudioEditor::click(Vec pos, int button, Modifiers mods) {
@@ -1297,18 +1305,18 @@ void AudioEditor::click(Vec pos, int button, Modifiers mods) {
             std::vector<WarpMarker> warps = regions::warpsOf(*c->audio, take);
             int index = hit.warp;
             ClipId id = clip;
-            rack::ui::Menu* menu = rack::createMenu();
-            menu->addChild(rack::createMenuLabel("Warp marker"));
-            menu->addChild(rack::createMenuItem("Remove this marker", "", [m, id, warps, index, take] {
+            rack::ui::Menu* menu = menus::open();
+            menu->addChild(menus::label("Warp marker"));
+            menu->addChild(menus::item(icons::kDelete, "Remove this marker", "", [m, id, warps, index, take] {
                 std::vector<WarpMarker> rest = warps;
                 rest.erase(rest.begin() + index);
                 m->perform(setWarps(m->song(), id, rest, "Remove warp marker", take));
             }));
-            menu->addChild(rack::createMenuItem("Remove all markers", "", [m, id, take] {
+            menu->addChild(menus::item(icons::kDelete, "Remove all markers", "", [m, id, take] {
                 m->perform(setWarps(m->song(), id, {}, "Remove warp markers", take));
             }));
         } else if (hit.part == Part::Range) {
-            appendRangeItems(rack::createMenu());
+            appendRangeItems(menus::open());
         } else if (pos.y >= kRulerHeight && hit.part != Part::None) {
             partMenu(hit, at);
         }
@@ -1438,7 +1446,7 @@ bool AudioEditor::handleAction(Action action) {
         audioActions::quantizeClip(ctx, clip);
         return true;
     case Action::QuantizeDialog:
-        audioActions::appendWarpItems(rack::createMenu(), ctx, clip);
+        audioActions::appendWarpItems(menus::open(), ctx, clip);
         return true;
     case Action::ToggleTakes:
         if (shownClip()->audio->takes.empty()) {

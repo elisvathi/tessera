@@ -2,6 +2,7 @@
 
 #include "../Theme.hpp"
 #include "Draw.hpp"
+#include "Menus.hpp"
 
 namespace tessera {
 
@@ -40,8 +41,11 @@ void ToolButton::onButton(const ButtonEvent& e) {
 void ToolButton::onDragEnd(const DragEndEvent& e) {
     bool fire = pressed && hovered && isEnabled();
     pressed = false;
-    if (fire && opts.action)
-        opts.action();
+    if (!fire || !opts.action)
+        return;
+    // A menu it opens drops from the button.
+    menus::Anchor anchor(rack::math::Rect(getAbsoluteOffset(rack::math::Vec()), box.size.mult(getAbsoluteZoom())));
+    opts.action();
 }
 
 void ToolButton::draw(const DrawArgs& args) {

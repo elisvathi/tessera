@@ -8,6 +8,7 @@
 #include "../interaction/Navigation.hpp"
 #include "../widgets/Draw.hpp"
 #include "../widgets/InlineTextField.hpp"
+#include "../widgets/Menus.hpp"
 #include "PianoRoll.hpp"
 
 namespace tessera {
@@ -85,9 +86,9 @@ void DrumLaneHeaders::click(Vec pos, int button, Modifiers mods) {
     int lane = hit.lane;
     if (button == GLFW_MOUSE_BUTTON_RIGHT) {
         if (lane >= 0)
-            drumActions::appendLaneMenu(rack::createMenu(), ctx, track, lane, [this, lane] { startRename(lane); });
+            drumActions::appendLaneMenu(menus::open(), ctx, track, lane, [this, lane] { startRename(lane); });
         else
-            drumActions::appendKitMenu(rack::createMenu(), ctx, track);
+            drumActions::appendKitMenu(menus::open(), ctx, track);
         return;
     }
     if (button != GLFW_MOUSE_BUTTON_LEFT)

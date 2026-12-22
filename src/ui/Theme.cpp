@@ -2,6 +2,7 @@
 
 #include "../model/TrackColors.hpp"
 #include "../plugin.hpp"
+#include "widgets/Menus.hpp"
 
 #include <vector>
 
@@ -255,7 +256,7 @@ const KeyColors& keyColors() {
 
 void appendSchemeMenu(rack::ui::Menu* menu) {
     for (Scheme s : kSchemes)
-        menu->addChild(rack::createCheckMenuItem(schemeName(s), "", [s] { return chosen == s; }, [s] { chosen = s; }));
+        menu->addChild(menus::check(schemeName(s), "", [s] { return chosen == s; }, [s] { chosen = s; }));
 }
 
 const Palette& colors() { return paletteOf(chosen); }

@@ -59,6 +59,10 @@ E fromName(const json_t* j, const char* const (&names)[N], E fallback) {
 void viewsToJson(const EditorState& s, json_t* j) {
     setNumber(j, "topFraction", s.topFraction);
     setBool(j, "inspector", s.inspectorOpen);
+    json_t* sections = json_object();
+    for (const auto& [name, isOpen] : s.inspector.sections)
+        json_object_set_new(sections, name.c_str(), json_boolean(isOpen));
+    set(j, "inspectorSections", sections);
     setString(j, "focus", kPaneNames[int(s.focus)]);
     if (s.maximized)
         setString(j, "maximized", kPaneNames[int(*s.maximized)]);
@@ -107,6 +111,11 @@ void viewsFromJson(const json_t* j, EditorState& s) {
     };
     s.topFraction = std::clamp(getFloat(j, "topFraction", s.topFraction), 0.f, 1.f);
     s.inspectorOpen = getBool(j, "inspector", s.inspectorOpen);
+    const char* section;
+    json_t* isOpen;
+    json_object_foreach(const_cast<json_t*>(get(j, "inspectorSections")), section, isOpen) {
+        s.inspector.setSection(section, json_is_true(isOpen));
+    }
     s.focus = fromName(get(j, "focus"), kPaneNames, s.focus);
     if (json_is_string(get(j, "maximized")))
         s.maximized = fromName(get(j, "maximized"), kPaneNames, Pane::Detail);

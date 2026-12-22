@@ -2,6 +2,8 @@
 
 #include "../../module/TesseraModule.hpp"
 #include "../EditorContext.hpp"
+#include "../widgets/Icons.hpp"
+#include "../widgets/Menus.hpp"
 
 #include <osdialog.h>
 
@@ -58,27 +60,27 @@ void openDialog(EditorContext& ctx) {
     } else {
         what = "The clips you play, from now until you press Stop";
     }
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel("Export audio"));
-    menu->addChild(rack::createMenuLabel(what));
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createCheckMenuItem(
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label("Export audio"));
+    menu->addChild(menus::label(what));
+    menu->addChild(menus::separator());
+    menu->addChild(menus::check(
         "The master", "", [choice] { return !choice->stems; }, [choice] { choice->stems = false; }, false, true));
-    menu->addChild(rack::createCheckMenuItem(
+    menu->addChild(menus::check(
         "The master and every track (stems)", "", [choice] { return choice->stems; },
         [choice] { choice->stems = true; }, false, true));
-    menu->addChild(new rack::ui::MenuSeparator);
+    menu->addChild(menus::separator());
     using Format = CaptureWriter::Format;
     auto format = [&](Format f, const char* name) {
-        menu->addChild(rack::createCheckMenuItem(
+        menu->addChild(menus::check(
             name, "", [choice, f] { return choice->format == f; }, [choice, f] { choice->format = f; }, false, true));
     };
     format(Format::Pcm24, "24-bit WAV");
     format(Format::Float32, "32-bit float WAV");
     format(Format::Flac24, "24-bit FLAC (about half the size)");
-    menu->addChild(new rack::ui::MenuSeparator);
+    menu->addChild(menus::separator());
     EditorContext* c = &ctx;
-    menu->addChild(rack::createMenuItem("Export…", "", [c, m, choice] {
+    menu->addChild(menus::item(icons::kExport, "Export…", "", [c, m, choice] {
         std::string name = m->instanceName().empty() ? m->model->name : m->instanceName();
         std::string path = pickPath(name, choice->format == CaptureWriter::Format::Flac24);
         if (path.empty())

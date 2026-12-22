@@ -3,7 +3,9 @@
 #include "../../module/TesseraModule.hpp"
 #include "../Theme.hpp"
 #include "../widgets/Draw.hpp"
+#include "../widgets/Icons.hpp"
 #include "../widgets/MenuTextField.hpp"
+#include "../widgets/Menus.hpp"
 
 namespace tessera::keyActions {
 
@@ -102,9 +104,9 @@ void openCustomScalesMenu(EditorContext& ctx, std::optional<ClipId> clip) {
         const Clip* cl = clip ? m->song().findClip(*clip) : nullptr;
         return cl && cl->scaleOverride ? *cl->scaleOverride : m->song().scale;
     };
-    rack::ui::Menu* sub = rack::createMenu();
-    sub->addChild(rack::createMenuLabel("Custom scales"));
-    sub->addChild(rack::createMenuItem("New scale from this key", "", [c, clip, base] {
+    rack::ui::Menu* sub = menus::open();
+    sub->addChild(menus::label("Custom scales"));
+    sub->addChild(menus::item("New scale from this key", "", [c, clip, base] {
         TesseraModule* m = c->module();
         if (!m)
             return;
@@ -124,10 +126,10 @@ void openCustomScalesMenu(EditorContext& ctx, std::optional<ClipId> clip) {
         m->perform(std::move(both));
     }));
     if (!m->song().customScales.empty())
-        sub->addChild(new rack::ui::MenuSeparator);
+        sub->addChild(menus::separator());
     for (const CustomScale& s : m->song().customScales) {
         std::string id = s.id;
-        sub->addChild(rack::createSubmenuItem(s.name, "", [c, id](rack::ui::Menu* edit) {
+        sub->addChild(menus::submenu(s.name, "", [c, id](rack::ui::Menu* edit) {
             TesseraModule* m = c->module();
             const CustomScale* found = nullptr;
             for (const CustomScale& cs : m ? m->song().customScales : std::vector<CustomScale>{})
@@ -135,7 +137,7 @@ void openCustomScalesMenu(EditorContext& ctx, std::optional<ClipId> clip) {
                     found = &cs;
             if (!found)
                 return;
-            edit->addChild(rack::createMenuLabel("Name"));
+            edit->addChild(menus::label("Name"));
             edit->addChild(new MenuTextField(found->name, [c, id](const std::string& name) {
                 TesseraModule* m = c->module();
                 if (!m || name.empty())
@@ -146,10 +148,10 @@ void openCustomScalesMenu(EditorContext& ctx, std::optional<ClipId> clip) {
                         m->perform(putCustomScale(m->song(), cs));
                     }
             }));
-            edit->addChild(rack::createMenuLabel("Notes (click to toggle)"));
+            edit->addChild(menus::label("Notes (click to toggle)"));
             edit->addChild(new ScaleKeysEntry(c, id));
-            edit->addChild(new rack::ui::MenuSeparator);
-            edit->addChild(rack::createMenuItem("Delete scale", "", [c, id] {
+            edit->addChild(menus::separator());
+            edit->addChild(menus::item(icons::kDelete, "Delete scale", "", [c, id] {
                 if (TesseraModule* m = c->module())
                     m->perform(deleteCustomScale(m->song(), id));
             }));
@@ -171,7 +173,7 @@ std::string shortKeyLabel(const std::string& label) {
 
 void openChordMenu(EditorContext& ctx) {
     if (ctx.module())
-        appendChordItems(rack::createMenu(), ctx);
+        appendChordItems(menus::open(), ctx);
 }
 
 std::string chordLabel(EditorContext& ctx) {
@@ -188,9 +190,9 @@ void appendChordItems(rack::ui::Menu* menu, EditorContext& ctx) {
         return;
     EditorContext* c = &ctx;
     auto stamp = [c]() -> ChordStamp& { return c->state().chord; };
-    menu->addChild(rack::createMenuLabel("Chord stamp: Draw places the whole chord"));
+    menu->addChild(menus::hint("Chord stamp: Draw places the whole chord"));
     auto shapeItem = [c, stamp](ChordShape shape, const std::string& name) {
-        return rack::createCheckMenuItem(
+        return menus::check(
             name, "", [c, stamp, shape] { return c->module() && stamp().shape == shape; },
             [c, stamp, shape] {
                 if (c->module())
@@ -198,21 +200,21 @@ void appendChordItems(rack::ui::Menu* menu, EditorContext& ctx) {
             });
     };
     menu->addChild(shapeItem(ChordShape::Off, "Off (single notes)"));
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuLabel("In the key (the chord follows the clicked degree)"));
+    menu->addChild(menus::separator());
+    menu->addChild(menus::hint("In the key (the chord follows the clicked degree)"));
     for (const ChordShapeInfo& s : chordShapes())
         if (s.diatonic)
             menu->addChild(shapeItem(s.shape, s.name));
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuLabel("Fixed shapes"));
+    menu->addChild(menus::separator());
+    menu->addChild(menus::label("Fixed shapes"));
     for (const ChordShapeInfo& s : chordShapes())
         if (!s.diatonic)
             menu->addChild(shapeItem(s.shape, s.name));
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createSubmenuItem(
+    menu->addChild(menus::separator());
+    menu->addChild(menus::submenu(
         "Inversion", kInversionNames[std::clamp(stamp().inversion, 0, 3)], [c, stamp](rack::ui::Menu* sub) {
             for (int i = 0; i < 4; i++)
-                sub->addChild(rack::createCheckMenuItem(
+                sub->addChild(menus::check(
                     kInversionNames[i], "", [c, stamp, i] { return c->module() && stamp().inversion == i; },
                     [c, stamp, i] {
                         if (c->module())
@@ -220,9 +222,9 @@ void appendChordItems(rack::ui::Menu* menu, EditorContext& ctx) {
                     }));
         }));
     static const char* const voicings[] = {"Close", "Open", "Drop 2"};
-    menu->addChild(rack::createSubmenuItem("Voicing", voicings[int(stamp().voicing)], [c, stamp](rack::ui::Menu* sub) {
+    menu->addChild(menus::submenu("Voicing", voicings[int(stamp().voicing)], [c, stamp](rack::ui::Menu* sub) {
         for (int v = 0; v < 3; v++)
-            sub->addChild(rack::createCheckMenuItem(
+            sub->addChild(menus::check(
                 voicings[v], "", [c, stamp, v] { return c->module() && int(stamp().voicing) == v; },
                 [c, stamp, v] {
                     if (c->module())

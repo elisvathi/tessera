@@ -11,6 +11,7 @@
 #include "../model/ScaleRef.hpp"
 #include "../model/Types.hpp"
 #include "interaction/Axes.hpp"
+#include "interaction/InspectorFocus.hpp"
 #include "interaction/Navigation.hpp"
 #include "interaction/Snap.hpp"
 
@@ -196,6 +197,7 @@ struct EditorState {
     // The panes.
     float topFraction = 0.45f; // share of the height above the splitter
     bool inspectorOpen = true;
+    InspectorFocus inspector; // which tab it shows, and its folded sections
     Pane focus = Pane::Detail;
     std::optional<Pane> maximized;
     bool clipsWide = false; // performing: the clips take the width, the timeline folds to a strip (F2)

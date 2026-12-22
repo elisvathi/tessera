@@ -105,25 +105,26 @@ adding tracks last.
 | Item | What it does |
 |---|---|
 | **Rename / Colour / Duplicate / Delete** | As above. **Colour** is one of 16 track colours. Clips and notes take the track's colour, unless a clip has a colour of its own (right-click the clip, **Colour**). |
+| **Group** | Groups the selected tracks. |
 | **Voices** | How many poly channels the Track Out sends. **Auto** (the default) sends as many as the track ever plays at once: a part with 3-note chords sends 3, an Echo adds room for each repeat, and with playheads each channel gets its own voices (more for one faster than 1x). Or pick a fixed number from 1 to 16 (with playheads, for each channel: the menu then reads, for example, **4 per channel (12)**, with the total the track sends). **1** makes the track mono: keys you play overlapping sound legato and record as [ties](08-shaping-notes.md#ties-and-glides). **Allocation** (at the bottom of the menu) decides which channel a new note takes: **Rotate** (the default) takes the next free one, so release tails ring out; **Reuse** puts each pitch back on the channel it played on last; **Reset** takes the lowest free one, and notes that start together (even strummed) go low to high, so channel 1 is always the bass of a chord; **Channel** plays each note channel on the poly channel of the same number (note channel 3 on poly channel 3), so one Track Out sends a separate line per channel, and **Auto** sends as many channels as the highest note channel the track uses. Every pass of a loop lands its notes on the same channels, a tied note keeps its channel, and a playhead's notes take its own first free voice under Rotate, so a one-note line sends one channel. |
 | **Input** | Note and drum tracks. What the track plays besides its clips. See below. |
 | **Recording ▸** | **Armed for recording**, **Record from**, **MIDI channel** and **Monitor while armed**. See [Recording](11-recording.md); for audio tracks, [Audio](17-audio.md#recording-audio). It says **Armed** on the right while the track is armed. |
 | **Show lanes, parts and sends** | Opens the track's arrow, as above. |
 | **Add automation lane** | See [Automation](12-automation.md). |
-| **Show Track Out in the rack / Add a Track Out for this track** | See above. |
+| **Output ▸** | **Show Track Out in the rack** and **Add a Track Out for this track** (**Drum Out** on a drum track). See above. |
 | **Sends** | Tracks that make sound: where the track goes after its fader (**To the Master** or **Only its sends**), its sends with their levels, and **Send to ▸**. See [The mixer](18-mixer.md#sending-to-other-tracks). |
 | **Bounce audio to a new track…** | Records what the track sounds like onto a new audio track. Shown when the track makes sound. See [Audio](17-audio.md). |
 | **Bounce notes to a new track…** | Note and drum tracks. Makes a new track from the notes, at once. See below. |
 | **Import audio file…** | Audio tracks. Puts a file on this track. See [Audio](17-audio.md). |
 | **Import MIDI file…** | Note and drum tracks. Puts a MIDI file on this track's timeline, in the first empty space long enough for it, starting on a bar line. With nothing on the track it goes at bar 1. A message says which bar. See [Importing MIDI files](14-files.md#importing-midi-files). |
 | **Link identical clips** | Shown when timeline clips on this track play exactly the same thing: they become linked. |
-| **Group** | Groups the selected tracks. |
 | **Add track ▸** | **Instrument track**, **Drum track** or **Audio track**, added after this one. |
 
-Voices, Input and the recording settings are also in the inspector's **TRACK** section when no notes are selected.
-The inspector's **Output** row names the output module that plays the track (**Track Out**, or **Track Out + 1
-more**); click it to show the module in the rack or add another. A track with none shows **+ Add Track Out** (**+ Add
-Drum Out** on a drum track): click it to add one, bound to the track, right of Roll.
+Click a track's name and the [inspector](08-shaping-notes.md#the-inspector) shows its **Track** tab, with the same
+settings: **Voices**, **Input** (**Notes from**, **Record from**, **Arm**), **Output** and **Sends**. **Module** names
+the output module that plays the track (**Track Out**, or **Track Out +1** when there is one more); click it to show the
+module in the rack or add another. A track with none shows **Add Track Out** (**Add Drum Out** on a drum track): click
+it to add one, bound to the track, right of Roll. A track that makes sound also has its **Volume** and **Pan** there.
 
 ## Bounce notes to a new track
 

@@ -25,7 +25,9 @@
 #include "../interaction/Navigation.hpp"
 #include "../interaction/Shortcuts.hpp"
 #include "../widgets/Draw.hpp"
+#include "../widgets/Icons.hpp"
 #include "../widgets/InlineTextField.hpp"
+#include "../widgets/Menus.hpp"
 #include "Arranger.hpp"
 #include "ArrangerLanes.hpp"
 #include "AutomationEditor.hpp"
@@ -328,16 +330,17 @@ Rect TrackHeaders::masterLevelRect() {
 
 void TrackHeaders::openAddMenu() {
     EditorContext* c = &ctx;
-    rack::ui::Menu* menu = rack::createMenu();
+    rack::ui::Menu* menu = menus::open();
     bool full = !trackActions::canAdd(ctx.module()->song(), 1);
-    menu->addChild(rack::createMenuLabel(full ? trackActions::kTracksFull : "Add"));
-    menu->addChild(rack::createMenuItem(
-        "Instrument track", shortcutLabel(Action::AddInstrumentTrack),
+    menu->addChild(menus::label(full ? trackActions::kTracksFull : "Add"));
+    menu->addChild(menus::item(
+        icons::kNotes, "Instrument track", shortcutLabel(Action::AddInstrumentTrack),
         [c] { trackActions::add(*c, TrackType::Instrument); }, full));
-    menu->addChild(rack::createMenuItem(
-        "Drum track", shortcutLabel(Action::AddDrumTrack), [c] { trackActions::add(*c, TrackType::Drum); }, full));
-    menu->addChild(rack::createMenuItem(
-        "Audio track", "or drop audio files", [c] { trackActions::add(*c, TrackType::Audio); }, full));
+    menu->addChild(menus::item(
+        icons::kDrum, "Drum track", shortcutLabel(Action::AddDrumTrack),
+        [c] { trackActions::add(*c, TrackType::Drum); }, full));
+    menu->addChild(menus::item(
+        icons::kAudio, "Audio track", "or drop audio files", [c] { trackActions::add(*c, TrackType::Audio); }, full));
 }
 
 TrackHeaders::Hit TrackHeaders::hitTest(Vec pos) {
@@ -838,12 +841,12 @@ void TrackHeaders::click(Vec pos, int button, Modifiers mods) {
         TrackId id = owner.rows[size_t(hit.row)].track;
         if (button == GLFW_MOUSE_BUTTON_RIGHT && hit.part == Part::MasterLevel) {
             EditorContext* c = &ctx;
-            rack::ui::Menu* menu = rack::createMenu();
-            menu->addChild(rack::createMenuItem("Automate in the timeline", "",
-                                                [c, id] { trackActions::automateMix(*c, id, false); }));
-            menu->addChild(
-                rack::createMenuItem("Tempo lane: draw tempo changes", "", [c] { trackActions::automateTempo(*c); }));
-            menu->addChild(rack::createMenuItem("Reset to 0 dB", "double-click", [c] {
+            rack::ui::Menu* menu = menus::open();
+            menu->addChild(menus::item(icons::kAutomation, "Automate in the timeline", "",
+                                       [c, id] { trackActions::automateMix(*c, id, false); }));
+            menu->addChild(menus::item(icons::kTempo, "Tempo lane: draw tempo changes", "",
+                                       [c] { trackActions::automateTempo(*c); }));
+            menu->addChild(menus::item(icons::kReset, "Reset to 0 dB", "double-click", [c] {
                 TesseraModule* m = c->module();
                 if (m->song().master.volumeDb != 0)
                     m->perform(setMasterVolume(m->song(), 0));
@@ -871,7 +874,7 @@ void TrackHeaders::click(Vec pos, int button, Modifiers mods) {
         return;
     }
     if (row.kind == TrackRow::Kind::AddLane) {
-        trackActions::appendAddLaneItems(rack::createMenu(), ctx, row.track, LaneOwner::ofTrack(row.track));
+        trackActions::appendAddLaneItems(menus::open(), ctx, row.track, LaneOwner::ofTrack(row.track));
         return;
     }
     if (row.kind == TrackRow::Kind::Lane) {
@@ -879,8 +882,7 @@ void TrackHeaders::click(Vec pos, int button, Modifiers mods) {
         ctx.state().songTarget = SongTarget::Automation;
         AutomationEditor::editLane(ctx, laneOwner, row.lane);
         if (button == GLFW_MOUSE_BUTTON_RIGHT) {
-            AutomationEditor::appendLaneMenu(rack::createMenu(), ctx, laneOwner, row.lane,
-                                             owner.lanesView()->snapStep());
+            AutomationEditor::appendLaneMenu(menus::open(), ctx, laneOwner, row.lane, owner.lanesView()->snapStep());
         } else if (button == GLFW_MOUSE_BUTTON_LEFT && hit.part == Part::LaneModulator) {
             deviceActions::showModulator(ctx, ModulatorId(hit.modulator));
         } else if (button == GLFW_MOUSE_BUTTON_LEFT && hit.part == Part::LaneMute) {
@@ -895,13 +897,13 @@ void TrackHeaders::click(Vec pos, int button, Modifiers mods) {
     }
     if (button == GLFW_MOUSE_BUTTON_RIGHT && (hit.part == Part::Level || hit.part == Part::Pan)) {
         // The level bar's and pan knob's own menu (§7.3).
-        rack::ui::Menu* menu = rack::createMenu();
+        rack::ui::Menu* menu = menus::open();
         EditorContext* c = &ctx;
         TrackId id = row.track;
         bool pan = hit.part == Part::Pan;
-        menu->addChild(rack::createMenuItem("Automate in the timeline", "",
-                                            [c, id, pan] { trackActions::automateMix(*c, id, pan); }));
-        menu->addChild(rack::createMenuItem(pan ? "Centre" : "Reset to 0 dB", "double-click", [c, id, pan] {
+        menu->addChild(menus::item(icons::kAutomation, "Automate in the timeline", "",
+                                   [c, id, pan] { trackActions::automateMix(*c, id, pan); }));
+        menu->addChild(menus::item(pan ? "Centre" : "Reset to 0 dB", "double-click", [c, id, pan] {
             TesseraModule* m = c->module();
             if (const Track* t = m->song().findTrack(id)) {
                 Channel ch = t->channel;
@@ -912,7 +914,7 @@ void TrackHeaders::click(Vec pos, int button, Modifiers mods) {
         return;
     }
     if (button == GLFW_MOUSE_BUTTON_RIGHT) {
-        rack::ui::Menu* menu = rack::createMenu();
+        rack::ui::Menu* menu = menus::open();
         int index = hit.row;
         if (row.kind == TrackRow::Kind::Group) {
             trackActions::appendGroupMenu(menu, ctx, row.group, [this, index] { startRename(index); });
@@ -933,13 +935,13 @@ void TrackHeaders::click(Vec pos, int button, Modifiers mods) {
         const Track* t = m->song().findTrack(row.track);
         if (!t)
             break;
-        rack::ui::Menu* menu = rack::createMenu();
+        rack::ui::Menu* menu = menus::open();
         bool listens = t->listen == ListenSource::TrackAfter || t->listen == ListenSource::TrackBefore;
         if (listens || sendersTo(m->song(), t->id).empty())
             trackActions::appendInputItems(menu, ctx, t->id);
         if (!sendersTo(m->song(), t->id).empty()) {
             if (listens)
-                menu->addChild(new rack::ui::MenuSeparator);
+                menu->addChild(menus::separator());
             sendActions::appendReceivedItems(menu, ctx, t->id);
         }
         break;
@@ -1839,44 +1841,44 @@ void TrackHeaders::clickMix(const TrackRow& row, const Hit& hit, int button, Mod
         return;
     int64_t module = row.from.kind == SendFrom::Kind::Input ? row.from.module : -1;
     if (button == GLFW_MOUSE_BUTTON_RIGHT) {
-        rack::ui::Menu* menu = rack::createMenu();
+        rack::ui::Menu* menu = menus::open();
         if (row.mix != TrackRow::Mix::Part) {
             TrackId from, to;
             sendOf(row, from, to);
             const Track* sender = m->song().findTrack(from);
             const Track* receiver = m->song().findTrack(to);
             if (sender && receiver)
-                menu->addChild(rack::createMenuLabel(sendActions::senderName(*m, *sender, row.from) + " \xE2\x86\x92 " +
-                                                     receiver->name));
+                menu->addChild(
+                    menus::label(sendActions::senderName(*m, *sender, row.from) + " \xE2\x86\x92 " + receiver->name));
             sendActions::appendSendItems(menu, ctx, from, to, row.from);
             return;
         }
-        menu->addChild(rack::createMenuLabel(sendActions::senderName(*m, *t, row.from)));
+        menu->addChild(menus::label(sendActions::senderName(*m, *t, row.from)));
         TrackRow r = row;
         TrackHeaders* self = this;
         if (row.from.kind == SendFrom::Kind::Lane || row.from.kind == SendFrom::Kind::Input) {
             int index = hit.row;
             menu->addChild(
-                rack::createMenuItem("Rename…", "double-click", [self, index] { self->startMixRename(index); }));
+                menus::item(icons::kRename, "Rename…", "double-click", [self, index] { self->startMixRename(index); }));
         }
         EditorContext* c = &ctx;
         TrackId track = row.track;
         SendFrom part = row.from;
-        menu->addChild(rack::createMenuItem("Automate its level in the timeline", "",
-                                            [c, track, part] { trackActions::automateMix(*c, track, false, part); }));
-        menu->addChild(rack::createMenuItem("Automate its pan in the timeline", "",
-                                            [c, track, part] { trackActions::automateMix(*c, track, true, part); }));
-        menu->addChild(rack::createMenuItem("Reset to 0 dB", "double-click the level", [self, r] {
+        menu->addChild(menus::item(icons::kAutomation, "Automate its level in the timeline", "",
+                                   [c, track, part] { trackActions::automateMix(*c, track, false, part); }));
+        menu->addChild(menus::item(icons::kAutomation, "Automate its pan in the timeline", "",
+                                   [c, track, part] { trackActions::automateMix(*c, track, true, part); }));
+        menu->addChild(menus::item(icons::kReset, "Reset to 0 dB", "double-click the level", [self, r] {
             Channel value = self->mixValue(r);
             value.volumeDb = 0;
             self->commitMix(r, value, "Volume 0 dB");
         }));
-        menu->addChild(rack::createMenuItem("Centre", "double-click the pan", [self, r] {
+        menu->addChild(menus::item(icons::kReset, "Centre", "double-click the pan", [self, r] {
             Channel value = self->mixValue(r);
             value.pan = 0;
             self->commitMix(r, value, "Pan centre");
         }));
-        menu->addChild(new rack::ui::MenuSeparator);
+        menu->addChild(menus::separator());
         sendActions::appendAddSendItems(menu, ctx, row.track, row.from);
         return;
     }

@@ -5,6 +5,7 @@
 #include "../Theme.hpp"
 #include "../interaction/Shortcuts.hpp"
 #include "../widgets/Draw.hpp"
+#include "../widgets/Menus.hpp"
 
 #include <array>
 #include <vector>
@@ -386,15 +387,15 @@ void KeyPicker::draw(const DrawArgs& args) {
 void openKeyPicker(EditorContext& ctx, std::optional<ClipId> clip, bool withSettings) {
     if (!ctx.module())
         return;
-    rack::ui::Menu* menu = rack::createMenu();
+    rack::ui::Menu* menu = menus::open();
     auto* picker = new KeyPicker(ctx, clip);
     menu->addChild(picker);
     if (withSettings) {
         EditorContext* c = &ctx;
-        menu->addChild(new rack::ui::MenuSeparator);
+        menu->addChild(menus::separator());
         auto flag = [c, menu](std::string text, std::string right, bool EditorState::* field) {
             // The menu stays open, so the switches can be tried while the key picker is still there.
-            menu->addChild(rack::createCheckMenuItem(
+            menu->addChild(menus::check(
                 text, right, [c, field] { return c->module() && c->state().*field; },
                 [c, field] { c->state().*field = !(c->state().*field); }, false, true));
         };

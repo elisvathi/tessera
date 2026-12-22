@@ -157,7 +157,7 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
       it counts 1/4 … 4/4, the clip to its right blinks yellow one bar before the end, then starts on the bar line.
       Round robin on every clip of a row goes round; Play random sometimes repeats a clip, Play other never does.
 - [ ] Next action menu: After (loops / bars), How often 75% with Otherwise, Pick from This block (an empty slot
-      splits the row in two groups that never mix). The inspector's NEXT ACTION rows set the same and its sentence
+      splits the row in two groups that never mix). The inspector's Clip tab (Playback) sets the same and its sentence
       names the next clip. Each change is one undo step; save and reload keeps them.
 - [ ] Launch ▾ → Next actions off: the tags fade, a waiting next action stops blinking, clips keep looping. On again:
       they move on at the end of a count. Launching a clip by hand always wins over a next action.
@@ -717,7 +717,7 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
       Delete Reverb: Lead's send goes; undo brings both back.
 - [ ] Right-click Lead's send knob ▸ Automate in the timeline: a "Send to Reverb" lane opens; draw a dip and play: the
       knob follows (with a ring) and the reverb dips. In Show sends the strip meters show the send levels. The
-      inspector's SENDS lists Lead's send (click: the same menu), "Send to +", and on Reverb "Gets sends from: Lead".
+      inspector's Track tab has Lead's send as a bar (click: the same menu), "Add send", and on Reverb "Gets sends from: Lead".
 - [ ] Record ▾ Metronome While recording: record with a count-in: clicks on MAIN during the count-in and the take,
       higher on the bar; Track Out OUT has none. Always: clicks whenever playing.
 - [ ] Arm an audio track with a synth on its Track Out IN; record 4 bars and stop: a red box grows with the waveform,
@@ -1189,7 +1189,32 @@ Do these in the full editor of a Tessera whose panel is wide enough to show the 
       the clip. The dot again stops. On a clip that is only on the timeline the dot is grey and says why.
 - [ ] A clip with a curve shows a thin line in its slot, under the name when the slot is narrow.
 - [ ] Right-click a track lane, a clip lane, a note while Timbre is edited, the lower Timbre lane, a Curve modulator
-      and a zoomed drum hit: the same icons, with the name under them. Wobble lands on the bar, the note or the whole
+      and a zoomed drum hit: the same shapes, Adjust ▸ and Point type ▸. Wobble lands on the bar, the note or the whole
       drawing, with handles. The next drag does what it always does.
 - [ ] Right-click one note of a chord, Wobble: only that note.
 - [ ] In-panel editor, short: the lane's name is the picker and lists the same. Maximize the notes: the bar shows.
+
+## One style of menu, 22 Dec (docs/DECISIONS.md §222)
+
+- [ ] Right-click a clip in a slot, a clip on the timeline, a track, a group, a scene, a marker, a note, empty grid, a
+      lane, a point, a device and a mixer strip: the same look, icons lined up, a divider between groups, no two
+      dividers in a row.
+- [ ] Every button with a small arrow in the bars opens its menu right under it.
+- [ ] Right-click a clip low in the window and one at the right edge: the menu and its submenus stay inside the window.
+      Without moving the mouse, no row is picked and no submenu opens.
+- [ ] Down, Down, Right, Left, Enter and Esc work in a menu. The song doesn't react to those keys.
+- [ ] Move slowly from a row to its submenu across the rows below it: the submenu stays open.
+- [ ] Colours: swatches everywhere, the current one marked. Plaster, Sand and Slate: text and icons are clear.
+- [ ] The module's right-click menu in the rack still looks like Rack's.
+
+## Inspector tabs, 22 Dec (docs/DECISIONS.md §223)
+
+- [ ] Click a note: Note. Click empty grid: Clip. Click a clip in a slot and on the timeline: Clip. Click a track's
+      name: Track.
+- [ ] With Track showing, launch clips, change scene and let next actions run: the tab stays.
+- [ ] Click a tab by hand, then edit in the piano roll without changing the selection: it stays.
+- [ ] Fold Playback, save the patch, open it again: still folded.
+- [ ] Track with sound: drag Volume and Pan, double-click each to reset, click to type. One undo each.
+- [ ] Clip tab: Length, Key, Quantize and Next action open their list under the field. Click the name: rename.
+- [ ] Note tab: Chance and Repeats switches, the Play list, Every … passes. Several notes: the range and the chart.
+- [ ] A short lower pane: the tabs stay on top, the rest scrolls, nothing draws outside.

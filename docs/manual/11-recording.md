@@ -16,10 +16,10 @@ Roll records them into clips.
 A track records only when it is **armed**.
 
 - Click the **ring** in the track header, or choose **Recording ▸ Armed for recording** in the track menu (also in
-  the inspector's **Recording** chip). The ring turns red.
+  **Arm** on the inspector's **Track** tab). The ring turns red.
 - Arming one track disarms the others. **Ctrl+click** arms more than one.
 
-In the track menu's **Recording ▸** (or the inspector's **Recording** chip):
+In the track menu's **Recording ▸** (or **Record from** on the inspector's **Track** tab):
 
 - **Record from**: **Any** (CV and MIDI), **REC CV inputs**, or **MIDI**. Audio tracks have their own choices: see
   [Recording audio](17-audio.md#recording-audio).

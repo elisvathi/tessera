@@ -8,6 +8,8 @@
 #include "../../module/TesseraModule.hpp"
 #include "../Theme.hpp"
 #include "../widgets/Draw.hpp"
+#include "../widgets/Icons.hpp"
+#include "../widgets/Menus.hpp"
 #include "PianoRoll.hpp"
 
 #include <algorithm>
@@ -221,8 +223,8 @@ void TimeMapView::openMenu(const Row& row) {
     const Playhead& p = *row.playhead;
     PlayheadId id = p.id;
     EditorContext* c = &ctx;
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel(p.name));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label(p.name));
     ParamRef pathKnob{ParamRef::Kind::Playhead, id.value, uint16_t(playheads::knob::kPath)};
     const devices::ParamInfo& pathInfo = devices::playheadInfo().params[playheads::knob::kPath];
     if (!playheads::wantsDrawnPath(p.params.data())) {
@@ -245,7 +247,7 @@ void TimeMapView::openMenu(const Row& row) {
             }
         std::vector<AutoPoint> drawn = playheads::pathFromSettings(
             motion, playheads::pathCycleTicks(cycleIndex, owner.timeSig()), double(kPpq) / 4);
-        menu->addChild(rack::createMenuItem("Draw this path", "", [c, id, pathKnob, pathInfo, drawn, cycleIndex] {
+        menu->addChild(menus::item(icons::kDraw, "Draw this path", "", [c, id, pathKnob, pathInfo, drawn, cycleIndex] {
             TesseraModule* mod = c->module();
             if (!mod)
                 return;
@@ -265,28 +267,30 @@ void TimeMapView::openMenu(const Row& row) {
             mod->perform(std::move(all));
         }));
     } else {
-        menu->addChild(rack::createMenuItem("Back to settings", "", [c, pathKnob, pathInfo] {
+        menu->addChild(menus::item(icons::kReset, "Back to settings", "", [c, pathKnob, pathInfo] {
             if (TesseraModule* mod = c->module())
                 mod->perform(setParam(mod->song(), pathKnob, devices::normalize(pathInfo, 0)));
         }));
-        menu->addChild(rack::createMenuItem("Clear points", "", [c, id] {
+        menu->addChild(menus::item(icons::kClear, "Clear points", "", [c, id] {
             if (TesseraModule* mod = c->module())
                 mod->perform(setPlayheadPath(mod->song(), id, {}, "Clear path"));
         }));
     }
     const devices::ParamInfo& cycleInfo = devices::playheadInfo().params[playheads::knob::kPathCycle];
     int current = int(devices::display(cycleInfo, p.params[playheads::knob::kPathCycle]));
-    menu->addChild(rack::createSubmenuItem("Path cycle", cycleInfo.choices[size_t(current)], [c, id, cycleInfo,
-                                                                                               current](rack::ui::Menu* sub) {
-        for (size_t k = 0; k < cycleInfo.choices.size(); k++)
-            sub->addChild(rack::createCheckMenuItem(
-                cycleInfo.choices[k], "", [current, k] { return current == int(k); }, [c, id, cycleInfo, k] {
-                    if (TesseraModule* mod = c->module())
-                        mod->perform(setParam(mod->song(),
-                                              {ParamRef::Kind::Playhead, id.value, uint16_t(playheads::knob::kPathCycle)},
-                                              devices::normalize(cycleInfo, float(k))));
-                }));
-    }));
+    menu->addChild(menus::submenu(icons::kLoop, "Path cycle", cycleInfo.choices[size_t(current)],
+                                  [c, id, cycleInfo, current](rack::ui::Menu* sub) {
+                                      for (size_t k = 0; k < cycleInfo.choices.size(); k++)
+                                          sub->addChild(menus::check(
+                                              cycleInfo.choices[k], "", [current, k] { return current == int(k); },
+                                              [c, id, cycleInfo, k] {
+                                                  if (TesseraModule* mod = c->module())
+                                                      mod->perform(setParam(mod->song(),
+                                                                            {ParamRef::Kind::Playhead, id.value,
+                                                                             uint16_t(playheads::knob::kPathCycle)},
+                                                                            devices::normalize(cycleInfo, float(k))));
+                                              }));
+                                  }));
 }
 
 void TimeMapView::drawView(const DrawArgs& args) {

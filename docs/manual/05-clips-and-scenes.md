@@ -92,15 +92,17 @@ Right-click a clip in a slot:
 | **Edit this scene's clips together** | On a note clip: shows the other clips of the scene dimmed in the piano roll, so you can write parts that fit. See [The piano roll](07-piano-roll.md#editing-several-clips-together). |
 | **Rename** | A new name for the clip. Every place that uses the clip shows it. |
 | **Colour** | **Track colour** (the default: it follows the track) or one of 16 colours, for the slot and every copy of the clip on the timeline. Handy to tell takes apart, such as record, overdub and play clips. Notes keep the track's colour. |
-| **Devices** | Whether the clip plays through the track's devices or its own, and deleting its own (see [A clip's own devices](13-devices.md#a-clips-own-devices)). A slot with its own devices shows a small device card at the right of its name. Hover it to be told what it means. |
-| **Place on the timeline at the playhead** | Puts a linked copy on the timeline at the playhead. |
 | **Duplicate**, **Delete** | As above. |
-| **Export as MIDI…** | Saves this clip as a MIDI file. |
 | **Loop** | On: the clip repeats. Off: it plays once and stops. |
 | **Launch quantize** | This clip's own launch line. |
 | **Next action** | What the clip does by itself after a few loops: play the next clip, a random one, and more. See [Next actions](#next-actions-clips-that-move-on-by-themselves). |
 | **Length** | **×2 longer** (half speed), **×½ shorter** (double speed), or a typed percentage. Notes, loop and automation all stretch, and every timeline use grows or shrinks with it. |
-| **Save as / Replace with Tessera clip file…** | A `.tessera-clip` file, to reuse a clip in another patch. |
+| **Key…** | The clip's own key, or the song's. |
+| **Devices** | Whether the clip plays through the track's devices or its own, and deleting its own (see [A clip's own devices](13-devices.md#a-clips-own-devices)). A slot with its own devices shows a small device card at the right of its name. Hover it to be told what it means. |
+| **Automation ▸** | The clip's curves: open one, or add one. See [Automation](12-automation.md). |
+| **Place on the timeline at the playhead** | Puts a linked copy on the timeline at the playhead. |
+| **Files ▸** | **Export as MIDI…** saves this clip as a MIDI file. **Save as Tessera clip file…** and **Replace with Tessera clip file…** reuse a clip in another patch, as a `.tessera-clip` file. |
+| **Learn MIDI** | Then press a pad or key: it launches this clip. |
 
 On a note clip, **Bounce notes to a new track…** makes a new clip from what it plays, on a new track in the same scene.
 
@@ -157,8 +159,8 @@ In the same menu:
   one track can hold two groups of clips, for example verse parts and chorus parts, and the next actions stay in
   their own group.
 
-The inspector (**I**) shows the same settings under **NEXT ACTION** when a clip in a slot is selected, with a
-sentence that says what will happen, such as "Plays 4 times, then Bass 2."
+The inspector (**I**) has the same settings on its **Clip** tab, under **Playback**, when a clip in a slot is selected,
+with a sentence that says what will happen, such as "Plays 4 times, then Bass 2."
 
 **On the slot.** A clip with a next action shows a small tag at its right: the action's icon and its count, such as
 → **4** (4 loops) or ↻ **8 bars**. While the clip plays, the tag counts: **2/4** means the second of four loops. One

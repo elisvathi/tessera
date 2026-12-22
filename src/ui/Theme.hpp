@@ -242,6 +242,14 @@ constexpr float kDrumMinRowPanel = 16;
 constexpr float kDrumCellInset = 1.5f; // the gap around each step cell, so steps read one by one
 constexpr float kDrumMinCell = 5;      // narrower steps draw as beat bands instead of cells
 constexpr float kInspectorWidth = 240;
+constexpr float kInspectorTabs = 38;    // the Note, Clip and Track tabs across its top
+constexpr float kInspectorHeader = 50;  // what the tab shows: its name, and where it is
+constexpr float kInspectorSection = 30; // a section's title row
+constexpr float kInspectorRow = 25;     // one setting
+constexpr float kInspectorControl = 20; // the control in it
+constexpr float kInspectorLabel = 92;   // the names' column; the controls take the rest
+constexpr float kInspectorText = 12;
+constexpr float kInspectorTitle = 14;
 constexpr float kPaneHeader = 26;
 constexpr float kReadoutOffset = 16; // readout pill distance from the cursor
 
@@ -303,6 +311,21 @@ constexpr float kMinGridUnderBar = 72;
 constexpr float kLaneStrip = 28;  // the curve toolbox's strip on the track lane being edited
 constexpr float kPartEdgeHit = 5; // how near a picked part's edge a press grabs it
 constexpr float kFadeRise = 9;
+// Menus (DECISIONS §222)
+constexpr float kMenuText = 13;
+constexpr float kMenuSmallText = 12;
+constexpr float kMenuRow = 25;
+constexpr float kMenuTitleRow = 28;
+constexpr float kMenuPadX = 12;
+constexpr float kMenuPadY = 5;
+constexpr float kMenuIcon = 18;
+constexpr float kMenuIconGap = 9;
+constexpr float kMenuGap = 28;  // the least room between a name and what stands on its right
+constexpr float kMenuMark = 18; // a tick or arrow at the right end
+constexpr float kMenuMeter = 40;
+constexpr float kMenuWrap = 300; // longer explanations wrap
+constexpr float kMenuMinWidth = 170;
+constexpr float kMenuRadius = 6;
 // Curves on the notes in the piano roll (docs/design/CURVES.md step 4): how tall a curve's whole range draws, in rows
 // of the roll, and the grip on the hovered note's range box that changes it.
 constexpr float kNoteCurveRows = 3;

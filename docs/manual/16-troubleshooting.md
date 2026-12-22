@@ -120,17 +120,17 @@ Give each Roll its own **Instance name** (module menu). Output modules show the 
 | Quantize | **Notes ▾ → Quantize…**, or **Q** |
 | Clip length | The clip chip at the left of the notes header |
 | Launch quantize | **Launch 1 bar ▾** above the track names |
-| A clip that plays the next one by itself | A clip's menu › **Next action**, or **NEXT ACTION** in the inspector |
+| A clip that plays the next one by itself | A clip's menu › **Next action**, or the inspector's **Clip** tab |
 | Holding every clip where it is | **Launch 1 bar ▾ → Next actions** off |
 | Back to the timeline after launching a clip | One track: the ↩ at the end of its row in the clips panel. All: the ↩ at the top of that column, or **↩ Timeline** on the Plays switch |
 | Ripple, Stack, Automation follows clips | The ▾ next to Select and Draw in the song pane |
 | MPE input | The ▾ next to the record button |
 | Merge, Stack or Replace when recording on the timeline | The ▾ next to the record button: **Recording over timeline clips** |
 | Whether moved MIDI controls get a lane | The ▾ next to the record button: **MIDI controls with no lane** |
-| Recording a lane (the old lane arm) | Arm the track; the lane menu's **Records from** picks the source |
+| Recording a lane (the old lane arm) | Arm the track; the lane menu's **Recording ▸ Records from** picks the source |
 | Automating a rack knob | **Add automation lane → Automate a knob: touch it in the rack** |
 | A sustain, mod wheel or other CC lane | **Add automation lane → MIDI control** |
-| An LFO (or Steps, Random, Curve, Ramp) moving a rack knob | **Add automation lane → Modulator**, then **Map a knob** in the lane's menu |
+| An LFO (or Steps, Random, Curve, Ramp) moving a rack knob | **Add automation lane → Modulator**, then **Mapped knobs ▸ Map a knob** in the lane's menu |
 | The clip tools (launch quantize, stop all, snap) while a lane is edited | In the song pane's corner, as always: the curve toolbox now sits on the lane itself |
 | Stamp a shape and Randomize on a lane | The curve toolbox's shapes: Wobble, Ramp, Swell, Steps, and Jitter for random |
 | Smooth, Invert, Copy shape and the other curve tools | Click a lane: the curve toolbox opens on top of it |
@@ -150,4 +150,4 @@ Give each Roll its own **Instance name** (module menu). Output modules show the 
 | The mixer | The **Mixer** bar under the notes pane (only when the song has an audio track), or **F4** |
 | Where audio comes out | **MAIN L** and **MAIN R** on the Roll panel |
 | Launching clips from a MIDI controller | **Roll ▾ → Clip control**, or right-click the Roll panel → **Clip control** |
-| A clip's tempo, follow tempo, sound type | Right-click the audio clip, or the inspector |
+| A clip's tempo, follow tempo, sound type | Right-click the audio clip, or the inspector's **Clip** tab |

@@ -7,6 +7,8 @@
 #include "../../model/Sends.hpp"
 #include "../../module/TesseraModule.hpp"
 #include "../EditorContext.hpp"
+#include "../widgets/Icons.hpp"
+#include "../widgets/Menus.hpp"
 #include "DeviceActions.hpp"
 
 #include <memory>
@@ -17,30 +19,9 @@ namespace {
 
 /// One choice in a bounce dialog, ticked when chosen. Clicking it keeps the menu open, so the choices can be made
 /// before pressing Bounce.
-struct ChoiceItem : rack::ui::MenuItem {
-    std::string note;
-    std::function<bool()> chosen;
-    std::function<void()> choose;
-
-    void step() override {
-        rightText = note + (chosen() ? std::string(note.empty() ? "" : "  ") + CHECKMARK_STRING : "");
-        MenuItem::step();
-    }
-    void onAction(const ActionEvent& e) override {
-        choose();
-        e.unconsume();
-    }
-};
-
-/// Makes a ChoiceItem.
-ChoiceItem* choiceItem(const std::string& text, const std::string& note, std::function<bool()> chosen,
-                       std::function<void()> choose) {
-    auto* item = new ChoiceItem;
-    item->text = text;
-    item->note = note;
-    item->chosen = std::move(chosen);
-    item->choose = std::move(choose);
-    return item;
+rack::ui::MenuItem* choiceItem(const std::string& text, const std::string& note, std::function<bool()> chosen,
+                               std::function<void()> choose) {
+    return menus::check(text, note, std::move(chosen), std::move(choose), false, true);
 }
 
 /// What the dialog has chosen.
@@ -143,9 +124,9 @@ void openAudioDialog(EditorContext& ctx, TrackId track) {
     Tick bar = ticksPerBar(ts);
     auto barNumber = [bar](Tick t) { return std::to_string(t / bar + 1); };
     auto barText = [barNumber](Tick a, Tick b) { return "bar " + barNumber(a) + " – " + barNumber(b); };
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel("Bounce " + t->name));
-    menu->addChild(rack::createMenuLabel("Length"));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label("Bounce " + t->name));
+    menu->addChild(menus::label("Length"));
     auto option = [&](Choice::Length length, const std::string& name, const std::string& where) {
         menu->addChild(choiceItem(
             name, where, [choice, length] { return choice->length == length; },
@@ -160,13 +141,13 @@ void openAudioDialog(EditorContext& ctx, TrackId track) {
         "Mute the original afterwards", "", [choice] { return choice->muteOriginal; },
         [choice] { choice->muteOriginal = !choice->muteOriginal; }));
     double secondsPerTick = 60.0 / ((m->tempo() > 0 ? m->tempo() : 120) * double(kPpq));
-    menu->addChild(rack::createMenuLabel("It plays in real time, from a bar before"));
+    menu->addChild(menus::hint("It plays in real time, from a bar before"));
     EditorContext* c = &ctx;
     std::vector<ArrangementId> selected;
     for (const ArrangerClip& a : t->arrangement)
         if (ctx.state().clipSelection.count(a.id))
             selected.push_back(a.id);
-    auto* go = rack::createMenuItem("Bounce", "", [c, m, track, choice, span, secondsPerTick, ts, selected] {
+    auto* go = menus::item(icons::kBounce, "Bounce", "", [c, m, track, choice, span, secondsPerTick, ts, selected] {
         auto [from, to] = span();
         std::vector<ArrangementId> only =
             choice->length == Choice::Length::Clips ? selected : std::vector<ArrangementId>{};
@@ -221,10 +202,10 @@ static void openNotesDialog(EditorContext& ctx, TrackId track, ClipId clip, int 
         if (ctx.state().clipSelection.count(a.id))
             selected.push_back(a.id);
 
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel("Bounce " + (panelClip ? panelClip->name : t->name) + " to a new track"));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label("Bounce " + (panelClip ? panelClip->name : t->name) + " to a new track"));
     if (!panelClip) {
-        menu->addChild(rack::createMenuLabel("Length"));
+        menu->addChild(menus::label("Length"));
         auto length = [&](Choice::Length value, const std::string& name) {
             menu->addChild(choiceItem(
                 name, "", [choice, value] { return choice->length == value; },
@@ -236,13 +217,13 @@ static void openNotesDialog(EditorContext& ctx, TrackId track, ClipId clip, int 
             length(Choice::Length::Area, "Selected area");
         length(Choice::Length::UntilSilent, "Whole track");
     }
-    menu->addChild(rack::createMenuLabel("Notes"));
+    menu->addChild(menus::label("Notes"));
     menu->addChild(choiceItem(
         "As it plays", "after devices", [choice] { return !choice->written; }, [choice] { choice->written = false; }));
     menu->addChild(choiceItem(
         "As written", "before devices", [choice] { return choice->written; }, [choice] { choice->written = true; }));
     if (const Device* device = activePlayheads(*t)) {
-        menu->addChild(rack::createMenuLabel("Playheads (as it plays)"));
+        menu->addChild(menus::label("Playheads (as it plays)"));
         auto playhead = [&](int channel, const std::string& name) {
             menu->addChild(choiceItem(
                 name, "", [choice, channel] { return choice->channel == channel; },
@@ -255,7 +236,7 @@ static void openNotesDialog(EditorContext& ctx, TrackId track, ClipId clip, int 
     }
     EditorContext* c = &ctx;
     std::string name = t->name + " (bounce)";
-    menu->addChild(rack::createMenuItem("Bounce", "", [=] {
+    menu->addChild(menus::item(icons::kBounce, "Bounce", "", [=] {
         TesseraModule* module = c->module();
         if (!module)
             return;

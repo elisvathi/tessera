@@ -2,6 +2,8 @@
 
 #include "../../model/Commands.hpp"
 #include "../../module/TesseraModule.hpp"
+#include "../widgets/Icons.hpp"
+#include "../widgets/Menus.hpp"
 
 #include <functional>
 #include <vector>
@@ -176,7 +178,7 @@ void appendItems(rack::ui::Menu* menu, EditorContext& ctx, ClipId id, Part part)
     case Part::Otherwise: {
         bool main = part == Part::Do;
         for (NextAction a : kActions)
-            menu->addChild(rack::createCheckMenuItem(
+            menu->addChild(menus::check(
                 label(a), hint(a),
                 [c, id, a, main] {
                     NextActionSettings n = current(*c, id);
@@ -190,15 +192,15 @@ void appendItems(rack::ui::Menu* menu, EditorContext& ctx, ClipId id, Part part)
     }
     case Part::After:
         for (int k : kCounts)
-            menu->addChild(rack::createCheckMenuItem(
+            menu->addChild(menus::check(
                 std::to_string(k), "", [c, id, k] { return current(*c, id).count == k; },
                 [c, id, k] {
                     change(*c, id, "Set next action count to " + std::to_string(k),
                            [k](NextActionSettings& n) { n.count = uint16_t(k); });
                 }));
-        menu->addChild(new rack::ui::MenuSeparator);
+        menu->addChild(menus::separator());
         for (NextActionUnit u : {NextActionUnit::Loops, NextActionUnit::Bars})
-            menu->addChild(rack::createCheckMenuItem(
+            menu->addChild(menus::check(
                 u == NextActionUnit::Loops ? "Loops of the clip" : "Bars", "",
                 [c, id, u] { return current(*c, id).unit == u; },
                 [c, id, u] {
@@ -209,7 +211,7 @@ void appendItems(rack::ui::Menu* menu, EditorContext& ctx, ClipId id, Part part)
         break;
     case Part::HowOften:
         for (int k : kChances)
-            menu->addChild(rack::createCheckMenuItem(
+            menu->addChild(menus::check(
                 k == 100 ? "Always" : std::to_string(k) + "%", k == 100 ? "" : "else the Otherwise action",
                 [c, id, k] { return current(*c, id).chance == k; },
                 [c, id, k] {
@@ -219,7 +221,7 @@ void appendItems(rack::ui::Menu* menu, EditorContext& ctx, ClipId id, Part part)
         break;
     case Part::PickFrom:
         for (NextActionScope s : {NextActionScope::Track, NextActionScope::Block})
-            menu->addChild(rack::createCheckMenuItem(
+            menu->addChild(menus::check(
                 s == NextActionScope::Track ? "Whole track" : "This block",
                 s == NextActionScope::Track ? "every clip on the track" : "the clips up to an empty slot",
                 [c, id, s] { return current(*c, id).scope == s; },
@@ -236,16 +238,16 @@ void appendItems(rack::ui::Menu* menu, EditorContext& ctx, ClipId id, Part part)
 void appendMenu(rack::ui::Menu* menu, EditorContext& ctx, ClipId id) {
     EditorContext* c = &ctx;
     appendItems(menu, ctx, id, Part::Do);
-    menu->addChild(new rack::ui::MenuSeparator);
+    menu->addChild(menus::separator());
     NextActionSettings n = current(ctx, id);
-    menu->addChild(rack::createSubmenuItem("After", afterLabel(n),
-                                           [c, id](rack::ui::Menu* sub) { appendItems(sub, *c, id, Part::After); }));
-    menu->addChild(rack::createSubmenuItem("How often", howOftenLabel(n),
-                                           [c, id](rack::ui::Menu* sub) { appendItems(sub, *c, id, Part::HowOften); }));
-    menu->addChild(rack::createSubmenuItem(
-        "Otherwise", label(n.otherwise), [c, id](rack::ui::Menu* sub) { appendItems(sub, *c, id, Part::Otherwise); }));
-    menu->addChild(rack::createSubmenuItem("Pick from", pickFromLabel(n),
-                                           [c, id](rack::ui::Menu* sub) { appendItems(sub, *c, id, Part::PickFrom); }));
+    menu->addChild(menus::submenu(icons::kTime, "After", afterLabel(n),
+                                  [c, id](rack::ui::Menu* sub) { appendItems(sub, *c, id, Part::After); }));
+    menu->addChild(menus::submenu(icons::kDice, "How often", howOftenLabel(n),
+                                  [c, id](rack::ui::Menu* sub) { appendItems(sub, *c, id, Part::HowOften); }));
+    menu->addChild(menus::submenu(icons::kNext, "Otherwise", label(n.otherwise),
+                                  [c, id](rack::ui::Menu* sub) { appendItems(sub, *c, id, Part::Otherwise); }));
+    menu->addChild(menus::submenu(icons::kLanes, "Pick from", pickFromLabel(n),
+                                  [c, id](rack::ui::Menu* sub) { appendItems(sub, *c, id, Part::PickFrom); }));
 }
 
 } // namespace tessera::nextActionMenu

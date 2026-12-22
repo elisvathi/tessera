@@ -8,6 +8,8 @@
 
 #include "../../module/TesseraModule.hpp"
 #include "../editing/DeviceActions.hpp"
+#include "../widgets/Icons.hpp"
+#include "../widgets/Menus.hpp"
 
 #include <cmath>
 
@@ -427,16 +429,16 @@ void ClipSource::openPlayheadSegmentMenu(uint64_t id) {
     EditorContext* c = &ctx;
     ParamRef start{ParamRef::Kind::Playhead, id, uint16_t(kRegionStart)};
     ParamRef length{ParamRef::Kind::Playhead, id, uint16_t(kRegionLength)};
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel(p->name + "'s segment"));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label(p->name + "'s segment"));
     // A modulator on its start moves the segment as the song plays; one on its length makes it longer or shorter.
-    menu->addChild(rack::createMenuItem("Modulate, automate its start…", "",
-                                        [c, start] { deviceActions::openKnobMenu(*c, start); }));
-    menu->addChild(rack::createMenuItem("Modulate, automate its length…", "",
-                                        [c, length] { deviceActions::openKnobMenu(*c, length); }));
-    menu->addChild(new rack::ui::MenuSeparator);
+    menu->addChild(menus::item(icons::kAutomation, "Modulate, automate its start…", "",
+                               [c, start] { deviceActions::openKnobMenu(*c, start); }));
+    menu->addChild(menus::item(icons::kAutomation, "Modulate, automate its length…", "",
+                               [c, length] { deviceActions::openKnobMenu(*c, length); }));
+    menu->addChild(menus::separator());
     PlayheadId playhead(id);
-    menu->addChild(rack::createMenuItem("Follow the clip's loop", "", [c, playhead] {
+    menu->addChild(menus::item(icons::kLoop, "Follow the clip's loop", "", [c, playhead] {
         deviceActions::setPlayheadValues(*c, playhead, {{kRegionStart, 0}, {kRegionLength, 0}},
                                          "Segment follows the clip");
     }));

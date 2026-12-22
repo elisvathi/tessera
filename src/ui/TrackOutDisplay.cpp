@@ -6,6 +6,7 @@
 #include "Theme.hpp"
 #include "views/AudioClipDraw.hpp"
 #include "widgets/Draw.hpp"
+#include "widgets/Menus.hpp"
 
 namespace tessera {
 
@@ -78,8 +79,8 @@ void TrackOutDisplay::onButton(const ButtonEvent& e) {
         return;
     }
     e.consume(this);
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel("Channel"));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label("Channel"));
     appendChannelMenu(menu, module);
 }
 

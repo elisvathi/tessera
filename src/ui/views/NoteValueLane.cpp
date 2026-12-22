@@ -5,6 +5,8 @@
 #include "../Theme.hpp"
 #include "../interaction/Navigation.hpp"
 #include "../widgets/Draw.hpp"
+#include "../widgets/Icons.hpp"
+#include "../widgets/Menus.hpp"
 #include "PianoRoll.hpp"
 #include "TimelineDraw.hpp"
 
@@ -197,9 +199,9 @@ void NoteValueLane::openStemMenu(NoteId id) {
     fields::Field f = field;
     PianoRollView* view = &owner;
     std::string name = fieldName(owner.track(), f, true);
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel(fieldName(owner.track(), f) + " " + fields::format(f, fields::get(*note, f))));
-    menu->addChild(rack::createMenuItem("Shape curve…", "double-click", [view, id] { view->focusCurve(id); }));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label(fieldName(owner.track(), f) + " " + fields::format(f, fields::get(*note, f))));
+    menu->addChild(menus::item(icons::kCurved, "Shape curve…", "double-click", [view, id] { view->focusCurve(id); }));
     // Each item applies to the hit clicked and, when it is selected, to the whole selection.
     IdSet ids = owner.isSelected(id) ? owner.selectedIds() : IdSet{id};
     auto change = [view, ids, f](const std::string& undo, bool clear) {
@@ -212,10 +214,12 @@ void NoteValueLane::openStemMenu(NoteId id) {
             }
         view->commit(undo, before, after);
     };
-    menu->addChild(rack::createMenuItem(
-        "Flatten to one value", "", [change, name] { change("Flatten " + name, false); }, !fields::shaped(*note, f)));
-    menu->addChild(rack::createMenuItem(
-        "Clear", "", [change, name] { change("Clear " + name, true); }, fields::curveOf(*note, f)->empty()));
+    menu->addChild(menus::item(
+        icons::kHold, "Flatten to one value", "", [change, name] { change("Flatten " + name, false); },
+        !fields::shaped(*note, f)));
+    menu->addChild(menus::item(
+        icons::kClear, "Clear", "", [change, name] { change("Clear " + name, true); },
+        fields::curveOf(*note, f)->empty()));
 }
 
 std::string NoteValueLane::describe(double value) const {

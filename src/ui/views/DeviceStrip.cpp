@@ -9,6 +9,8 @@
 #include "../interaction/ClickOrDrag.hpp"
 #include "../widgets/CachedLayer.hpp"
 #include "../widgets/Draw.hpp"
+#include "../widgets/Icons.hpp"
+#include "../widgets/Menus.hpp"
 #include "../widgets/TagPanel.hpp"
 #include "DeviceTiles.hpp"
 
@@ -2221,7 +2223,7 @@ void DeviceStrip::click(Vec pos, int button, Modifiers mods) {
         if (!hit) {
             // Empty strip: paste at the end of the chain.
             if (!stripClipboard().label.empty()) {
-                rack::ui::Menu* menu = rack::createMenu();
+                rack::ui::Menu* menu = menus::open();
                 appendEditItems(menu, -1);
             }
             return;
@@ -2263,24 +2265,25 @@ void DeviceStrip::click(Vec pos, int button, Modifiers mods) {
                 deviceActions::openKnobMenu(ctx, {ParamRef::Kind::Device, d->id.value, uint16_t(knob)});
                 return;
             }
-            rack::ui::Menu* menu = rack::createMenu();
-            menu->addChild(rack::createMenuLabel("Pattern"));
+            rack::ui::Menu* menu = menus::open();
+            menu->addChild(menus::label("Pattern"));
             DeviceId id = d->id;
             std::weak_ptr<DeviceStrip*> weak = self;
-            menu->addChild(rack::createMenuItem("Reset", "notes 1 2 3 4, every row back to its default", [weak, id] {
-                if (auto st = weak.lock())
-                    (*st)->resetPattern(id);
-            }));
+            menu->addChild(
+                menus::item(icons::kReset, "Reset", "notes 1 2 3 4, every row back to its default", [weak, id] {
+                    if (auto st = weak.lock())
+                        (*st)->resetPattern(id);
+                }));
             return;
         }
         case Kind::ModSection:
         case Kind::ModFold: {
             pick(Kind::ModSection, 0, hit->section);
-            rack::ui::Menu* menu = rack::createMenu();
+            rack::ui::Menu* menu = menus::open();
             for (const Part& p : parts)
                 if (p.kind == Kind::ModSection && p.section == hit->section && p.tag >= 0 &&
                     size_t(p.tag) < sectionLabels.size())
-                    menu->addChild(rack::createMenuLabel(sectionLabels[size_t(p.tag)]));
+                    menu->addChild(menus::label(sectionLabels[size_t(p.tag)]));
             appendEditItems(menu, pasteIndexAfter(-1), true, pasteTarget(hit));
             return;
         }
@@ -4572,32 +4575,32 @@ void DeviceStrip::appendEditItems(rack::ui::Menu* menu, int pasteIndex, bool ful
     std::weak_ptr<DeviceStrip*> weak = self;
     Copied items = gatherSelection();
     if (!items.empty())
-        menu->addChild(rack::createMenuItem("Cut " + items.label, shortcutLabel(Action::Cut), [weak] {
+        menu->addChild(menus::item(icons::kCut, "Cut " + items.label, shortcutLabel(Action::Cut), [weak] {
             if (auto s = weak.lock())
                 (*s)->cutSelection();
         }));
     if (!items.empty())
-        menu->addChild(rack::createMenuItem("Copy " + items.label, shortcutLabel(Action::Copy), [weak] {
+        menu->addChild(menus::item(icons::kCopy, "Copy " + items.label, shortcutLabel(Action::Copy), [weak] {
             if (auto s = weak.lock())
                 (*s)->copySelection();
         }));
     const StripClipboard& cb = stripClipboard();
     if (!cb.label.empty())
-        menu->addChild(rack::createMenuItem("Paste " + cb.label + (into ? " into " + placeName(*into) : ""),
-                                            shortcutLabel(Action::Paste), [weak, pasteIndex, into] {
-                                                if (auto s = weak.lock()) {
-                                                    const StripClipboard& now = stripClipboard();
-                                                    (*s)->pasteItems(
-                                                        {now.devices, now.modulators, now.songModulators, now.label},
-                                                        pasteIndex, "Pasted", into);
-                                                }
-                                            }));
+        menu->addChild(menus::item(icons::kPaste, "Paste " + cb.label + (into ? " into " + placeName(*into) : ""),
+                                   shortcutLabel(Action::Paste), [weak, pasteIndex, into] {
+                                       if (auto s = weak.lock()) {
+                                           const StripClipboard& now = stripClipboard();
+                                           (*s)->pasteItems(
+                                               {now.devices, now.modulators, now.songModulators, now.label}, pasteIndex,
+                                               "Pasted", into);
+                                       }
+                                   }));
     if (!items.empty() && full) {
-        menu->addChild(rack::createMenuItem("Duplicate", shortcutLabel(Action::Duplicate), [weak, items] {
+        menu->addChild(menus::item(icons::kDuplicate, "Duplicate", shortcutLabel(Action::Duplicate), [weak, items] {
             if (auto s = weak.lock())
                 (*s)->pasteItems(items, (*s)->pasteIndexAfter(-1), "Duplicated");
         }));
-        menu->addChild(rack::createMenuItem("Delete", shortcutLabel(Action::Delete), [weak] {
+        menu->addChild(menus::item(icons::kDelete, "Delete", shortcutLabel(Action::Delete), [weak] {
             if (auto s = weak.lock())
                 (*s)->deleteSelection();
         }));

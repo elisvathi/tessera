@@ -11,6 +11,8 @@
 #include "../interaction/Navigation.hpp"
 #include "../widgets/CurveToolbox.hpp"
 #include "../widgets/Draw.hpp"
+#include "../widgets/Icons.hpp"
+#include "../widgets/Menus.hpp"
 #include "AutomationEditor.hpp"
 #include "PianoRoll.hpp"
 #include "TimelineDraw.hpp"
@@ -475,12 +477,15 @@ void ExpressionLane::openTools(Vec pos, Modifiers mods) {
         return;
     }
     Canvas* cv = canvas.get();
-    rack::ui::Menu* menu = rack::createMenu();
-    appendCurveTools(menu, ctx, tools->actions(), {"whole curve", [cv] { cv->part() = cv->bounds(); }});
-    if (deletePoint) {
-        menu->addChild(new rack::ui::MenuSeparator);
-        menu->addChild(rack::createMenuItem("Delete point", "double-click", deletePoint));
-    }
+    rack::ui::Menu* menu = menus::open();
+    CurveMenu about;
+    about.name = curveName(owner.track(), curve);
+    about.color = owner.track() ? owner.track()->color : 0;
+    about.spot = {"whole curve", [cv] { cv->part() = cv->bounds(); }};
+    appendCurveTitle(menu, tools->actions(), about);
+    appendCurveTools(menu, ctx, tools->actions(), about);
+    if (deletePoint)
+        menu->addChild(menus::item(icons::kDelete, "Delete point", "double-click", deletePoint));
 }
 
 void ExpressionLane::doubleClick(Vec pos, Modifiers mods) {

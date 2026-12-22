@@ -9,6 +9,8 @@
 #include "../../module/TesseraModule.hpp"
 #include "../ModuleUndo.hpp"
 #include "../interaction/Shortcuts.hpp"
+#include "../widgets/Icons.hpp"
+#include "../widgets/Menus.hpp"
 #include "AudioActions.hpp"
 #include "ExportMidi.hpp"
 
@@ -327,45 +329,54 @@ bool confirmReplace(TesseraModule* m, const char* question) {
 }
 
 void appendFileMenu(rack::ui::Menu* menu, TesseraModule* m, std::function<EditorContext*()> editor, Say say) {
-    menu->addChild(rack::createMenuItem("New song", "", [m, say] {
+    menu->addChild(menus::item(icons::kAdd, "New song", "", [m, say] {
         if (confirmReplace(m, "Start a new song?"))
             newSong(m, say);
     }));
-    menu->addChild(rack::createMenuItem("Open project…", "", [m, say] {
+    menu->addChild(menus::item(icons::kFolder, "Open project…", "", [m, say] {
         if (confirmReplace(m, "Open a project?"))
             open(m, say);
     }));
     std::string file = m->projectPath.empty() ? "" : rack::system::getFilename(m->projectPath);
-    menu->addChild(rack::createMenuItem("Save project", file, [m, say] { save(m, false, say); }));
-    menu->addChild(rack::createMenuItem("Save project as…", "", [m, say] { save(m, true, say); }));
-    menu->addChild(new rack::ui::MenuSeparator);
+    menu->addChild(menus::item(icons::kSave, "Save project", file, [m, say] { save(m, false, say); }));
+    menu->addChild(menus::item(icons::kSave, "Save project as…", "", [m, say] { save(m, true, say); }));
+    menu->addChild(menus::separator());
     menu->addChild(
-        rack::createMenuItem("Import MIDI file as tracks…", "", [m, say] { importMidi::asTracks(m, say); }));
-    menu->addChild(rack::createMenuItem("Import DAWproject…", "replaces the song", [m, say] {
+        menus::item(icons::kImport, "Import MIDI file as tracks…", "", [m, say] { importMidi::asTracks(m, say); }));
+    menu->addChild(menus::item(icons::kImport, "Import DAWproject…", "replaces the song", [m, say] {
         if (confirmReplace(m, "Import a DAWproject?"))
             importDawProject(m, say);
     }));
-    menu->addChild(rack::createMenuItem("Import audio…", shortcutLabel(Action::ImportAudio), [editor] {
+    menu->addChild(menus::item(icons::kImport, "Import audio…", shortcutLabel(Action::ImportAudio), [editor] {
         if (EditorContext* c = editor())
             audioActions::importDialog(*c);
     }));
-    menu->addChild(rack::createMenuItem("Audio files…", "", [editor] {
-        if (EditorContext* c = editor())
-            audioActions::openAudioFiles(*c);
-    }, m->song().audioSources.empty()));
-    menu->addChild(rack::createMenuItem("Remove unused audio", "", [editor] {
-        if (EditorContext* c = editor())
-            audioActions::removeUnused(*c);
-    }, unusedSources(m->song()).empty()));
-    menu->addChild(rack::createMenuItem("Export MIDI…", shortcutLabel(Action::ExportMidi), [editor] {
+    menu->addChild(menus::item(
+        icons::kAudio, "Audio files…", "",
+        [editor] {
+            if (EditorContext* c = editor())
+                audioActions::openAudioFiles(*c);
+        },
+        m->song().audioSources.empty()));
+    menu->addChild(menus::item(
+        icons::kClear, "Remove unused audio", "",
+        [editor] {
+            if (EditorContext* c = editor())
+                audioActions::removeUnused(*c);
+        },
+        unusedSources(m->song()).empty()));
+    menu->addChild(menus::item(icons::kExport, "Export MIDI…", shortcutLabel(Action::ExportMidi), [editor] {
         if (EditorContext* c = editor())
             exportMidi::openSong(*c);
     }));
-    menu->addChild(rack::createMenuItem("Export audio…", shortcutLabel(Action::ExportAudio), [editor] {
-        if (EditorContext* c = editor())
-            exportAudio::openDialog(*c);
-    }, !m->makesSound()));
-    menu->addChild(rack::createMenuItem("Export DAWproject…", "For other DAWs", [editor] {
+    menu->addChild(menus::item(
+        icons::kExport, "Export audio…", shortcutLabel(Action::ExportAudio),
+        [editor] {
+            if (EditorContext* c = editor())
+                exportAudio::openDialog(*c);
+        },
+        !m->makesSound()));
+    menu->addChild(menus::item(icons::kExport, "Export DAWproject…", "For other DAWs", [editor] {
         if (EditorContext* c = editor())
             exportMidi::openDawProject(*c);
     }));

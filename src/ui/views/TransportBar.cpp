@@ -3,9 +3,9 @@
 #include "../../model/TempoMap.hpp"
 #include "../editing/TrackActions.hpp"
 
-#include "../editing/ClipControlMenu.hpp"
 #include "../../module/TesseraModule.hpp"
 #include "../Theme.hpp"
+#include "../editing/ClipControlMenu.hpp"
 #include "../editing/ExportMidi.hpp"
 #include "../editing/KeyActions.hpp"
 #include "../editing/ProjectFile.hpp"
@@ -14,7 +14,9 @@
 #include "../widgets/Draw.hpp"
 #include "../widgets/EditTools.hpp"
 #include "../widgets/HoverTooltip.hpp"
+#include "../widgets/Icons.hpp"
 #include "../widgets/MenuTextField.hpp"
+#include "../widgets/Menus.hpp"
 #include "../widgets/MeterField.hpp"
 #include "../widgets/ToolButton.hpp"
 #include "SlotDraw.hpp"
@@ -26,19 +28,14 @@ namespace {
 
 /// The Roll menu's size choice for the full editor: Auto follows Rack's zoom, the rest are fixed sizes.
 void appendEditorSizeItem(rack::ui::Menu* menu, TesseraModule* m) {
-    static const float kEditorScales[] = {0, 0.75f, 1, 1.25f, 1.5f, 1.75f, 2};
-    std::vector<std::string> labels;
-    for (float s : kEditorScales)
-        labels.push_back(s == 0 ? "Auto" : std::to_string(int(s * 100)) + "%");
-    menu->addChild(rack::createIndexSubmenuItem(
-        "Editor size", labels,
-        [m] {
-            for (size_t i = 0; i < std::size(kEditorScales); i++)
-                if (kEditorScales[i] == m->editor().uiScale)
-                    return i;
-            return size_t(0);
-        },
-        [m](size_t i) { m->editor().uiScale = kEditorScales[i]; }));
+    auto name = [](float scale) { return scale == 0 ? std::string("Auto") : std::to_string(int(scale * 100)) + "%"; };
+    menu->addChild(
+        menus::submenu(icons::kFullSize, "Editor size", name(m->editor().uiScale), [m, name](rack::ui::Menu* sub) {
+            for (float scale : {0.f, 0.75f, 1.f, 1.25f, 1.5f, 1.75f, 2.f})
+                sub->addChild(menus::check(
+                    name(scale), "", [m, scale] { return m->editor().uiScale == scale; },
+                    [m, scale] { m->editor().uiScale = scale; }));
+        }));
 }
 
 constexpr float kButton = 28;
@@ -133,17 +130,17 @@ class BpmField : public rack::widget::OpaqueWidget {
         if (!m)
             return;
         EditorContext* c = &ctx;
-        rack::ui::Menu* menu = rack::createMenu();
+        rack::ui::Menu* menu = menus::open();
         char knob[48];
         snprintf(knob, sizeof(knob), "TEMPO knob: %.2f BPM", double(m->params[TesseraModule::BPM_PARAM].getValue()));
-        menu->addChild(rack::createMenuLabel(knob));
+        menu->addChild(menus::label(knob));
         const AutomationEnvelope* lane = tempoLane(m->song());
-        menu->addChild(rack::createMenuItem(lane ? "Show the tempo lane" : "Draw tempo changes (tempo lane)", "",
-                                            [c] { trackActions::automateTempo(*c); }));
+        menu->addChild(menus::item(lane ? "Show the tempo lane" : "Draw tempo changes (tempo lane)", "",
+                                   [c] { trackActions::automateTempo(*c); }));
         if (lane)
-            menu->addChild(rack::createMenuLabel(m->externalClock() ? "The clock sets the tempo: the lane waits"
-                                                 : lane->mute      ? "The tempo lane is muted"
-                                                                   : "The lane plays while the timeline plays"));
+            menu->addChild(menus::label(m->externalClock() ? "The clock sets the tempo: the lane waits"
+                                        : lane->mute       ? "The tempo lane is muted"
+                                                           : "The lane plays while the timeline plays"));
     }
 
     EditorContext& ctx;
@@ -285,15 +282,17 @@ TransportBar::TransportBar(EditorContext& ctx, std::function<void()> onClose) : 
                                 TesseraModule* m = c->module();
                                 if (!m)
                                     return;
-                                rack::ui::Menu* menu = rack::createMenu();
+                                rack::ui::Menu* menu = menus::open();
                                 projectFile::appendFileMenu(
                                     menu, m, [c] { return c; }, [c](const std::string& text, bool) { c->toast(text); });
-                                menu->addChild(new rack::ui::MenuSeparator);
-                                menu->addChild(rack::createSubmenuItem(
-                                    "Clip control", clipControl::layoutName(m->clipControlSettings().layout),
-                                    [m](rack::ui::Menu* sub) { clipControlMenu::append(sub, m); }));
-                                menu->addChild(rack::createSubmenuItem(
-                                    "Colour scheme", "", [](rack::ui::Menu* sub) { theme::appendSchemeMenu(sub); }));
+                                menu->addChild(menus::separator());
+                                menu->addChild(
+                                    menus::submenu(icons::kMidi, "Clip control",
+                                                   clipControl::layoutName(m->clipControlSettings().layout),
+                                                   [m](rack::ui::Menu* sub) { clipControlMenu::append(sub, m); }));
+                                menu->addChild(
+                                    menus::submenu(icons::kColour, "Colour scheme", "",
+                                                   [](rack::ui::Menu* sub) { theme::appendSchemeMenu(sub); }));
                                 appendEditorSizeItem(menu, m);
                             });
     instance.caret = true;
@@ -349,8 +348,9 @@ TransportBar::TransportBar(EditorContext& ctx, std::function<void()> onClose) : 
         TesseraModule* m = c->module();
         if (!m)
             return;
-        rack::ui::Menu* menu = rack::createMenu();
-        menu->addChild(rack::createMenuLabel("Swing: 50% straight, 66% triplet feel, 75% hardest"));
+        rack::ui::Menu* menu = menus::open();
+        menu->addChild(menus::label("Swing"));
+        menu->addChild(menus::hint("50% straight, 66% triplet feel, 75% hardest"));
         auto setSwing = [c](int percent) {
             percent = std::clamp(percent, 50, 75);
             TesseraModule* mod = c->module();
@@ -383,15 +383,15 @@ TransportBar::TransportBar(EditorContext& ctx, std::function<void()> onClose) : 
             std::string label = percent == 50   ? "Off (50%)"
                                 : percent == 66 ? "66% (triplet feel)"
                                                 : std::to_string(percent) + "%";
-            menu->addChild(rack::createCheckMenuItem(
+            menu->addChild(menus::check(
                 label, "", [nowPercent, percent] { return nowPercent == percent; },
                 [setSwing, percent] { setSwing(percent); }));
         }
         Tick step = m->song().swingStep;
-        menu->addChild(
-            rack::createSubmenuItem("Swing grid", step == kPpq / 2 ? "1/8" : "1/16", [c, step](rack::ui::Menu* sub) {
+        menu->addChild(menus::submenu(
+            icons::kSwing, "Swing grid", step == kPpq / 2 ? "1/8" : "1/16", [c, step](rack::ui::Menu* sub) {
                 for (Tick s : {Tick(kPpq / 4), Tick(kPpq / 2)})
-                    sub->addChild(rack::createCheckMenuItem(
+                    sub->addChild(menus::check(
                         s == kPpq / 2 ? "1/8" : "1/16", "", [step, s] { return step == s; },
                         [c, s] {
                             if (TesseraModule* mod = c->module())
@@ -399,8 +399,9 @@ TransportBar::TransportBar(EditorContext& ctx, std::function<void()> onClose) : 
                                                           s == kPpq / 2 ? "Swing 1/8s" : "Swing 1/16s"));
                         }));
             }));
-        menu->addChild(rack::createBoolPtrMenuItem("Show swing in the editor", "ticks on moved notes, swung grid",
-                                                   &c->state().showSwing));
+        menu->addChild(menus::toggle(
+            icons::kSwing, "Show swing in the editor", "ticks on moved notes, swung grid",
+            [c] { return c->module() && c->state().showSwing; }, [c](bool on) { c->state().showSwing = on; }));
     });
     swing.caret = true;
     swingButton = button(swing, 80);

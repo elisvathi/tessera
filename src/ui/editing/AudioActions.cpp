@@ -9,7 +9,9 @@
 #include "../EditorContext.hpp"
 #include "../interaction/Shortcuts.hpp"
 #include "../views/AudioClipDraw.hpp"
+#include "../widgets/Icons.hpp"
 #include "../widgets/MenuTextField.hpp"
+#include "../widgets/Menus.hpp"
 
 #include <app/CableWidget.hpp>
 #include <app/RackScrollWidget.hpp>
@@ -71,9 +73,11 @@ void appendFollowItems(rack::ui::Menu* menu, EditorContext& ctx, ClipId clipId) 
     for (int i = 0; i < 3; i++) {
         const Clip* cl = c->module()->song().findClip(clipId);
         bool on = cl && cl->audio && int(cl->audio->follow) == i;
-        menu->addChild(rack::createCheckMenuItem(kFollow[i], "", [on] { return on; }, [c, clipId, i] {
-            editClip(c, clipId, "Follow tempo", [i](AudioContent& a) { a.follow = TempoFollow(i); });
-        }));
+        menu->addChild(menus::check(
+            kFollow[i], "", [on] { return on; },
+            [c, clipId, i] {
+                editClip(c, clipId, "Follow tempo", [i](AudioContent& a) { a.follow = TempoFollow(i); });
+            }));
     }
 }
 
@@ -86,9 +90,9 @@ void appendSoundItems(rack::ui::Menu* menu, EditorContext& ctx, ClipId clipId) {
         const Clip* cl = c->module()->song().findClip(clipId);
         bool on = cl && cl->audio && cl->audio->sound == kSounds[i];
         SoundType s = kSounds[i];
-        menu->addChild(rack::createCheckMenuItem(kSoundNames[i], "", [on] { return on; }, [c, clipId, s] {
-            editClip(c, clipId, "Sound type", [s](AudioContent& a) { a.sound = s; });
-        }));
+        menu->addChild(menus::check(
+            kSoundNames[i], "", [on] { return on; },
+            [c, clipId, s] { editClip(c, clipId, "Sound type", [s](AudioContent& a) { a.sound = s; }); }));
     }
 }
 
@@ -108,10 +112,10 @@ void appendPitchItems(rack::ui::Menu* menu, EditorContext& ctx, ClipId clipId) {
         char t[16];
         snprintf(t, sizeof t, st == 0 ? "0 st" : "%+d st", st);
         bool on = now.semitones == st && now.cents == 0;
-        menu->addChild(rack::createCheckMenuItem(t, "", [on] { return on; }, [setPitch, st] { setPitch(st, 0); }));
+        menu->addChild(menus::check(t, "", [on] { return on; }, [setPitch, st] { setPitch(st, 0); }));
     }
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuLabel("Type semitones, like -3 or 2.5 (Enter)"));
+    menu->addChild(menus::separator());
+    menu->addChild(menus::label("Type semitones, like -3 or 2.5 (Enter)"));
     char typed[24];
     snprintf(typed, sizeof typed, "%.4g", now.semitones + double(now.cents) / 100);
     menu->addChild(new MenuTextField(typed, [setPitch](const std::string& text) {
@@ -138,15 +142,15 @@ void appendTempoItems(rack::ui::Menu* menu, EditorContext& ctx, ClipId clipId) {
     auto item = [&](double bpm, const std::string& why) {
         char t[48];
         snprintf(t, sizeof t, "%.4g BPM", bpm);
-        menu->addChild(rack::createCheckMenuItem(t, why, [tempo, bpm] { return std::abs(tempo - bpm) < 1e-6; },
-                                                 [setTempo, bpm] { setTempo(bpm); }));
+        menu->addChild(menus::check(
+            t, why, [tempo, bpm] { return std::abs(tempo - bpm) < 1e-6; }, [setTempo, bpm] { setTempo(bpm); }));
     };
     if (guess > 0)
         item(guess, "the guess");
     item(tempo * 2, "\u00d72");
     item(tempo / 2, "\u00f72");
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuLabel("Type a tempo (Enter)"));
+    menu->addChild(menus::separator());
+    menu->addChild(menus::label("Type a tempo (Enter)"));
     char now[24];
     snprintf(now, sizeof now, "%.4g", tempo);
     menu->addChild(new MenuTextField(now, [setTempo](const std::string& text) {
@@ -166,10 +170,10 @@ void appendGainItems(rack::ui::Menu* menu, EditorContext& ctx, ClipId clipId) {
         editClip(c, clipId, "Clip gain", [db](AudioContent& a) { a.gainDb = db; });
     };
     for (float db : {6.f, 3.f, 0.f, -3.f, -6.f, -12.f})
-        menu->addChild(rack::createCheckMenuItem(audioDraw::dbText(db), "", [now, db] { return now == db; },
-                                                 [setGain, db] { setGain(db); }));
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuLabel("Type a level in dB (Enter)"));
+        menu->addChild(
+            menus::check(audioDraw::dbText(db), "", [now, db] { return now == db; }, [setGain, db] { setGain(db); }));
+    menu->addChild(menus::separator());
+    menu->addChild(menus::hint("Type a level in dB (Enter)"));
     char typed[24];
     snprintf(typed, sizeof typed, "%.2f", double(now));
     menu->addChild(new MenuTextField(typed, [setGain](const std::string& text) { setGain(float(std::atof(text.c_str()))); }));
@@ -178,28 +182,31 @@ void appendGainItems(rack::ui::Menu* menu, EditorContext& ctx, ClipId clipId) {
 void appendWarpItems(rack::ui::Menu* menu, EditorContext& ctx, ClipId clipId) {
     EditorContext* c = &ctx;
     regions::QuantizeSettings& q = ctx.state().audioQuantize;
-    menu->addChild(rack::createMenuItem("Quantize hits", shortcutLabel(Action::Quantize), [c, clipId] { quantizeClip(*c, clipId); }));
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuLabel("Grid"));
+    menu->addChild(menus::item(icons::kQuantize, "Quantize hits", shortcutLabel(Action::Quantize),
+                               [c, clipId] { quantizeClip(*c, clipId); }));
+    menu->addChild(menus::separator());
+    menu->addChild(menus::label("Grid"));
     struct Choice { const char* name; Tick grid; };
     for (Choice g : {Choice{"1/8", kPpq / 2}, Choice{"1/16", kPpq / 4}, Choice{"1/16 triplet", kPpq / 6}, Choice{"1/32", kPpq / 8}})
-        menu->addChild(rack::createCheckMenuItem(g.name, "", [&q, g] { return q.grid == g.grid; }, [&q, g] { q.grid = g.grid; }));
-    menu->addChild(rack::createMenuLabel("Strength"));
+        menu->addChild(menus::check(g.name, "", [&q, g] { return q.grid == g.grid; }, [&q, g] { q.grid = g.grid; }));
+    menu->addChild(menus::label("Strength"));
     for (int percent : {50, 75, 100})
-        menu->addChild(rack::createCheckMenuItem(std::to_string(percent) + "%", "",
-                                                 [&q, percent] { return std::abs(q.strength * 100 - percent) < 0.5f; },
-                                                 [&q, percent] { q.strength = float(percent) / 100; }));
-    menu->addChild(rack::createMenuLabel("Hits louder than"));
+        menu->addChild(menus::check(
+            std::to_string(percent) + "%", "", [&q, percent] { return std::abs(q.strength * 100 - percent) < 0.5f; },
+            [&q, percent] { q.strength = float(percent) / 100; }));
+    menu->addChild(menus::label("Hits louder than"));
     for (int percent : {0, 25, 50, 75})
-        menu->addChild(rack::createCheckMenuItem(percent == 0 ? "All hits" : std::to_string(percent) + "% of the loudest", "",
-                                                 [&q, percent] { return std::abs(q.minLevel * 100 - percent) < 0.5f; },
-                                                 [&q, percent] { q.minLevel = float(percent) / 100; }));
+        menu->addChild(menus::check(
+            percent == 0 ? "All hits" : std::to_string(percent) + "% of the loudest", "",
+            [&q, percent] { return std::abs(q.minLevel * 100 - percent) < 0.5f; },
+            [&q, percent] { q.minLevel = float(percent) / 100; }));
     const Clip* clip = c->module() ? c->module()->song().findClip(clipId) : nullptr;
     if (clip && clip->audio && !clip->audio->warps.empty()) {
-        menu->addChild(new rack::ui::MenuSeparator);
-        menu->addChild(rack::createMenuItem("Remove warp markers", std::to_string(clip->audio->warps.size()), [c, clipId] {
-            editClip(c, clipId, "Remove warp markers", [](AudioContent& a) { a.warps.clear(); });
-        }));
+        menu->addChild(menus::separator());
+        menu->addChild(
+            menus::item(icons::kDelete, "Remove warp markers", std::to_string(clip->audio->warps.size()), [c, clipId] {
+                editClip(c, clipId, "Remove warp markers", [](AudioContent& a) { a.warps.clear(); });
+            }));
     }
 }
 
@@ -250,12 +257,12 @@ void appendAudioClipMenu(rack::ui::Menu* menu, EditorContext& ctx, ClipId clipId
     EditorContext* c = &ctx;
     int uses = m->song().clipUses(clipId);
     std::string all = uses > 1 ? " (" + std::to_string(uses) + " linked copies)" : "";
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuLabel("Audio" + all));
+    menu->addChild(menus::separator());
+    menu->addChild(menus::label("Audio" + all));
 
     bool reversed = regions::playsBackwards(*clip->audio);
-    menu->addChild(rack::createCheckMenuItem(
-        "Reverse", "", [reversed] { return reversed; },
+    menu->addChild(menus::check(
+        icons::kReverse, "Reverse", "", [reversed] { return reversed; },
         [c, clipId] {
             TesseraModule* mod = c->module();
             mod->perform(reverseAudio(mod->song(), clipId));
@@ -268,7 +275,7 @@ void appendAudioClipMenu(rack::ui::Menu* menu, EditorContext& ctx, ClipId clipId
     char summary[64];
     snprintf(summary, sizeof summary, "%.4g BPM \xC2\xB7 %s", clip->audio->sourceTempo,
              kFollowNames[std::clamp(int(clip->audio->follow), 0, 2)]);
-    menu->addChild(rack::createSubmenuItem("Clip settings", summary, [c, clipId](rack::ui::Menu* sub) {
+    menu->addChild(menus::submenu(icons::kSettings, "Clip settings", summary, [c, clipId](rack::ui::Menu* sub) {
         TesseraModule* mod = c->module();
         const Clip* cl = mod ? mod->song().findClip(clipId) : nullptr;
         if (!cl || !cl->audio)
@@ -276,26 +283,26 @@ void appendAudioClipMenu(rack::ui::Menu* menu, EditorContext& ctx, ClipId clipId
         const AudioContent& a = *cl->audio;
         char tempo[48];
         snprintf(tempo, sizeof tempo, "%.4g BPM", a.sourceTempo);
-        sub->addChild(rack::createSubmenuItem("Tempo", tempo,
-                                              [c, clipId](rack::ui::Menu* s2) { appendTempoItems(s2, *c, clipId); }));
-        sub->addChild(rack::createSubmenuItem("Follow", kFollowNames[std::clamp(int(a.follow), 0, 2)],
-                                              [c, clipId](rack::ui::Menu* s2) { appendFollowItems(s2, *c, clipId); }));
-        sub->addChild(rack::createSubmenuItem("Sound", kSoundShort[std::clamp(int(a.sound), 0, 3)],
-                                              [c, clipId](rack::ui::Menu* s2) { appendSoundItems(s2, *c, clipId); }));
+        sub->addChild(menus::submenu(icons::kTempo, "Tempo", tempo,
+                                     [c, clipId](rack::ui::Menu* s2) { appendTempoItems(s2, *c, clipId); }));
+        sub->addChild(menus::submenu(icons::kTempo, "Follow", kFollowNames[std::clamp(int(a.follow), 0, 2)],
+                                     [c, clipId](rack::ui::Menu* s2) { appendFollowItems(s2, *c, clipId); }));
+        sub->addChild(menus::submenu(icons::kAudio, "Sound", kSoundShort[std::clamp(int(a.sound), 0, 3)],
+                                     [c, clipId](rack::ui::Menu* s2) { appendSoundItems(s2, *c, clipId); }));
         if (a.follow == TempoFollow::Stretch)
-            sub->addChild(rack::createSubmenuItem("Pitch", audioDraw::pitchText(a), [c, clipId](rack::ui::Menu* s2) {
-                appendPitchItems(s2, *c, clipId);
-            }));
-        sub->addChild(rack::createSubmenuItem("Quantize", a.warps.empty() ? "" : std::to_string(a.warps.size()),
-                                              [c, clipId](rack::ui::Menu* s2) { appendWarpItems(s2, *c, clipId); }));
+            sub->addChild(menus::submenu(icons::kPitch, "Pitch", audioDraw::pitchText(a),
+                                         [c, clipId](rack::ui::Menu* s2) { appendPitchItems(s2, *c, clipId); }));
+        sub->addChild(menus::submenu(icons::kQuantize, "Quantize",
+                                     a.warps.empty() ? "" : std::to_string(a.warps.size()),
+                                     [c, clipId](rack::ui::Menu* s2) { appendWarpItems(s2, *c, clipId); }));
         if (a.gainDb != 0)
-            sub->addChild(rack::createMenuItem("Gain back to 0 dB", audioDraw::dbText(a.gainDb), [c, clipId] {
+            sub->addChild(menus::item(icons::kReset, "Gain back to 0 dB", audioDraw::dbText(a.gainDb), [c, clipId] {
                 editClip(c, clipId, "Clip gain 0 dB", [](AudioContent& x) { x.gainDb = 0; });
             }));
     }));
 
     // Tools that make something new from the clip, used now and then.
-    menu->addChild(rack::createSubmenuItem("Process", "", [c, clipId, moreProcess](rack::ui::Menu* sub) {
+    menu->addChild(menus::submenu(icons::kChange, "Process", "", [c, clipId, moreProcess](rack::ui::Menu* sub) {
         TesseraModule* mod = c->module();
         const Clip* cl = mod ? mod->song().findClip(clipId) : nullptr;
         if (!cl || !cl->audio)
@@ -309,8 +316,8 @@ void appendAudioClipMenu(rack::ui::Menu* menu, EditorContext& ctx, ClipId clipId
                 return held.back().get();
             });
         }
-        sub->addChild(rack::createMenuItem(
-            "Normalise", peak > 0 ? "loudest sample to full scale" : "",
+        sub->addChild(menus::item(
+            icons::kVolume, "Normalise", peak > 0 ? "loudest sample to full scale" : "",
             [c, clipId, peak] {
                 TesseraModule* x = c->module();
                 if (CommandPtr cmd = normaliseClip(x->song(), clipId, peak))
@@ -319,7 +326,7 @@ void appendAudioClipMenu(rack::ui::Menu* menu, EditorContext& ctx, ClipId clipId
                     c->toast("Already normalised");
             },
             !(peak > 0)));
-        sub->addChild(rack::createMenuItem("Render to new file", "bakes in its cuts and fades", [c, clipId] {
+        sub->addChild(menus::item(icons::kBounce, "Render to new file", "bakes in its cuts and fades", [c, clipId] {
             if (TesseraModule* x = c->module(); x && !x->renderClip(clipId))
                 c->toast("Wait for the last render to finish");
         }));
@@ -327,19 +334,19 @@ void appendAudioClipMenu(rack::ui::Menu* menu, EditorContext& ctx, ClipId clipId
             moreProcess(sub);
     }));
 
-    menu->addChild(rack::createMenuItem("Replace file…", "or Ctrl+drop a file on the clip",
-                                        [c, clipId] { replaceFileDialog(*c, clipId); }));
+    menu->addChild(menus::item(icons::kFile, "Replace file…", "or Ctrl+drop a file on the clip",
+                               [c, clipId] { replaceFileDialog(*c, clipId); }));
     // A missing file: point at it, and it is copied into the patch.
     if (const AudioSource* src = m->song().sourceOf(*clip))
         if (m->audioStore() && m->audioStore()->status(src->id).state == SourceState::Missing) {
-            menu->addChild(rack::createMenuItem("Find in a folder…", src->name, [c] { findMissing(*c); }));
+            menu->addChild(menus::item(icons::kFind, "Find in a folder…", src->name, [c] { findMissing(*c); }));
         }
     RenderKey key;
     double songTempo = m->tempo() > 0 ? m->tempo() : 120;
     if (m->audioStore() && wantsRender(*clip->audio, songTempo, key) &&
         m->audioStore()->renderStatus(key).state == RenderState::Failed)
-        menu->addChild(rack::createMenuItem("Try again", "make the stretched version",
-                                            [m, key] { m->audioStore()->retry(key); }));
+        menu->addChild(menus::item(icons::kReset, "Try again", "make the stretched version",
+                                   [m, key] { m->audioStore()->retry(key); }));
 }
 
 /// Asks for one audio file; empty when the user cancels. The dialog blocks, so callers look up the module afterwards.
@@ -597,10 +604,10 @@ void openAudioFiles(EditorContext& ctx) {
     if (!m)
         return;
     const Song& song = m->song();
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel("Audio files"));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label("Audio files"));
     if (song.audioSources.empty()) {
-        menu->addChild(rack::createMenuLabel("None yet: drop audio files on the song, or record"));
+        menu->addChild(menus::hint("None yet: drop audio files on the song, or record"));
         return;
     }
     std::string folder = m->audioStorage();
@@ -633,11 +640,12 @@ void openAudioFiles(EditorContext& ctx) {
                  s->seconds(), s->channels == 1 ? "mono" : "stereo", s->sampleRate / 1000, double(size) / (1 << 20),
                  uses, uses == 1 ? "clip" : "clips");
         AudioSourceId id = s->id;
-        menu->addChild(rack::createSubmenuItem(s->name, facts, [c, id, lost, uses](rack::ui::Menu* sub) {
+        menu->addChild(menus::submenu(s->name, facts, [c, id, lost, uses](rack::ui::Menu* sub) {
             if (lost)
-                sub->addChild(rack::createMenuItem("Find in a folder…", "", [c] { findMissing(*c); }));
-            sub->addChild(rack::createMenuItem(
-                "Select its clips", "", [c, id] {
+                sub->addChild(menus::item(icons::kFind, "Find in a folder…", "", [c] { findMissing(*c); }));
+            sub->addChild(menus::item(
+                icons::kSelectAll, "Select its clips", "",
+                [c, id] {
                     TesseraModule* mm = c->module();
                     if (!mm)
                         return;
@@ -651,18 +659,18 @@ void openAudioFiles(EditorContext& ctx) {
                 uses == 0));
         }));
     }
-    menu->addChild(new rack::ui::MenuSeparator);
+    menu->addChild(menus::separator());
     char sum[64];
     snprintf(sum, sizeof sum, "%zu files · %.1f MB in the patch", song.audioSources.size(), double(total) / (1 << 20));
-    menu->addChild(rack::createMenuLabel(sum));
+    menu->addChild(menus::label(sum));
     if (AudioStore* store = m->audioStore()) {
         char mem[64];
         snprintf(mem, sizeof mem, "%.0f MB of memory while the patch is open",
                  double(store->memoryBytes()) / (1 << 20));
-        menu->addChild(rack::createMenuLabel(mem));
+        menu->addChild(menus::label(mem));
     }
-    menu->addChild(rack::createMenuItem("Remove unused audio", "", [c] { removeUnused(*c); },
-                                        unusedSources(song).empty()));
+    menu->addChild(
+        menus::item(icons::kClear, "Remove unused audio", "", [c] { removeUnused(*c); }, unusedSources(song).empty()));
 }
 
 bool audioModuleInPatch() { return findAudioModule() != nullptr; }
@@ -712,11 +720,11 @@ void appendConnectMainItem(rack::ui::Menu* menu, EditorContext& ctx) {
     if (!m || m->mainPatched())
         return;
     if (audioModuleInPatch())
-        menu->addChild(
-            rack::createMenuItem("Connect MAIN to the Audio module", "", [c, m] { c->toast(connectMainToAudio(m)); }));
+        menu->addChild(menus::item(icons::kOutput, "Connect MAIN to the Audio module", "",
+                                   [c, m] { c->toast(connectMainToAudio(m)); }));
     else
-        menu->addChild(rack::createMenuItem("Add an Audio module and connect MAIN", "",
-                                            [c, m] { c->toast(addAudioModuleForMain(m)); }));
+        menu->addChild(menus::item(icons::kOutput, "Add an Audio module and connect MAIN", "",
+                                   [c, m] { c->toast(addAudioModuleForMain(m)); }));
 }
 
 std::string addOutputFor(TesseraModule* module, TrackId track) {
@@ -792,10 +800,10 @@ void appendOutputItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId track) 
         if (outputs.size() > 1)
             name += " " + std::to_string(i + 1);
         if (outputs[i]->isBypassed())
-            menu->addChild(rack::createMenuLabel(name + " is bypassed: nothing comes back on its IN"));
+            menu->addChild(menus::hint(name + " is bypassed: nothing comes back on its IN"));
         int64_t id = outputs[i]->id;
         // Look the module up again on click: the menu can outlive it.
-        menu->addChild(rack::createMenuItem("Show " + name + " in the rack", "", [m, track, id] {
+        menu->addChild(menus::item(icons::kView, "Show " + name + " in the rack", "", [m, track, id] {
             for (OutputModuleBase* o : outputsFor(m, track))
                 if (o->id == id)
                     showInRack(o);
@@ -805,7 +813,7 @@ void appendOutputItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId track) 
     std::string add =
         outputs.empty() ? "Add a " + kind + (t ? " for this track" : " for the master") : "Add another " + kind;
     EditorContext* c = &ctx;
-    menu->addChild(rack::createMenuItem(add, "", [c, m, track] { c->toast(addOutputFor(m, track)); }));
+    menu->addChild(menus::item(icons::kAdd, add, "", [c, m, track] { c->toast(addOutputFor(m, track)); }));
 }
 
 } // namespace tessera::audioActions

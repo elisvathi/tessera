@@ -3,6 +3,7 @@
 #include "../../model/Automation.hpp"
 #include "../../model/AutomationEdits.hpp"
 #include "MenuTextField.hpp"
+#include "Menus.hpp"
 
 #include <cmath>
 #include <cstdlib>
@@ -40,24 +41,24 @@ std::string voltageRangeText(float bottom, float top) { return voltsText(bottom)
 
 void appendVoltageRangeItems(rack::ui::Menu* menu, float bottom, float top, SetVoltageRange set) {
     for (const VoltageRange& r : voltageRanges())
-        menu->addChild(rack::createCheckMenuItem(
+        menu->addChild(menus::check(
             r.name, "", [r, bottom, top] { return bottom == r.min && top == r.max; },
             [r, set] { set(r.min, r.max, std::string("Range ") + r.name); }));
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuLabel("Top (V)"));
+    menu->addChild(menus::separator());
+    menu->addChild(menus::label("Top (V)"));
     menu->addChild(new MenuTextField(voltsText(top), [set](const std::string& text) {
         if (std::optional<float> v = parseVolts(text))
             set(std::nullopt, *v, "Range top");
     }));
-    menu->addChild(rack::createMenuLabel("Bottom (V)"));
+    menu->addChild(menus::label("Bottom (V)"));
     menu->addChild(new MenuTextField(voltsText(bottom), [set](const std::string& text) {
         if (std::optional<float> v = parseVolts(text))
             set(*v, std::nullopt, "Range bottom");
     }));
     float rest = bottom + restInRange(bottom, top) * (top - bottom);
-    menu->addChild(rack::createMenuLabel(rest == 0 ? "Where nothing is drawn it sends 0 V"
-                                                   : "Where nothing is drawn it sends " + voltsText(rest) +
-                                                         " V, the end nearest 0 V"));
+    menu->addChild(
+        menus::label(rest == 0 ? "Where nothing is drawn it sends 0 V"
+                               : "Where nothing is drawn it sends " + voltsText(rest) + " V, the end nearest 0 V"));
 }
 
 } // namespace tessera

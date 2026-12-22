@@ -24,6 +24,7 @@
 #include "../widgets/EditTools.hpp"
 #include "../widgets/IconButton.hpp"
 #include "../widgets/Icons.hpp"
+#include "../widgets/Menus.hpp"
 #include "../widgets/ToolButton.hpp"
 #include "AutomationEditor.hpp"
 #include "ClipLaneView.hpp"
@@ -187,11 +188,11 @@ void PianoRollView::editNoteCurve(expr::Curve curve) {
 void PianoRollView::openNoteCurveMenu() {
     EditorContext* c = &ctx;
     PianoRollView* view = this;
-    rack::ui::Menu* menu = rack::createMenu();
+    rack::ui::Menu* menu = menus::open();
     const Track* t = track();
-    menu->addChild(rack::createMenuLabel("Edit on every note"));
+    menu->addChild(menus::label("Edit on every note"));
     auto item = [&](expr::Curve curve) {
-        menu->addChild(rack::createCheckMenuItem(
+        menu->addChild(menus::check(
             curveName(t, curve), "", [view, curve] { return view->editingNoteCurve() && view->notesCurve() == curve; },
             [view, curve] { view->editNoteCurve(curve); }));
     };
@@ -202,7 +203,7 @@ void PianoRollView::openNoteCurveMenu() {
     for (const NoteCurveDef& d : t->noteCurves)
         item(expr::noteCurve(d.slot));
     TrackId trackId = t->id;
-    auto* add = rack::createMenuItem("Add note curve", "", [c, view, trackId] {
+    auto* add = menus::item(icons::kAdd, "Add note curve", "", [c, view, trackId] {
         NoteLane was = c->state().noteLane;
         trackActions::addNoteCurve(*c, trackId);
         if (c->state().noteLane != was)
@@ -214,8 +215,8 @@ void PianoRollView::openNoteCurveMenu() {
     std::optional<expr::Curve> shown = notesCurve();
     int slot = shown ? expr::slotOf(*shown) : -1;
     if (const NoteCurveDef* d = slot >= 0 ? findNoteCurve(*t, slot) : nullptr) {
-        menu->addChild(new rack::ui::MenuSeparator);
-        menu->addChild(rack::createMenuLabel(d->name));
+        menu->addChild(menus::separator());
+        menu->addChild(menus::label(d->name));
         trackActions::appendNoteCurveItems(menu, ctx, trackId, slot);
     }
 }
@@ -254,13 +255,12 @@ NoteId PianoRollView::curveFocus() {
 }
 
 void PianoRollView::openPitchWindowMenu() {
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel("Pitch shown"));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label("Pitch shown"));
     for (float w : {2.f, 7.f, 12.f, 24.f, 48.f}) {
         char text[24];
         snprintf(text, sizeof(text), "±%.0f semitones", double(w));
-        menu->addChild(rack::createCheckMenuItem(
-            text, "", [this, w] { return pitchWindow == w; }, [this, w] { pitchWindow = w; }));
+        menu->addChild(menus::check(text, "", [this, w] { return pitchWindow == w; }, [this, w] { pitchWindow = w; }));
     }
 }
 
@@ -322,10 +322,9 @@ PianoRollView::PianoRollView(EditorContext& ctx) : EditorPane(ctx, Pane::Detail)
         [this, c](rack::ui::Menu* menu) {
             if (drumMode())
                 return; // hits are lanes: there are no chords to draw
-            menu->addChild(new rack::ui::MenuSeparator);
-            menu->addChild(rack::createSubmenuItem("Draw chords", keyActions::chordLabel(*c), [c](rack::ui::Menu* sub) {
-                keyActions::appendChordItems(sub, *c);
-            }));
+            menu->addChild(menus::separator());
+            menu->addChild(menus::submenu(icons::kNotes, "Draw chords", keyActions::chordLabel(*c),
+                                          [c](rack::ui::Menu* sub) { keyActions::appendChordItems(sub, *c); }));
         },
         [c] {
             if (!c->module())
@@ -385,7 +384,7 @@ PianoRollView::PianoRollView(EditorContext& ctx) : EditorPane(ctx, Pane::Detail)
     view.text = "View";
     view.caret = true;
     view.tooltip = "Ghost notes, chance and repeats on notes, hearing notes while editing, following the playhead";
-    view.action = [this] { appendViewItems(rack::createMenu()); };
+    view.action = [this] { appendViewItems(menus::open()); };
     viewButton = new ToolButton(view);
     addChild(viewButton);
 
@@ -393,24 +392,24 @@ PianoRollView::PianoRollView(EditorContext& ctx) : EditorPane(ctx, Pane::Detail)
     overflow.icon = Icon::More;
     overflow.tooltip = "Notes (transforms) and View";
     overflow.action = [this] {
-        rack::ui::Menu* menu = rack::createMenu();
-        menu->addChild(
-            rack::createMenuItem("Notes: quantize, humanize, strum…", "", [this] { transformMenu::open(*this); }));
+        rack::ui::Menu* menu = menus::open();
+        menu->addChild(menus::item(icons::kChange, "Notes: quantize, humanize, strum…", "",
+                                   [this] { transformMenu::open(*this); }));
         if (!snapButton->visible)
-            menu->addChild(rack::createSubmenuItem("Snap", snapLabel(this->ctx.state().snap),
-                                                   [this](rack::ui::Menu* sub) { appendSnapItems(sub, &this->ctx); }));
+            menu->addChild(menus::submenu(icons::kSnap, "Snap", snapLabel(this->ctx.state().snap),
+                                          [this](rack::ui::Menu* sub) { appendSnapItems(sub, &this->ctx); }));
         if (!keyButton->visible) {
             const Track* t = track();
             if (t && t->type != TrackType::Drum)
-                menu->addChild(rack::createMenuItem("Key: " + keyButton->getText() + "…", "", [this] {
+                menu->addChild(menus::item(icons::kKey, "Key: " + keyButton->getText() + "…", "", [this] {
                     if (clip())
                         keyActions::openKeyPicker(this->ctx, source.clip, true);
                     else
                         keyActions::openKeyPicker(this->ctx, std::nullopt, true);
                 }));
         }
-        menu->addChild(new rack::ui::MenuSeparator);
-        menu->addChild(rack::createMenuLabel("View"));
+        menu->addChild(menus::separator());
+        menu->addChild(menus::label("View"));
         appendViewItems(menu);
     };
     overflowButton = new ToolButton(overflow);
@@ -421,7 +420,7 @@ PianoRollView::PianoRollView(EditorContext& ctx) : EditorPane(ctx, Pane::Detail)
     kit.tooltip = "Drum kit presets and lanes";
     kit.action = [this] {
         if (const Track* t = track())
-            drumActions::appendKitMenu(rack::createMenu(), this->ctx, t->id);
+            drumActions::appendKitMenu(menus::open(), this->ctx, t->id);
     };
     kitButton = new ToolButton(kit);
     addChild(kitButton);
@@ -945,12 +944,12 @@ void PianoRollView::appendViewItems(rack::ui::Menu* menu) {
     else if (state.ghosts == GhostSource::Track)
         if (const Track* g = m->song().findTrack(state.ghostTrack))
             ghosts = g->name;
-    menu->addChild(rack::createSubmenuItem("Ghost notes", ghosts, [c](rack::ui::Menu* sub) {
+    menu->addChild(menus::submenu(icons::kNotes, "Ghost notes", ghosts, [c](rack::ui::Menu* sub) {
         TesseraModule* mod = c->module();
         if (!mod)
             return;
         auto item = [&](std::string name, GhostSource source, TrackId track = TrackId()) {
-            sub->addChild(rack::createCheckMenuItem(
+            sub->addChild(menus::check(
                 name, "",
                 [c, source, track] {
                     return c->state().ghosts == source &&
@@ -964,25 +963,25 @@ void PianoRollView::appendViewItems(rack::ui::Menu* menu) {
         item("Off", GhostSource::None);
         item("Other clips on this track", GhostSource::OtherClips);
         item("All instrument tracks", GhostSource::AllTracks);
-        sub->addChild(new rack::ui::MenuSeparator);
+        sub->addChild(menus::separator());
         for (const Track& t : mod->song().tracks)
             if (t.id != c->state().selectedTrack)
                 item(t.name, GhostSource::Track, t.id);
     }));
     auto flag = [c, menu](std::string text, std::string right, bool EditorState::* field) {
-        menu->addChild(rack::createCheckMenuItem(
+        menu->addChild(menus::check(
             text, right, [c, field] { return c->module() && c->state().*field; },
             [c, field] { c->state().*field = !(c->state().*field); }));
     };
     flag("Show chance and repeats on notes", "", &EditorState::noteBadges);
     // Global: every note and key name in Tessera, saved with the plugin's settings like the colour scheme.
-    menu->addChild(rack::createBoolMenuItem(
-        "Name notes with flats (Db, not C#)", "", [] { return accidentals() == Accidentals::Flats; },
+    menu->addChild(menus::toggle(
+        nullptr, "Name notes with flats (Db, not C#)", "", [] { return accidentals() == Accidentals::Flats; },
         [](bool on) { setAccidentals(on ? Accidentals::Flats : Accidentals::Sharps); }));
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuLabel("Follow the playhead (never while playheads play)"));
+    menu->addChild(menus::separator());
+    menu->addChild(menus::hint("Follow the playhead (never while playheads play)"));
     auto follow = [c, menu](std::string text, FollowMode mode) {
-        menu->addChild(rack::createCheckMenuItem(
+        menu->addChild(menus::check(
             text, "", [c, mode] { return c->module() && c->state().follow == mode; },
             [c, mode] { c->state().follow = mode; }));
     };
@@ -1136,10 +1135,10 @@ void PianoRollView::openLowerMenu(bool withNoteLanes) {
     if (!m)
         return;
     EditorContext* c = &ctx;
-    rack::ui::Menu* menu = rack::createMenu();
+    rack::ui::Menu* menu = menus::open();
     const Track* t = track();
     auto noteLaneItem = [&](NoteLane lane) {
-        menu->addChild(rack::createCheckMenuItem(
+        menu->addChild(menus::check(
             noteLaneName(t, lane), "", [c, lane] { return c->state().lowerLane == 0 && c->state().noteLane == lane; },
             [c, lane] {
                 c->state().lowerLane = 0;
@@ -1147,13 +1146,13 @@ void PianoRollView::openLowerMenu(bool withNoteLanes) {
             }));
     };
     if (withNoteLanes) {
-        menu->addChild(rack::createMenuLabel("Note values"));
+        menu->addChild(menus::label("Note values"));
         for (NoteLane lane :
              {NoteLane::Velocity, NoteLane::Release, NoteLane::Chance, NoteLane::Repeats, NoteLane::Micro})
             noteLaneItem(lane);
-        menu->addChild(new rack::ui::MenuSeparator);
-        menu->addChild(rack::createMenuLabel(drumMode() ? "Hit values (one per hit, or a curve)"
-                                                        : "Note expression (curves inside each note)"));
+        menu->addChild(menus::separator());
+        menu->addChild(menus::label(drumMode() ? "Hit values (one per hit, or a curve)"
+                                               : "Note expression (curves inside each note)"));
         for (NoteLane lane : {NoteLane::Pitch, NoteLane::Timbre, NoteLane::Pressure})
             noteLaneItem(lane);
         // The track's own note curves, each on an AUTO channel (docs/DECISIONS.md §212).
@@ -1161,14 +1160,14 @@ void PianoRollView::openLowerMenu(bool withNoteLanes) {
             for (const NoteCurveDef& curve : t->noteCurves)
                 noteLaneItem(curveLane(curve.slot));
             TrackId trackId = t->id;
-            auto* add =
-                rack::createMenuItem("Add note curve", "", [c, trackId] { trackActions::addNoteCurve(*c, trackId); });
+            auto* add = menus::item(icons::kAdd, "Add note curve", "",
+                                    [c, trackId] { trackActions::addNoteCurve(*c, trackId); });
             add->disabled = int(t->noteCurves.size()) >= kMaxNoteCurves;
             menu->addChild(add);
             int slot = ctx.state().lowerLane == 0 ? curveSlotOf(ctx.state().noteLane) : -1;
             if (const NoteCurveDef* shownCurve = slot >= 0 ? findNoteCurve(*t, slot) : nullptr) {
-                menu->addChild(new rack::ui::MenuSeparator);
-                menu->addChild(rack::createMenuLabel(shownCurve->name));
+                menu->addChild(menus::separator());
+                menu->addChild(menus::label(shownCurve->name));
                 trackActions::appendNoteCurveItems(menu, ctx, trackId, slot);
             }
         }
@@ -1177,9 +1176,9 @@ void PianoRollView::openLowerMenu(bool withNoteLanes) {
         return;
     if (timeMap->device()) {
         if (withNoteLanes)
-            menu->addChild(new rack::ui::MenuSeparator);
-        menu->addChild(rack::createCheckMenuItem(
-            "Time map (playheads)", "", [c] { return c->state().lowerLane == kTimeMapLane; },
+            menu->addChild(menus::separator());
+        menu->addChild(menus::check(
+            icons::kMotion, "Time map (playheads)", "", [c] { return c->state().lowerLane == kTimeMapLane; },
             [c] { c->state().lowerLane = kTimeMapLane; }));
     }
     // Curve modulators this track hears (its own, its devices', the song's); a new one starts from a knob's label or
@@ -1189,24 +1188,24 @@ void PianoRollView::openLowerMenu(bool withNoteLanes) {
         if (mod.type != ModulatorType::Curve || (place.level != ModLevel::Song && place.track != source.track))
             return;
         if (!curveHeading) {
-            menu->addChild(new rack::ui::MenuSeparator);
-            menu->addChild(rack::createMenuLabel("Curves (modulators you draw)"));
+            menu->addChild(menus::separator());
+            menu->addChild(menus::label("Curves (modulators you draw)"));
             curveHeading = true;
         }
         uint64_t id = mod.id.value;
-        menu->addChild(rack::createCheckMenuItem(
+        menu->addChild(menus::check(
             mod.name, "", [c, id] { return c->state().lowerLane == kCurveLane && c->state().curveModulator == id; },
             [c, id] { deviceActions::showCurve(*c, ModulatorId(id)); }));
     });
     ClipId clipId = shown->id;
     if (withNoteLanes)
-        menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuLabel("Clip automation"));
+        menu->addChild(menus::separator());
+    menu->addChild(menus::label("Clip automation"));
     TrackId trackId = source.track;
     std::vector<ClipControl> controls = clipAutomation::controls(ctx, trackId, clipId);
     for (const ClipControl& control : controls) {
         AutomationEnvelope like = control.like;
-        menu->addChild(rack::createCheckMenuItem(
+        menu->addChild(menus::check(
             like.name, control.curved ? "automated" : "",
             [c, like] {
                 const EditorState& now = c->state();
@@ -1216,12 +1215,12 @@ void PianoRollView::openLowerMenu(bool withNoteLanes) {
             [c, control] { clipAutomation::showControl(*c, control); }));
     }
     if (!controls.empty())
-        menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuItem("Map a knob: touch it in the rack", "", [c, trackId] {
+        menu->addChild(menus::separator());
+    menu->addChild(menus::item(icons::kTurnKnob, "Map a knob: touch it in the rack", "", [c, trackId] {
         if (TesseraModule* m = c->module())
             m->startLearnForClip(trackId);
     }));
-    menu->addChild(rack::createSubmenuItem("Add MIDI control", "", [c, trackId, clipId](rack::ui::Menu* sub) {
+    menu->addChild(menus::submenu(icons::kMidi, "Add MIDI control", "", [c, trackId, clipId](rack::ui::Menu* sub) {
         trackActions::appendMidiLaneItems(sub, *c, trackId, LaneOwner::ofClip(clipId));
     }));
 }
@@ -1239,11 +1238,16 @@ std::string PianoRollView::lowerLaneName(NoteLane lane) { return noteLaneName(tr
 
 void PianoRollView::openCurveTools(NoteId under, Tick at, std::function<void()> deletePoint) {
     EditorContext* c = &ctx;
-    rack::ui::Menu* menu = rack::createMenu();
+    rack::ui::Menu* menu = menus::open();
     Tick bar = ticksPerBar(timeSig());
     // A shape with nothing picked goes on the note under the pointer alone (never the rest of its chord), or on the
     // bar there.
-    ShapeSpot spot;
+    CurveMenu about;
+    const Track* t = track();
+    std::optional<expr::Curve> shown = notesCurve();
+    about.name = shown ? curveName(t, *shown) : "";
+    about.color = t ? t->color : 0;
+    ShapeSpot& spot = about.spot;
     spot.name = !noteCurveActions::reached(ctx).empty() ? "selected notes" : under.valid() ? "this note" : "this bar";
     spot.pick = [this, c, under, at, bar] {
         if (!noteCurveActions::reached(*c).empty())
@@ -1253,11 +1257,10 @@ void PianoRollView::openCurveTools(NoteId under, Tick at, std::function<void()> 
         else
             c->state().noteCurve.part = curveEdits::Part{at / bar * bar, at / bar * bar + bar};
     };
-    appendCurveTools(menu, ctx, noteCurveTools->actions(), spot);
-    if (!deletePoint)
-        return;
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuItem("Delete point", "double-click", deletePoint));
+    appendCurveTitle(menu, noteCurveTools->actions(), about);
+    appendCurveTools(menu, ctx, noteCurveTools->actions(), about);
+    if (deletePoint)
+        menu->addChild(menus::item(icons::kDelete, "Delete point", "double-click", deletePoint));
 }
 
 // ---- Key and scale tools -----------------------------------------------------------------------------------

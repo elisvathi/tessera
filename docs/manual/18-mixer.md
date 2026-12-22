@@ -148,7 +148,7 @@ beside it, as on any track with an effect. Then send other tracks to it.
 
 - **Sends are also in the track menu**: right-click a track header ▸ **Sends**. It lists the track's sends, each with
   its level and its own menu, then **Send to ▸**, and at the top where the track goes after its fader (**To the
-  Master** or **Only its sends**). The inspector lists them under **SENDS** as well.
+  Master** or **Only its sends**). The inspector's **Track** tab has them too.
 - **Add a send**: click **+ Send** on a strip (or **Send to ▸** in the track menu) and pick a track. **Tracks with an effect** come first, each with the
   effect's name on the right (**Reverb · Plateau**), then **Other tracks**. Tracks that would feed back into this one
   are listed but can't be picked ("Would feed back into Bass"). The send starts at -12 dB, so you hear it at once.
@@ -181,9 +181,9 @@ beside it, as on any track with an effect. Then send other tracks to it.
   track; draw it like a Volume lane. While it plays, the row follows it and its bar has an outline in the lane's
   colour. Arm
   the track and record to write a knob move into it.
-- **The inspector** lists the selected track's sends under **SENDS**: each with its level and whether it is before
-  or after the fader (click for the same menu as the row), then **Send to +**, and **Gets sends from** with the
-  tracks that send to it.
+- **The inspector** has the selected track's sends on its **Track** tab, under **Sends**: drag a bar for its level,
+  double-click it for silence, or click it for the same menu as the row. **Add send** adds one, and **Gets sends from**
+  names the tracks that send to it.
 - Deleting a track removes the sends to it, in the same undo step.
 
 ### Sending one drum lane or one input

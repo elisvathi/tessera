@@ -8,7 +8,9 @@
 #include "../interaction/Shortcuts.hpp"
 #include "../interaction/Snap.hpp"
 #include "Draw.hpp"
+#include "Icons.hpp"
 #include "MenuTextField.hpp"
+#include "Menus.hpp"
 
 namespace tessera {
 
@@ -95,10 +97,10 @@ ToolSwitch makeToolSwitchOf(EditorContext& ctx, const std::vector<Tool>& buttons
     o.dynamicIcon = picked;
     o.active = [picked] { return picked() != Icon::None; };
     o.action = [c, menuTools, extras, deleteSelection] {
-        rack::ui::Menu* menu = rack::createMenu();
-        menu->addChild(rack::createMenuLabel("Tools"));
+        rack::ui::Menu* menu = menus::open();
+        menu->addChild(menus::label("Tools"));
         for (Tool t : menuTools)
-            menu->addChild(rack::createCheckMenuItem(
+            menu->addChild(menus::check(
                 toolName(t), shortcutLabel(toolInfo(t).action), [c, t] { return c->module() && c->state().tool == t; },
                 [c, t, deleteSelection] {
                     // As the Erase button did: with a selection, Erase deletes it and the tool stays.
@@ -121,17 +123,17 @@ void appendSnapItems(rack::ui::Menu* menu, EditorContext* c, Pane pane) {
         };
     };
     auto snap = [c, pane]() -> const SnapSetting& { return c->state().snapOf(pane); };
-    menu->addChild(rack::createCheckMenuItem(
+    menu->addChild(menus::check(
         "Off", shortcutLabel(Action::SnapToggle), [snap] { return !snap().enabled; },
         set([](SnapSetting& s) { s.enabled = !s.enabled; })));
-    menu->addChild(rack::createCheckMenuItem(
+    menu->addChild(menus::check(
         "Adaptive", "", [snap] { return snap().enabled && snap().adaptive; }, set([](SnapSetting& s) {
             s.enabled = true;
             s.adaptive = true;
         })));
     for (int d = 0; d <= int(GridDivision::SixtyFourth); d++) {
         GridDivision division = GridDivision(d);
-        menu->addChild(rack::createCheckMenuItem(
+        menu->addChild(menus::check(
             divisionLabel(division, GridFeel::Straight), "",
             [snap, division] { return snap().enabled && !snap().adaptive && snap().division == division; },
             set([division](SnapSetting& s) {
@@ -140,63 +142,65 @@ void appendSnapItems(rack::ui::Menu* menu, EditorContext* c, Pane pane) {
                 s.division = division;
             })));
     }
-    menu->addChild(new rack::ui::MenuSeparator);
+    menu->addChild(menus::separator());
     // A tuplet fits that many steps in the time of the power of two below it: 1/16 with 7 is seven a beat.
     auto tupletOn = [snap] { return snap().feel == GridFeel::Triplet || snap().feel == GridFeel::Tuplet; };
     std::string tupletNow = snap().feel == GridFeel::Triplet  ? "3:2"
                             : snap().feel == GridFeel::Tuplet ? tupletLabel(snap().tuplet)
                                                               : "";
-    menu->addChild(rack::createSubmenuItem("Tuplet", tupletNow, [c, pane, set, snap, tupletOn](rack::ui::Menu* sub) {
-        sub->addChild(rack::createMenuLabel("Steps in the time of fewer straight ones"));
-        sub->addChild(rack::createCheckMenuItem(
-            "Off", "", [tupletOn] { return !tupletOn(); }, set([](SnapSetting& s) {
-                if (s.feel != GridFeel::Dotted)
-                    s.feel = GridFeel::Straight;
-            })));
-        sub->addChild(rack::createCheckMenuItem(
-            "3 (triplet, 3:2)", shortcutLabel(Action::GridTriplet), [snap] { return snap().feel == GridFeel::Triplet; },
-            set([](SnapSetting& s) { s.feel = GridFeel::Triplet; })));
-        static const std::pair<int, const char*> kTuplets[] = {
-            {5, "5 (quintuplet, 5:4)"}, {6, "6 (sextuplet, 6:4)"}, {7, "7 (septuplet, 7:4)"},
-            {9, "9 (9:8)"},             {11, "11 (11:8)"},          {13, "13 (13:8)"}};
-        for (const auto& [n, name] : kTuplets)
-            sub->addChild(rack::createCheckMenuItem(
-                name, "", [snap, n = n] { return snap().feel == GridFeel::Tuplet && snap().tuplet == n; },
-                set([n = n](SnapSetting& s) {
+    menu->addChild(
+        menus::submenu(icons::kQuantize, "Tuplet", tupletNow, [c, pane, set, snap, tupletOn](rack::ui::Menu* sub) {
+            sub->addChild(menus::hint("Steps in the time of fewer straight ones"));
+            sub->addChild(menus::check(
+                "Off", "", [tupletOn] { return !tupletOn(); }, set([](SnapSetting& s) {
+                    if (s.feel != GridFeel::Dotted)
+                        s.feel = GridFeel::Straight;
+                })));
+            sub->addChild(menus::check(
+                "3 (triplet, 3:2)", shortcutLabel(Action::GridTriplet),
+                [snap] { return snap().feel == GridFeel::Triplet; },
+                set([](SnapSetting& s) { s.feel = GridFeel::Triplet; })));
+            static const std::pair<int, const char*> kTuplets[] = {
+                {5, "5 (quintuplet, 5:4)"}, {6, "6 (sextuplet, 6:4)"}, {7, "7 (septuplet, 7:4)"}, {9, "9 (9:8)"},
+                {11, "11 (11:8)"},          {13, "13 (13:8)"}};
+            for (const auto& [n, name] : kTuplets)
+                sub->addChild(menus::check(
+                    name, "", [snap, n = n] { return snap().feel == GridFeel::Tuplet && snap().tuplet == n; },
+                    set([n = n](SnapSetting& s) {
+                        s.feel = GridFeel::Tuplet;
+                        s.tuplet = n;
+                    })));
+            sub->addChild(menus::separator());
+            sub->addChild(menus::label("Any number, 3 to 32"));
+            std::string typed = snap().feel == GridFeel::Tuplet ? std::to_string(snap().tuplet) : "";
+            sub->addChild(new MenuTextField(typed, [c, pane](const std::string& text) {
+                int n = std::atoi(text.c_str());
+                if (!c->module() || n < kMinTuplet || n > kMaxTuplet)
+                    return;
+                SnapSetting& s = c->state().snapOf(pane);
+                if (n == 3) {
+                    s.feel = GridFeel::Triplet;
+                } else if (validTuplet(n)) {
                     s.feel = GridFeel::Tuplet;
                     s.tuplet = n;
-                })));
-        sub->addChild(new rack::ui::MenuSeparator);
-        sub->addChild(rack::createMenuLabel("Any number, 3 to 32"));
-        std::string typed = snap().feel == GridFeel::Tuplet ? std::to_string(snap().tuplet) : "";
-        sub->addChild(new MenuTextField(typed, [c, pane](const std::string& text) {
-            int n = std::atoi(text.c_str());
-            if (!c->module() || n < kMinTuplet || n > kMaxTuplet)
-                return;
-            SnapSetting& s = c->state().snapOf(pane);
-            if (n == 3) {
-                s.feel = GridFeel::Triplet;
-            } else if (validTuplet(n)) {
-                s.feel = GridFeel::Tuplet;
-                s.tuplet = n;
-            } else {
-                s.feel = GridFeel::Straight; // 4, 8, 16 or 32 in the time of half as many is a straight grid
-            }
+                } else {
+                    s.feel = GridFeel::Straight; // 4, 8, 16 or 32 in the time of half as many is a straight grid
+                }
+            }));
         }));
-    }));
-    menu->addChild(rack::createCheckMenuItem(
+    menu->addChild(menus::check(
         "Dotted", "", [snap] { return snap().feel == GridFeel::Dotted; },
         set([](SnapSetting& s) { s.feel = s.feel == GridFeel::Dotted ? GridFeel::Straight : GridFeel::Dotted; })));
     // Clips always stick to other clips' edges, markers and the loop, so only the notes have this switch.
     if (pane != Pane::Top)
-        menu->addChild(rack::createCheckMenuItem(
+        menu->addChild(menus::check(
             "Snap to other notes", "", [snap] { return snap().events; },
             set([](SnapSetting& s) { s.events = !s.events; })));
 }
 
 void openSnapMenu(EditorContext* c, Pane pane) {
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel(pane == Pane::Top ? "Snap (the song pane)" : "Snap"));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label(pane == Pane::Top ? "Snap (the song pane)" : "Snap"));
     appendSnapItems(menu, c, pane);
 }
 

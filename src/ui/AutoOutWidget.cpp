@@ -10,6 +10,8 @@
 #include "TrackOutDisplay.hpp"
 #include "widgets/Draw.hpp"
 #include "widgets/IconButton.hpp"
+#include "widgets/Icons.hpp"
+#include "widgets/Menus.hpp"
 #include "widgets/Panel.hpp"
 
 namespace tessera {
@@ -200,12 +202,12 @@ struct AutoOutWidget : rack::app::ModuleWidget {
         AutoOutModule* m = outputModule();
         if (!m)
             return;
-        menu->addChild(new rack::ui::MenuSeparator);
-        menu->addChild(rack::createSubmenuItem("Source", m->binding().sourceName,
-                                               [m](rack::ui::Menu* sub) { appendSourceMenu(sub, m, "Auto Out"); }));
-        menu->addChild(rack::createSubmenuItem(
-            "Track", boundTrackLabel(m), [m](rack::ui::Menu* sub) { appendTrackMenu(sub, m, "Auto Out"); },
-            m->source() == nullptr));
+        menu->addChild(menus::separator());
+        menu->addChild(menus::submenu("Source", m->binding().sourceName,
+                                      [m](rack::ui::Menu* sub) { appendSourceMenu(sub, m, "Auto Out"); }));
+        menu->addChild(menus::submenu(
+            icons::kLanes, "Track", boundTrackLabel(m),
+            [m](rack::ui::Menu* sub) { appendTrackMenu(sub, m, "Auto Out"); }, m->source() == nullptr));
     }
 
   private:

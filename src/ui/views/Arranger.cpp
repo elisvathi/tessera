@@ -10,7 +10,9 @@
 #include "../widgets/CachedLayer.hpp"
 #include "../widgets/Draw.hpp"
 #include "../widgets/EditTools.hpp"
+#include "../widgets/Icons.hpp"
 #include "../widgets/LaneStrip.hpp"
+#include "../widgets/Menus.hpp"
 #include "../widgets/ToolButton.hpp"
 #include "ArrangerLanes.hpp"
 #include "AutomationEditor.hpp"
@@ -107,10 +109,10 @@ ArrangerView::ArrangerView(EditorContext& ctx) : EditorPane(ctx, Pane::Top), sou
     quantize.tooltip = "Launch quantize: launched clips start on the next line of this grid. Red while the clips are "
                        "recorded into the timeline";
     quantize.action = [c] {
-        rack::ui::Menu* menu = rack::createMenu();
+        rack::ui::Menu* menu = menus::open();
         clipActions::appendQuantizeMenu(menu, *c);
-        menu->addChild(new rack::ui::MenuSeparator);
-        menu->addChild(rack::createCheckMenuItem(
+        menu->addChild(menus::separator());
+        menu->addChild(menus::check(
             "Record into timeline", "", [c] { return c->module() && c->module()->recordingArrangement(); },
             [c] {
                 if (TesseraModule* m = c->module())
@@ -325,21 +327,21 @@ void ArrangerView::appendSongMenu(rack::ui::Menu* menu) {
     // In the in-panel editor, on a corner too narrow for the grid and key icons, they live here instead.
     if (ctx.surface == Surface::Panel && (!snapButton->visible || !keyButton->visible)) {
         if (!snapButton->visible)
-            menu->addChild(rack::createSubmenuItem("Snap", snapLabel(c->state().songSnap),
-                                                   [c](rack::ui::Menu* sub) { appendSnapItems(sub, c, Pane::Top); }));
+            menu->addChild(menus::submenu(icons::kSnap, "Snap", snapLabel(c->state().songSnap),
+                                          [c](rack::ui::Menu* sub) { appendSnapItems(sub, c, Pane::Top); }));
         if (!keyButton->visible && c->module())
-            menu->addChild(rack::createMenuItem("Song key",
-                                                keyActions::keyLabel(c->module()->song(), c->module()->song().scale),
-                                                [c] { keyActions::openKeyPicker(*c, std::nullopt, false); }));
-        menu->addChild(new rack::ui::MenuSeparator);
+            menu->addChild(menus::item(icons::kKey, "Song key",
+                                       keyActions::keyLabel(c->module()->song(), c->module()->song().scale),
+                                       [c] { keyActions::openKeyPicker(*c, std::nullopt, false); }));
+        menu->addChild(menus::separator());
     }
-    menu->addChild(rack::createCheckMenuItem(
+    menu->addChild(menus::check(
         "Range: select time across tracks", shortcutLabel(Action::ToolRange),
         [c] { return c->module() && c->state().rangeTool; }, [c] { c->state().rangeTool = !c->state().rangeTool; }));
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuLabel("Timeline"));
+    menu->addChild(menus::separator());
+    menu->addChild(menus::label("Timeline"));
     auto flag = [c, menu](std::string text, bool EditorState::* field, std::string right = "") {
-        menu->addChild(rack::createCheckMenuItem(
+        menu->addChild(menus::check(
             text, right, [c, field] { return c->module() && c->state().*field; },
             [c, field] { c->state().*field = !(c->state().*field); }));
     };
@@ -350,16 +352,16 @@ void ArrangerView::appendSongMenu(rack::ui::Menu* menu) {
     if (quantizeButton->visible)
         return;
     // The corner has no room for the clips' own controls (the in-panel editor): they live here.
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuLabel("Clips"));
+    menu->addChild(menus::separator());
+    menu->addChild(menus::label("Clips"));
     std::string quantize = c->module() ? clipActions::quantizeLabel(c->module()->song().launchQuantize) : "";
-    menu->addChild(rack::createSubmenuItem("Launch quantize", quantize,
-                                           [c](rack::ui::Menu* sub) { clipActions::appendQuantizeMenu(sub, *c); }));
-    menu->addChild(rack::createMenuItem("Stop all clips", "", [c] {
+    menu->addChild(menus::submenu(icons::kLaunchQuantize, "Launch quantize", quantize,
+                                  [c](rack::ui::Menu* sub) { clipActions::appendQuantizeMenu(sub, *c); }));
+    menu->addChild(menus::item(icons::kStop, "Stop all clips", "", [c] {
         if (TesseraModule* m = c->module())
             m->stopAllClips();
     }));
-    menu->addChild(rack::createCheckMenuItem(
+    menu->addChild(menus::check(
         "Record into timeline", "", [c] { return c->module() && c->module()->recordingArrangement(); },
         [c] {
             if (TesseraModule* m = c->module())

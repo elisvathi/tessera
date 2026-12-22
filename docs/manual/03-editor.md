@@ -52,10 +52,20 @@ There is also a smaller editor inside the panel itself. See [The editor inside t
 9. **Piano roll.** The notes of the selected clip. On a drum track it is the drum editor, with lanes instead of
    keys. See [The piano roll](07-piano-roll.md) and [Drums](09-drums.md).
 10. **Lower lane.** Velocity by default. The bar on top of it picks another value or curve, or the clip's automation (**A**).
-11. **Inspector.** Settings of the selected notes, track and clip. Press **I** to show or hide it.
+11. **Inspector.** Settings of what you select, in three tabs: **Note**, **Clip** and **Track**. Press **I** to show or
+    hide it. See [The inspector](08-shaping-notes.md#the-inspector).
 
 The top half is the **song pane**. The bottom half is the **notes pane**. Drag the line between them to give one
 more room.
+
+## Menus
+
+Right-click almost anything for its menu. Every menu has an icon beside each name and its key on the right, and a line
+between groups. The menus of clips and tracks have the same order: play it, then the thing itself (rename, colour,
+duplicate, delete), how it plays, what is in it, and where it goes. Rows with **▸** open a second menu.
+
+With a menu open, **Up** and **Down** move through it, **Right** opens a row's second menu and **Left** goes back,
+**Enter** picks and **Esc** closes.
 
 ## Panes, focus and keys
 

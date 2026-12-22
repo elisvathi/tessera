@@ -7,6 +7,7 @@
 #include "../editing/TrackActions.hpp"
 #include "../widgets/Draw.hpp"
 #include "../widgets/Icons.hpp"
+#include "../widgets/Menus.hpp"
 #include "../widgets/ToolButton.hpp"
 #include "AutomationEditor.hpp"
 #include "PianoRoll.hpp"
@@ -262,7 +263,7 @@ void LaneBar::openChipMenu(const Chip& chip) {
     clipAutomation::showControl(ctx, chip.control);
     AutomationId lane = clipAutomation::prepareLane(ctx, owner.source.track, owner.source.clip);
     if (lane.valid())
-        AutomationEditor::appendLaneMenu(rack::createMenu(), ctx, LaneOwner::ofClip(owner.source.clip), lane,
+        AutomationEditor::appendLaneMenu(menus::open(), ctx, LaneOwner::ofClip(owner.source.clip), lane,
                                          owner.snapStep());
 }
 
@@ -270,7 +271,7 @@ void LaneBar::openMidiMenu() {
     EditorContext* c = &ctx;
     TrackId track = owner.source.track;
     ClipId clip = owner.source.clip;
-    trackActions::appendMidiLaneItems(rack::createMenu(), *c, track, LaneOwner::ofClip(clip));
+    trackActions::appendMidiLaneItems(menus::open(), *c, track, LaneOwner::ofClip(clip));
 }
 
 void LaneBar::addJackLane() {

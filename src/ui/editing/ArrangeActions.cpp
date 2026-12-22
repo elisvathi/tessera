@@ -17,6 +17,8 @@
 #include "../interaction/Shortcuts.hpp"
 #include "../views/Arranger.hpp"
 #include "../views/ArrangerLanes.hpp"
+#include "../widgets/Icons.hpp"
+#include "../widgets/Menus.hpp"
 #include "ClipActions.hpp"
 
 #include <cmath>
@@ -499,23 +501,28 @@ void appendClipMenu(rack::ui::Menu* menu, ArrangerLanes& lanes, ArrangementId cl
     std::string title = n > 1 ? arrange::countClips(n) : (clip->name.empty() ? "Clip" : clip->name);
     if (n == 1 && uses > 1)
         title += "  (" + std::to_string(uses) + " linked copies)";
-    menu->addChild(rack::createMenuLabel(title));
+    const Track* holder = song.findTrack(placed->track);
+    menu->addChild(menus::title(title, clip->ownColor ? clip->ownColor : holder ? holder->color : clip->color));
 
+    // The order every clip and track menu has (DECISIONS §222).
     bool audio = clip->isAudio();
-    menu->addChild(rack::createMenuItem(audio ? "Open in the audio editor" : "Open in piano roll", "double-click",
-                                        [l, clicked] { openInEditor(*l, clicked); }));
+    menu->addChild(menus::item(audio ? icons::kAudio : icons::kNotes,
+                               audio ? "Open in the audio editor" : "Open in piano roll", "double-click",
+                               [l, clicked] { openInEditor(*l, clicked); }));
     if (n > 1 && !audio) {
         std::vector<ClipId> together;
         for (const arrange::Placed& p : lanes.committed())
             if (lanes.selection().count(p.clip.id))
                 together.push_back(p.clip.clip);
         TrackId track = placed->track;
-        menu->addChild(rack::createMenuItem("Edit together in the piano roll", "", [l, together, track, clipId] {
-            clipActions::editTogether(l->context(), together, track, clipId);
-        }));
+        menu->addChild(
+            menus::item(icons::kTogether, "Edit together in the piano roll", "", [l, together, track, clipId] {
+                clipActions::editTogether(l->context(), together, track, clipId);
+            }));
     }
     EditorContext* c = &lanes.context();
-    menu->addChild(rack::createMenuItem("Rename", "", [c, clipId] { clipActions::startRename(*c, clipId); }));
+    menu->addChild(menus::separator());
+    menu->addChild(menus::item(icons::kRename, "Rename", "", [c, clipId] { clipActions::startRename(*c, clipId); }));
     {
         // Every selected clip takes the colour, the one clicked too.
         std::vector<ClipId> coloured{clipId};
@@ -525,57 +532,17 @@ void appendClipMenu(rack::ui::Menu* menu, ArrangerLanes& lanes, ArrangementId cl
                 coloured.push_back(p.clip.clip);
         clipActions::appendColorMenu(menu, *c, coloured);
     }
-    menu->addChild(rack::createMenuItem("Duplicate", shortcutLabel(Action::Duplicate), [l] { duplicateSelected(*l); }));
-    {
-        std::vector<std::pair<TrackId, ClipId>> clips;
-        for (const arrange::Placed& p : lanes.committed())
-            if (lanes.selection().count(p.clip.id) || p.clip.id == clicked) {
-                std::pair<TrackId, ClipId> one{p.track, p.clip.clip};
-                if (std::find(clips.begin(), clips.end(), one) == clips.end())
-                    clips.push_back(one);
-            }
-        if (!audio)
-            menu->addChild(rack::createMenuItem(clips.size() > 1 ? "Export clips as MIDI…" : "Export as MIDI…", "",
-                                                [l, clips] { exportMidi::openClips(l->context(), clips); }));
-    }
-    menu->addChild(rack::createMenuItem("Delete", shortcutLabel(Action::Delete), [l] { deleteSelected(*l); }));
-    menu->addChild(rack::createMenuItem("Split here", shortcutLabel(Action::Split), [l, at] { split(*l, at); }));
-    menu->addChild(rack::createMenuItem("Glue", shortcutLabel(Action::Glue), [l] { glueSelected(*l); }));
-    // Takes: the whole clip plays one, in every linked copy. The audio editor mixes them.
-    if (const Clip* ac = m->song().findClip(placed->clip.clip); audio && ac && ac->audio && !ac->audio->takes.empty()) {
-        int count = int(ac->audio->takes.size()) + 1;
-        ClipId clipId = ac->id;
-        menu->addChild(rack::createSubmenuItem(
-            "Take", regions::playingText(*ac), [c, count, clipId](rack::ui::Menu* sub) {
-                TesseraModule* mm = c->module();
-                const Clip* shown = mm ? mm->song().findClip(clipId) : nullptr;
-                if (!shown || !shown->audio)
-                    return;
-                sub->addChild(rack::createMenuLabel("The whole clip plays"));
-                std::string playing = regions::playingText(*shown);
-                for (int k = -1; k < count - 1; k++)
-                    sub->addChild(rack::createCheckMenuItem(
-                        regions::takeName(*shown->audio, k), "",
-                        [playing, k] { return playing == "take " + std::to_string(k + 2); },
-                        [c, clipId, k] {
-                            TesseraModule* mod = c->module();
-                            mod->perform(regions::useTake(mod->song(), clipId, k, mod->ids()));
-                        }));
-                sub->addChild(rack::createMenuLabel("The audio editor mixes takes (Alt+T)"));
-            }));
-    }
-    const Track* ownerTrack = c->module() ? c->module()->song().findTrack(placed->track) : nullptr;
-    TrackId owner = placed->track;
-    if (ownerTrack && c->module()->soundIndex(owner) >= 0)
-        menu->addChild(rack::createMenuItem("Bounce audio to a new track…", shortcutLabel(Action::Bounce),
-                                            [c, owner] { bounceActions::openAudioDialog(*c, owner); }));
-    if (ownerTrack && ownerTrack->type != TrackType::Audio)
-        menu->addChild(rack::createMenuItem("Bounce notes to a new track…", "",
-                                            [c, owner] { bounceActions::openNotes(*c, owner); }));
-    menu->addChild(rack::createMenuItem(
-        "Make unique", shortcutLabel(Action::MakeUnique), [l] { makeUniqueSelected(*l); }, uses <= 1));
+    menu->addChild(
+        menus::item(icons::kDuplicate, "Duplicate", shortcutLabel(Action::Duplicate), [l] { duplicateSelected(*l); }));
+    menu->addChild(menus::item(
+        icons::kUnlink, "Make unique", shortcutLabel(Action::MakeUnique), [l] { makeUniqueSelected(*l); }, uses <= 1));
+    menu->addChild(menus::item(icons::kDelete, "Delete", shortcutLabel(Action::Delete), [l] { deleteSelected(*l); }));
+    menu->addChild(menus::separator());
+    // This copy on the timeline.
+    menu->addChild(menus::item(icons::kSplit, "Split here", shortcutLabel(Action::Split), [l, at] { split(*l, at); }));
+    menu->addChild(menus::item(icons::kJoin, "Glue", shortcutLabel(Action::Glue), [l] { glueSelected(*l); }));
     bool muted = placed->clip.muted;
-    menu->addChild(rack::createMenuItem(muted ? "Unmute" : "Mute", "", [l, muted] { setMuted(*l, !muted); }));
+    menu->addChild(menus::item(icons::kMute, muted ? "Unmute" : "Mute", "", [l, muted] { setMuted(*l, !muted); }));
     // Overlapping clips stack in rows; these swap it with the clip in the row above or below. Where they share an
     // AUTO channel the clip on the lowest row plays it, as a newer take lands there.
     // Audio clips never stack (they crossfade), and their pitch and gain live on the clip, not the copy.
@@ -584,20 +551,19 @@ void appendClipMenu(rack::ui::Menu* menu, ArrangerLanes& lanes, ArrangementId cl
             const arrange::Layout& before = l->committed();
             l->commit(name, before, arrange::moveInStack(before, clicked, direction), arrange::IdSet{clicked});
         };
-        menu->addChild(rack::createMenuItem(
-            "Move up a row", "", [moveInStack] { moveInStack(-1, "Move clip up a row"); },
+        menu->addChild(menus::item(
+            icons::kUp, "Move up a row", "", [moveInStack] { moveInStack(-1, "Move clip up a row"); },
             !arrange::canMoveInStack(lanes.committed(), clicked, -1)));
-        menu->addChild(rack::createMenuItem(
-            "Move down a row", "", [moveInStack] { moveInStack(+1, "Move clip down a row"); },
+        menu->addChild(menus::item(
+            icons::kDown, "Move down a row", "", [moveInStack] { moveInStack(+1, "Move clip down a row"); },
             !arrange::canMoveInStack(lanes.committed(), clicked, +1)));
 
-        menu->addChild(new rack::ui::MenuSeparator);
-        menu->addChild(
-            rack::createSubmenuItem("Transpose", std::to_string(placed->clip.transpose), [l](rack::ui::Menu* sub) {
+        menu->addChild(menus::submenu(
+            icons::kPitch, "Transpose", std::to_string(placed->clip.transpose), [l](rack::ui::Menu* sub) {
                 for (int d : {12, 1, -1, -12})
                     sub->addChild(
-                        rack::createMenuItem((d > 0 ? "+" : "") + std::to_string(d), "", [l, d] { transpose(*l, d); }));
-                sub->addChild(rack::createMenuItem("Reset", "", [l] {
+                        menus::item((d > 0 ? "+" : "") + std::to_string(d), "", [l, d] { transpose(*l, d); }));
+                sub->addChild(menus::item(icons::kReset, "Reset", "", [l] {
                     editSelected(*l, "Reset transpose", [](const Layout& lay, const IdSet& ids) {
                         Layout out = lay;
                         for (arrange::Placed& p : out)
@@ -607,11 +573,46 @@ void appendClipMenu(rack::ui::Menu* menu, ArrangerLanes& lanes, ArrangementId cl
                     });
                 }));
             }));
-        menu->addChild(rack::createMenuItem("Reset stretch", "", [l] { resetStretch(*l); }, placed->clip.stretch == 1.f));
+        menu->addChild(
+            menus::item(icons::kReset, "Reset stretch", "", [l] { resetStretch(*l); }, placed->clip.stretch == 1.f));
     }
 
-    // The clip itself (every instance of it changes).
-    menu->addChild(new rack::ui::MenuSeparator);
+    menu->addChild(menus::separator());
+    // The clip itself: every copy of it changes.
+    menu->addChild(menus::toggle(
+        icons::kLoop, "Loop", "",
+        [c, clipId] {
+            const Clip* cl = c->module()->song().findClip(clipId);
+            return cl && cl->loopMode == LoopMode::Loop;
+        },
+        [c, clipId](bool on) {
+            TesseraModule* mod = c->module();
+            mod->perform(setClipField(mod->song(), clipId, &Clip::loopMode, on ? LoopMode::Loop : LoopMode::Off,
+                                      on ? "Loop clip" : "Play clip once"));
+        }));
+    // Takes: the whole clip plays one, in every linked copy. The audio editor mixes them.
+    if (const Clip* ac = m->song().findClip(placed->clip.clip); audio && ac && ac->audio && !ac->audio->takes.empty()) {
+        int count = int(ac->audio->takes.size()) + 1;
+        ClipId clipId = ac->id;
+        menu->addChild(
+            menus::submenu(icons::kLanes, "Take", regions::playingText(*ac), [c, count, clipId](rack::ui::Menu* sub) {
+                TesseraModule* mm = c->module();
+                const Clip* shown = mm ? mm->song().findClip(clipId) : nullptr;
+                if (!shown || !shown->audio)
+                    return;
+                sub->addChild(menus::label("The whole clip plays"));
+                std::string playing = regions::playingText(*shown);
+                for (int k = -1; k < count - 1; k++)
+                    sub->addChild(menus::check(
+                        regions::takeName(*shown->audio, k), "",
+                        [playing, k] { return playing == "take " + std::to_string(k + 2); },
+                        [c, clipId, k] {
+                            TesseraModule* mod = c->module();
+                            mod->perform(regions::useTake(mod->song(), clipId, k, mod->ids()));
+                        }));
+                sub->addChild(menus::hint("The audio editor mixes takes (Alt+T)"));
+            }));
+    }
     if (!audio) {
         clipActions::appendScaleMenu(menu, *c, clipId);
         // Devices for every selected clip, when the clicked one is among them.
@@ -623,26 +624,38 @@ void appendClipMenu(rack::ui::Menu* menu, ArrangerLanes& lanes, ArrangementId cl
                     clips.push_back(p.clip.clip);
         clipActions::appendDevicesMenu(menu, *c, clips);
     }
-    menu->addChild(rack::createBoolMenuItem(
-        "Loop", "",
-        [c, clipId] {
-            const Clip* cl = c->module()->song().findClip(clipId);
-            return cl && cl->loopMode == LoopMode::Loop;
-        },
-        [c, clipId](bool on) {
-            TesseraModule* mod = c->module();
-            mod->perform(setClipField(mod->song(), clipId, &Clip::loopMode, on ? LoopMode::Loop : LoopMode::Off,
-                                      on ? "Loop clip" : "Play clip once"));
-        }));
-    if (!audio)
-        menu->addChild(rack::createMenuItem("Save as Tessera clip file…", "",
-                                            [c, clipId] { clipActions::exportClip(*c, clipId); }));
+    menu->addChild(menus::separator());
+    const Track* ownerTrack = c->module() ? c->module()->song().findTrack(placed->track) : nullptr;
+    TrackId owner = placed->track;
+    if (ownerTrack && c->module()->soundIndex(owner) >= 0)
+        menu->addChild(menus::item(icons::kBounce, "Bounce audio to a new track…", shortcutLabel(Action::Bounce),
+                                   [c, owner] { bounceActions::openAudioDialog(*c, owner); }));
+    if (ownerTrack && ownerTrack->type != TrackType::Audio)
+        menu->addChild(menus::item(icons::kBounce, "Bounce notes to a new track…", "",
+                                   [c, owner] { bounceActions::openNotes(*c, owner); }));
+    {
+        std::vector<std::pair<TrackId, ClipId>> clips;
+        for (const arrange::Placed& p : lanes.committed())
+            if (lanes.selection().count(p.clip.id) || p.clip.id == clicked) {
+                std::pair<TrackId, ClipId> one{p.track, p.clip.clip};
+                if (std::find(clips.begin(), clips.end(), one) == clips.end())
+                    clips.push_back(one);
+            }
+        if (!audio)
+            menu->addChild(menus::submenu(icons::kFile, "Files", "", [l, c, clips, clipId](rack::ui::Menu* sub) {
+                sub->addChild(menus::item(icons::kExport,
+                                          clips.size() > 1 ? "Export clips as MIDI…" : "Export as MIDI…", "",
+                                          [l, clips] { exportMidi::openClips(l->context(), clips); }));
+                sub->addChild(menus::item(icons::kSave, "Save as Tessera clip file…", "",
+                                          [c, clipId] { clipActions::exportClip(*c, clipId); }));
+            }));
+    }
     if (audio)
         audioActions::appendAudioClipMenu(menu, lanes.context(), clipId, [l, clicked](rack::ui::Menu* sub) {
+            sub->addChild(menus::item(icons::kSplit, "Split at transients", "",
+                                      [l, clicked] { splitAtTransients(*l, clicked); }));
             sub->addChild(
-                rack::createMenuItem("Split at transients", "", [l, clicked] { splitAtTransients(*l, clicked); }));
-            sub->addChild(
-                rack::createMenuItem("Make triggers from audio", "", [l, clicked] { makeTriggers(*l, clicked); }));
+                menus::item(icons::kDrum, "Make triggers from audio", "", [l, clicked] { makeTriggers(*l, clicked); }));
         });
 }
 
@@ -652,9 +665,9 @@ void appendLaneMenu(rack::ui::Menu* menu, ArrangerLanes& lanes, TrackId track, T
     if (!t)
         return;
     ArrangerLanes* l = &lanes;
-    menu->addChild(rack::createMenuLabel(t->name));
+    menu->addChild(menus::label(t->name));
     if (t->type != TrackType::Audio) {
-        menu->addChild(rack::createMenuItem("Create clip here", "double-click", [l, track, at] {
+        menu->addChild(menus::item(icons::kAdd, "Create clip here", "double-click", [l, track, at] {
             TesseraModule* mod = l->context().module();
             Tick bar = ticksPerBar(mod->song().timeSig);
             ClipId clip = l->newClipId();
@@ -667,11 +680,10 @@ void appendLaneMenu(rack::ui::Menu* menu, ArrangerLanes& lanes, TrackId track, T
         }));
     }
     if (t->type == TrackType::Audio)
-        menu->addChild(rack::createMenuItem("Import audio file here…", "", [l, track, at] {
-            audioActions::importToTimeline(l->context(), track, at);
-        }));
+        menu->addChild(menus::item(icons::kImport, "Import audio file here…", "",
+                                   [l, track, at] { audioActions::importToTimeline(l->context(), track, at); }));
     if (t->type != TrackType::Audio) {
-        menu->addChild(rack::createMenuItem("Import MIDI file here…", "", [l, track, at] {
+        menu->addChild(menus::item(icons::kImport, "Import MIDI file here…", "", [l, track, at] {
             std::string path = importMidi::pickFile(); // the dialog blocks; check the module again after it
             if (path.empty() || !l->context().module())
                 return;
@@ -689,8 +701,8 @@ void appendLaneMenu(rack::ui::Menu* menu, ArrangerLanes& lanes, TrackId track, T
             });
         }));
     }
-    menu->addChild(rack::createMenuItem(
-        "Paste", shortcutLabel(Action::Paste), [l] { paste(*l, false); }, clipboard.items.empty()));
+    menu->addChild(menus::item(
+        icons::kPaste, "Paste", shortcutLabel(Action::Paste), [l] { paste(*l, false); }, clipboard.items.empty()));
     // The launcher's clips of this track, ready to drop here.
     std::vector<ClipId> slotClips;
     for (const ClipSlot& s : t->slots)
@@ -698,14 +710,14 @@ void appendLaneMenu(rack::ui::Menu* menu, ArrangerLanes& lanes, TrackId track, T
             slotClips.push_back(*s.clip);
     if (!slotClips.empty()) {
         menu->addChild(
-            rack::createSubmenuItem("Place launcher clip", "", [l, track, at, slotClips](rack::ui::Menu* sub) {
+            menus::submenu(icons::kPlace, "Place launcher clip", "", [l, track, at, slotClips](rack::ui::Menu* sub) {
                 const Song& song = l->context().module()->song();
                 for (ClipId id : slotClips) {
                     const Clip* clip = song.findClip(id);
                     if (!clip)
                         continue;
                     sub->addChild(
-                        rack::createMenuItem(clip->name.empty() ? "Clip" : clip->name, "", [l, track, at, id] {
+                        menus::item(clip->name.empty() ? "Clip" : clip->name, "", [l, track, at, id] {
                             TesseraModule* mod = l->context().module();
                             mod->perform(arrange::placeClip(
                                 mod->song(), track, id, at, [l] { return l->newInstanceId(); },
@@ -716,15 +728,15 @@ void appendLaneMenu(rack::ui::Menu* menu, ArrangerLanes& lanes, TrackId track, T
     }
     // Edit modes, also in the arranger's corner when there is room.
     EditorContext* c = &lanes.context();
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createCheckMenuItem(
-        "Ripple (deleting closes the gap)", "", [c] { return c->state().ripple; },
+    menu->addChild(menus::separator());
+    menu->addChild(menus::check(
+        icons::kJoin, "Ripple (deleting closes the gap)", "", [c] { return c->state().ripple; },
         [c] { c->state().ripple = !c->state().ripple; }));
-    menu->addChild(rack::createCheckMenuItem(
-        "Automation follows clips", "", [c] { return c->state().automationFollowsClips; },
+    menu->addChild(menus::check(
+        icons::kAutomation, "Automation follows clips", "", [c] { return c->state().automationFollowsClips; },
         [c] { c->state().automationFollowsClips = !c->state().automationFollowsClips; }));
-    menu->addChild(
-        rack::createMenuItem("Add automation lane", "", [c, track] { trackActions::addAutomationLane(*c, track); }));
+    menu->addChild(menus::item(icons::kAutomation, "Add automation lane", "",
+                               [c, track] { trackActions::addAutomationLane(*c, track); }));
 }
 
 } // namespace tessera::arrangeActions

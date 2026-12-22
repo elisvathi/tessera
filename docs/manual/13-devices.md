@@ -389,7 +389,7 @@ and over, starting at its left end. A thin line drops from each grip through the
 reads. Drag a grip to resize the segment, the bar to move it. For a playhead, the piano roll is a canvas: a segment can
 sit anywhere on it, past the clip's end too, and plays the notes written there (where nothing is written, it is
 silent). So with playheads on, the clip's loop doesn't decide what plays: the loop bar is hidden, the inspector's
-**Loop** reads **Playheads decide**, and the loop only sets where a new segment starts out. For a round, give the
+**Loop** reads **Set by playheads**, and the loop only sets where a new segment starts out. For a round, give the
 second playhead an **Offset** of +1/4, or move its segment a beat later. The other playheads' segments show as thin lines in their colours.
 Right-click the segment to move it or resize it as the song plays (**Modulate, automate its start…** or **its
 length…**), or to make it **Follow the clip's loop** again.
@@ -583,7 +583,7 @@ a note slides later and later, velocities swell. The written notes never change;
 device, named "Motion 1" in a colour of its own, and the notes join it. A small corner in that colour marks them. To
 add more notes later, select them and click **+ Selected** on the card; to take notes out, select them and click
 **− Selected**. The chip beside them (**6 notes**) selects the card's notes in the piano roll. The inspector's
-**MOTION** line says which Motion device the selected notes move with, and opens the same choices. Notes from any clip
+**Motion** section says which Motion device the selected notes move with, and opens the same choices. Notes from any clip
 on the track can join the same Motion device.
 
 **Its settings.** **Pitch** (steps, in the key unless **In key** is off), **Time** (a delay in 1/16 steps), **Length**

@@ -19,6 +19,7 @@
 #include "views/AutomationEditor.hpp"
 #include "views/EditorPane.hpp"
 #include "widgets/Draw.hpp"
+#include "widgets/Menus.hpp"
 
 namespace tessera {
 
@@ -65,6 +66,10 @@ bool EditorHost::handleKey(const rack::widget::Widget::KeyBaseEvent& e) {
             return true;
         }
     }
+    // An open menu takes the arrow keys and Enter.
+    if (e.action == GLFW_PRESS || e.action == GLFW_REPEAT)
+        if (rack::ui::MenuOverlay* menu = openMenu(); menu && menus::handleKey(menu, e.key))
+            return true;
     // Any key closes the help.
     if (ctx.showHelp) {
         if (e.action == GLFW_PRESS)

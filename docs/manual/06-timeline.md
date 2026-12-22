@@ -80,20 +80,19 @@ Right-click a clip on the timeline:
 | **Open in piano roll** (**Open in the audio editor** on an audio clip) | Shows the clip below (same as double-click), also when the lower pane was showing the mixer. |
 | **Rename**, **Duplicate**, **Delete** | As usual. |
 | **Colour** | **Track colour** or one of 16 colours, for every selected clip (and the clip's other copies and its slot). |
-| **Devices** | For every selected clip: play through the track's devices or its own, or delete its own (see [A clip's own devices](13-devices.md#a-clips-own-devices)). A tile with its own devices shows a small device-card mark in its title bar. |
-| **Move up a row**, **Move down a row** | For overlapping clips: swaps the clip with the one in the row above or below. |
-| **Export as MIDI…** | Saves the clip (or the selected clips) as a MIDI file. |
-| **Bounce audio to a new track…**, **Bounce notes to a new track…** | See [Audio](17-audio.md) and [Tracks](04-tracks.md#bounce-notes-to-a-new-track). |
 | **Split here**, **Glue**, **Make unique** | As above. |
 | **Mute** | Silences this tile. Muted tiles are drawn dim. |
+| **Move up a row**, **Move down a row** | For overlapping clips: swaps the clip with the one in the row above or below. |
 | **Transpose** | Per tile. The clip itself doesn't change. |
 | **Reset stretch** | Undoes a time-stretch. |
-| **Length** | ×2, ×½ or a percentage, for the clip itself and every place it is used. |
 | **Loop** | Turns the clip's loop on or off. |
-| **Save as Tessera clip file…** | Saves the clip to reuse elsewhere. |
+| **Length** | ×2, ×½ or a percentage, for the clip itself and every place it is used. |
+| **Devices** | For every selected clip: play through the track's devices or its own, or delete its own (see [A clip's own devices](13-devices.md#a-clips-own-devices)). A tile with its own devices shows a small device-card mark in its title bar. |
+| **Bounce audio to a new track…**, **Bounce notes to a new track…** | See [Audio](17-audio.md) and [Tracks](04-tracks.md#bounce-notes-to-a-new-track). |
+| **Files ▸** | **Export as MIDI…** saves the clip (or the selected clips) as a MIDI file. **Save as Tessera clip file…** saves the clip to reuse elsewhere. |
 
-When a timeline clip is selected, the inspector shows an **INSTANCE** section with its start, length, offset,
-transpose, stretch and mute.
+When a timeline clip is selected, the inspector's **Clip** tab has an **On the timeline** section with its start, length,
+offset, transpose, stretch and mute.
 
 ## Seeing a timeline clip in the piano roll
 

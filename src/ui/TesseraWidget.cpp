@@ -1,5 +1,4 @@
 #include "../engine/ClockDivisions.hpp"
-#include "editing/ClipControlMenu.hpp"
 #include "../module/Registry.hpp"
 #include "../module/TesseraModule.hpp"
 #include "../plugin.hpp"
@@ -9,10 +8,13 @@
 #include "TesseraDisplay.hpp"
 #include "Theme.hpp"
 #include "editing/AudioActions.hpp"
+#include "editing/ClipControlMenu.hpp"
 #include "editing/ProjectFile.hpp"
 #include "widgets/Draw.hpp"
+#include "widgets/Icons.hpp"
 #include "widgets/Lights.hpp"
 #include "widgets/MenuTextField.hpp"
+#include "widgets/Menus.hpp"
 #include "widgets/Panel.hpp"
 #include "widgets/ToolButton.hpp"
 
@@ -385,11 +387,11 @@ struct TesseraWidget : rack::app::ModuleWidget {
         if (!m)
             return;
 
-        menu->addChild(new rack::ui::MenuSeparator);
-        menu->addChild(rack::createMenuItem("Open editor", "", [this] { openEditor(); }));
+        menu->addChild(menus::separator());
+        menu->addChild(menus::item(icons::kFullSize, "Open editor", "", [this] { openEditor(); }));
         if (hasAudio(m->song()) && !m->mainPatched()) {
             bool audio = audioActions::audioModuleInPatch();
-            menu->addChild(rack::createMenuItem(
+            menu->addChild(menus::item(
                 audio ? "Connect MAIN to the Audio module" : "Add an Audio module and connect MAIN", "", [m, audio] {
                     std::string text =
                         audio ? audioActions::connectMainToAudio(m) : audioActions::addAudioModuleForMain(m);
@@ -398,7 +400,7 @@ struct TesseraWidget : rack::app::ModuleWidget {
                 }));
         }
         int64_t id = m->id;
-        menu->addChild(rack::createSubmenuItem("File", "", [this, m, id](rack::ui::Menu* sub) {
+        menu->addChild(menus::submenu(icons::kFile, "File", "", [this, m, id](rack::ui::Menu* sub) {
             projectFile::appendFileMenu(
                 sub, m,
                 [this, id] {
@@ -412,12 +414,11 @@ struct TesseraWidget : rack::app::ModuleWidget {
                         osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK, text.c_str());
                 });
         }));
-        menu->addChild(rack::createSubmenuItem("MIDI input (for recording)", "", [m](rack::ui::Menu* sub) {
-            rack::app::appendMidiMenu(sub, &m->midiInput());
-        }));
-        menu->addChild(rack::createSubmenuItem(
-            "Clip control", clipControl::layoutName(m->clipControlSettings().layout),
-            [m](rack::ui::Menu* sub) { clipControlMenu::append(sub, m); }));
+        menu->addChild(menus::submenu(icons::kMidi, "MIDI input (for recording)", "",
+                                      [m](rack::ui::Menu* sub) { rack::app::appendMidiMenu(sub, &m->midiInput()); }));
+        menu->addChild(menus::submenu(icons::kMidi, "Clip control",
+                                      clipControl::layoutName(m->clipControlSettings().layout),
+                                      [m](rack::ui::Menu* sub) { clipControlMenu::append(sub, m); }));
         std::vector<std::string> sizes;
         for (int hp : kPanelSizes)
             sizes.push_back(hp == EditorState::kPanelMinHp ? "Off" : std::to_string(hp) + " HP");
@@ -430,11 +431,11 @@ struct TesseraWidget : rack::app::ModuleWidget {
                 return size_t(-1); // a dragged width that isn't one of the presets
             },
             [this, m](size_t i) { resizeTesseraPanel(this, kPanelSizes[i], m->editor().panelHp, true); }));
-        menu->addChild(
-            rack::createSubmenuItem("Colour scheme", "", [](rack::ui::Menu* sub) { theme::appendSchemeMenu(sub); }));
+        menu->addChild(menus::submenu(icons::kColour, "Colour scheme", "",
+                                      [](rack::ui::Menu* sub) { theme::appendSchemeMenu(sub); }));
 
-        menu->addChild(new rack::ui::MenuSeparator);
-        menu->addChild(rack::createMenuLabel("Instance name"));
+        menu->addChild(menus::separator());
+        menu->addChild(menus::label("Instance name"));
         menu->addChild(new MenuTextField(m->instanceName(), [m](const std::string& text) {
             std::string name = text.empty() ? "Roll" : text;
             withModuleUndo(m, "rename Roll", [&] { m->setInstanceName(Registry::get().uniqueSourceName(name)); });
@@ -463,7 +464,7 @@ struct TesseraWidget : rack::app::ModuleWidget {
                 withModuleUndo(m, "set CLOCK input", [&] { m->setClockInputPpqn(kInputPpqn[index]); });
             }));
 
-        menu->addChild(rack::createSubmenuItem("Tracks", "", [m](rack::ui::Menu* sub) { appendTracksMenu(sub, m); }));
+        menu->addChild(menus::submenu("Tracks", "", [m](rack::ui::Menu* sub) { appendTracksMenu(sub, m); }));
 
         menu->addChild(rack::createIndexSubmenuItem(
             "SCENE input", {"0.1 V per scene", "1 semitone per scene"}, [m] { return size_t(m->sceneCvMode()); },
@@ -515,7 +516,7 @@ struct TesseraWidget : rack::app::ModuleWidget {
             const Track& t = song.tracks[i];
             TrackId id = t.id;
             std::string label = std::to_string(i + 1) + "  " + t.name;
-            menu->addChild(rack::createSubmenuItem(label, trackState(t), [m, id](rack::ui::Menu* sub) {
+            menu->addChild(menus::submenu(label, trackState(t), [m, id](rack::ui::Menu* sub) {
                 sub->addChild(toggleItem(m, id, &Track::mute, "Mute"));
                 sub->addChild(toggleItem(m, id, &Track::solo, "Solo"));
             }));
@@ -529,7 +530,7 @@ struct TesseraWidget : rack::app::ModuleWidget {
     }
 
     static rack::ui::MenuItem* toggleItem(TesseraModule* m, TrackId id, bool Track::* field, const std::string& verb) {
-        return rack::createCheckMenuItem(
+        return menus::check(
             verb, "",
             [m, id, field] {
                 const Track* t = m->song().findTrack(id);

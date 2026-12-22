@@ -3,9 +3,10 @@
 #include "../../model/Playheads.hpp"
 #include "../../model/TrackColors.hpp"
 #include "../interaction/Shortcuts.hpp"
-#include "../widgets/ColorMenuItem.hpp"
 #include "../widgets/Draw.hpp"
+#include "../widgets/Icons.hpp"
 #include "../widgets/MenuTextField.hpp"
+#include "../widgets/Menus.hpp"
 #include "SlotDraw.hpp"
 #include "TimelineDraw.hpp"
 
@@ -536,13 +537,13 @@ void Ruler::sectionAround(Tick at, Tick& start, Tick& end) {
 void Ruler::openRulerMenu(rack::math::Vec pos) {
     TimeAxis& t = viewport.time;
     Tick at = std::max<Tick>(0, Tick(snapped(t.xToTick(pos.x), false)));
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel(timeline::positionText(double(at), source.meter())));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label(timeline::positionText(double(at), source.meter())));
     if (source.canSeek())
-        menu->addChild(rack::createMenuItem("Play from here", "double-click in the time row",
-                                            [this, at] { source.seek(double(at), true); }));
+        menu->addChild(menus::item(icons::kLaunch, "Play from here", "double-click in the time row",
+                                   [this, at] { source.seek(double(at), true); }));
     if (source.hasMarkers() || source.canSeek())
-        menu->addChild(rack::createMenuItem("Add marker here", "double-click in the marker row", [this, at] {
+        menu->addChild(menus::item(icons::kMarker, "Add marker here", "double-click in the marker row", [this, at] {
             std::vector<Marker> m = source.markers();
             Marker marker;
             marker.id = source.newMarkerId();
@@ -558,20 +559,21 @@ void Ruler::openRulerMenu(rack::math::Vec pos) {
         Tick bar = meter.barLineAtOrBefore(at);
         std::string label =
             bar <= 0 ? "Time signature…" : "Time signature from bar " + std::to_string(meter.barIndex(bar) + 1) + "…";
-        menu->addChild(rack::createMenuItem(label, meterText(meter.at(bar)), [this, bar] { startMeterTyping(bar); }));
+        menu->addChild(menus::item(label, meterText(meter.at(bar)), [this, bar] { startMeterTyping(bar); }));
     }
     // The loop is set by playheads or a drum clip's lanes in some views; then it is shown, not set here.
     bool fixed = loopByPlayheads() || source.loopLocked();
-    menu->addChild(new rack::ui::MenuSeparator);
+    menu->addChild(menus::separator());
     bool on = source.loopOn();
-    menu->addChild(rack::createCheckMenuItem(
-        "Loop", shortcutLabel(Action::ToggleLoop), [on] { return on; }, [this] { source.toggleLoop(); }, fixed));
+    menu->addChild(menus::check(
+        icons::kLoop, "Loop", shortcutLabel(Action::ToggleLoop), [on] { return on; }, [this] { source.toggleLoop(); },
+        fixed));
     if (!source.markers().empty()) {
         Tick start = 0, end = 0;
         sectionAround(at, start, end);
         if (end > start)
-            menu->addChild(rack::createMenuItem(
-                "Loop this section", "from marker to marker",
+            menu->addChild(menus::item(
+                icons::kLoop, "Loop this section", "from marker to marker",
                 [this, start, end, on] {
                     source.setLoop(start, end);
                     if (!on)
@@ -596,8 +598,8 @@ void Ruler::startMarkerRename(MarkerId id) {
     auto it = std::find_if(m.begin(), m.end(), [id](const Marker& x) { return x.id == id; });
     if (it == m.end())
         return;
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel("Marker name"));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label("Marker name"));
     auto* field = new MenuTextField(it->name, [this, id](const std::string& name) {
         // The marker may be gone by the time the field closes (an undo meanwhile); changeMarker checks.
         changeMarker(id, "Rename marker to " + name, [&](std::vector<Marker>& m, size_t i) { m[i].name = name; });
@@ -612,35 +614,31 @@ void Ruler::openMarkerMenu(MarkerId id) {
     if (it == m.end())
         return;
     uint32_t current = it->color;
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel(it->name.empty() ? "Marker" : it->name));
-    menu->addChild(rack::createMenuItem("Rename", "double-click", [this, id] { startMarkerRename(id); }));
-    menu->addChild(rack::createSubmenuItem("Colour", "", [this, id, current](rack::ui::Menu* sub) {
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label(it->name.empty() ? "Marker" : it->name));
+    menu->addChild(menus::item(icons::kRename, "Rename", "double-click", [this, id] { startMarkerRename(id); }));
+    menu->addChild(menus::submenu(icons::kColour, "Colour", "", [this, id, current](rack::ui::Menu* sub) {
         auto setColor = [this, id](uint32_t color) {
             changeMarker(id, "Change marker colour", [color](std::vector<Marker>& m, size_t i) { m[i].color = color; });
         };
-        sub->addChild(
-            rack::createCheckMenuItem("None", "", [current] { return current == 0; }, [setColor] { setColor(0); }));
-        for (int i = 0; i < 16; i++) {
-            uint32_t color = kTrackColors[i];
-            sub->addChild(new ColorMenuItem("Colour " + std::to_string(i + 1), color, current == color,
-                                            [setColor, color] { setColor(color); }));
-        }
+        sub->addChild(menus::check("None", "", [current] { return current == 0; }, [setColor] { setColor(0); }));
+        sub->addChild(menus::separator());
+        sub->addChild(menus::swatches([current](uint32_t color) { return current == color; }, setColor));
     }));
     Tick start = 0, end = 0;
     sectionAround(it->position, start, end);
     bool on = source.loopOn();
     if (end > start)
-        menu->addChild(rack::createMenuItem(
-            "Loop this section", "to the next marker",
+        menu->addChild(menus::item(
+            icons::kLoop, "Loop this section", "to the next marker",
             [this, start, end, on] {
                 source.setLoop(start, end);
                 if (!on)
                     source.toggleLoop();
             },
             loopByPlayheads() || source.loopLocked()));
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuItem("Delete", "", [this, id] {
+    menu->addChild(menus::separator());
+    menu->addChild(menus::item(icons::kDelete, "Delete", "", [this, id] {
         changeMarker(id, "Delete marker", [](std::vector<Marker>& m, size_t i) { m.erase(m.begin() + long(i)); });
     }));
 }
@@ -1062,10 +1060,10 @@ void Ruler::startMeterTyping(Tick at) {
     Meter meter = source.meter();
     Tick bar = meter.barLineAtOrBefore(at);
     TimeSig now = meter.at(bar);
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel(bar <= 0 ? "Time signature (e.g. 7/8)"
-                                                  : "Time signature from bar " +
-                                                        std::to_string(meter.barIndex(bar) + 1) + " (e.g. 7/8)"));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(
+        menus::label(bar <= 0 ? "Time signature (e.g. 7/8)"
+                              : "Time signature from bar " + std::to_string(meter.barIndex(bar) + 1) + " (e.g. 7/8)"));
     auto* field = new MenuTextField(meterText(now), [this, bar, now](const std::string& text) {
         applyTypedMeter(ctx, text, now, [this, bar](TimeSig ts) { setMeterAt(bar, ts); });
     });
@@ -1079,11 +1077,11 @@ void Ruler::openMeterMenu(int change) {
         return;
     const Meter::Section& s = meter.all()[size_t(change + 1)];
     Tick at = std::max<Tick>(s.start, 0);
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel(meterText(s.sig) + " from bar " + std::to_string(meter.barIndex(at) + 1)));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label(meterText(s.sig) + " from bar " + std::to_string(meter.barIndex(at) + 1)));
     menu->addChild(
-        rack::createMenuItem("Type a time signature…", "double-click", [this, at] { startMeterTyping(at); }));
-    menu->addChild(rack::createMenuItem("Remove this change", "", [this, at] {
+        menus::item(icons::kEdit, "Type a time signature…", "double-click", [this, at] { startMeterTyping(at); }));
+    menu->addChild(menus::item(icons::kDelete, "Remove this change", "", [this, at] {
         Meter now = source.meter();
         std::vector<MeterChange> changes;
         for (size_t i = 1; i < now.all().size(); i++)

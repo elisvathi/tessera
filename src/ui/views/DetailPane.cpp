@@ -4,6 +4,7 @@
 #include "../Theme.hpp"
 #include "../editing/DeviceActions.hpp"
 #include "../interaction/Shortcuts.hpp"
+#include "../widgets/Menus.hpp"
 #include "../widgets/ToolButton.hpp"
 #include "DeviceStrip.hpp"
 #include "MixerPane.hpp"
@@ -35,10 +36,10 @@ DetailPane::DetailPane(EditorContext& ctx) : EditorPane(ctx, Pane::Detail) {
     folded.caret = true;
     folded.tooltip = "What this pane shows: the notes, the track's devices or the mixer";
     folded.action = [this, c] {
-        rack::ui::Menu* menu = rack::createMenu();
-        menu->addChild(rack::createMenuLabel("Show"));
+        rack::ui::Menu* menu = menus::open();
+        menu->addChild(menus::label("Show"));
         bool audio = audioTrack();
-        menu->addChild(rack::createCheckMenuItem(
+        menu->addChild(menus::check(
             audio ? "Audio" : "Notes", shortcutLabel(Action::ShowNotes),
             [this, c] { return !showsMixer() && !c->devicesFillPane; },
             [this, c] {
@@ -47,12 +48,12 @@ DetailPane::DetailPane(EditorContext& ctx) : EditorPane(ctx, Pane::Detail) {
                     deviceActions::setStripOpen(*c, false);
             }));
         if (!audio)
-            menu->addChild(rack::createCheckMenuItem(
+            menu->addChild(menus::check(
                 devicesTab->getText(), shortcutLabel(Action::ToggleDevices),
                 [this, c] { return !showsMixer() && c->module() && deviceActions::stripOpen(*c); },
                 [this] { toggleDevices(); }));
         if (mixer && mixer->hasSound())
-            menu->addChild(rack::createCheckMenuItem(
+            menu->addChild(menus::check(
                 "Mixer", shortcutLabel(Action::ToggleMixer), [this] { return showsMixer(); },
                 [c] { c->state().mixerOpen = !c->state().mixerOpen; }));
     };

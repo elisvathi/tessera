@@ -19,6 +19,8 @@
 #include "../interaction/Snap.hpp"
 #include "../widgets/CachedLayer.hpp"
 #include "../widgets/Draw.hpp"
+#include "../widgets/Icons.hpp"
+#include "../widgets/Menus.hpp"
 #include "Arranger.hpp"
 #include "AudioClipDraw.hpp"
 #include "SlotDraw.hpp"
@@ -780,7 +782,7 @@ void ArrangerLanes::click(Vec pos, int button, Modifiers mods) {
     Hit hit = hitTest(pos);
     Tick at = snapTick(time().xToTick(pos.x), mods.alt, {});
     if (button == GLFW_MOUSE_BUTTON_RIGHT) {
-        rack::ui::Menu* menu = rack::createMenu();
+        rack::ui::Menu* menu = menus::open();
         if (hit.id.valid()) {
             if (!selection().count(hit.id))
                 clickInstance(hit.id, Modifiers());
@@ -791,15 +793,16 @@ void ArrangerLanes::click(Vec pos, int button, Modifiers mods) {
             // Below the last track: offer to add one, as in the headers.
             EditorContext* c = &ctx;
             bool full = !trackActions::canAdd(ctx.module()->song(), 1);
-            menu->addChild(rack::createMenuLabel(full ? trackActions::kTracksFull : "Add"));
-            menu->addChild(rack::createMenuItem(
-                "Instrument track", shortcutLabel(Action::AddInstrumentTrack),
+            menu->addChild(menus::label(full ? trackActions::kTracksFull : "Add"));
+            menu->addChild(menus::item(
+                icons::kNotes, "Instrument track", shortcutLabel(Action::AddInstrumentTrack),
                 [c] { trackActions::add(*c, TrackType::Instrument); }, full));
-            menu->addChild(rack::createMenuItem(
-                "Drum track", shortcutLabel(Action::AddDrumTrack), [c] { trackActions::add(*c, TrackType::Drum); },
+            menu->addChild(menus::item(
+                icons::kDrum, "Drum track", shortcutLabel(Action::AddDrumTrack),
+                [c] { trackActions::add(*c, TrackType::Drum); }, full));
+            menu->addChild(menus::item(
+                icons::kAudio, "Audio track", "or drop audio files", [c] { trackActions::add(*c, TrackType::Audio); },
                 full));
-            menu->addChild(rack::createMenuItem(
-                "Audio track", "or drop audio files", [c] { trackActions::add(*c, TrackType::Audio); }, full));
         }
         return;
     }

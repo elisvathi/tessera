@@ -9,6 +9,7 @@
 #include "../editing/ClipActions.hpp"
 #include "../widgets/Draw.hpp"
 #include "../widgets/MenuTextField.hpp"
+#include "../widgets/Menus.hpp"
 #include "Arranger.hpp"
 #include "ArrangerLanes.hpp"
 #include "SlotDraw.hpp"
@@ -28,8 +29,8 @@ constexpr float kQuietAlpha = 0.55f; // slots that don't play while the timeline
 
 /// A name field in its own menu, for the scene menu's "Rename".
 void openRename(const std::string& title, const std::string& current, std::function<void(const std::string&)> done) {
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel(title));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label(title));
     auto* field = new MenuTextField(current, std::move(done));
     menu->addChild(field);
     APP->event->setSelectedWidget(field);
@@ -335,7 +336,7 @@ void LauncherPanel::click(Vec pos, int button, Modifiers mods) {
     }
     if (h.part == Hit::Part::SceneLaunch || h.part == Hit::Part::SceneName) {
         if (button == GLFW_MOUSE_BUTTON_RIGHT) {
-            rack::ui::Menu* menu = rack::createMenu();
+            rack::ui::Menu* menu = menus::open();
             int scene = h.scene;
             clipActions::appendSceneMenu(menu, ctx, scene, [c, scene] {
                 TesseraModule* mod = c->module();
@@ -364,7 +365,7 @@ void LauncherPanel::click(Vec pos, int button, Modifiers mods) {
     const Track* t = song.findTrack(h.track);
     const Clip* clip = t ? slotClip(song, *t, h.scene) : nullptr;
     if (button == GLFW_MOUSE_BUTTON_RIGHT) {
-        rack::ui::Menu* menu = rack::createMenu();
+        rack::ui::Menu* menu = menus::open();
         if (clip)
             clipActions::appendClipMenu(menu, ctx, h.track, h.scene);
         else
@@ -387,8 +388,10 @@ void LauncherPanel::click(Vec pos, int button, Modifiers mods) {
     }
     if (clip)
         clipActions::select(*c, h.track, clip->id);
-    else
+    else {
         ctx.state().selectedTrack = h.track;
+        ctx.state().inspector.show(InspectorTab::Track);
+    }
 }
 
 void LauncherPanel::doubleClick(Vec pos, Modifiers mods) {

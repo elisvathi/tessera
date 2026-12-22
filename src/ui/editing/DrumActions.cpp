@@ -4,8 +4,9 @@
 #include "../../model/TrackColors.hpp"
 #include "../../module/TesseraModule.hpp"
 #include "../views/PianoRoll.hpp"
-#include "../widgets/ColorMenuItem.hpp"
+#include "../widgets/Icons.hpp"
 #include "../widgets/MenuTextField.hpp"
+#include "../widgets/Menus.hpp"
 #include "ClipActions.hpp"
 
 #include <cmath>
@@ -150,24 +151,21 @@ void appendLaneMenu(rack::ui::Menu* menu, EditorContext& ctx, TrackId track, int
         return tr && lane < int(tr->drumLanes.size()) ? &tr->drumLanes[size_t(lane)] : nullptr;
     };
 
-    menu->addChild(rack::createMenuLabel(l.name + "  (" + pitchName(l.pitch) + ")"));
-    menu->addChild(rack::createMenuItem("Rename", "double-click", std::move(startRename)));
-    menu->addChild(rack::createSubmenuItem("Colour", "", [c, track, lane, current](rack::ui::Menu* sub) {
+    menu->addChild(menus::label(l.name + "  (" + pitchName(l.pitch) + ")"));
+    menu->addChild(menus::item(icons::kRename, "Rename", "double-click", std::move(startRename)));
+    menu->addChild(menus::submenu(icons::kColour, "Colour", "", [c, track, lane, current](rack::ui::Menu* sub) {
         const DrumLane* now = current();
         auto pick = [c, track, lane](uint32_t color) {
             editLane(*c, track, lane, [color](DrumLane& d) { d.color = color; }, "Change lane colour");
         };
-        sub->addChild(rack::createCheckMenuItem(
-            "Track colour", "", [now] { return now && now->color == 0; }, [pick] { pick(0); }));
-        for (int i = 0; i < 16; i++) {
-            uint32_t color = kTrackColors[i];
-            sub->addChild(new ColorMenuItem("Colour " + std::to_string(i + 1), color, now && now->color == color,
-                                            [pick, color] { pick(color); }));
-        }
+        sub->addChild(menus::check("Track colour", "", [now] { return now && now->color == 0; }, [pick] { pick(0); }));
+        sub->addChild(menus::separator());
+        sub->addChild(menus::swatches([now](uint32_t color) { return now && now->color == color; }, pick));
     }));
-    menu->addChild(rack::createSubmenuItem(
-        "Note", pitchName(l.pitch) + " (" + std::to_string(l.pitch) + ")", [c, track, lane, l](rack::ui::Menu* sub) {
-            sub->addChild(rack::createMenuLabel("MIDI note number (0-127)"));
+    menu->addChild(menus::submenu(
+        icons::kNotes, "Note", pitchName(l.pitch) + " (" + std::to_string(l.pitch) + ")",
+        [c, track, lane, l](rack::ui::Menu* sub) {
+            sub->addChild(menus::label("MIDI note number (0-127)"));
             sub->addChild(new MenuTextField(std::to_string(l.pitch), [c, track, lane](const std::string& text) {
                 char* end = nullptr;
                 long v = std::strtol(text.c_str(), &end, 10);
@@ -177,22 +175,22 @@ void appendLaneMenu(rack::ui::Menu* menu, EditorContext& ctx, TrackId track, int
                 editLane(*c, track, lane, [pitch](DrumLane& d) { d.pitch = pitch; }, "Change lane note");
             }));
         }));
-    menu->addChild(
-        rack::createSubmenuItem("Output", std::to_string(l.outputIndex + 1), [set, current](rack::ui::Menu* sub) {
-            for (int out = 0; out < kMaxDrumLanes; out++)
-                sub->addChild(rack::createCheckMenuItem(
-                    std::to_string(out + 1) + (out < 8 ? "" : "  (poly only)"), "",
-                    [current, out] { return current() && current()->outputIndex == out; },
-                    set("Change lane output", [out](DrumLane& d) { d.outputIndex = out; })));
-        }));
+    menu->addChild(menus::submenu(icons::kOutput, "Output", std::to_string(l.outputIndex + 1),
+                                  [set, current](rack::ui::Menu* sub) {
+                                      for (int out = 0; out < kMaxDrumLanes; out++)
+                                          sub->addChild(menus::check(
+                                              std::to_string(out + 1) + (out < 8 ? "" : "  (poly only)"), "",
+                                              [current, out] { return current() && current()->outputIndex == out; },
+                                              set("Change lane output", [out](DrumLane& d) { d.outputIndex = out; })));
+                                  }));
 
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createSubmenuItem("Steps", stepsText(l), [set, current](rack::ui::Menu* sub) {
-        sub->addChild(rack::createCheckMenuItem(
+    menu->addChild(menus::separator());
+    menu->addChild(menus::submenu(icons::kSteps, "Steps", stepsText(l), [set, current](rack::ui::Menu* sub) {
+        sub->addChild(menus::check(
             "Follow the clip", "", [current] { return current() && current()->loopLength == 0; },
             set("Lane follows the clip", [](DrumLane& d) { d.loopLength = 0; })));
         for (int n : kStepCounts)
-            sub->addChild(rack::createCheckMenuItem(
+            sub->addChild(menus::check(
                 std::to_string(n), "",
                 [current, n] { return current() && current()->loopLength == Tick(n) * current()->stepLength; },
                 set("Set lane steps", [n](DrumLane& d) { d.loopLength = Tick(n) * d.stepLength; })));
@@ -201,10 +199,10 @@ void appendLaneMenu(rack::ui::Menu* menu, EditorContext& ctx, TrackId track, int
     for (const lengths::Length& r : laneRates())
         if (rateTicks(r) == l.stepLength)
             rate = r.name;
-    menu->addChild(rack::createSubmenuItem("Rate", rate, [set, current](rack::ui::Menu* sub) {
+    menu->addChild(menus::submenu(icons::kTime, "Rate", rate, [set, current](rack::ui::Menu* sub) {
         for (const lengths::Length& length : laneRates()) {
             Tick r = rateTicks(length);
-            sub->addChild(rack::createCheckMenuItem(
+            sub->addChild(menus::check(
                 length.name, "", [current, r] { return current() && current()->stepLength == r; },
                 set("Set lane rate", [r](DrumLane& d) {
                     // Keep the step count when the lane has its own loop.
@@ -214,28 +212,28 @@ void appendLaneMenu(rack::ui::Menu* menu, EditorContext& ctx, TrackId track, int
                 })));
         }
     }));
-    menu->addChild(rack::createSubmenuItem(
-        "Choke group", l.chokeGroup ? std::to_string(l.chokeGroup) : "None", [set, current](rack::ui::Menu* sub) {
-            sub->addChild(rack::createMenuLabel("Lanes in a group cut each other off"));
-            for (int g = 0; g <= kMaxChokeGroups; g++)
-                sub->addChild(rack::createCheckMenuItem(
-                    g ? std::to_string(g) : "None", "",
-                    [current, g] { return current() && current()->chokeGroup == g; },
-                    set("Set choke group", [g](DrumLane& d) { d.chokeGroup = g; })));
-        }));
+    menu->addChild(menus::submenu(icons::kMute, "Choke group", l.chokeGroup ? std::to_string(l.chokeGroup) : "None",
+                                  [set, current](rack::ui::Menu* sub) {
+                                      sub->addChild(menus::hint("Lanes in a group cut each other off"));
+                                      for (int g = 0; g <= kMaxChokeGroups; g++)
+                                          sub->addChild(menus::check(
+                                              g ? std::to_string(g) : "None", "",
+                                              [current, g] { return current() && current()->chokeGroup == g; },
+                                              set("Set choke group", [g](DrumLane& d) { d.chokeGroup = g; })));
+                                  }));
     char gate[16];
     snprintf(gate, sizeof(gate), "%g ms", double(l.gateLengthMs));
     const char* lengthLabel = l.gateFollowsNote ? "Note length" : l.gateLengthMs > 0 ? gate : "Trigger";
-    menu->addChild(rack::createSubmenuItem("Output length", lengthLabel, [set, current](rack::ui::Menu* sub) {
-        sub->addChild(rack::createCheckMenuItem(
+    menu->addChild(menus::submenu(icons::kLength, "Output length", lengthLabel, [set, current](rack::ui::Menu* sub) {
+        sub->addChild(menus::check(
             "Note length", "the gate is high for the hit's own length",
             [current] { return current() && current()->gateFollowsNote; },
             set("Set lane output length", [](DrumLane& d) { d.gateFollowsNote = true; })));
-        sub->addChild(rack::createMenuLabel("Fixed"));
+        sub->addChild(menus::label("Fixed"));
         for (float ms : kGateLengths) {
             char text[24];
             snprintf(text, sizeof(text), "Gate %g ms", double(ms));
-            sub->addChild(rack::createCheckMenuItem(
+            sub->addChild(menus::check(
                 ms == 0 ? "Trigger (1 ms)" : text, "",
                 [current, ms] { return current() && !current()->gateFollowsNote && current()->gateLengthMs == ms; },
                 set("Set lane output length", [ms](DrumLane& d) {
@@ -246,64 +244,61 @@ void appendLaneMenu(rack::ui::Menu* menu, EditorContext& ctx, TrackId track, int
     }));
 
     // Pattern tools
-    menu->addChild(new rack::ui::MenuSeparator);
+    menu->addChild(menus::separator());
     auto pattern = [c, track, lane](const std::string& name, PatternEdit edit) {
         return [c, track, lane, name, edit] { editPattern(*c, track, lane, edit, name); };
     };
     Tick steps = clip ? laneRegion(l, *clip).steps(l.stepLength) : 16;
     // Euclidean and Fill every make the lane as long as their pattern, so it repeats with no seam.
-    menu->addChild(rack::createSubmenuItem("Euclidean", "", [c, track, lane, steps](rack::ui::Menu* sub) {
-        sub->addChild(rack::createMenuLabel("Hits spread evenly over the lane's steps"));
+    menu->addChild(menus::submenu(icons::kSteps, "Euclidean", "", [c, track, lane, steps](rack::ui::Menu* sub) {
+        sub->addChild(menus::hint("Hits spread evenly over the lane's steps"));
         for (int n : kStepCounts)
-            sub->addChild(rack::createSubmenuItem(
+            sub->addChild(menus::submenu(
                 std::to_string(n) + " steps", n == int(steps) ? "now" : "", [c, track, lane, n](rack::ui::Menu* hits) {
                     for (int k = 1; k <= n; k++)
-                        hits->addChild(rack::createMenuItem(
-                            std::to_string(k) + (k == 1 ? " hit" : " hits"), "", [c, track, lane, n, k] {
+                        hits->addChild(
+                            menus::item(std::to_string(k) + (k == 1 ? " hit" : " hits"), "", [c, track, lane, n, k] {
                                 setLanePattern(*c, track, lane, euclid(k, n),
                                                "Euclidean " + std::to_string(k) + "/" + std::to_string(n));
                             }));
                 }));
     }));
-    menu->addChild(rack::createMenuItem(
-        "Rotate left", "",
-        pattern("Rotate lane", [](const edits::NoteList& n, int pitch, LaneRegion r, Tick s, const edits::IdSource&) {
-            return drums::rotate(n, pitch, r, -s);
-        })));
-    menu->addChild(rack::createMenuItem(
-        "Rotate right", "",
-        pattern("Rotate lane", [](const edits::NoteList& n, int pitch, LaneRegion r, Tick s, const edits::IdSource&) {
-            return drums::rotate(n, pitch, r, s);
-        })));
-    menu->addChild(rack::createMenuItem(
-        "Reverse", "",
-        pattern("Reverse lane", [](const edits::NoteList& n, int pitch, LaneRegion r, Tick s, const edits::IdSource&) {
-            return drums::reverse(n, pitch, r, s);
-        })));
-    menu->addChild(rack::createSubmenuItem("Fill every", "", [c, track, lane](rack::ui::Menu* sub) {
+    menu->addChild(
+        menus::item(icons::kLeft, "Rotate left", "",
+                    pattern("Rotate lane", [](const edits::NoteList& n, int pitch, LaneRegion r, Tick s,
+                                              const edits::IdSource&) { return drums::rotate(n, pitch, r, -s); })));
+    menu->addChild(
+        menus::item(icons::kRight, "Rotate right", "",
+                    pattern("Rotate lane", [](const edits::NoteList& n, int pitch, LaneRegion r, Tick s,
+                                              const edits::IdSource&) { return drums::rotate(n, pitch, r, s); })));
+    menu->addChild(
+        menus::item(icons::kReverse, "Reverse", "",
+                    pattern("Reverse lane", [](const edits::NoteList& n, int pitch, LaneRegion r, Tick s,
+                                               const edits::IdSource&) { return drums::reverse(n, pitch, r, s); })));
+    menu->addChild(menus::submenu(icons::kSteps, "Fill every", "", [c, track, lane](rack::ui::Menu* sub) {
         for (int every : {2, 3, 4, 5, 6, 8})
-            sub->addChild(rack::createMenuItem(std::to_string(every) + " steps", "", [c, track, lane, every] {
+            sub->addChild(menus::item(std::to_string(every) + " steps", "", [c, track, lane, every] {
                 std::vector<bool> p(size_t(every), false);
                 p[0] = true;
                 setLanePattern(*c, track, lane, p, "Fill every " + std::to_string(every) + " steps");
             }));
     }));
-    menu->addChild(rack::createSubmenuItem("Randomize", "", [pattern](rack::ui::Menu* sub) {
+    menu->addChild(menus::submenu(icons::kDice, "Randomize", "", [pattern](rack::ui::Menu* sub) {
         for (int pct : {25, 50, 75})
-            sub->addChild(rack::createMenuItem(
-                std::to_string(pct) + "% of steps", "",
-                pattern("Randomize lane",
-                        [pct](const edits::NoteList& n, int pitch, LaneRegion r, Tick s, const edits::IdSource& id) {
-                            // A new pattern each time.
-                            uint32_t seed = uint32_t(rack::random::u32());
-                            return drums::randomize(n, pitch, r, s, float(pct) / 100.f, 0.5f, 1.f, seed, id);
-                        })));
+            sub->addChild(menus::item(std::to_string(pct) + "% of steps", "",
+                                      pattern("Randomize lane", [pct](const edits::NoteList& n, int pitch, LaneRegion r,
+                                                                      Tick s, const edits::IdSource& id) {
+                                          // A new pattern each time.
+                                          uint32_t seed = uint32_t(rack::random::u32());
+                                          return drums::randomize(n, pitch, r, s, float(pct) / 100.f, 0.5f, 1.f, seed,
+                                                                  id);
+                                      })));
     }));
     menu->addChild(
-        rack::createMenuItem("Clear", "",
-                             pattern("Clear lane", [](const edits::NoteList& n, int pitch, LaneRegion r, Tick,
-                                                      const edits::IdSource&) { return drums::clear(n, pitch, r); })));
-    menu->addChild(rack::createMenuItem("Copy lane", "", [c, track, lane] {
+        menus::item(icons::kClear, "Clear", "",
+                    pattern("Clear lane", [](const edits::NoteList& n, int pitch, LaneRegion r, Tick,
+                                             const edits::IdSource&) { return drums::clear(n, pitch, r); })));
+    menu->addChild(menus::item(icons::kCopy, "Copy lane", "", [c, track, lane] {
         const Track* tr = findTrack(*c, track);
         const Clip* cl = tr ? shownClip(*c, *tr) : nullptr;
         if (!cl || lane >= int(tr->drumLanes.size()))
@@ -314,16 +309,16 @@ void appendLaneMenu(rack::ui::Menu* menu, EditorContext& ctx, TrackId track, int
         for (Note& n : laneClipboard)
             n.start -= r.start;
     }));
-    menu->addChild(rack::createMenuItem(
-        "Paste lane", "",
+    menu->addChild(menus::item(
+        icons::kPaste, "Paste lane", "",
         pattern("Paste lane", [](const edits::NoteList& n, int pitch, LaneRegion r, Tick,
                                  const edits::IdSource& id) { return drums::paste(n, pitch, r, laneClipboard, id); }),
         laneClipboard.empty()));
 
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuItem(
-        "Add lane", "", [c, track] { addLane(*c, track); }, int(t->drumLanes.size()) >= kMaxDrumLanes));
-    menu->addChild(rack::createMenuItem("Delete lane", "", [c, track, lane] {
+    menu->addChild(menus::separator());
+    menu->addChild(menus::item(
+        icons::kAdd, "Add lane", "", [c, track] { addLane(*c, track); }, int(t->drumLanes.size()) >= kMaxDrumLanes));
+    menu->addChild(menus::item(icons::kDelete, "Delete lane", "", [c, track, lane] {
         const Track* tr = findTrack(*c, track);
         if (!tr || lane >= int(tr->drumLanes.size()))
             return;
@@ -360,61 +355,56 @@ void appendHitOperators(rack::ui::Menu* menu, NoteTarget& hits) {
         return [chosen, has] { return std::all_of(chosen.begin(), chosen.end(), has); };
     };
 
-    menu->addChild(rack::createSubmenuItem("Velocity", "", [=](rack::ui::Menu* sub) {
+    menu->addChild(menus::submenu(icons::kNoteValues, "Velocity", "", [=](rack::ui::Menu* sub) {
         for (int pct : {25, 50, 75, 100}) {
             float v = float(pct) / 100.f;
-            sub->addChild(rack::createCheckMenuItem(
-                std::to_string(pct) + "%", "", all([v](const Note& n) { return std::fabs(n.velocity - v) < 0.005f; }),
-                edit("Set velocity", [v](Note& n) { n.velocity = v; })));
+            sub->addChild(menus::check(std::to_string(pct) + "%", "",
+                                       all([v](const Note& n) { return std::fabs(n.velocity - v) < 0.005f; }),
+                                       edit("Set velocity", [v](Note& n) { n.velocity = v; })));
         }
     }));
-    menu->addChild(rack::createSubmenuItem("Chance", "", [=](rack::ui::Menu* sub) {
+    menu->addChild(menus::submenu(icons::kDice, "Chance", "", [=](rack::ui::Menu* sub) {
         for (int pct : {100, 75, 50, 25, 10}) {
             float v = float(pct) / 100.f;
-            sub->addChild(
-                rack::createCheckMenuItem(pct == 100 ? "Always plays" : std::to_string(pct) + "%", "",
-                                          all([v](const Note& n) { return std::fabs(n.ops.chance - v) < 0.005f; }),
-                                          edit("Set chance", [v](Note& n) { n.ops.chance = v; })));
+            sub->addChild(menus::check(pct == 100 ? "Always plays" : std::to_string(pct) + "%", "",
+                                       all([v](const Note& n) { return std::fabs(n.ops.chance - v) < 0.005f; }),
+                                       edit("Set chance", [v](Note& n) { n.ops.chance = v; })));
         }
     }));
-    menu->addChild(rack::createSubmenuItem("Repeats", "", [=](rack::ui::Menu* sub) {
+    menu->addChild(menus::submenu(icons::kLoop, "Repeats", "", [=](rack::ui::Menu* sub) {
         for (int count : {0, 2, 3, 4, 5, 6, 7, 8}) {
-            sub->addChild(
-                rack::createCheckMenuItem(count == 0 ? "Off" : std::to_string(count) + " hits", "",
-                                          all([count](const Note& n) { return n.ops.repeats == count; }),
-                                          edit("Set repeats", [count](Note& n) { n.ops.repeats = int8_t(count); })));
+            sub->addChild(menus::check(count == 0 ? "Off" : std::to_string(count) + " hits", "",
+                                       all([count](const Note& n) { return n.ops.repeats == count; }),
+                                       edit("Set repeats", [count](Note& n) { n.ops.repeats = int8_t(count); })));
         }
     }));
-    menu->addChild(rack::createSubmenuItem("Only when…", "", [=](rack::ui::Menu* sub) {
+    menu->addChild(menus::submenu(icons::kNext, "Only when…", "", [=](rack::ui::Menu* sub) {
         static const char* const kNames[] = {"Always",       "First pass", "Not first pass", "After played",
                                              "After silent", "Fill",       "Not fill"};
         for (int i = 0; i < 7; i++) {
             auto o = Occurrence(i);
-            sub->addChild(
-                rack::createCheckMenuItem(kNames[i], "", all([o](const Note& n) { return n.ops.occurrence == o; }),
-                                          edit("Set when the hit plays", [o](Note& n) { n.ops.occurrence = o; })));
+            sub->addChild(menus::check(kNames[i], "", all([o](const Note& n) { return n.ops.occurrence == o; }),
+                                       edit("Set when the hit plays", [o](Note& n) { n.ops.occurrence = o; })));
         }
     }));
-    menu->addChild(rack::createSubmenuItem("Every … passes", "", [=](rack::ui::Menu* sub) {
-        sub->addChild(rack::createCheckMenuItem("Every pass", "",
-                                                all([](const Note& n) { return n.ops.recurrenceLength <= 1; }),
-                                                edit("Set the passes the hit plays on", [](Note& n) {
-                                                    n.ops.recurrenceLength = 1;
-                                                    n.ops.recurrenceMask = NoteOperators().recurrenceMask;
-                                                })));
+    menu->addChild(menus::submenu("Every … passes", "", [=](rack::ui::Menu* sub) {
+        sub->addChild(menus::check("Every pass", "", all([](const Note& n) { return n.ops.recurrenceLength <= 1; }),
+                                   edit("Set the passes the hit plays on", [](Note& n) {
+                                       n.ops.recurrenceLength = 1;
+                                       n.ops.recurrenceMask = NoteOperators().recurrenceMask;
+                                   })));
         for (int length : {2, 3, 4}) {
             for (int pass = 0; pass < length; pass++) {
                 auto mask = uint16_t(1u << pass);
-                sub->addChild(
-                    rack::createCheckMenuItem("Pass " + std::to_string(pass + 1) + " of " + std::to_string(length), "",
-                                              all([length, mask](const Note& n) {
-                                                  return n.ops.recurrenceLength == length &&
-                                                         (n.ops.recurrenceMask & ((1u << length) - 1)) == mask;
-                                              }),
-                                              edit("Set the passes the hit plays on", [length, mask](Note& n) {
-                                                  n.ops.recurrenceLength = uint8_t(length);
-                                                  n.ops.recurrenceMask = mask;
-                                              })));
+                sub->addChild(menus::check("Pass " + std::to_string(pass + 1) + " of " + std::to_string(length), "",
+                                           all([length, mask](const Note& n) {
+                                               return n.ops.recurrenceLength == length &&
+                                                      (n.ops.recurrenceMask & ((1u << length) - 1)) == mask;
+                                           }),
+                                           edit("Set the passes the hit plays on", [length, mask](Note& n) {
+                                               n.ops.recurrenceLength = uint8_t(length);
+                                               n.ops.recurrenceMask = mask;
+                                           })));
             }
         }
     }));
@@ -425,13 +415,13 @@ void appendKitMenu(rack::ui::Menu* menu, EditorContext& ctx, TrackId track) {
     if (!t)
         return;
     EditorContext* c = &ctx;
-    menu->addChild(rack::createMenuLabel("Drum kit"));
+    menu->addChild(menus::label("Drum kit"));
     for (DrumKitPreset preset : kDrumKits)
-        menu->addChild(rack::createMenuItem(std::string("Load ") + drumKitName(preset), "", [c, track, preset] {
+        menu->addChild(menus::item(std::string("Load ") + drumKitName(preset), "", [c, track, preset] {
             setLanes(*c, track, drumKit(preset), std::string("Load ") + drumKitName(preset));
         }));
-    menu->addChild(rack::createMenuItem(
-        "Add lane", "", [c, track] { addLane(*c, track); }, int(t->drumLanes.size()) >= kMaxDrumLanes));
+    menu->addChild(menus::item(
+        icons::kAdd, "Add lane", "", [c, track] { addLane(*c, track); }, int(t->drumLanes.size()) >= kMaxDrumLanes));
 }
 
 } // namespace tessera::drumActions
