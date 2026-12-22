@@ -4059,3 +4059,24 @@ tried to move notes there.
 - **A picked note outside the picked part lets go of the part.** Else the next shape landed where the last one was, on
   nothing.
 - The speed pill counts up both when dragged up, like Depth, and to the right.
+
+## 229. One box around what is picked, chips for the numbers (22 Dec)
+
+Changes §216 and §220 after the user's test: the band over the pane's full height looked like it changed everything in
+it, Scale and Offset were two buttons to learn, and Keep, ✕ and the fade diamonds were easy to miss.
+
+- **The box hugs the curves it changes.** Its height is the curve's own (over several notes: from the lowest curve to the
+  highest), so nothing runs across the whole pane.
+- **Dragging the box does what a box does everywhere**: top and bottom, sides, corners, inside. It came from the lane's
+  old transform box, which only showed for single points and never for a picked part. Tilt moved to Ctrl + a top corner,
+  so that every corner first does what people expect. Offset is gone: the inside does it.
+- **Scale stays, as a chip.** The box scales from its other side; Scale goes toward the curve's rest, and it is the one
+  way to scale many notes at once, each from its own line.
+- **A live shape is set with chips, not with the box's top.** A depth chip (up-down arrow and value) and a speed chip
+  (the shape's icon and a number) work the same for one note and for twenty. Keep is green with a check mark, Discard has
+  its name. The fades are two round dots on the box, with a dashed line showing how the shape grows.
+- **Over several notes the box can't stretch time**, because a point can't leave its note. There the sides change how
+  long the part is, and no squares are drawn.
+- **The box's sides win over points.** A picked part always has points on its sides, and they took the drag.
+- One edit does it all: `curveEdits::Reshape`. When a part moves away, the curve goes straight on from its edge.
+- Keeping a shape stays final: a kept wobble is plain points.

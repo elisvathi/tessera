@@ -193,8 +193,8 @@ class NoteGrid : public TimelineView {
     BendHit noteCurveHit(rack::math::Vec pos);
     /// The note whose range box (its curve's bottom to top) is under pos, nearest by row; for the height grip.
     const Note* rangeBoxAt(rack::math::Vec pos);
-    /// The handles while the curve is edited: the part's Scale and Offset, a live shape's pills and fade grips, and
-    /// the height grip on the hovered note.
+    /// The handles while the curve is edited: the box around the part, a live shape's box with its chips, and the
+    /// height grip on the hovered note.
     struct CurveHandles {
         ShapeHandles shape;
         rack::math::Rect grip;
@@ -204,6 +204,8 @@ class NoteGrid : public TimelineView {
     NoteId nextNoteAt(rack::math::Vec pos);
     /// What dragging one of the shape's handles needs to know of the notes' curve.
     ShapeDragHost curveDragHost(expr::Curve curve);
+    /// What dragging the box around the part needs to know of the notes under it.
+    BoxDragHost curveBoxHost(expr::Curve curve);
     /// A press while the curve is edited (or on a faint curve line, which switches to it). Sets `handled` when the
     /// press belongs to the curve, even with no drag.
     std::unique_ptr<DragGesture> noteCurveGesture(rack::math::Vec pos, int button, Modifiers mods, bool& handled);

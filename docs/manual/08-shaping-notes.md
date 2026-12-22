@@ -129,15 +129,18 @@ While a curve is edited:
 | You do | What happens |
 |---|---|
 | **Draw** across the notes | Each note the stroke passes over gets it. Over a chord, only the note whose curve you draw on gets it: draw just above a note's row to draw on that note. Moving up or down onto another note of the chord carries on there. A fast stroke still reaches across the gaps between notes. Hold **Shift**, or use **Line**, for a straight line. |
-| **Select**, drag sideways across the notes | Picks a part of time. You can start on a note or beside it. Drag the edges of the part to change its length. **Scale**, **Offset**, the Change buttons and the shapes then work on that part of every curve under it, every note of a chord included. Click a note first to limit them to it. |
+| **Select**, drag sideways across the notes | Picks a part of time. You can start on a note or beside it. A box shows around the curves it changes. The Change buttons and the shapes then work on that part of every curve in it, every note of a chord included. Click a note first to limit them to it. |
+| Drag the **Scale** chip by the box | Makes every curve in the box taller or flatter, each from its own note's line. |
+| Drag inside the box | Moves the curves up or down. Around one note's curve the box can do more: its top, bottom, sides and corners scale and stretch it, and its points move in time (see [The box around a part](12-automation.md#the-box-around-a-part)). Around several notes, the sides only change the length of the part. |
+| **Shift**-drag inside the box | Picks another part. |
 | Click a note | Picks just that note: edits then change only it, even in a chord. The other notes fade. **Shift**-click adds or takes away notes. **Ctrl**-drag picks notes with a box. |
 | Click empty space | Lets go of the part, then of the picked notes. |
 | Drag a curve's line up or down | Adds a point there and moves it. |
 | Drag a point | Moves it. Drag the hollow handle in the middle of a segment to bend it. Double-click a point to delete it. |
 | Right-click | The shapes, **Adjust ▸** and **Point type ▸**, where you are. With nothing picked, a shape goes on the note you clicked, and only on that one. |
 | **Erase** across the notes | Removes the points you sweep over, on the note under the pointer only. |
-| A shape (Wobble, Ramp…) | Lands on the part, or across the picked notes, with its handles. A shape across a phrase is one shape: each note takes the slice under it, so a slow wobble keeps going from note to note. **Keep** turns it into points, one undo step. |
-| Click another note while a shape on picked notes shows its handles | Keeps the shape and goes on with that note. |
+| A shape (Wobble, Ramp…) | Lands on the part, or across the picked notes, with its box and chips. One depth chip sets every note. A shape across a phrase is one shape: each note takes the slice under it, so a slow wobble keeps going from note to note. **Keep** turns it into points, one undo step. |
+| Click another note while a shape on picked notes shows its box | Keeps the shape and goes on with that note. |
 | **Paste shape** | Fits the copied shape into the part, or into each picked note's length. |
 | **Q** | Quantizes the curves' points to the grid. |
 | **Ctrl+C** / **Ctrl+V** | Copy and paste a shape. |
@@ -145,10 +148,10 @@ While a curve is edited:
 
 When you change a note's length or start, its curve stays at the same beat.
 
-To shape a chord note by note, click its first note, click **Wobble** and drag its handles. Then click the next note:
+To shape a chord note by note, click its first note, click **Wobble** and set its chips. Then click the next note:
 the first wobble is kept, and **Wobble** now goes on this one. Each note gets its own depth, speed and fades.
 
-![A chord of three notes: the A shows a wobble with its handles, and the C above it keeps its own, faint](images/note-curves-chord.png)
+![A chord of three notes: the A shows a wobble with its box and chips, and the C above it keeps its own, faint](images/note-curves-chord.png)
 
 ### Bending notes
 
@@ -158,7 +161,7 @@ Pitch works the same way, with four differences:
   no range box and no height grip: up to ±48 semitones.
 - Dragging a bend point snaps to whole semitones (to key steps when snapping to a key). Hold **Alt** for any value.
   With several notes picked, they all bend together, by the same amount, so a chord glides to another chord.
-- **Offset** moves the part by whole semitones; hold **Alt** for any value.
+- Dragging inside the box moves the part by whole semitones; hold **Alt** for any value.
 - A **Wobble** or **Jitter** starts one semitone deep, like a vibrato. The other shapes start at two semitones.
 
 ![A bend drawn on a note: the line heads for the row it lands on](images/pitch-bend.png)

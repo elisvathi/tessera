@@ -554,34 +554,6 @@ Points stampShape(const Points& points, Tick from, Tick to, Shape shape, double 
     return replaceRange(points, from, to, inside);
 }
 
-Points scaleSelection(const Points& points, const Selection& selected, float anchor, float factor, Tick pivot,
-                      double stretch) {
-    Points out = points;
-    for (size_t i : selected) {
-        if (i >= out.size())
-            continue;
-        out[i].value = clamp01(anchor + (out[i].value - anchor) * factor);
-        out[i].t = std::max<Tick>(0, pivot + Tick(std::llround(double(out[i].t - pivot) * stretch)));
-    }
-    sortPoints(out, {});
-    return out;
-}
-
-Points tilt(const Points& points, const Selection& selected, float anchor, float startFactor, float endFactor) {
-    if (selected.empty())
-        return points;
-    Tick from = points[*selected.begin()].t, to = points[*selected.rbegin()].t;
-    Points out = points;
-    for (size_t i : selected) {
-        if (i >= out.size())
-            continue;
-        double x = to > from ? double(out[i].t - from) / double(to - from) : 0;
-        float factor = float(startFactor + (endFactor - startFactor) * x);
-        out[i].value = clamp01(anchor + (out[i].value - anchor) * factor);
-    }
-    return out;
-}
-
 } // namespace autoEdits
 
 } // namespace tessera

@@ -13,7 +13,7 @@ namespace tessera {
 
 /// One curve edited with the curve toolbox (docs/design/CURVES.md step 5), for the lower pane's own curve editors:
 /// the Curve modulator's drawing and a zoomed drum hit. It holds what every such editor shares: picking a part,
-/// drawing, straight lines, erasing, the part's Scale and Offset, live shapes with their handles, and the toolbox's
+/// drawing, straight lines, erasing, the box around the part, live shapes with their handles, and the toolbox's
 /// actions. A host says where the curve is drawn, what its points are and how an edit is kept; point picking and
 /// moving stay with the host. Values are 0..1 of what the host shows; times are the host's ticks.
 class CurveCanvas {
@@ -88,17 +88,18 @@ class CurveCanvas {
     /// A press with the current tool where the host found no point: Draw strokes, Line, Erase, and Select's drag
     /// across to pick a part (a click lets go of the part, or runs `onClick`).
     std::unique_ptr<DragGesture> toolGesture(rack::math::Vec pos, Modifiers mods, std::function<void()> onClick);
-    /// The part's band and handles, and a live shape's pills and fade grips.
+    /// The box around the part, or a live shape's, with its chips.
     void drawHandles(NVGcontext* vg);
     /// The live shape added to the curve, for drawing the line while it is live; empty without one.
     curveEdits::Points withLive();
 
-    /// The handles of the live shape, or of the picked part.
+    /// The handles of the live shape, or the box around the picked part or points.
     ShapeHandles handles();
     /// The cursor at `pos`: the handles', the tool's, or `otherwise` (the host's own) where neither says.
     /// `onPoint`: the host has a point there.
     CursorShape cursorAt(rack::math::Vec pos, bool onPoint, CursorShape otherwise);
-    /// A press on the curve's line or a bend handle: up or down runs the host's drag, sideways picks a part.
+    /// A press on the curve's line or a bend handle: up or down runs the host's drag, sideways moves the box
+    /// or picks a part.
     std::unique_ptr<DragGesture> orPickPart(std::unique_ptr<DragGesture> upDown, rack::math::Vec pos);
 
     EditorContext& ctx;
@@ -106,6 +107,12 @@ class CurveCanvas {
   private:
     /// What dragging a handle needs to know of this curve.
     ShapeDragHost dragHost();
+    /// What dragging the box needs to know of this curve.
+    BoxDragHost boxHost();
+    /// What the box goes around: the picked part, else the span of two or more picked points of `now`.
+    curveEdits::Part boxedPart(const curveEdits::Points& now);
+    /// A sideways drag: it moves the box when it starts `inBox`, else picks a part.
+    std::unique_ptr<DragGesture> across(rack::math::Vec pos, bool inBox);
 
     // withLive's last answer, so a live shape is not fitted again every frame.
     curveEdits::LiveShape cachedShape;

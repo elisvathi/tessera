@@ -34,10 +34,37 @@ Part wholeCurve(const Points& points);
 /// Applies `change` to the part. `grid` (ticks) is Quantize's step and how short a wiggle Smooth evens out. Returns
 /// `points` unchanged when nothing changes. `detail`: see bakeShape.
 Points apply(const Points& points, Part part, Change change, float rest, Tick grid, float detail = 1);
-/// Moves the part's values toward `rest` (factor below 1) or away from it (above 1).
-Points scale(const Points& points, Part part, float rest, float factor);
-/// Moves the part's values up (`amount` > 0) or down, in 0..1 of the range.
-Points offset(const Points& points, Part part, float rest, float amount);
+/// One drag of the box around a part, a tool chip's Scale included: the part's values scaled around `anchor`, by a
+/// factor that runs from its start to its end (Tilt), then moved by `offset`; and the part itself stretched or moved to
+/// `to`.
+struct Reshape {
+    Part from, to;
+    float anchor = 0, startFactor = 1, endFactor = 1, offset = 0;
+
+    bool operator==(const Reshape& o) const {
+        return from == o.from && to == o.to && anchor == o.anchor && startFactor == o.startFactor &&
+               endFactor == o.endFactor && offset == o.offset;
+    }
+};
+/// Runs the drag on the part. Where the part leaves, the curve goes on straight from its edge; where it lands, it
+/// takes the place of what was there.
+Points reshape(const Points& points, const Reshape& r, float rest);
+/// Runs the drag on the `selected` points only. `moved` gets their new indices.
+Points reshapePoints(const Points& points, const autoEdits::Selection& selected, const Reshape& r,
+                     autoEdits::Selection* moved = nullptr);
+
+/// The lowest and highest value of a curve over a span: what its box hugs.
+struct Extent {
+    float lo = 1, hi = 0;
+
+    bool empty() const { return hi < lo; }
+    void add(float v) {
+        lo = v < lo ? v : lo;
+        hi = v > hi ? v : hi;
+    }
+};
+Extent extentOf(const Points& points, Part part, float rest);
+Extent extentOf(const Points& points, const autoEdits::Selection& selected);
 
 /// A copied shape: its points, with times as 0..1 of the part they came from, so it fits any part it is pasted on.
 struct CurveShape {
@@ -100,6 +127,8 @@ LiveShape changeShape(const LiveShape& shape, ShapeKind kind);
 /// What the shape adds to the curve at `t`, in 0..1 of the range: 0 outside its part. On a range that rests at its
 /// bottom (or top), Wobble and Jitter swing up (or down) only.
 float shapeAt(const LiveShape& shape, double t, float rest);
+/// How far below and above the curve the shape reaches at most: `lo` at or under 0, `hi` at or over it.
+Extent swingOf(const LiveShape& shape, float rest);
 /// The curve with the shape added, as points: what Keep makes. Within 1% of the curve plus shapeAt, times `detail`: a
 /// curve whose range is far wider than its moves (Pitch, ±48 semitones) asks for less than 1.
 Points bakeShape(const Points& points, const LiveShape& shape, float rest, float detail = 1);

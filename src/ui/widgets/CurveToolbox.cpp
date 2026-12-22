@@ -82,7 +82,7 @@ std::vector<std::vector<CurveTool>> curveTools(EditorContext& ctx, const CurveTo
     };
     std::vector<CurveTool> shapes;
     add(shapes, kWobble, "Wobble",
-        "Wobble on the part you picked (or drag across to place it): depth, speed and fades are handles",
+        "Wobble on the part you picked (or drag across to place it): then set its depth, speed and fades",
         placeShape(Sk::Wobble), isShape(Sk::Wobble));
     add(shapes, kRamp, "Ramp", "Ramp: a rise across the part; drag Depth down for a fall", placeShape(Sk::Ramp),
         isShape(Sk::Ramp));
@@ -322,10 +322,8 @@ std::string CurveToolbox::hint() const {
     const EditorState& s = ctx.state();
     if (s.liveShape)
         return s.liveShape->noteCurve && !s.liveShape->notes.empty()
-                   ? "Drag the yellow handles, the edges or the shape. Click another note to keep it and go on, Esc to "
-                     "drop it"
-                   : "Drag the yellow handles, the edges or the shape itself. Click outside it to keep it, Esc to drop "
-                     "it";
+                   ? "Click another note to keep it and go on, Esc to discard it"
+                   : "Click outside to keep it, Esc to discard it. The dots set the fades";
     if (s.armedShape)
         return std::string("Drag across the curve to place the ") + curveEdits::shapeName(*s.armedShape);
     switch (s.tool) {
@@ -338,7 +336,7 @@ std::string CurveToolbox::hint() const {
         break;
     }
     if (host.hasPart && host.hasPart())
-        return "Now choose a shape or a change, or drag Scale and Offset";
+        return "Drag the box or Scale, or choose a shape or a change";
     return host.idleHint.empty() ? "Drag across the curve to pick a part, or click to add a point" : host.idleHint;
 }
 

@@ -66,6 +66,12 @@ Cut cut(const Points& points, Part part, float rest) {
         c.inside.push_back(right);
     }
     c.after.insert(c.after.begin(), right);
+    // A jump on an edge has a point on each side of it: the outer one stays with the curve outside, so the part keeps
+    // one point per edge and moving it leaves no pile of points behind.
+    while (c.inside.size() > 2 && c.inside[1].t == part.from)
+        c.inside.erase(c.inside.begin());
+    while (c.inside.size() > 2 && c.inside[c.inside.size() - 2].t == part.to)
+        c.inside.pop_back();
     return c;
 }
 
@@ -237,20 +243,6 @@ Points apply(const Points& points, Part part, Change change, float rest, Tick gr
     });
 }
 
-Points scale(const Points& points, Part part, float rest, float factor) {
-    return onPart(points, part, rest, [&](Points& in) {
-        for (AutoPoint& p : in)
-            p.value = clamp01(rest + (p.value - rest) * factor);
-    });
-}
-
-Points offset(const Points& points, Part part, float rest, float amount) {
-    return onPart(points, part, rest, [&](Points& in) {
-        for (AutoPoint& p : in)
-            p.value = clamp01(p.value + amount);
-    });
-}
-
 CurveShape copyShape(const Points& points, Part part, float rest) {
     CurveShape shape;
     if (part.empty())
@@ -280,6 +272,84 @@ Points pasteShape(const Points& points, Part part, float rest, const CurveShape&
         in.front().t = part.from;
         in.back().t = part.to;
     });
+}
+
+namespace {
+
+/// A value of the part after the drag; `u` is where it is in the part, 0..1.
+float reshaped(const Reshape& r, float v, double u) {
+    float factor = r.startFactor + (r.endFactor - r.startFactor) * float(u);
+    return clamp01(r.anchor + (v - r.anchor) * factor + r.offset);
+}
+
+} // namespace
+
+Points reshape(const Points& points, const Reshape& r, float rest) {
+    if (r.from.empty() || r.to.empty())
+        return points;
+    double length = double(r.from.to - r.from.from);
+    auto change = [&](Points& in) {
+        for (AutoPoint& p : in)
+            p.value = reshaped(r, p.value, double(p.t - r.from.from) / length);
+    };
+    if (r.to == r.from)
+        return onPart(points, r.from, rest, change);
+    Points inside = cut(points, r.from, rest).inside;
+    change(inside);
+    double stretch = double(r.to.to - r.to.from) / length;
+    for (AutoPoint& p : inside)
+        p.t = r.to.from + Tick(std::llround(double(p.t - r.from.from) * stretch));
+    inside.front().t = r.to.from;
+    inside.back().t = r.to.to;
+    Cut c = cut(apply(points, r.from, Change::Clear, rest, 0), r.to, rest);
+    c.inside = std::move(inside);
+    // An edge that lands inside the span the part left has nothing of its own there: the curve runs straight on to it
+    // instead of jumping from the line that filled the span.
+    if (r.to.from > r.from.from && r.to.from < r.from.to)
+        c.before.pop_back();
+    if (r.to.to > r.from.from && r.to.to < r.from.to)
+        c.after.erase(c.after.begin());
+    return join(std::move(c));
+}
+
+Points reshapePoints(const Points& points, const autoEdits::Selection& selected, const Reshape& r,
+                     autoEdits::Selection* moved) {
+    Points out = points;
+    double length = double(std::max<Tick>(1, r.from.to - r.from.from));
+    double stretch = double(r.to.to - r.to.from) / length;
+    for (size_t i : selected) {
+        if (i >= out.size())
+            continue;
+        double at = double(out[i].t - r.from.from);
+        out[i].value = reshaped(r, out[i].value, at / length);
+        out[i].t = std::max<Tick>(0, r.to.from + Tick(std::llround(at * stretch)));
+    }
+    autoEdits::Selection after = autoEdits::sortPoints(out, selected);
+    if (moved)
+        *moved = after;
+    return out;
+}
+
+Extent extentOf(const Points& points, Part part, float rest) {
+    Extent e;
+    if (part.empty())
+        return e;
+    for (Tick edge : {part.from, part.to}) {
+        size_t cursor = 0;
+        e.add(evaluateAt(points, double(edge), cursor, rest));
+    }
+    for (const AutoPoint& p : points)
+        if (part.contains(p.t))
+            e.add(p.value);
+    return e;
+}
+
+Extent extentOf(const Points& points, const autoEdits::Selection& selected) {
+    Extent e;
+    for (size_t i : selected)
+        if (i < points.size())
+            e.add(points[i].value);
+    return e;
 }
 
 namespace {
@@ -415,6 +485,19 @@ float shapeAt(const LiveShape& s, double t, float rest) {
     }
     double env = shapeHasFades(s.kind) ? envelope(s, t) : 1;
     return float(env * s.depth * w);
+}
+
+Extent swingOf(const LiveShape& s, float rest) {
+    bool wave = s.kind == ShapeKind::Wobble || s.kind == ShapeKind::Jitter;
+    float reach = s.depth;
+    if (wave && rest > 0.98f)
+        reach = -reach;
+    Extent e;
+    e.add(0);
+    e.add(reach);
+    if (wave && rest >= 0.02f && rest <= 0.98f)
+        e.add(-reach);
+    return e;
 }
 
 Points bakeShape(const Points& points, const LiveShape& s, float rest, float detail) {

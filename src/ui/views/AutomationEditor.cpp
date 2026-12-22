@@ -402,184 +402,7 @@ class PickPart : public LaneGesture {
     curveEdits::Part part;
 };
 
-/// Drags the picked part's Scale handle (up: taller, away from the rest) or its Offset handle (up and down).
-class ShapePart : public LaneGesture {
-  public:
-    ShapePart(AutomationEditor& e, const LaneFrame& f, Vec press, bool scaling)
-        : LaneGesture(e, f), scaling(scaling), pressY(press.y), part(e.ctx.state().autoSelection.part) {
-        const AutomationEnvelope* l = e.lane(f);
-        rest = l ? AutomationEditor::restOf(e.ctx, f.owner, *l) : 0;
-    }
-    void update(Vec pos, Modifiers mods) override {
-        float dy = (pressY - pos.y) * (mods.shift ? kFineFactor : 1.f);
-        if (scaling) {
-            factor = std::max(0.f, 1 + dy / 80);
-            result = curveEdits::scale(before, part, rest, factor);
-        } else {
-            amount = dy / std::max(1.f, frame.rect.size.y - 2 * AutomationEditor::kPad);
-            result = curveEdits::offset(before, part, rest, amount);
-        }
-        editor.setPreview(frame, result);
-    }
-    void commit() override {
-        editor.clearPreview();
-        if (!(result == before) && !result.empty())
-            editor.commit(frame, result, scaling ? "Scale automation part" : "Offset automation part",
-                          curveEdits::pointsIn(result, part));
-    }
-    std::string readout() const override {
-        char text[48];
-        if (scaling) {
-            snprintf(text, sizeof(text), "Scale %.0f%% toward %s", double(factor) * 100,
-                     editor.valueText(frame, rest).c_str());
-            return text;
-        }
-        const AutomationEnvelope* l = editor.lane(frame);
-        if (l && drivesOutput(*l))
-            snprintf(text, sizeof(text), "Offset %+.2f V", double(amount * (l->rangeMax - l->rangeMin)));
-        else
-            snprintf(text, sizeof(text), "Offset %+.0f%%", double(amount) * 100);
-        return text;
-    }
-    CursorShape cursor() const override { return CursorShape::ResizeV; }
-    bool autoScrollX() const override { return false; }
-
-  private:
-    bool scaling;
-    float pressY;
-    curveEdits::Part part;
-    float rest = 0, factor = 1, amount = 0;
-    Points result;
-};
-
-/// Drags a transform box handle: scale values, stretch time or tilt the depth of the selected points.
-class BoxEdit : public LaneGesture {
-  public:
-    using Handle = AutomationEditor::BoxHandle;
-    BoxEdit(AutomationEditor& e, const LaneFrame& f, Handle handle)
-        : LaneGesture(e, f), handle(handle), selected(e.selection(f)) {
-        lo = 1, hi = 0;
-        for (size_t i : selected) {
-            lo = std::min(lo, before[i].value);
-            hi = std::max(hi, before[i].value);
-            first = std::min(first, before[i].t);
-            last = std::max(last, before[i].t);
-        }
-    }
-    void update(Vec pos, Modifiers mods) override {
-        float v = editor.valueAt(frame, pos.y);
-        Tick t = snapped(editor.tickAt(frame, pos.x), frame, mods.alt);
-        float span = std::max(1e-4f, hi - lo);
-        switch (handle) {
-        case Handle::Top:
-            if (mods.alt) // around the middle
-                result = autoEdits::scaleSelection(before, selected, (lo + hi) / 2, (v - (lo + hi) / 2) / (span / 2),
-                                                   first, 1);
-            else
-                result = autoEdits::scaleSelection(before, selected, lo, (v - lo) / span, first, 1);
-            break;
-        case Handle::Bottom:
-            result = autoEdits::scaleSelection(before, selected, hi, (hi - v) / span, first, 1);
-            break;
-        case Handle::Left:
-            result = autoEdits::scaleSelection(before, selected, 0, 1, last,
-                                               last > first ? double(last - t) / double(last - first) : 1);
-            break;
-        case Handle::Right:
-            result = autoEdits::scaleSelection(before, selected, 0, 1, first,
-                                               last > first ? double(t - first) / double(last - first) : 1);
-            break;
-        case Handle::TopLeft:
-            result = autoEdits::tilt(before, selected, lo, (v - lo) / span, 1);
-            break;
-        case Handle::TopRight:
-            result = autoEdits::tilt(before, selected, lo, 1, (v - lo) / span);
-            break;
-        default:
-            result = before;
-        }
-        editor.setPreview(frame, result);
-    }
-    void commit() override {
-        editor.clearPreview();
-        if (!(result == before))
-            editor.commit(frame, result, "Transform automation points", selectedAfter());
-    }
-    CursorShape cursor() const override {
-        return handle == Handle::Left || handle == Handle::Right ? CursorShape::ResizeH : CursorShape::ResizeV;
-    }
-    bool autoScrollX() const override { return false; }
-
-  private:
-    /// The transformed points, found again after sorting: each selected point moved by the same transform.
-    Selection selectedAfter() const {
-        Points moved;
-        for (size_t i : selected)
-            moved.push_back(before[i]);
-        Selection out;
-        for (size_t i = 0; i < result.size(); i++) {
-            bool unchanged = false;
-            for (const AutoPoint& q : before)
-                unchanged |= q == result[i];
-            // A point that wasn't in the lane before, or was selected, belongs to the transformed set.
-            if (!unchanged || std::find(moved.begin(), moved.end(), result[i]) != moved.end())
-                out.insert(i);
-        }
-        return out;
-    }
-    Handle handle;
-    Selection selected;
-    float lo, hi;
-    Tick first = INT64_MAX, last = INT64_MIN;
-    Points result;
-};
-
 } // namespace
-
-// ---- Transform box ------------------------------------------------------------------------------------------
-
-Rect AutomationEditor::selectionBox(const LaneFrame& f) const {
-    Selection s = selection(f);
-    const Points& p = points(f);
-    if (s.size() < 2 || ctx.state().tool != Tool::Pointer || partOf(f))
-        return Rect();
-    float lo = 1, hi = 0;
-    Tick first = INT64_MAX, last = INT64_MIN;
-    for (size_t i : s) {
-        if (i >= p.size())
-            return Rect();
-        lo = std::min(lo, p[i].value);
-        hi = std::max(hi, p[i].value);
-        first = std::min(first, p[i].t);
-        last = std::max(last, p[i].t);
-    }
-    float x0 = xOf(f, double(first)), x1 = xOf(f, double(last));
-    float y0 = yOf(f, hi), y1 = yOf(f, lo);
-    return Rect(x0, y0, std::max(1.f, x1 - x0), std::max(1.f, y1 - y0));
-}
-
-AutomationEditor::BoxHandle AutomationEditor::boxHandleAt(const LaneFrame& f, Vec pos) const {
-    Rect b = selectionBox(f);
-    if (b.size.x <= 0)
-        return BoxHandle::None;
-    // Handles sit just outside the box, so they never cover the points at its corners.
-    const float out = 7, hit = 5;
-    float l = b.pos.x, r = b.getRight(), t = b.pos.y, bot = b.getBottom(), cx = b.getCenter().x, cy = b.getCenter().y;
-    auto near = [&](float x, float y) { return std::fabs(pos.x - x) <= hit && std::fabs(pos.y - y) <= hit; };
-    if (near(l - out, t - out))
-        return BoxHandle::TopLeft;
-    if (near(r + out, t - out))
-        return BoxHandle::TopRight;
-    if (near(cx, t - out))
-        return BoxHandle::Top;
-    if (near(cx, bot + out))
-        return BoxHandle::Bottom;
-    if (near(l - out, cy))
-        return BoxHandle::Left;
-    if (near(r + out, cy))
-        return BoxHandle::Right;
-    return BoxHandle::None;
-}
 
 // ---- State ----------------------------------------------------------------------------------------------------
 
@@ -659,9 +482,78 @@ void AutomationEditor::pickPart(const LaneFrame& f, curveEdits::Part part) {
     ctx.state().autoSelection = s;
 }
 
+curveEdits::Part AutomationEditor::boxedPart(const LaneFrame& f) const {
+    if (const curveEdits::Part* part = partOf(f))
+        return *part;
+    // Points picked one by one, or with Shift+drag, get the same box around just them.
+    Selection s = selection(f);
+    const Points& p = points(f);
+    if (s.size() < 2 || *s.rbegin() >= p.size() || ctx.state().tool != Tool::Pointer)
+        return {};
+    return {p[*s.begin()].t, p[*s.rbegin()].t};
+}
+
 ShapeHandles AutomationEditor::handles(const LaneFrame& f) const {
     const LiveCurveShape* live = liveOf(f);
-    return layoutHandles(f.rect, [&](double t) { return xOf(f, t); }, partOf(f), live ? &live->shape : nullptr);
+    const AutomationEnvelope* l = lane(f);
+    curveEdits::Part part = live ? live->shape.part : boxedPart(f);
+    HandleTarget target;
+    if (!l || part.empty())
+        return layoutHandles(f.rect, nullptr, target);
+    target.rest = restOf(ctx, f.owner, *l);
+    curveEdits::Extent e = live || partOf(f) ? curveEdits::extentOf(points(f), part, target.rest)
+                                             : curveEdits::extentOf(points(f), selection(f));
+    if (live) {
+        curveEdits::Extent swing = curveEdits::swingOf(live->shape, target.rest);
+        e.lo = std::max(0.f, e.lo + swing.lo);
+        e.hi = std::min(1.f, e.hi + swing.hi);
+        target.live = &live->shape;
+    }
+    target.part = &part;
+    target.top = yOf(f, e.hi);
+    target.bottom = yOf(f, e.lo);
+    target.box = ctx.state().tool == Tool::Pointer;
+    return layoutHandles(f.rect, [&](double t) { return xOf(f, t); }, target);
+}
+
+BoxDragHost AutomationEditor::boxHost(const LaneFrame& f) {
+    BoxDragHost host;
+    host.base = dragHost(f);
+    host.base.part = boxedPart(f);
+    AutomationEditor* self = this;
+    LaneFrame frame = f;
+    Points before = points(f);
+    AutoSelection was = ctx.state().autoSelection;
+    const AutomationEnvelope* l = lane(f);
+    float rest = l ? restOf(ctx, f.owner, *l) : 0;
+    bool whole = partOf(f) != nullptr; // a picked part takes its edges along; picked points move alone
+    Selection selected = selection(f);
+    host.rest = rest;
+    host.restText = valueText(f, rest);
+    host.extent = whole ? curveEdits::extentOf(before, host.base.part, rest) : curveEdits::extentOf(before, selected);
+    host.show = [=](const curveEdits::Reshape& r) {
+        Selection moved;
+        self->setPreview(frame, whole ? curveEdits::reshape(before, r, rest)
+                                      : curveEdits::reshapePoints(before, selected, r, &moved));
+        if (whole)
+            self->pickPart(frame, r.to);
+        else
+            self->select(frame, moved);
+    };
+    host.keep = [=](const curveEdits::Reshape& r, const std::string& verb) {
+        self->clearPreview();
+        Selection moved;
+        Points after =
+            whole ? curveEdits::reshape(before, r, rest) : curveEdits::reshapePoints(before, selected, r, &moved);
+        if (!(after == before))
+            self->commit(frame, after, verb + (whole ? " automation part" : " automation points"),
+                         whole ? curveEdits::pointsIn(after, r.to) : moved);
+    };
+    host.cancel = [=] {
+        self->clearPreview();
+        self->ctx.state().autoSelection = was;
+    };
+    return host;
 }
 
 ShapeDragHost AutomationEditor::dragHost(const LaneFrame& f) {
@@ -936,13 +828,8 @@ CursorShape AutomationEditor::hover(const LaneFrame& f, Vec pos, Modifiers mods)
     ShapeHandles handles = this->handles(f);
     if (handles.live)
         return gripCursor(handles.at(pos));
-    if (ShapeHandles::Grip pill = handles.pillAt(pos); pill != ShapeHandles::Grip::None)
-        return gripCursor(pill);
-    hovered.box = hovered.point < 0 ? boxHandleAt(f, pos) : BoxHandle::None;
-    if (hovered.box == BoxHandle::Left || hovered.box == BoxHandle::Right)
-        return CursorShape::ResizeH;
-    if (hovered.box != BoxHandle::None)
-        return CursorShape::ResizeV;
+    if (ShapeHandles::Grip chip = handles.chipAt(pos); chip != ShapeHandles::Grip::None)
+        return gripCursor(chip);
     if (ctx.state().armedShape)
         return CursorShape::Crosshair;
     switch (ctx.state().tool) {
@@ -954,12 +841,17 @@ CursorShape AutomationEditor::hover(const LaneFrame& f, Vec pos, Modifiers mods)
     default:
         break;
     }
+    if (ShapeHandles::Grip frame = handles.frameAt(pos); frame != ShapeHandles::Grip::None)
+        return gripCursor(frame);
     if (hovered.point >= 0)
         return CursorShape::Move;
-    if (ShapeHandles::Grip edge = handles.at(pos); edge == ShapeHandles::Grip::From || edge == ShapeHandles::Grip::To)
-        return CursorShape::ResizeH;
+    ShapeHandles::Grip grip = mods.shift ? ShapeHandles::Grip::None : handles.at(pos);
+    if (grip != ShapeHandles::Grip::None && grip != ShapeHandles::Grip::Body)
+        return gripCursor(grip);
     if (hovered.handle >= 0 || (hovered.segment >= 0 && mods.ctrl))
         return CursorShape::ResizeV;
+    if (grip == ShapeHandles::Grip::Body)
+        return gripCursor(grip);
     return CursorShape::Arrow;
 }
 
@@ -989,8 +881,8 @@ std::unique_ptr<DragGesture> AutomationEditor::startGesture(const LaneFrame& f, 
         return std::make_unique<ClickOrDrag>(std::make_unique<PlaceShape>(*this, f, pos, *kind), pos,
                                              [c] { c->state().armedShape.reset(); });
     }
-    if (Grip pill = handles.pillAt(pos); pill != Grip::None)
-        return std::make_unique<ShapePart>(*this, f, pos, pill == Grip::Scale);
+    if (handles.chipAt(pos) == Grip::Scale)
+        return dragBox(boxHost(f), pos, Grip::Scale);
     Hover h = hitTest(f, pos);
     switch (ctx.state().tool) {
     case Tool::Draw:
@@ -1004,15 +896,15 @@ std::unique_ptr<DragGesture> AutomationEditor::startGesture(const LaneFrame& f, 
     default:
         break;
     }
-    if (h.point < 0) {
-        BoxHandle handle = boxHandleAt(f, pos);
-        if (handle != BoxHandle::None)
-            return std::make_unique<BoxEdit>(*this, f, handle);
-    }
+    if (Grip frame = handles.frameAt(pos); frame != Grip::None)
+        return dragBox(boxHost(f), pos, frame);
     if (h.point >= 0) {
         size_t i = size_t(h.point);
         Selection s = selection(f);
-        if (!s.count(i)) {
+        if (partOf(f)) {
+            // A picked part's points move together by its box; a point in it moves alone.
+            ctx.state().autoSelection.points = {i};
+        } else if (!s.count(i)) {
             if (!mods.shift)
                 s.clear();
             s.insert(i);
@@ -1020,17 +912,24 @@ std::unique_ptr<DragGesture> AutomationEditor::startGesture(const LaneFrame& f, 
         }
         return std::make_unique<MovePoints>(*this, f, pos, i);
     }
-    if (Grip edge = handles.at(pos); edge == Grip::From || edge == Grip::To)
-        return dragPartEdge(dragHost(f), edge == Grip::From);
-    // On a segment's bend handle, up or down bends it; sideways picks a part, as anywhere else on the lane.
+    // The box: its edges and corners, then its inside. Shift+drag picks points, inside it too.
+    Grip grip = mods.shift ? Grip::None : handles.at(pos);
+    if (isBoxGrip(grip) && grip != Grip::Body)
+        return dragBox(boxHost(f), pos, grip);
+    auto across = [&]() -> std::unique_ptr<DragGesture> {
+        if (grip == Grip::Body)
+            return dragBox(boxHost(f), pos, grip);
+        return std::make_unique<PickPart>(*this, f, pos);
+    };
+    // On a segment's bend handle, up or down bends it; sideways does what it does anywhere else on the lane.
     if (h.handle >= 0)
-        return std::make_unique<DragEitherWay>(std::make_unique<PickPart>(*this, f, pos),
-                                               std::make_unique<BendSegment>(*this, f, pos, size_t(h.handle)), pos,
-                                               nullptr);
+        return std::make_unique<DragEitherWay>(across(), std::make_unique<BendSegment>(*this, f, pos, size_t(h.handle)),
+                                               pos, nullptr);
     if (h.segment >= 0 && mods.ctrl)
         return std::make_unique<MoveSegment>(*this, f, pos, size_t(h.segment));
-    // Empty space: a drag picks a part of the lane (Shift+drag boxes points instead); a click adds a point (Alt: on
-    // the curve, keeping its shape), or lets go of the part when one is picked.
+    // Empty space: a drag moves the box when it starts inside it, else picks a part of the lane (Shift+drag picks
+    // points instead); a click adds a point (Alt: on the curve, keeping its shape), or lets go of the part when one is
+    // picked.
     LaneFrame frame = f;
     bool alt = mods.alt;
     auto onClick = [this, frame, pos, alt] {
@@ -1052,7 +951,7 @@ std::unique_ptr<DragGesture> AutomationEditor::startGesture(const LaneFrame& f, 
     if (mods.shift)
         drag = std::make_unique<SelectBox>(*this, f, pos, true);
     else
-        drag = std::make_unique<PickPart>(*this, f, pos);
+        drag = across();
     return std::make_unique<ClickOrDrag>(std::move(drag), pos, onClick);
 }
 
@@ -1839,28 +1738,6 @@ void AutomationEditor::draw(NVGcontext* vg, const LaneFrame& f) {
                 nvgStroke(vg);
             }
         }
-    // The transform box and its handles.
-    Rect box = selectionBox(f);
-    if (box.size.x > 0) {
-        nvgBeginPath(vg);
-        nvgRect(vg, box.pos.x - 0.5f, box.pos.y - 0.5f, box.size.x + 1, box.size.y + 1);
-        nvgStrokeColor(vg, nvgTransRGBAf(c.select, 0.6f));
-        nvgStrokeWidth(vg, 1);
-        nvgStroke(vg);
-        const float out = 7;
-        float l = box.pos.x, r = box.getRight(), t = box.pos.y, b = box.getBottom();
-        Vec handles[] = {Vec(l - out, t - out),           Vec(r + out, t - out),
-                         Vec(box.getCenter().x, t - out), Vec(box.getCenter().x, b + out),
-                         Vec(l - out, box.getCenter().y), Vec(r + out, box.getCenter().y)};
-        for (Vec hp : handles) {
-            nvgBeginPath(vg);
-            nvgRect(vg, hp.x - 3, hp.y - 3, 6, 6);
-            nvgFillColor(vg, c.bg0);
-            nvgFill(vg);
-            nvgStrokeColor(vg, c.select);
-            nvgStroke(vg);
-        }
-    }
     drawShapeHandles(vg, handles, live ? &live->shape : nullptr, live ? depthText(f, live->shape.depth) : "");
     // The bend handle of the hovered segment.
     if (hovered.lane == f.lane && hovered.segment >= 0 && size_t(hovered.segment) + 1 < p.size() &&

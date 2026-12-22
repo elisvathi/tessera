@@ -38,7 +38,7 @@ It follows issue #24 (note curves, DECISIONS §212) and the user's review of it 
 |---|---|
 | Tools | Select, Draw (Shift: a straight line), Line, Erase |
 | Shapes | Wobble, Ramp, Swell, Steps, Jitter |
-| Change | Smooth, Simplify, Quantize, Reverse, Invert; Scale and Offset are handles on the picked part |
+| Change | Smooth, Simplify, Quantize, Reverse, Invert; a box around the picked part scales, stretches, tilts and moves it, with a Scale chip (DECISIONS §229) |
 | Points | Hold, Straight, Curved (how each picked point goes to the next one; the bend handle stays) |
 | Shape | Copy shape, Paste shape (fitted to the part, or to each picked note's length), Clear |
 
@@ -59,7 +59,7 @@ Speed. So it needs nothing here.
 - **One set of curve edits in `src/model/CurveEdits.{hpp,cpp}`.** These are pure functions over a simple curve: a
   sorted list of (time, value 0..1, point kind, bend). They cover:
   - the shapes, with their fades, depth and speed,
-  - scale and offset toward 0 V,
+  - the box: scale, stretch, tilt and move in one edit (`Reshape`),
   - smooth, simplify (reusing `fitCurves`), quantize, reverse and invert,
   - erase, and draw a stroke,
   - copying and pasting a shape fitted to a part.
@@ -72,7 +72,7 @@ Speed. So it needs nothing here.
   shares:
   - select a part, draw, line and erase,
   - a shape with live handles,
-  - Scale and Offset grips,
+  - the box around the picked part,
   - dragging points with a larger grab area.
 
   Every key goes through `src/ui/interaction/Shortcuts.cpp` (the existing Pointer, Draw, Erase and Quantize actions),
@@ -138,7 +138,7 @@ Build:
   - Smooth, Simplify, Reverse, Invert, Clear,
   - the point kinds,
   - Copy and Paste shape,
-  - Scale and Offset grips on a picked part.
+  - The box around a picked part, with its Scale chip.
 - It works on arranger lanes and clip lanes. The lane menu keeps the same actions, so nothing is only an icon.
   Randomize becomes Jitter in step 3.
 

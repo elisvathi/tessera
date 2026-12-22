@@ -294,23 +294,25 @@ constexpr float kAudioHandleMinWidth = 40; // and so do narrower clips
 constexpr float kAudioHandleTopZone = 10;  // the top of the body belongs to the fade handles, not the edges
 constexpr float kWaveformAlpha = 0.85f;    // the waveform over a clip body
 constexpr float kHatchSpacing = 6;         // the stripes of a clip whose file is missing
-// The curve toolbox's handles on a picked part (docs/design/CURVES.md): Scale and Offset, and a live shape's Depth,
-// speed, Keep and ✕ pills, its fade grips and how high the fade line rises.
-constexpr float kCurvePillHeight = 15;
-constexpr float kCurvePillGap = 3;
-constexpr float kScalePill = 38;
-constexpr float kOffsetPill = 42;
-constexpr float kDepthPill = 86;
-constexpr float kRatePill = 68;
-constexpr float kKeepPill = 38;
-constexpr float kCancelPill = 16;
-constexpr float kFadeGrip = 5;
-constexpr float kFadeGripHit = 9;
+// The box around a picked part of a curve, and the chips above it (docs/design/CURVES.md): Scale, and a live shape's
+// strength, speed, Keep and Discard; its fade dots sit on the box's top edge.
+constexpr float kCurveBoxPad = 8;    // from the curve to its box, so the points at its edges stay free to grab
+constexpr float kCurveBoxHandle = 7; // the squares
+constexpr float kCurveBoxHit = 6;
+constexpr float kCurveChipHeight = 19;
+constexpr float kCurveChipGap = 4;
+constexpr float kCurveChipIcon = 13;
+constexpr float kScaleChip = 58;
+constexpr float kDepthChip = 74;
+constexpr float kRateChip = 44;
+constexpr float kKeepChip = 56;
+constexpr float kDiscardChip = 70;
+constexpr float kFadeDot = 5;
+constexpr float kFadeDotHit = 9;
 constexpr float kLaneBar = 28; // the bar above the piano roll's lower lane, and the notes' least height with it
 constexpr float kMinGridUnderBar = 72;
 constexpr float kLaneStrip = 28;  // the curve toolbox's strip on the track lane being edited
 constexpr float kPartEdgeHit = 5; // how near a picked part's edge a press grabs it
-constexpr float kFadeRise = 9;
 // Menus (DECISIONS §222)
 constexpr float kMenuText = 13;
 constexpr float kMenuSmallText = 12;

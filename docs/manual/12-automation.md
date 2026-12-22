@@ -68,7 +68,7 @@ curves on notes (see [Curves on the notes](08-shaping-notes.md#curves-on-the-not
 (see [Curves](13-devices.md#playheads), in its own header) and a drum hit's curve zoomed in the lower lane (see
 [Shaping a hit's curve](09-drums.md#shaping-a-hits-curve)). Everything below works the same in all of them.
 
-![The curve toolbox on top of the Cutoff lane, and a part of the Cutoff lane picked, with its Scale and Offset handles](images/curve-toolbox.png)
+![The curve toolbox on top of the Cutoff lane, and a part of the Cutoff lane picked, with its box and the Scale chip](images/curve-toolbox.png)
 
 | Icon | What it does |
 |---|---|
@@ -90,11 +90,23 @@ curves on notes (see [Curves on the notes](08-shaping-notes.md#curves-on-the-not
 The buttons act on the picked part. With no part picked, they act on the whole lane. The curve outside the part never
 moves: where the part starts and ends, the curve keeps its value.
 
-To make a picked part longer or shorter, drag its left or right edge.
+### The box around a part
 
-A picked part has two handles at its top left. Drag **Scale** up to make the part taller, away from where the lane
-rests, or down to flatten it. Drag **Offset** up or down to move the whole part. **Shift** gives fine steps. Each
-button and each drag is one undo step. **Esc** lets go of the part.
+A picked part has a box around its curve. Drag the box to change the part:
+
+| Drag | What it does |
+|---|---|
+| The **top** or **bottom** | Makes the part taller or flatter. The other side stays where it is. **Alt**: both sides move, around the middle. |
+| A **side** | Stretches or squeezes the part in time. |
+| A **corner** | Both at once. |
+| **Ctrl + a top corner** | Tilts the part: one end gets taller or flatter, the other end stays. Use it to fade a movement in or out. |
+| The **inside** | Moves the part, sideways and up or down. |
+| The **Scale** chip | Up makes the part taller, down flattens it, always toward where the lane rests. |
+
+Times snap to the grid; **Alt** is free. **Shift** gives fine values. Each drag is one undo step. To pick another part
+inside the box, click once first to let go of it (**Esc** does it too). On notes you can also **Shift**-drag.
+
+A point inside the box can still be dragged on its own.
 
 When the lane is narrow, the groups that don't fit go into a **⋯** menu.
 
@@ -113,26 +125,28 @@ chorus, a few random wanders.
 
 1. Pick a part with **Select** (drag across the lane), then click a shape. Or click the shape first and drag across
    the lane to place it.
-2. The shape shows with yellow handles. Nothing has changed in the song yet, so you can try things out.
-3. Click **Keep**, or click anywhere outside the shape, to turn it into points. That is one undo step. **✕** or
+2. The shape shows in a yellow box, with a row of chips. Nothing has changed in the song yet, so you can try things out.
+3. Click **Keep**, or click anywhere outside the box, to turn it into points. That is one undo step. **Discard** or
    **Esc** throws it away.
 
-![A wobble on a part of the Cutoff lane, with its Depth, cycles, Keep and ✕ handles and the fade grips](images/curve-shape.png)
+![A wobble on a part of the Cutoff lane: its yellow box with two round fade dots, then the depth, speed, Keep and Discard chips](images/curve-shape.png)
 
-| Shape | What it does | Handles |
+| Shape | What it does | What you can set |
 |---|---|---|
-| **Wobble** | Goes up and down, like an LFO drawn in. | Depth, cycles, fade in, fade out |
+| **Wobble** | Goes up and down, like an LFO drawn in. | Depth, speed (cycles), fade in, fade out |
 | **Ramp** | Rises across the part. Drag **Depth** down for a fall. | Depth, fade in, fade out |
 | **Swell** | Up and back down. Drag **Depth** down for a dip. | Depth, fade in, fade out |
 | **Steps** | Stairs across the part. | Depth, how many steps |
 | **Jitter** | Wanders at random. | Depth, how often it changes, fade in, fade out |
 
-- **Depth** (drag up or down; **Shift** for fine steps) is how far the shape moves, in volts. Below zero it goes the
-  other way.
-- The speed pill (**cycles**, **steps** or **changes**) goes up as you drag it up or to the right.
-- Drag the left or right **edge** of the shape to stretch it. Drag the **shape itself** sideways to move it in time.
-- The two yellow diamonds low on the part (**Fade in** and **Fade out**) are the fades: drag the left one in to fade the shape in, the right one to
-  fade it out. They snap to the grid; **Alt** is free.
+- The chip with the **up-down arrow** is the depth: how far the shape moves, in volts. Drag it up or down; **Shift** is
+  fine. Below zero the shape goes the other way.
+- The chip with the **shape's own icon** is its speed: how many cycles, steps or changes. Drag it up or to the right for
+  more.
+- Drag the left or right **side** of the box to stretch the shape. Drag **inside** the box to move it in time.
+- The two **round dots** on the box are the fades. Drag the left one in to fade the shape in, the right one to fade it
+  out. The dashed line shows how it grows and shrinks. They snap to the grid; **Alt** is free.
+- The chips sit above the box, below it, or beside it, wherever there is room.
 - On a range that rests at its bottom, such as 0 to 10 V, Wobble and Jitter only go up from the curve. On −5 to 5 V
   they swing both ways.
 - Clicking another shape while one is live swaps it, keeping the part, fades and depth. Any other button, another
@@ -145,7 +159,7 @@ chorus, a few random wanders.
 | Add a point | Click. **Alt+click** puts it right on the curve. |
 | Move a point | Drag it. It snaps to the grid in time; **Alt** is free; **Shift** keeps one direction and gives fine values. |
 | Delete a point | Double-click it. |
-| Bend a segment | Drag the handle in the middle of the segment up or down. Sideways picks a part instead. |
+| Bend a segment | Drag the handle in the middle of the segment up or down. Sideways picks a part instead, or moves the box around it. |
 | Move a segment | **Ctrl+drag** the segment: both its points move. |
 | Change the curve type | Right-click a point: **Hold**, **Straight**, **Slow, then fast** or **Curved**. The same menu sets an exact value (in volts) and deletes. |
 | Draw freehand | **Draw** tool: drag. The line is turned into a few points when you let go. **Shift** (or **Alt**) draws a straight line. |
@@ -154,8 +168,8 @@ chorus, a few random wanders.
 | Pick a part | **Select** tool: drag across empty space. A click in empty space adds a point, or lets go of the part. |
 | Select points | Click them, or **Shift+drag** a box around them. |
 
-With two or more points selected and no part picked, a **transform box** appears: drag its top or bottom edge to scale
-the values (Alt: around the middle), its sides to stretch in time, and its top corners to tilt.
+Two or more selected points get the same box as a picked part (see
+[The box around a part](#the-box-around-a-part)). It changes only those points.
 
 Keys (with the mouse over the lane): **Delete**, **Ctrl+A**, **Ctrl+C / X / V** (paste at the playhead), **Up /
 Down** (1%, Shift for 0.1%), **Left / Right** (one grid step), **Q** (quantize). With a part picked, **Ctrl+C** and

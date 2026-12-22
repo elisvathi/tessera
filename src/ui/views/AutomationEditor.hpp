@@ -99,8 +99,12 @@ class AutomationEditor {
     void pickPart(const LaneFrame& f, curveEdits::Part part);
     /// The live shape on this lane, or null.
     const LiveCurveShape* liveOf(const LaneFrame& f) const;
-    /// The handles of the live shape, or of the picked part, on this lane.
+    /// What the box goes around: the picked part, else the span of two or more picked points.
+    curveEdits::Part boxedPart(const LaneFrame& f) const;
+    /// The handles of the live shape, or the box around the picked part or points, on this lane.
     ShapeHandles handles(const LaneFrame& f) const;
+    /// What dragging that box needs to know of this lane.
+    BoxDragHost boxHost(const LaneFrame& f);
     /// What dragging one of those handles needs to know of this lane.
     ShapeDragHost dragHost(const LaneFrame& f);
     /// "+2.50 V" (or "+25%" on a lane without volts): a shape's depth.
@@ -135,16 +139,10 @@ class AutomationEditor {
 
   private:
   public:
-    /// The transform box around 2+ selected points (EDITOR_UX §6.6).
-    enum class BoxHandle { None, Top, Bottom, Left, Right, TopLeft, TopRight };
-    /// The box in view coordinates, or an empty rect when it isn't shown.
-    rack::math::Rect selectionBox(const LaneFrame& frame) const;
-    BoxHandle boxHandleAt(const LaneFrame& frame, rack::math::Vec pos) const;
 
   private:
     struct Hover {
         AutomationId lane;
-        BoxHandle box = BoxHandle::None;
         int point = -1;   // a point under the pointer
         int handle = -1;  // the segment whose bend handle is under the pointer
         int segment = -1; // the segment the pointer is over

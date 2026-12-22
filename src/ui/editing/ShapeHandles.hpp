@@ -11,31 +11,69 @@
 
 namespace tessera {
 
-/// What a picked part of a curve, or a live shape on it, offers to grab. Every curve editor (lanes, the curves on the
-/// notes, the Curve modulator, a zoomed drum hit) lays these out, hits, drags and draws them with this one file, so
-/// a wobble has the same handles in the same places wherever it is.
+/// What a picked part of a curve, or a live shape on it, offers to grab: a box that hugs the curve, and a row of chips
+/// by it. Every curve editor (lanes, the curves on the notes, the Curve modulator, a zoomed drum hit) lays these out,
+/// hits, drags and draws them with this one file, so a wobble has the same handles in the same places wherever it is.
 struct ShapeHandles {
-    enum class Grip { None, From, To, Body, Scale, Offset, Depth, Rate, FadeIn, FadeOut, Keep, Cancel };
+    enum class Grip {
+        None,
+        From,
+        To,
+        Top,
+        Bottom,
+        TopLeft,
+        TopRight,
+        BottomLeft,
+        BottomRight,
+        Body,
+        Scale,
+        Depth,
+        Rate,
+        FadeIn,
+        FadeOut,
+        Keep,
+        Cancel
+    };
 
-    rack::math::Rect area, band, scale, offset, depth, rate, keep, cancel; // empty when not shown
+    rack::math::Rect area, band, scale, depth, rate, keep, cancel; // empty when not shown
     rack::math::Vec fadeIn, fadeOut;
+    float fadeFoot = 0; // the height the fade lines grow from
     bool fades = false;
+    bool mirrored = false; // the shape swings both ways, so its fade lines show below too
     bool live = false;
+    bool box = false; // the top, the bottom and the corners can be dragged too
 
-    /// What is under `pos`. The part's edges and body come last, so a host can test its points before them.
+    /// What is under `pos`. The box's edges and body come last, so a host can test its points before them.
     Grip at(rack::math::Vec pos) const;
-    /// Only the pills and fade grips: what wins over a curve's own points.
-    Grip pillAt(rack::math::Vec pos) const;
+    /// Only the chips and fade dots: what wins over a curve's own points, with any tool.
+    Grip chipAt(rack::math::Vec pos) const;
+    /// Only the box's squares and its sides. They win over the points too: a picked part has points on its sides.
+    Grip frameAt(rack::math::Vec pos) const;
+    /// Whether the sides, or the top and bottom, have a square in their middle: a small box has them on its corners.
+    bool sidesHaveSquares() const;
+    bool topHasSquares() const;
 };
 
 /// The cursor over a grip.
 CursorShape gripCursor(ShapeHandles::Grip grip);
+/// Whether a grip belongs to the box itself: an edge, a corner or its inside.
+bool isBoxGrip(ShapeHandles::Grip grip);
 
-/// Lays out the handles of `live`, else of `part` (null: neither), inside `area`, where the curve is drawn.
-ShapeHandles layoutHandles(rack::math::Rect area, const std::function<float(double)>& xOf, const curveEdits::Part* part,
-                           const curveEdits::LiveShape* live);
+/// What the handles go around: a live shape, else a picked part (both null: nothing), and the heights the curve
+/// reaches in it.
+struct HandleTarget {
+    const curveEdits::Part* part = nullptr;
+    const curveEdits::LiveShape* live = nullptr;
+    float top = 0, bottom = 0;
+    bool box = false;  // one curve and the Select tool: every side of the box can be dragged
+    bool many = false; // a live shape over several notes: its fades show by the topmost curve only
+    float rest = 0;    // where the curve rests, 0..1: a shape on a curve that rests at an end swings one way
+};
 
-/// Draws the part's band under the curve. Call before the curve.
+/// Lays out the handles inside `area`, where the curve is drawn.
+ShapeHandles layoutHandles(rack::math::Rect area, const std::function<float(double)>& xOf, const HandleTarget& target);
+
+/// Draws the box's fill and outline under the curve. Call before the curve.
 void drawPartBand(NVGcontext* vg, const ShapeHandles& handles);
 /// Draws the handles over the curve. `depth` is the live shape's depth in the curve's own units ("+2.50 V").
 void drawShapeHandles(NVGcontext* vg, const ShapeHandles& handles, const curveEdits::LiveShape* live,
@@ -57,6 +95,24 @@ std::unique_ptr<DragGesture> dragLiveShape(EditorContext& ctx, ShapeDragHost hos
                                            ShapeHandles::Grip grip);
 /// The drag of a picked part's edge.
 std::unique_ptr<DragGesture> dragPartEdge(ShapeDragHost host, bool from);
+
+/// What dragging the box, or its Scale chip, needs on top of that.
+struct BoxDragHost {
+    ShapeDragHost base;
+    curveEdits::Extent extent; // the lowest and highest value in the part, 0..1
+    float rest = 0;            // what Scale moves the values toward
+    std::string restText;      // the same in words: "0.00 V", "the note"
+    bool stretches = true; // one curve, whose points can move in time; else a drag inside only moves them up or down
+    std::function<float(float change)> snapValue;         // whole steps for a change of value; empty: free
+    std::function<void(const curveEdits::Reshape&)> show; // previews the drag, its box included
+    std::function<void(const curveEdits::Reshape&, const std::string& verb)> keep; // makes it one undo step
+    std::function<void()> cancel;                                                  // puts the picked part back
+};
+
+/// The drag of the box: top or bottom makes the part taller or flatter from the other side (Alt: from the middle), a
+/// side stretches it in time, a corner does both (Ctrl on a top corner tilts it), the inside moves it, and the Scale
+/// chip scales every curve toward its own rest. Shift: fine values. Alt: times off the grid.
+std::unique_ptr<DragGesture> dragBox(BoxDragHost host, rack::math::Vec press, ShapeHandles::Grip grip);
 
 /// "1.5 beats": a length for a readout.
 std::string beatsText(Tick ticks);

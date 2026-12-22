@@ -132,7 +132,7 @@ TEST_CASE("note curve edits: pitch works in semitones, and points keep their kin
     Note n = note(1, 0, 960);
     NoteList out =
         editNotes({n}, {}, expr::Curve::Pitch, restOf(expr::Curve::Pitch, 0), Part{}, [](const Points& p, Part s) {
-            return curveEdits::offset(p, s, 0.5f, 2.f / 96.f); // two semitones up
+            return curveEdits::reshape(p, {s, s, 0, 1, 1, 2.f / 96.f}, 0.5f); // two semitones up
         });
     CHECK(expressionAt(out.front().pitchExpr, 0.5f, 0) == doctest::Approx(2).epsilon(0.001));
 
@@ -228,7 +228,7 @@ TEST_CASE("performance: curve edits on 400 notes with curves fit inside a frame"
     double move = msOf([&] { (void)strokeNotes(notes, {}, kTimbre, 0, stroke); });
     double scaling = msOf([&] {
         (void)editNotes(notes, {}, kTimbre, 0, Part{0, 16000},
-                        [](const Points& p, Part s) { return curveEdits::scale(p, s, 0, 1.3f); });
+                        [](const Points& p, Part s) { return curveEdits::reshape(p, {s, s, 0, 1.3f, 1.3f}, 0); });
     });
     curveEdits::LiveShape wobble = curveEdits::placeShape(curveEdits::ShapeKind::Wobble, Part{0, 16000}, 7);
     double keep = msOf([&] { (void)bakeShape(notes, {}, kTimbre, 0, wobble); });

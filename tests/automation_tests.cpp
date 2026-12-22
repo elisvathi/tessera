@@ -218,17 +218,6 @@ TEST_CASE("shape stamps fill the range and stay inside low..high") {
     CHECK(evaluate(square, 300) == 0);
 }
 
-TEST_CASE("transform box: scale, stretch and tilt") {
-    Points p = {pt(100, 1), pt(200, 0.5f), pt(300, 1)};
-    Points s = scaleSelection(p, {0, 1, 2}, 0, 0.5f, 100, 2);
-    CHECK(s[0].value == doctest::Approx(0.5f));
-    CHECK(s[2].t == 500);
-    Points t = tilt(p, {0, 1, 2}, 0, 0, 1);
-    CHECK(t[0].value == doctest::Approx(0));
-    CHECK(t[1].value == doctest::Approx(0.25f));
-    CHECK(t[2].value == doctest::Approx(1));
-}
-
 // ---- Engine ------------------------------------------------------------------------------------------------
 
 #include "../src/engine/Engine.hpp"

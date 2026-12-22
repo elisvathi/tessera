@@ -127,13 +127,6 @@ const char* shapeName(Shape shape);
 Points stampShape(const Points& points, Tick from, Tick to, Shape shape, double cycles, float low, float high,
                   double phase, uint32_t seed);
 
-/// Transform box: scales values toward `anchor` by `factor`, and times around `pivot` by `stretch`.
-Points scaleSelection(const Points& points, const Selection& selected, float anchor, float factor, Tick pivot,
-                      double stretch);
-/// Transform box corners: fades the depth from `startFactor` at the selection's start to `endFactor` at its
-/// end, around `anchor` (tilt).
-Points tilt(const Points& points, const Selection& selected, float anchor, float startFactor, float endFactor);
-
 } // namespace autoEdits
 
 } // namespace tessera

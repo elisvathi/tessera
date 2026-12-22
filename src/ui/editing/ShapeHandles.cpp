@@ -2,10 +2,12 @@
 
 #include "../Theme.hpp"
 #include "../widgets/Draw.hpp"
+#include "../widgets/Icons.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <initializer_list>
+#include <tuple>
 
 using rack::math::Rect;
 using rack::math::Vec;
@@ -17,6 +19,9 @@ namespace {
 using Grip = ShapeHandles::Grip;
 constexpr float kFineFactor = 0.1f; // Shift: fine values
 constexpr float kRateStepPx = 16;   // px up or to the right per cycle, step or change
+constexpr float kScaleChipPx = 80;  // px up that double the part's height
+constexpr float kAxisSlopPx = 6;    // a move in time stays level until the mouse goes this far up or down
+constexpr float kFlat = 1e-3f;      // a curve with less height than this has nothing to scale
 
 /// Drags a live shape's grip.
 class DragLive : public DragGesture {
@@ -118,6 +123,125 @@ class DragEdge : public DragGesture {
     curveEdits::Part part;
 };
 
+/// Drags the box, or its Scale chip.
+class DragBox : public DragGesture {
+  public:
+    DragBox(BoxDragHost host, Vec press, Grip grip) : host(std::move(host)), press(press), grip(grip) {
+        r.from = r.to = this->host.base.part;
+    }
+    void update(Vec pos, Modifiers mods) override {
+        const ShapeDragHost& base = host.base;
+        r = curveEdits::Reshape();
+        r.from = r.to = base.part;
+        change = (press.y - pos.y) / std::max(1.f, base.span) * (mods.shift ? kFineFactor : 1.f);
+        bool top = grip == Grip::Top || grip == Grip::TopLeft || grip == Grip::TopRight;
+        bool bottom = grip == Grip::Bottom || grip == Grip::BottomLeft || grip == Grip::BottomRight;
+        bool left = grip == Grip::From || grip == Grip::TopLeft || grip == Grip::BottomLeft;
+        bool right = grip == Grip::To || grip == Grip::TopRight || grip == Grip::BottomRight;
+        tilting = top && (left || right) && mods.ctrl;
+        if (grip == Grip::Scale) {
+            r.anchor = host.rest;
+            r.startFactor = r.endFactor =
+                std::max(0.f, 1 + (press.y - pos.y) * (mods.shift ? kFineFactor : 1.f) / kScaleChipPx);
+        } else if (grip == Grip::Body) {
+            if (host.stretches)
+                // Whole grid steps from where it was, so a part that starts off the grid keeps its place in it.
+                r.to = curveEdits::movedPart(r.from, base.tickAt(pos.x, mods.alt) - base.tickAt(press.x, mods.alt),
+                                             base.bounds);
+            lifted = lifted || !host.stretches || std::fabs(pos.y - press.y) > kAxisSlopPx;
+            if (lifted)
+                r.offset = host.snapValue && !mods.alt ? host.snapValue(change) : change;
+        } else if (top || bottom) {
+            scaleTo(top, mods.alt && !left && !right, left);
+        }
+        if ((left || right) && !tilting)
+            r.to = curveEdits::withEdge(r.from, left, base.tickAt(pos.x, mods.alt), base.bounds);
+        host.show(r);
+    }
+    void commit() override {
+        bool time = !(r.to == r.from);
+        bool shaped = r.startFactor != 1 || r.endFactor != 1;
+        host.keep(r, tilting                                    ? "Tilt"
+                     : grip == Grip::Body || (!time && !shaped) ? "Move"
+                     : shaped                                   ? "Scale"
+                                                                : "Stretch");
+    }
+    void cancel() override { host.cancel(); }
+    std::string readout() const override {
+        char text[48];
+        std::string out;
+        auto add = [&](const std::string& s) { out += (out.empty() ? "" : "   ") + s; };
+        if (tilting) {
+            snprintf(text, sizeof(text), "Tilt %.0f%%",
+                     double(grip == Grip::TopLeft ? r.startFactor : r.endFactor) * 100);
+            return text;
+        }
+        if (r.startFactor != 1 || grip == Grip::Scale) {
+            snprintf(text, sizeof(text), "Scale %.0f%%", double(r.startFactor) * 100);
+            add(grip == Grip::Scale ? text + (" toward " + host.restText) : std::string(text));
+        }
+        if (r.offset != 0)
+            add(host.base.depthText(r.offset));
+        if (grip == Grip::Body && !(r.to == r.from))
+            add((r.to.from > r.from.from ? "+" : "") + beatsText(r.to.from - r.from.from));
+        else if (!(r.to == r.from))
+            add(beatsText(r.to.to - r.to.from));
+        return out;
+    }
+    CursorShape cursor() const override { return gripCursor(grip); }
+
+  private:
+    /// Moves the top (or bottom) of the part by `change`, holding its other side; `middle` holds its middle. A flat
+    /// part has no height to scale, so it moves instead.
+    void scaleTo(bool top, bool middle, bool left) {
+        float lo = host.extent.lo, hi = host.extent.hi, height = hi - lo;
+        if (height < kFlat) {
+            r.offset = change;
+            tilting = false;
+            return;
+        }
+        float by = (top ? change : -change) * (middle ? 2 : 1);
+        float factor = std::max(0.f, 1 + by / height);
+        r.anchor = middle ? (lo + hi) / 2 : top ? lo : hi;
+        r.startFactor = tilting && !left ? 1 : factor;
+        r.endFactor = tilting && left ? 1 : factor;
+    }
+
+    BoxDragHost host;
+    Vec press;
+    Grip grip;
+    curveEdits::Reshape r;
+    float change = 0;
+    bool lifted = false, tilting = false;
+};
+
+/// A dashed straight line.
+void dashed(NVGcontext* vg, Vec a, Vec b) {
+    constexpr float kDash = 3.5f, kGap = 3;
+    Vec d = b.minus(a);
+    float length = d.norm();
+    int dashes = int(length / (kDash + kGap)) + 1;
+    if (!(length > 1) || dashes > 400)
+        return;
+    d = d.div(length);
+    for (int i = 0; i < dashes; i++) {
+        float at = float(i) * (kDash + kGap);
+        Vec p = a.plus(d.mult(at)), q = a.plus(d.mult(std::min(length, at + kDash)));
+        nvgMoveTo(vg, p.x, p.y);
+        nvgLineTo(vg, q.x, q.y);
+    }
+}
+
+/// The icon of a kind of shape, as on its toolbox button.
+const char* shapeIcon(curveEdits::ShapeKind kind) {
+    using K = curveEdits::ShapeKind;
+    return kind == K::Wobble  ? icons::kWobble
+           : kind == K::Ramp  ? icons::kRamp
+           : kind == K::Swell ? icons::kSwell
+           : kind == K::Steps ? icons::kSteps
+                              : icons::kJitter;
+}
+
 } // namespace
 
 std::string beatsText(Tick ticks) {
@@ -128,41 +252,109 @@ std::string beatsText(Tick ticks) {
     return text;
 }
 
-ShapeHandles::Grip ShapeHandles::pillAt(Vec pos) const {
-    const std::pair<const Rect*, Grip> pills[] = {{&scale, Grip::Scale}, {&offset, Grip::Offset},
-                                                  {&depth, Grip::Depth}, {&rate, Grip::Rate},
-                                                  {&keep, Grip::Keep},   {&cancel, Grip::Cancel}};
-    for (const auto& [rect, grip] : pills)
+ShapeHandles::Grip ShapeHandles::chipAt(Vec pos) const {
+    const std::pair<const Rect*, Grip> chips[] = {{&scale, Grip::Scale},
+                                                  {&depth, Grip::Depth},
+                                                  {&rate, Grip::Rate},
+                                                  {&keep, Grip::Keep},
+                                                  {&cancel, Grip::Cancel}};
+    for (const auto& [rect, grip] : chips)
         if (rect->size.x > 0 && rect->contains(pos))
             return grip;
     if (fades) {
         float in = pos.minus(fadeIn).norm(), out = pos.minus(fadeOut).norm();
-        if (std::min(in, out) <= theme::metrics::kFadeGripHit)
+        if (std::min(in, out) <= theme::metrics::kFadeDotHit)
             return in <= out ? Grip::FadeIn : Grip::FadeOut;
     }
     return Grip::None;
 }
 
-ShapeHandles::Grip ShapeHandles::at(Vec pos) const {
-    if (Grip pill = pillAt(pos); pill != Grip::None)
-        return pill;
-    if (band.size.x <= 0 || pos.y < area.pos.y || pos.y > area.getBottom())
+ShapeHandles::Grip ShapeHandles::frameAt(Vec pos) const {
+    if (!box || band.size.x <= 0)
         return Grip::None;
-    // The edges reach a little outside the band, and inward only as far as leaves a narrow band a body to grab.
-    using theme::metrics::kPartEdgeHit;
-    float inside = std::min(kPartEdgeHit, band.size.x / 4);
-    if (pos.x >= band.pos.x - kPartEdgeHit && pos.x <= band.pos.x + inside)
+    using namespace theme::metrics;
+    float l = band.pos.x, r = band.getRight(), t = band.pos.y, b = band.getBottom();
+    auto near = [&](float x, float y) {
+        return std::fabs(pos.x - x) <= kCurveBoxHit && std::fabs(pos.y - y) <= kCurveBoxHit;
+    };
+    const std::tuple<float, float, Grip> corners[] = {
+        {l, t, Grip::TopLeft}, {r, t, Grip::TopRight}, {l, b, Grip::BottomLeft}, {r, b, Grip::BottomRight}};
+    for (const auto& [x, y, grip] : corners)
+        if (near(x, y))
+            return grip;
+    if (sidesHaveSquares() && near(l, (t + b) / 2))
         return Grip::From;
-    if (pos.x >= band.getRight() - inside && pos.x <= band.getRight() + kPartEdgeHit)
+    if (sidesHaveSquares() && near(r, (t + b) / 2))
         return Grip::To;
-    return pos.x > band.pos.x && pos.x < band.getRight() ? Grip::Body : Grip::None;
+    if (topHasSquares() && near((l + r) / 2, t))
+        return Grip::Top;
+    if (topHasSquares() && near((l + r) / 2, b))
+        return Grip::Bottom;
+    float in = std::min(kPartEdgeHit, band.size.x / 4);
+    if (pos.y < t || pos.y > b)
+        return Grip::None;
+    if (pos.x >= l - kPartEdgeHit && pos.x <= l + in)
+        return Grip::From;
+    return pos.x >= r - in && pos.x <= r + kPartEdgeHit ? Grip::To : Grip::None;
+}
+
+bool ShapeHandles::sidesHaveSquares() const {
+    return live || (box && band.size.y >= 4 * theme::metrics::kCurveBoxHandle);
+}
+
+bool ShapeHandles::topHasSquares() const { return box && band.size.x >= 4 * theme::metrics::kCurveBoxHandle; }
+
+ShapeHandles::Grip ShapeHandles::at(Vec pos) const {
+    if (Grip chip = chipAt(pos); chip != Grip::None)
+        return chip;
+    if (band.size.x <= 0)
+        return Grip::None;
+    if (Grip frame = frameAt(pos); frame != Grip::None)
+        return frame;
+    using theme::metrics::kPartEdgeHit;
+    float l = band.pos.x, r = band.getRight(), t = band.pos.y, b = band.getBottom();
+    // The edges reach a little outside the box, and inward only as far as leaves a small box a body to grab.
+    float inX = std::min(kPartEdgeHit, band.size.x / 4), inY = std::min(kPartEdgeHit, band.size.y / 4);
+    if (pos.y < t - kPartEdgeHit || pos.y > b + kPartEdgeHit || pos.x < l - kPartEdgeHit || pos.x > r + kPartEdgeHit)
+        return Grip::None;
+    if (pos.y >= t && pos.y <= b) {
+        if (pos.x <= l + inX)
+            return Grip::From;
+        if (pos.x >= r - inX)
+            return Grip::To;
+    }
+    if (pos.x < l || pos.x > r)
+        return Grip::None;
+    if (box && pos.y <= t + inY)
+        return Grip::Top;
+    if (box && pos.y >= b - inY)
+        return Grip::Bottom;
+    return pos.y >= t && pos.y <= b ? Grip::Body : Grip::None;
+}
+
+bool isBoxGrip(ShapeHandles::Grip grip) {
+    switch (grip) {
+    case Grip::From:
+    case Grip::To:
+    case Grip::Top:
+    case Grip::Bottom:
+    case Grip::TopLeft:
+    case Grip::TopRight:
+    case Grip::BottomLeft:
+    case Grip::BottomRight:
+    case Grip::Body:
+        return true;
+    default:
+        return false;
+    }
 }
 
 CursorShape gripCursor(ShapeHandles::Grip grip) {
     switch (grip) {
     case Grip::Scale:
-    case Grip::Offset:
     case Grip::Depth:
+    case Grip::Top:
+    case Grip::Bottom:
         return CursorShape::ResizeV;
     case Grip::FadeIn:
     case Grip::FadeOut:
@@ -172,6 +364,10 @@ CursorShape gripCursor(ShapeHandles::Grip grip) {
     case Grip::Keep:
     case Grip::Cancel:
         return CursorShape::Hand;
+    case Grip::TopLeft:
+    case Grip::BottomRight:
+    case Grip::TopRight:
+    case Grip::BottomLeft:
     case Grip::Body:
     case Grip::Rate:
         return CursorShape::Move;
@@ -180,45 +376,73 @@ CursorShape gripCursor(ShapeHandles::Grip grip) {
     }
 }
 
-ShapeHandles layoutHandles(Rect area, const std::function<float(double)>& xOf, const curveEdits::Part* part,
-                           const curveEdits::LiveShape* live) {
+ShapeHandles layoutHandles(Rect area, const std::function<float(double)>& xOf, const HandleTarget& target) {
     using namespace theme::metrics;
     ShapeHandles h;
     h.area = area;
-    if (live)
-        part = &live->part;
+    const curveEdits::LiveShape* live = target.live;
+    const curveEdits::Part* part = live ? &live->part : target.part;
     if (!part || part->empty())
         return h;
     float x0 = xOf(double(part->from)), x1 = xOf(double(part->to));
-    h.band = Rect(x0, area.pos.y, x1 - x0, area.size.y);
+    // The box hugs the curve; a curve that runs out of the view takes the box to its edge, not past it.
+    float inset = live ? kFadeDot + 1 : kCurveBoxHandle / 2 + 1; // its dots and squares stay whole there
+    float least = area.pos.y + inset, most = area.getBottom() - inset;
+    float top = std::clamp(target.top - kCurveBoxPad, least, std::max(least, most - 2 * kCurveBoxPad));
+    float bottom = std::clamp(target.bottom + kCurveBoxPad, std::min(most, top + 2 * kCurveBoxPad), most);
+    h.band = Rect(x0, top, x1 - x0, bottom - top);
     h.live = live != nullptr;
-    if (x1 < area.pos.x || x0 > area.getRight() || area.size.y < kCurvePillHeight + 2)
+    h.box = target.box && !live;
+    if (x1 < area.pos.x || x0 > area.getRight() || area.size.y < kCurveChipHeight + 2)
         return h; // out of view, or no room
-    // The pills in a row from the part's left, kept inside the area so a part near its edge still shows them.
-    auto pills = [&](std::initializer_list<std::pair<Rect*, float>> list) {
-        float total = -kCurvePillGap;
+    // The chips sit above the box, else below it. In a low lane, where neither fits, they go beside it, and over its
+    // top only when it leaves no room there either.
+    constexpr float kAway = 6;
+    float y = top - kAway - kCurveChipHeight;
+    bool over = false;
+    auto chips = [&](std::initializer_list<std::pair<Rect*, float>> list) {
+        float total = -kCurveChipGap;
         for (const auto& p : list)
-            total += p.second + kCurvePillGap;
-        float least = area.pos.x + 3;
-        float x = std::clamp(x0 + 3, least, std::max(least, area.getRight() - total - 3));
+            total += p.second + kCurveChipGap;
+        float x = x0, first = area.pos.x + 3, last = area.getRight() - total - 3;
+        if (y < area.pos.y + 2)
+            y = bottom + kAway;
+        if (y + kCurveChipHeight > area.getBottom() - 2) {
+            y = std::clamp((top + bottom - kCurveChipHeight) / 2, area.pos.y + 2,
+                           std::max(area.pos.y + 2, area.getBottom() - kCurveChipHeight - 2));
+            if (x1 + 2 * kAway <= last)
+                x = x1 + 2 * kAway;
+            else if (x0 - 2 * kAway - total >= first)
+                x = x0 - 2 * kAway - total;
+            else {
+                over = true;
+                x = x0 + kAway;
+                y = area.pos.y + 3;
+            }
+        }
+        x = std::clamp(x, first, std::max(first, last));
         for (const auto& p : list) {
-            *p.first = Rect(x, area.pos.y + 3, p.second, kCurvePillHeight);
-            x += p.second + kCurvePillGap;
+            *p.first = Rect(x, y, p.second, kCurveChipHeight);
+            x += p.second + kCurveChipGap;
         }
     };
     if (!live) {
-        pills({{&h.scale, kScalePill}, {&h.offset, kOffsetPill}});
+        chips({{&h.scale, kScaleChip}});
         return h;
     }
     if (curveEdits::shapeHasRate(live->kind))
-        pills({{&h.depth, kDepthPill}, {&h.rate, kRatePill}, {&h.keep, kKeepPill}, {&h.cancel, kCancelPill}});
+        chips({{&h.depth, kDepthChip}, {&h.rate, kRateChip}, {&h.keep, kKeepChip}, {&h.cancel, kDiscardChip}});
     else
-        pills({{&h.depth, kDepthPill}, {&h.keep, kKeepPill}, {&h.cancel, kCancelPill}});
-    // The fade grips sit low on the part, on the line that shows how the shape grows, clear of the pills.
-    h.fades = curveEdits::shapeHasFades(live->kind) && x1 - x0 >= 16 && area.size.y >= kCurvePillHeight + 20;
-    float y = area.getBottom() - kFadeRise - 2;
-    h.fadeIn = Vec(xOf(double(live->part.from + live->fadeIn)), y);
-    h.fadeOut = Vec(xOf(double(live->part.to - live->fadeOut)), y);
+        chips({{&h.depth, kDepthChip}, {&h.keep, kKeepChip}, {&h.cancel, kDiscardChip}});
+    // The fade dots ride the box's top edge, or its bottom one where the chips cover the top.
+    h.fades = curveEdits::shapeHasFades(live->kind) && x1 - x0 >= 16;
+    float dotY = over ? bottom : top;
+    bool wave = live->kind == curveEdits::ShapeKind::Wobble || live->kind == curveEdits::ShapeKind::Jitter;
+    h.mirrored = wave && target.rest >= 0.02f && target.rest <= 0.98f && !target.many;
+    float height = target.many ? std::min(16.f, bottom - top) : h.mirrored ? (bottom - top) / 2 : bottom - top;
+    h.fadeFoot = over ? dotY - height : dotY + height;
+    h.fadeIn = Vec(xOf(double(live->part.from + live->fadeIn)), dotY);
+    h.fadeOut = Vec(xOf(double(live->part.to - live->fadeOut)), dotY);
     return h;
 }
 
@@ -228,81 +452,89 @@ void drawPartBand(NVGcontext* vg, const ShapeHandles& h) {
     const theme::Palette& c = theme::colors();
     NVGcolor color = h.live ? c.queue : c.select;
     nvgBeginPath(vg);
-    nvgRect(vg, h.band.pos.x, h.area.pos.y, h.band.size.x, h.area.size.y);
-    nvgFillColor(vg, nvgTransRGBAf(color, 0.12f));
+    nvgRect(vg, h.band.pos.x, h.band.pos.y, h.band.size.x, h.band.size.y);
+    nvgFillColor(vg, nvgTransRGBAf(color, 0.1f));
     nvgFill(vg);
-    nvgBeginPath(vg);
-    nvgRect(vg, h.band.pos.x - 0.5f, h.area.pos.y, 1, h.area.size.y);
-    nvgRect(vg, h.band.getRight() - 0.5f, h.area.pos.y, 1, h.area.size.y);
-    nvgFillColor(vg, nvgTransRGBAf(color, 0.7f));
-    nvgFill(vg);
+    nvgStrokeColor(vg, nvgTransRGBAf(color, 0.85f));
+    nvgStrokeWidth(vg, 1);
+    nvgStroke(vg);
 }
 
 void drawShapeHandles(NVGcontext* vg, const ShapeHandles& h, const curveEdits::LiveShape* live,
                       const std::string& depth) {
     using namespace theme::metrics;
     const theme::Palette& c = theme::colors();
-    draw::TextStyle ink{theme::fonts::uiStrong(), kTextRuler, c.ink, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE};
-    auto pill = [&](Rect rect, NVGcolor fill, const std::string& label) {
-        if (rect.size.x <= 0)
-            return;
-        draw::roundedRect(vg, rect, rect.size.y / 2, fill);
-        if (!label.empty())
-            draw::text(vg, ink, rect.getCenter().x, rect.getCenter().y, label);
-    };
-    pill(h.scale, c.select, "Scale");
-    pill(h.offset, c.select, "Offset");
-    if (!live)
+    if (h.band.size.x <= 0)
         return;
-    if (h.fades) {
-        float low = h.area.getBottom() - 2;
+    NVGcolor color = h.live ? c.queue : c.select;
+    auto chip = [&](Rect r, const char* icon, const std::string& label, NVGcolor fill, NVGcolor ink, bool edge) {
+        if (r.size.x <= 0)
+            return;
+        draw::roundedRect(vg, r, 5, fill);
+        if (edge)
+            draw::roundedRectStroke(vg, r, 5, nvgTransRGBAf(color, 0.55f), 1);
+        draw::linePaths(vg, icon,
+                        Rect(r.pos.x + 5, r.getCenter().y - kCurveChipIcon / 2, kCurveChipIcon, kCurveChipIcon), ink);
+        draw::TextStyle style{theme::fonts::uiStrong(), kTextRuler, ink, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
+        draw::text(vg, style, r.pos.x + kCurveChipIcon + 9, r.getCenter().y, label);
+    };
+    auto square = [&](float x, float y) {
+        Rect r(x - kCurveBoxHandle / 2, y - kCurveBoxHandle / 2, kCurveBoxHandle, kCurveBoxHandle);
+        draw::roundedRect(vg, r, 1.5f, c.text0);
+        draw::roundedRectStroke(vg, r, 1.5f, color, 1);
+    };
+    if (h.live && h.fades) {
+        // How the shape grows and shrinks, as a dashed outline up to the dots.
         nvgBeginPath(vg);
-        nvgMoveTo(vg, h.band.pos.x, low);
-        nvgLineTo(vg, h.fadeIn.x, h.fadeIn.y);
-        nvgLineTo(vg, h.fadeOut.x, h.fadeOut.y);
-        nvgLineTo(vg, h.band.getRight(), low);
-        nvgStrokeColor(vg, nvgTransRGBAf(c.queue, 0.8f));
-        nvgStrokeWidth(vg, 1.25f);
-        nvgStroke(vg);
-        for (Vec g : {h.fadeIn, h.fadeOut}) {
-            nvgBeginPath(vg);
-            nvgMoveTo(vg, g.x, g.y - kFadeGrip);
-            nvgLineTo(vg, g.x + kFadeGrip, g.y);
-            nvgLineTo(vg, g.x, g.y + kFadeGrip);
-            nvgLineTo(vg, g.x - kFadeGrip, g.y);
-            nvgClosePath(vg);
-            nvgFillColor(vg, c.queue);
-            nvgFill(vg);
+        float l = h.band.pos.x, r = h.band.getRight();
+        dashed(vg, Vec(l, h.fadeFoot), h.fadeIn);
+        dashed(vg, h.fadeOut, Vec(r, h.fadeFoot));
+        if (h.mirrored) {
+            float other = 2 * h.fadeFoot - h.fadeIn.y;
+            dashed(vg, Vec(l, h.fadeFoot), Vec(h.fadeIn.x, other));
+            dashed(vg, Vec(h.fadeOut.x, other), Vec(r, h.fadeFoot));
         }
-        // Each grip says what it is, inside the part, while there is room between the two.
-        draw::TextStyle name{theme::fonts::uiStrong(), kTextRuler, c.queue, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
-        float in = draw::textWidth(vg, name, "Fade in"), out = draw::textWidth(vg, name, "Fade out");
-        if (h.fadeOut.x - h.fadeIn.x >= in + out + 6 * kFadeGrip) {
-            float gap = kFadeGrip + 4, y = h.fadeIn.y - kFadeGrip - 3;
-            draw::text(vg, name, h.fadeIn.x + gap, y, "Fade in");
-            draw::text(vg, name, h.fadeOut.x - gap - out, y, "Fade out");
+        nvgStrokeColor(vg, nvgTransRGBAf(color, 0.8f));
+        nvgStrokeWidth(vg, 1);
+        nvgStroke(vg);
+    }
+    float l = h.band.pos.x, r = h.band.getRight(), t = h.band.pos.y, b = h.band.getBottom();
+    if (h.sidesHaveSquares())
+        for (float x : {l, r})
+            square(x, (t + b) / 2);
+    if (h.box) {
+        for (float y : {t, b}) {
+            square(l, y);
+            square(r, y);
+            if (h.topHasSquares())
+                square((l + r) / 2, y);
         }
     }
-    pill(h.depth, c.queue, "Depth " + depth);
-    pill(h.rate, c.queue, curveEdits::rateText(live->kind, live->rate));
-    pill(h.keep, c.accent, "Keep");
-    pill(h.cancel, c.line1, "");
-    if (h.cancel.size.x <= 0)
+    if (h.live && h.fades)
+        for (Vec dot : {h.fadeIn, h.fadeOut}) {
+            nvgBeginPath(vg);
+            nvgCircle(vg, dot.x, dot.y, kFadeDot);
+            nvgFillColor(vg, color);
+            nvgFill(vg);
+            nvgStrokeColor(vg, c.bg0);
+            nvgStrokeWidth(vg, 1.5f);
+            nvgStroke(vg);
+        }
+    chip(h.scale, icons::kRange, "Scale", c.bg2, c.text0, true);
+    if (!live)
         return;
-    // ✕ drawn as two strokes: the UI font may not have the sign.
-    Vec m = h.cancel.getCenter();
-    nvgBeginPath(vg);
-    nvgMoveTo(vg, m.x - 3, m.y - 3);
-    nvgLineTo(vg, m.x + 3, m.y + 3);
-    nvgMoveTo(vg, m.x + 3, m.y - 3);
-    nvgLineTo(vg, m.x - 3, m.y + 3);
-    nvgStrokeColor(vg, c.text0);
-    nvgStrokeWidth(vg, 1.25f);
-    nvgStroke(vg);
+    chip(h.depth, icons::kRange, depth, c.bg2, c.text0, true);
+    chip(h.rate, shapeIcon(live->kind), std::to_string(live->rate), c.bg2, c.text0, true);
+    chip(h.keep, icons::kCheck, "Keep", c.play, c.ink, false);
+    chip(h.cancel, icons::kClear, "Discard", c.bg2, c.text0, true);
 }
 
 std::unique_ptr<DragGesture> dragLiveShape(EditorContext& ctx, ShapeDragHost host, Vec press, Grip grip) {
     return std::make_unique<DragLive>(ctx, std::move(host), press, grip);
+}
+
+std::unique_ptr<DragGesture> dragBox(BoxDragHost host, Vec press, Grip grip) {
+    return std::make_unique<DragBox>(std::move(host), press, grip);
 }
 
 std::unique_ptr<DragGesture> dragPartEdge(ShapeDragHost host, bool from) {

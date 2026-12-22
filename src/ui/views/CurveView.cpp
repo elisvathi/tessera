@@ -608,7 +608,7 @@ std::unique_ptr<DragGesture> CurveView::startGesture(Vec pos, int button, Modifi
     }
     if (pos.x < left) // the row labels
         return nullptr;
-    // A live shape, an armed one and the part's Scale and Offset take presses first, as on every curve.
+    // A live shape, an armed one and the part's Scale chip take presses first, as on every curve.
     bool handled = false;
     if (std::unique_ptr<DragGesture> g = canvas->handleGesture(pos, mods, handled))
         return g;
@@ -626,7 +626,8 @@ std::unique_ptr<DragGesture> CurveView::startGesture(Vec pos, int button, Modifi
                 picked.insert(std::upper_bound(picked.begin(), picked.end(), i), i);
             return nullptr;
         }
-        if (!isPicked(i))
+        // A picked part's points move together by its box; a point in it moves alone.
+        if (!isPicked(i) || !canvas->part().empty())
             picked = {i};
         return std::make_unique<CurveDrag>(*this, d, CurveDrag::Mode::Point, index, 0);
     }

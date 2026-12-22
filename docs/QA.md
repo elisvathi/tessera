@@ -1069,12 +1069,12 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 - [ ] Demo song: click the Cutoff lane's name. The toolbox opens on top of the lane: **Done**, then the icons in groups.
       Hover each icon: the tooltip says what it does, and Select, Draw, Erase and Quantize name their keys (S, D, E,
       Q). **Done** or Esc closes it.
-- [ ] With Draw, draw a wiggle over bars 2 to 4. With Select, drag across bars 2 to 4: a shaded band with **Scale**
-      and **Offset** handles; the points inside turn blue. A click in empty space lets go of it.
+- [ ] With Draw, draw a wiggle over bars 2 to 4. With Select, drag across bars 2 to 4: a blue box that hugs the curve,
+      with a **Scale** chip; the points inside turn blue. A click in empty space lets go of it.
 - [ ] Press each button once on the part: Smooth (the wave keeps its height, corners round off), Simplify, Quantize,
       Reverse, Invert, Hold, Straight, Curved, Clear. The curve outside bars 2 to 4 never moves. Each is one Ctrl+Z,
       and Ctrl+Shift+Z gives the same points back.
-- [ ] Drag Scale up and down, then Offset: the readout says "Scale N% toward 0 V" and "Offset +x.xx V". One undo
+- [ ] Drag Scale up and down, then the inside of the box: the readout says "Scale N% toward 0 V" and "+x.xx V". One undo
       step each.
 - [ ] Ctrl+C on the part (a toast says the shape is copied), pick bars 7 to 11, Ctrl+V: the wiggle fills the longer
       part. Paste it on a clip lane in the piano roll too.
@@ -1089,11 +1089,11 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 
 ## Shapes with handles, 22 Dec (docs/DECISIONS.md §215)
 
-- [ ] Demo song, Cutoff lane (make it taller): pick bars 3 to 7 with Select, click Wobble. An amber band with
-      **Depth**, **cycles**, **Keep** and **✕**, and two diamonds low on the part. The song hasn't changed: Ctrl+Z
+- [ ] Demo song, Cutoff lane (make it taller): pick bars 3 to 7 with Select, click Wobble. An amber box with
+      chips for depth, speed, **Keep** and **Discard**, and two round dots on its edge. The song hasn't changed: Ctrl+Z
       undoes whatever came before, not the wobble.
-- [ ] Drag the left diamond right: the wobble fades in. Drag Depth up and down (Shift: fine), below zero it turns
-      over. Drag the cycles pill sideways. Each readout says what it set.
+- [ ] Drag the left dot right: the wobble fades in. Drag the depth chip up and down (Shift: fine), below zero it turns
+      over. Drag the speed chip sideways. Each readout says what it set.
 - [ ] Keep: points appear, about two a cycle, matching what was shown. One Ctrl+Z removes them all; Ctrl+Shift+Z
       brings them back.
 - [ ] Place a Ramp, press Esc: gone, nothing to undo. Place a Swell, click outside it: kept. Place Steps, press D:
@@ -1102,7 +1102,7 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 - [ ] A −5 to 5 V lane: Wobble swings both ways around the curve. A 0 to 10 V lane: up only.
 - [ ] Clip lane in the piano roll: the same shapes and handles; Notes keeps a live shape.
 - [ ] Lane menu → Shape → Wobble does what the button does. No Stamp a shape, no Randomize.
-- [ ] Light schemes: the amber pills and their dark writing read clearly.
+- [ ] Light schemes: the chips, their icons and the green Keep read clearly.
 
 ## Curves on the notes, 22 Dec (docs/DECISIONS.md §216)
 
@@ -1115,10 +1115,10 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 - [ ] Chords clip, Timbre: draw across a chord: every note of it gets the same curve. Click one chord note, Wobble on
       the picked note: only it wobbles.
 - [ ] Select across bars 3 to 4, Wobble, Keep: one shape across the notes, each a slice; one undo step.
-- [ ] Scale and Offset on the part; Invert, Smooth, Hold. Ctrl+C on a note, click two others, Ctrl+V: the shape fits
+- [ ] Scale and a drag inside the box; Invert, Smooth, Hold. Ctrl+C on a note, click two others, Ctrl+V: the shape fits
       each one's length.
 - [ ] Delete with a part picked clears the curves there; the notes stay.
-- [ ] Curves → Pitch: Offset moves bends by whole semitones (Alt free). Dragging a bend point still snaps to rows.
+- [ ] Curves → Pitch: a drag inside the box moves bends by whole semitones (Alt free). Dragging a bend point still snaps to rows.
 - [ ] Back on the note tools, the timbre curves show faint. Press on a curve line above a note: the toolbox comes
       back, nothing changed (Ctrl+Z undoes the earlier edit, not a new one).
 - [ ] Curves → Add note curve: a new curve, edited right away; its name's menu has Voltage range. At −5 to 5 V the
@@ -1134,7 +1134,7 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 
 - [ ] `curve.vcv`, lower pane → Bass Key steps: the header shows Length, the toolbox, Moves, Delete modulator and ✕.
       No Step | Ramp, no ready shapes.
-- [ ] Drag across bars 5.3 to 6.3: a band with Scale and Offset. Wobble: Depth reads "+4 steps", the cycles pill and
+- [ ] Drag across bars 5.3 to 6.3: a box with Scale. Wobble: the depth chip reads "+4 steps", the speed chip and
       fades work, the line shows the wobble with its stairs; Keep makes one undo step called "Wobble curve".
 - [ ] Draw a stroke: held steps on the rows. Erase a few points. Line tool: a straight line.
 - [ ] Right-click a point: Hold, Straight, Curved, Delete point. Curved eases in and out.
@@ -1144,7 +1144,7 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 - [ ] Demo song, Drums, lower pane → Timbre, double-click a hat's stem: the header shows **Back**, the toolbox and
       the hit's name. Drag across the hit, Wobble, Keep. Esc lets go of the part, a second Esc goes back to the stems,
       where the hit's stem shows its wave.
-- [ ] Zoomed on a Pitch hit: Offset reads semitones; a shape starts a quarter of the window shown.
+- [ ] Zoomed on a Pitch hit: a drag inside the box reads semitones; a shape starts a quarter of the window shown.
 - [ ] Place a shape on a zoomed hit, then press Esc: the shape goes, the zoom stays.
 - [ ] Light schemes: the toolbox in both headers reads clearly.
 
@@ -1167,7 +1167,7 @@ Do these in the full editor of a Tessera whose panel is wide enough to show the 
 
 - [ ] Click a track lane: the toolbox opens on top of it, a low lane grows, and the curve stays under the mouse. The
       corner keeps its clip tools. **Done** or Esc closes it and the lane goes back to its height.
-- [ ] Pick a part, click Wobble: the yellow handles stay until you Keep. Drag Depth, cycles, both fades, both edges,
+- [ ] Pick a part, click Wobble: the yellow box stays until you Keep. Drag depth, speed, both fades, both edges,
       and the shape itself. Esc drops it.
 - [ ] Undo after Keep: the part stays picked, and only points inside it are blue.
 - [ ] Scroll the lane half out of the top: the strip stays at the pane's top edge.
@@ -1248,6 +1248,22 @@ Do these in the full editor of a Tessera whose panel is wide enough to show the 
       chord: the wobble is kept and that note is picked. Wobble again: its own handles; the first doesn't change.
 - [ ] Then click a note in another chord and Wobble: it lands on that note, not on the part from before.
 - [ ] While the handles show, drag from another note: the shape moves, nothing is picked.
-- [ ] Drag the cycles pill up, then to the right: both raise it.
+- [ ] Drag the speed chip up, then to the right: both raise it.
 - [ ] A drum clip and an audio clip have no switch, and N does nothing there.
 - [ ] 760 px wide, the in-panel editor and Plaster: the switch shows, and lines and notes read clearly.
+
+## The box around a part, 22 Dec (docs/DECISIONS.md §229)
+
+- [ ] On a track lane, a clip lane, a Curve modulator and a zoomed drum hit: drag across the curve. The box hugs the
+      curve. Top, bottom, both sides, all corners, Ctrl + a top corner and the inside each do what the manual says, and
+      each is one undo step. Esc during a drag puts the curve and the box back.
+- [ ] Move a part away: the curve runs on flat from where it was, with no piece left behind. Move it six times: points
+      never pile up at its edges.
+- [ ] Shift+drag over three points of a lane: the same box, and only those points change.
+- [ ] A flat part: dragging its top lifts it.
+- [ ] Drag one point inside the box: only that point moves.
+- [ ] Notes, one note picked: the box stretches its curve and stops at the note's ends. Several notes: Scale and a drag
+      inside change them all, and the points stay in time.
+- [ ] Wobble over a chord: one box no taller than its notes. The depth chip changes every note.
+- [ ] Zoom so the box touches the top of the pane: the chips go below it. On a low lane they go beside it. The fade dots
+      are never cut off.

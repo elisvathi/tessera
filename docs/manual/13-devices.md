@@ -420,8 +420,8 @@ orders in the Direction panel, such as Outside in, stay as you pick them.) A Cur
   [The curve toolbox](12-automation.md#the-curve-toolbox)): **Select**, **Draw**, **Line** and **Erase**, the shapes
   (**Wobble**, **Ramp**, **Swell**, **Steps**, **Jitter**) with their live handles, **Smooth**, **Simplify**,
   **Quantize**, **Reverse**, **Invert**, the point kinds, and **Copy shape**, **Paste shape** and **Clear**. With
-  **Select**, drag across the curve to pick a part: the toolbox then acts on that part, and **Scale** and **Offset**
-  sit on it. A shape starts a quarter of the rows shown high; its **Depth** says how far it moves the setting
+  **Select**, drag across the curve to pick a part: the toolbox then acts on that part, and a box with a
+  **Scale** chip goes around it (see [The box around a part](12-automation.md#the-box-around-a-part)). A shape starts a quarter of the rows shown high; its depth chip says how far it moves the setting
   ("+4 steps").
 - **Three kinds of point.** A square **holds** its value until the next point. A circle goes **straight** or
   **curved** (easing in and out) to the next point. A new point takes the kind of the point before it; the first
@@ -454,7 +454,7 @@ Drag points, double-click to delete one. A tag that a curve moves has a dot in t
 bar under it showing how far the curve takes it. While the song
 plays, a playhead line crosses the curve where it reads now.
 
-![A curve on the Bass track's Key steps: 16 bars drawn, bars 5 to 8 play, and a selected part with its Scale and Offset handles](images/curve-pane.png)
+![A curve on the Bass track's Key steps: 16 bars drawn, bars 5 to 8 play, and a selected part with its box and the Scale chip](images/curve-pane.png)
 
 **Moved notes.** When the shown playhead plays notes at another pitch (its Invert, or a Transpose in its own chain,
 and the curves on them), the piano roll shows where they go: each moved note appears again at the pitch it plays, in the playhead's

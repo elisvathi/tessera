@@ -22,7 +22,6 @@ using rack::math::Vec;
 
 namespace {
 
-constexpr float kFineFactor = 0.1f;
 constexpr float kDrawTolerancePx = 1.5f;
 constexpr float kPointHit = 6;
 
@@ -188,45 +187,6 @@ class PlaceShape : public DragGesture {
     curveEdits::Part was;
 };
 
-/// Drags the part's Scale handle (up: taller, away from the rest) or its Offset handle (up and down).
-class ScalePart : public CanvasGesture {
-  public:
-    ScalePart(CurveCanvas& c, Vec press, bool scaling)
-        : CanvasGesture(c), scaling(scaling), pressY(press.y), part(c.part()), rest(c.rest()) {}
-    void update(Vec pos, Modifiers mods) override {
-        float dy = (pressY - pos.y) * (mods.shift ? kFineFactor : 1.f);
-        if (scaling) {
-            factor = std::max(0.f, 1 + dy / 80);
-            result = curveEdits::scale(before, part, rest, factor);
-        } else {
-            amount = dy / std::max(1.f, std::fabs(canvas.yOf(0) - canvas.yOf(1)));
-            result = curveEdits::offset(before, part, rest, amount);
-        }
-        canvas.preview(result);
-    }
-    void commit() override {
-        canvas.preview(std::nullopt);
-        if (!(result == before) && !result.empty())
-            canvas.commit(result, (scaling ? "Scale " : "Offset ") + canvas.noun() + " part");
-    }
-    std::string readout() const override {
-        char text[64];
-        if (scaling) {
-            snprintf(text, sizeof(text), "Scale %.0f%% toward ", double(factor) * 100);
-            return text + canvas.restText();
-        }
-        return "Offset " + canvas.deltaText(amount);
-    }
-    CursorShape cursor() const override { return CursorShape::ResizeV; }
-
-  private:
-    bool scaling;
-    float pressY;
-    curveEdits::Part part;
-    float rest, factor = 1, amount = 0;
-    Points result;
-};
-
 } // namespace
 
 // ---- The toolbox ----------------------------------------------------------------------------------------------
@@ -321,9 +281,82 @@ bool CurveCanvas::hasCurve() { return !part().empty() || points().size() >= 2; }
 
 // ---- Mouse --------------------------------------------------------------------------------------------------
 
+curveEdits::Part CurveCanvas::boxedPart(const Points& now) {
+    if (!part().empty())
+        return part();
+    // Picked points with no part get the same box around just them.
+    Selection s = pickedPoints();
+    if (s.size() < 2 || *s.rbegin() >= now.size() || ctx.state().tool != Tool::Pointer)
+        return {};
+    return {now[*s.begin()].t, now[*s.rbegin()].t};
+}
+
 ShapeHandles CurveCanvas::handles() {
     const LiveCurveShape* l = live();
-    return layoutHandles(area(), [this](double t) { return xOf(t); }, &part(), l ? &l->shape : nullptr);
+    HandleTarget target;
+    Points now;
+    if (l || !part().empty() || pickedPoints().size() > 1)
+        now = points();
+    curveEdits::Part p = l ? l->shape.part : boxedPart(now);
+    if (p.empty())
+        return layoutHandles(area(), nullptr, target);
+    target.rest = rest();
+    curveEdits::Extent e =
+        l || !part().empty() ? curveEdits::extentOf(now, p, target.rest) : curveEdits::extentOf(now, pickedPoints());
+    if (l) {
+        curveEdits::Extent swing = curveEdits::swingOf(l->shape, target.rest);
+        e.lo = std::max(0.f, e.lo + swing.lo);
+        e.hi = std::min(1.f, e.hi + swing.hi);
+        target.live = &l->shape;
+    }
+    target.part = &p;
+    target.top = yOf(e.hi);
+    target.bottom = yOf(e.lo);
+    target.box = ctx.state().tool == Tool::Pointer;
+    return layoutHandles(area(), [this](double t) { return xOf(t); }, target);
+}
+
+BoxDragHost CurveCanvas::boxHost() {
+    BoxDragHost host;
+    host.base = dragHost();
+    Points before = points();
+    host.base.part = boxedPart(before);
+    CurveCanvas* self = this;
+    curveEdits::Part was = part();
+    Selection selected = pickedPoints();
+    bool whole = !was.empty(); // a picked part takes its edges along; picked points move alone
+    float at = rest();
+    host.rest = at;
+    host.restText = restText();
+    host.extent = whole ? curveEdits::extentOf(before, was, at) : curveEdits::extentOf(before, selected);
+    auto apply = [=](const curveEdits::Reshape& r) {
+        Selection moved;
+        Points after =
+            whole ? curveEdits::reshape(before, r, at) : curveEdits::reshapePoints(before, selected, r, &moved);
+        if (whole) {
+            self->part() = r.to;
+            moved = curveEdits::pointsIn(after, r.to);
+        }
+        return std::make_pair(after, moved);
+    };
+    host.show = [=](const curveEdits::Reshape& r) {
+        auto [after, moved] = apply(r);
+        self->preview(after);
+        self->setPickedPoints(moved);
+    };
+    host.keep = [=](const curveEdits::Reshape& r, const std::string& verb) {
+        auto [after, moved] = apply(r);
+        self->preview(std::nullopt);
+        if (!(after == before))
+            self->commit(after, verb + " " + self->noun() + (whole ? " part" : " points"));
+        self->setPickedPoints(moved);
+    };
+    host.cancel = [=] {
+        self->preview(std::nullopt);
+        self->part() = was;
+        self->setPickedPoints(selected);
+    };
+    return host;
 }
 
 ShapeDragHost CurveCanvas::dragHost() {
@@ -342,22 +375,25 @@ ShapeDragHost CurveCanvas::dragHost() {
 }
 
 CursorShape CurveCanvas::cursorAt(Vec pos, bool onPoint, CursorShape otherwise) {
+    using Grip = ShapeHandles::Grip;
     ShapeHandles h = handles();
     if (h.live)
         return gripCursor(h.at(pos));
-    if (ShapeHandles::Grip pill = h.pillAt(pos); pill != ShapeHandles::Grip::None)
-        return gripCursor(pill);
+    if (ShapeHandles::Grip chip = h.chipAt(pos); chip != ShapeHandles::Grip::None)
+        return gripCursor(chip);
     if (ctx.state().armedShape)
         return CursorShape::Crosshair;
     Tool tool = ctx.state().tool;
     if (tool == Tool::Erase)
         return CursorShape::NotAllowed;
+    if (Grip frame = h.frameAt(pos); frame != Grip::None)
+        return gripCursor(frame);
     if (onPoint)
         return CursorShape::Move;
     if (tool == Tool::Draw || tool == Tool::Paint)
         return CursorShape::Crosshair;
-    ShapeHandles::Grip edge = h.at(pos);
-    return edge == ShapeHandles::Grip::From || edge == ShapeHandles::Grip::To ? CursorShape::ResizeH : otherwise;
+    ShapeHandles::Grip grip = h.at(pos);
+    return grip != ShapeHandles::Grip::None ? gripCursor(grip) : otherwise;
 }
 
 std::unique_ptr<DragGesture> CurveCanvas::handleGesture(Vec pos, Modifiers mods, bool& handled) {
@@ -383,9 +419,11 @@ std::unique_ptr<DragGesture> CurveCanvas::handleGesture(Vec pos, Modifiers mods,
         return std::make_unique<ClickOrDrag>(std::make_unique<PlaceShape>(*this, pos, *kind), pos,
                                              [c] { c->state().armedShape.reset(); });
     }
-    if (Grip pill = h.pillAt(pos); pill != Grip::None) {
+    // The box can be dragged with the Select tool only; the Scale chip with any tool.
+    Grip grip = h.chipAt(pos) == Grip::Scale ? Grip::Scale : h.frameAt(pos);
+    if (grip != Grip::None) {
         handled = true;
-        return std::make_unique<ScalePart>(*this, pos, pill == Grip::Scale);
+        return dragBox(boxHost(), pos, grip);
     }
     return nullptr;
 }
@@ -401,9 +439,11 @@ std::unique_ptr<DragGesture> CurveCanvas::toolGesture(Vec pos, Modifiers mods, s
         break;
     }
     using Grip = ShapeHandles::Grip;
-    if (Grip edge = handles().at(pos); edge == Grip::From || edge == Grip::To)
-        return dragPartEdge(dragHost(), edge == Grip::From);
-    // Select: a drag picks a part; a click lets go of the part when one is picked, else does the host's click.
+    Grip grip = mods.shift ? Grip::None : handles().at(pos);
+    if (isBoxGrip(grip) && grip != Grip::Body)
+        return dragBox(boxHost(), pos, grip);
+    // Select: a drag inside the box moves it, else picks a part; a click lets go of the part when one is picked, else
+    // does the host's click.
     CurveCanvas* self = this;
     auto click = [self, onClick] {
         if (!self->part().empty()) {
@@ -414,11 +454,18 @@ std::unique_ptr<DragGesture> CurveCanvas::toolGesture(Vec pos, Modifiers mods, s
         if (onClick)
             onClick();
     };
-    return std::make_unique<ClickOrDrag>(std::make_unique<PickPart>(*this, pos), pos, click);
+    return std::make_unique<ClickOrDrag>(across(pos, grip == Grip::Body), pos, click);
 }
 
 std::unique_ptr<DragGesture> CurveCanvas::orPickPart(std::unique_ptr<DragGesture> upDown, Vec pos) {
-    return std::make_unique<DragEitherWay>(std::make_unique<PickPart>(*this, pos), std::move(upDown), pos, nullptr);
+    bool inside = handles().at(pos) == ShapeHandles::Grip::Body;
+    return std::make_unique<DragEitherWay>(across(pos, inside), std::move(upDown), pos, nullptr);
+}
+
+std::unique_ptr<DragGesture> CurveCanvas::across(Vec pos, bool inBox) {
+    if (inBox)
+        return dragBox(boxHost(), pos, ShapeHandles::Grip::Body);
+    return std::make_unique<PickPart>(*this, pos);
 }
 
 // ---- Drawing --------------------------------------------------------------------------------------------------

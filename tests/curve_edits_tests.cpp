@@ -2,6 +2,7 @@
 
 #include "../src/model/CurveEdits.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 
@@ -46,29 +47,125 @@ TEST_CASE("curve edits: no edit moves the curve outside its part") {
                 CHECK(at(after, double(t)) == doctest::Approx(at(before, double(t))).epsilon(1e-4));
     }
     for (float factor : {0.f, 0.5f, 2.f}) {
-        Points after = scale(before, part, 0.5f, factor);
+        Points after = reshape(before, Reshape{part, part, 0.5f, factor, factor}, 0.5f);
         for (Tick t : {0, 300, 690, 2510, 3000, 3840})
             CHECK(at(after, double(t)) == doctest::Approx(at(before, double(t))).epsilon(1e-4));
     }
-    Points moved = offset(before, part, 0, 0.1f);
+    Points moved = reshape(before, Reshape{part, part, 0, 1, 1, 0.1f}, 0);
     for (Tick t : {0, 300, 690, 2510, 3000, 3840})
         CHECK(at(moved, double(t)) == doctest::Approx(at(before, double(t))).epsilon(1e-4));
 }
 
-TEST_CASE("curve edits: invert, scale and offset change the part itself") {
+TEST_CASE("curve edits: invert, scale and a move up change the part itself") {
     Points line = {pt(0, 0.2f), pt(1000, 0.6f)};
     Part part{250, 750};
     Points inverted = apply(line, part, Change::Invert, 0, 0);
     CHECK(at(inverted, 500) == doctest::Approx(1 - 0.4f));
     CHECK(at(inverted, 260) == doctest::Approx(1 - at(line, 260)).epsilon(1e-3));
-    // Scale moves toward the rest: here 0.5, the middle of a -5..5 V lane.
-    Points scaled = scale(line, part, 0.5f, 0.5f);
+    // Scale moves toward its anchor: here 0.5, the middle of a -5..5 V lane.
+    Points scaled = reshape(line, Reshape{part, part, 0.5f, 0.5f, 0.5f}, 0.5f);
     CHECK(at(scaled, 500) == doctest::Approx(0.5f + (0.4f - 0.5f) * 0.5f));
-    Points up = offset(line, part, 0, 0.25f);
+    Points up = reshape(line, Reshape{part, part, 0, 1, 1, 0.25f}, 0);
     CHECK(at(up, 500) == doctest::Approx(0.65f));
     // Values stay in the range.
-    CHECK(at(offset(line, part, 0, 2.f), 500) == doctest::Approx(1));
-    CHECK(at(scale(line, part, 0, 10.f), 500) == doctest::Approx(1));
+    CHECK(at(reshape(line, Reshape{part, part, 0, 1, 1, 2.f}, 0), 500) == doctest::Approx(1));
+    CHECK(at(reshape(line, Reshape{part, part, 0, 10, 10}, 0), 500) == doctest::Approx(1));
+}
+
+TEST_CASE("curve box: stretching and moving a part keeps its shape and the curve around it") {
+    // A peak from 200 to 400 on a flat line that ends higher.
+    Points curve = {pt(0, 0.2f), pt(200, 0.2f), pt(300, 0.8f), pt(400, 0.2f), pt(1000, 0.2f), pt(1200, 0.5f)};
+    Part part{200, 400};
+    auto sorted = [](const Points& p) {
+        return std::is_sorted(p.begin(), p.end(), [](const AutoPoint& a, const AutoPoint& b) { return a.t < b.t; });
+    };
+
+    Points longer = reshape(curve, Reshape{part, Part{200, 600}}, 0);
+    CHECK(sorted(longer));
+    CHECK(at(longer, 400) == doctest::Approx(0.8f)); // the peak, now in the middle of 200..600
+    CHECK(at(longer, 300) == doctest::Approx(0.5f));
+    CHECK(at(longer, 700) == doctest::Approx(0.2f));
+    CHECK(at(longer, 1100) == doctest::Approx(at(curve, 1100)));
+
+    // Shorter: from its new end the curve goes straight on to where the part ended.
+    Points shorter = reshape(curve, Reshape{part, Part{200, 300}}, 0);
+    CHECK(sorted(shorter));
+    CHECK(at(shorter, 250) == doctest::Approx(0.8f));
+    CHECK(at(shorter, 350) == doctest::Approx(0.2f));
+
+    // Moved past where it was, and moved a little, so old and new overlap.
+    for (Tick by : {Tick(400), Tick(50), Tick(-100)}) {
+        CAPTURE(by);
+        Points moved = reshape(curve, Reshape{part, Part{200 + by, 400 + by}}, 0);
+        CHECK(sorted(moved));
+        CHECK(at(moved, 300 + by) == doctest::Approx(0.8f));
+        CHECK(at(moved, 250 + by) == doctest::Approx(0.5f));
+        CHECK(at(moved, 150 + by) == doctest::Approx(0.2f)); // no peak left behind
+        CHECK(at(moved, 1100) == doctest::Approx(at(curve, 1100)));
+    }
+
+    // A ramp moved right: the curve holds where the ramp began, and does not jump before it.
+    Points ramp = {pt(0, 0), pt(100, 1)};
+    Points later = reshape(ramp, Reshape{Part{0, 100}, Part{40, 140}}, 0);
+    CHECK(at(later, 39) == doctest::Approx(0));
+    CHECK(at(later, 90) == doctest::Approx(0.5f));
+    CHECK(at(later, 140) == doctest::Approx(1));
+
+    CHECK(reshape(curve, Reshape{part, part}, 0) == curve);
+}
+
+TEST_CASE("curve box: moving a part with a jump on its edge again and again never piles points up") {
+    Points curve = {pt(0, 0.5f), pt(200, 0.5f), pt(200, 0.8f), pt(400, 0.6f), pt(400, 0.1f), pt(1000, 0.1f)};
+    Part part{200, 400};
+    for (int i = 0; i < 6; i++) {
+        curve = reshape(curve, Reshape{part, part, 0, 1, 1, i % 2 ? 0.1f : -0.05f}, 0);
+        CHECK(at(curve, 100) == doctest::Approx(0.5f));
+        CHECK(at(curve, 700) == doctest::Approx(0.1f));
+        for (Tick t : {200, 400}) {
+            int here = 0;
+            for (const AutoPoint& p : curve)
+                here += p.t == t;
+            CHECK(here <= 2);
+        }
+    }
+    CHECK(at(curve, 300) == doctest::Approx(0.7f + 0.15f));
+}
+
+TEST_CASE("curve box: a tilt runs from one factor to the other, and picked points move alone") {
+    Points p = {pt(100, 1), pt(200, 0.5f), pt(300, 1), pt(400, 0.3f)};
+    Part all{100, 300};
+    Points t = reshape(p, Reshape{all, all, 0, 0, 1}, 0);
+    CHECK(at(t, 200) == doctest::Approx(0.25f));
+    CHECK(at(t, 299) == doctest::Approx(1).epsilon(0.02));
+
+    autoEdits::Selection moved;
+    Points s = reshapePoints(p, {0, 1, 2}, Reshape{all, Part{100, 500}, 0, 0.5f, 0.5f}, &moved);
+    REQUIRE(s.size() == 4);
+    CHECK(s[0].value == doctest::Approx(0.5f));
+    CHECK(s[2].t == 400);
+    CHECK(s[3].t == 500);
+    CHECK(s[2].value == doctest::Approx(0.3f)); // the point that was not picked stays
+    CHECK(moved == autoEdits::Selection{0, 1, 3});
+}
+
+TEST_CASE("curve box: it hugs the curve, and a live shape as far as it swings") {
+    Points curve = {pt(0, 0), pt(1000, 1), pt(2000, 0.4f)};
+    Extent e = extentOf(curve, Part{250, 1500}, 0);
+    CHECK(e.lo == doctest::Approx(0.25f));
+    CHECK(e.hi == doctest::Approx(1));
+    CHECK(extentOf(curve, Part{}, 0).empty());
+    for (ShapeKind kind : {ShapeKind::Wobble, ShapeKind::Ramp, ShapeKind::Swell, ShapeKind::Steps, ShapeKind::Jitter})
+        for (float rest : {0.f, 0.5f, 1.f})
+            for (float depth : {0.3f, -0.3f}) {
+                LiveShape shape = placeShape(kind, Part{0, 960}, 7);
+                shape.depth = depth;
+                Extent swing = swingOf(shape, rest);
+                for (int i = 0; i <= 200; i++) {
+                    float v = shapeAt(shape, 960.0 * i / 200, rest);
+                    CHECK(v >= swing.lo - 1e-4f);
+                    CHECK(v <= swing.hi + 1e-4f);
+                }
+            }
 }
 
 TEST_CASE("curve edits: an empty curve gets a block at its rest flipped, and nothing else") {
@@ -84,7 +181,7 @@ TEST_CASE("curve edits: nothing changes when the edit changes nothing") {
     Points line = {pt(0, 0.2f), pt(1000, 0.6f)};
     CHECK(apply(line, Part{200, 800}, Change::Straight, 0, 0) == line);
     CHECK(apply(line, Part{200, 800}, Change::Smooth, 0, 0) == line);
-    CHECK(scale(line, Part{200, 800}, 0, 1) == line);
+    CHECK(reshape(line, Reshape{Part{200, 800}, Part{200, 800}}, 0) == line);
     CHECK(apply(line, Part{}, Change::Invert, 0, 0) == line);
 }
 
@@ -203,11 +300,12 @@ TEST_CASE("performance: every curve edit on a 2,000-point lane fits well inside 
             CAPTURE(changeName(change));
             worst = std::max(worst, ms);
         }
-    // Scale and Offset run on every mouse move of a drag, so they must cost next to nothing.
+    // The box runs on every mouse move of a drag, so it must cost next to nothing.
     double drag = msOf([&] {
                       for (int k = 0; k < 10; k++) {
-                          (void)scale(lane, wholeCurve(lane), 0.5f, 1.2f);
-                          (void)offset(lane, wholeCurve(lane), 0, 0.05f);
+                          Part all = wholeCurve(lane);
+                          (void)reshape(lane, Reshape{all, all, 0.5f, 1.2f, 1.2f}, 0.5f);
+                          (void)reshape(lane, Reshape{all, Part{all.from, all.to / 2}, 0, 1, 1, 0.05f}, 0);
                       }
                   }) /
                   10;
@@ -215,8 +313,8 @@ TEST_CASE("performance: every curve edit on a 2,000-point lane fits well inside 
         CurveShape shape = copyShape(lane, wholeCurve(lane), 0);
         (void)pasteShape(lane, Part{1000, 200000}, 0, shape);
     });
-    MESSAGE("2,000 points: slowest edit " << worst << " ms, a Scale + Offset drag step " << drag << " ms, copy + paste "
-                                          << paste << " ms");
+    MESSAGE("2,000 points: slowest edit " << worst << " ms, a box drag step " << drag << " ms, copy + paste " << paste
+                                          << " ms");
 #if defined(NDEBUG) && !defined(__SANITIZE_ADDRESS__)
     CHECK(worst < 8); // half a 60 fps frame; measured 21 Dec at -O3: 1.1 to 1.3 ms, drag 0.1 ms, paste 0.15 ms
     CHECK(drag < 1);

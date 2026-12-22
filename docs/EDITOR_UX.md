@@ -235,14 +235,18 @@ Per-note expression curves (Pitch, Timbre, Pressure):
   Pitch is drawn at the pitch it plays, in rows, with no range box. Select drags a part of time across the clip;
   a click on a note picks it (also on its flat curve line), and picked notes limit every edit, so one note of a
   chord can be shaped alone. Draw, Line and Erase work on the note under the pointer: over a chord, only the note
-  whose curve they pass over (docs/DECISIONS.md §219). Shapes, Scale, Offset, Change, the point kinds and
+  whose curve they pass over (docs/DECISIONS.md §219). The box, Scale, shapes, Change, the point kinds and
   Copy / Paste shape work as on lanes; a shape across a phrase is one shape, each note taking its slice. Delete
   clears curves and never deletes notes. While a shape on picked notes shows its handles, a click on another note keeps
   it and picks that note. The old strips above the selection are gone.
 - **On a track lane** the toolbox is a strip on top of the lane being edited (docs/DECISIONS.md §220); the corner's
-  tools stay. Every curve editor shares one set of handles (`ShapeHandles`): Scale and Offset on a picked part; Depth,
-  speed, fades, Keep and ✕ on a live shape; the edges stretch, a live shape's body moves it. A drag on a curve's line
-  picks a part when it goes sideways and shapes the line when it goes up or down. A line of help after the icons says
+  tools stay. Every curve editor shares one set of handles (`ShapeHandles`, docs/DECISIONS.md §229): a box
+  that hugs the curve, never the pane's full height. Around a picked part, or two or more picked points, it is blue: top
+  and bottom scale, sides stretch, corners do both (Ctrl on a top corner tilts), the inside moves, and a Scale chip
+  sits by it. Around a live shape it is yellow: depth, speed, Keep and Discard chips, two round fade dots, the sides
+  stretch and the inside moves it. Over several notes the box only moves the curves up and down, and Scale and the
+  depth chip change them all. A drag on a curve's line picks a part (or moves the box) when it goes sideways and shapes
+  the line when it goes up or down. A line of help after the icons says
   what to do next.
 - **The lower pane's own curve editors** (docs/DECISIONS.md §217): a Curve modulator's drawing and a zoomed drum
   hit carry the curve toolbox in their own header, with the same tools, shapes, handles, keys and readouts as lanes
@@ -448,7 +452,9 @@ The same automation editing component is used in three places: track lanes in th
 
 **Selection and transforms**
 - Rubber band selects points (also across stacked lanes). Range selection (`Alt+R`) selects all points in the time range, including on multiple lanes and tracks.
-- **Automation transform box** (appears around 2+ selected points): drag top edge to scale values toward the bottom, bottom edge toward the top, side edges to stretch time; **corner handles tilt** the top-left/top-right independently (fade in/out a modulation's depth). Alt+drag the top edge compresses/expands around the center.
+- **The box** (around a picked part, or 2+ selected points; docs/DECISIONS.md §229): the top edge scales values from the
+  bottom, the bottom edge from the top, the sides stretch time, the corners do both. Ctrl on a top corner tilts it
+  (fade in/out a modulation's depth). Alt+drag the top or bottom edge scales around the middle.
 - Keyboard: Up/Down nudges values by 1% (Shift 0.1%), Left/Right nudges time by grid (Alt fine).
 - **Clipboard**: copy/paste points between lanes and between tracks; pasting into a lane with a different voltage range keeps normalized values (with an option to keep volts).
 - Functions in the lane menu: Thin (reduce points with tolerance), Quantize point times to grid, Smooth, Invert (flip around the center), Reverse, Randomize values, Set all to value, Clear.
