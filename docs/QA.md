@@ -1324,3 +1324,12 @@ Do these in the full editor of a Tessera whose panel is wide enough to show the 
 - [ ] With one note picked, draw on another note: that one gets picked and drawn. Erase the same way. A stroke that starts on
       the picked note and passes over others still changes only the picked one.
 - [ ] Make a Timbre curve on the highest visible note very tall: its grip stays at the top of the pane.
+- [ ] Drag the divider above the lower lane with Velocity, Timbre and clip automation shown: it follows the mouse, also where the
+      bar comes and goes. Double-click: the default. Save, reopen: the same height. The same in the panel editor.
+- [ ] Drums, lower lane on Pitch: double-click a stem of the bottom lane's hit. The lane grows smoothly and that hit's row is
+      still in view. Esc: the height and the rows are back. Resize it, leave, open another hit: the same height.
+- [ ] Clip automation: click its curve. The toolbox shows above the lane's bar, the note tools stay at the top, and nothing
+      under the mouse moves.
+- [ ] Lower lane on Timbre: a press on the lane brings the toolbox down, one on the notes takes it back up. In the lane:
+      Draw, Line, Erase, drag to pick a part, Wobble with its chips, Enter, Ctrl+Z, a click on the line. On a chord, every note
+      changes; with one note picked, only that one. The notes above show the same at every moment.

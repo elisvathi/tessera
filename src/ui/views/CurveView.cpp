@@ -153,22 +153,6 @@ class CurveDrag : public DragGesture {
     bool moved = false;
 };
 
-/// Dragging the pane's top edge: up makes it taller. No undo: it is how the editor looks.
-class CurveResize : public DragGesture {
-  public:
-    CurveResize(CurveView& view, Vec press) : view(view), startY(press.y + view.box.pos.y), startH(view.box.size.y) {}
-    void update(Vec pos, Modifiers mods) override {
-        // The pane moves as it grows, so the pointer is measured from where the drag began, not from the pane.
-        float y = pos.y + view.box.pos.y;
-        view.setHeight(std::max(60.0, double(startH + (startY - y))));
-    }
-    CursorShape cursor() const override { return CursorShape::ResizeV; }
-
-  private:
-    CurveView& view;
-    float startY, startH;
-};
-
 /// A drag from empty space: picks the points inside the box (Shift adds to the picked ones).
 class CurvePick : public DragGesture {
   public:
@@ -281,8 +265,6 @@ CurveView::CurveView(EditorContext& ctx, PianoRollView& owner)
 }
 
 CurveView::~CurveView() = default;
-
-void CurveView::setHeight(double height) { ctx.view().curveHeight = height; }
 
 void CurveView::setPickedKind(CurveType kind) {
     CurveDrawing d = shown();
@@ -597,8 +579,6 @@ double CurveView::sinceClipStart() {
 std::unique_ptr<DragGesture> CurveView::startGesture(Vec pos, int button, Modifiers mods) {
     if (button != GLFW_MOUSE_BUTTON_LEFT || !hasCurve())
         return nullptr;
-    if (pos.y < kEdge && pos.x >= left)
-        return std::make_unique<CurveResize>(*this, pos);
     CurveDrawing d = shown();
     if (pos.y < kHead) // the header's buttons act on click
         return nullptr;
@@ -713,10 +693,6 @@ void CurveView::addPointAt(Vec pos, bool free) {
 }
 
 void CurveView::doubleClick(Vec pos, Modifiers mods) {
-    if (pos.y < kEdge && pos.x >= left) {
-        setHeight(0);
-        return;
-    }
     if (pos.y >= kHead && pos.y < kHead + kBar) {
         fitAll();
         return;
@@ -971,8 +947,6 @@ void CurveView::openMenu() {
 CursorShape CurveView::hoverCursor(Vec pos, Modifiers mods) {
     if (!hasCurve())
         return CursorShape::Arrow;
-    if (pos.y < kEdge && pos.x >= left)
-        return CursorShape::ResizeV;
     if (pos.y < kHead) {
         for (const HeaderPart& part : headerParts())
             if (part.rect.contains(pos))
@@ -1325,9 +1299,6 @@ void CurveView::drawView(const DrawArgs& args) {
     nvgRestore(vg);
     drawRuler(vg, color, d);
     drawHeader(vg, color);
-    // The top edge drags to resize the pane: a small grip in its middle.
-    float gx = (left + box.size.x) / 2;
-    draw::roundedRect(vg, Rect(gx - 18, 1, 36, 3), 1.5f, c.line2);
     if (d.points.empty()) {
         draw::TextStyle hint{theme::fonts::ui(), 11, c.text1, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE};
         draw::text(vg, hint, (left + box.size.x) / 2, (kHead + kBar + box.size.y) / 2 - 14,

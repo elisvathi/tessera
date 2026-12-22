@@ -250,6 +250,11 @@ Per-note expression curves (Pitch, Timbre, Pressure):
   the line when it goes up or down; a click adds a point. On the notes a drag draws a box, which picks the notes it
   touches and the time it covers (docs/DECISIONS.md §235). A line of help after the icons says
   what to do next.
+- **In the lower lane** (docs/DECISIONS.md §237) the toolbox is a strip above the lane and its bar, for clip automation and for a
+  note curve. On a note curve it follows the last press: on the lane it comes down with the box and the handles, on the
+  notes it goes back up. All notes share one scale there, so every tool reaches each note under the pointer, or only the
+  picked ones. A divider above the lane drags it to any height; double-click: the default. A Curve modulator and a drum
+  hit's curve keep their own heights. In a pane too short for the strip the toolbox stays at the top.
 - **The lower pane's own curve editors** (docs/DECISIONS.md §217): a Curve modulator's drawing and a zoomed drum
   hit carry the curve toolbox in their own header, with the same tools, shapes, handles, keys and readouts as lanes
   (`CurveCanvas`). The tool is the editor's one tool, so picking Draw there also draws notes above.
@@ -352,7 +357,7 @@ instead of pitch rows (DESIGN.md §9). Differences:
   value per hit, the velocity lane's gestures, drags move from where the value was). Pitch snaps to semitones
   (Shift: tenths) in a ±2 to ±48 window shared with the curve view. A shaped curve shows a wave by its stem and moves
   as a whole. Cells show the value (+3, or a bar for timbre and pressure). Double-click a stem zooms the lane onto
-  that hit's curve; its header holds the curve toolbox (docs/DECISIONS.md §217), whose first button, Back, goes back
+  that hit's curve and makes it taller, with the hit's row kept in view (docs/DECISIONS.md §237); its header holds the curve toolbox (docs/DECISIONS.md §217), whose first button, Back, goes back
   (Esc too, after letting go of a picked part); right-click a stem: Shape curve…, Flatten to one value,
   Clear. Pitch curves aren't drawn on the grid rows, which are lanes. The inspector adds Pitch, Timbre and Pressure
   rows and calls the note's own pitch "Note".

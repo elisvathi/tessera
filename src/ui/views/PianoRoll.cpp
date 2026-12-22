@@ -24,7 +24,9 @@
 #include "../widgets/EditTools.hpp"
 #include "../widgets/IconButton.hpp"
 #include "../widgets/Icons.hpp"
+#include "../widgets/LaneStrip.hpp"
 #include "../widgets/Menus.hpp"
+#include "../widgets/Splitter.hpp"
 #include "../widgets/ToolButton.hpp"
 #include "AutomationEditor.hpp"
 #include "ClipLaneView.hpp"
@@ -59,9 +61,12 @@ constexpr float kSnapMost = 120; // a longer value is cut
 constexpr float kKeyMost = 150;
 constexpr float kLaneHeightOverlay = 72;
 constexpr float kLaneHeightPanel = 44;
+constexpr float kMinGrid = 48, kMinLane = 28; // the least the notes keep, and what the lower lane needs to show
+constexpr float kMinDraggedLane = 40;
 // A curve shows its setting's steps as rows, so it gets more room.
 constexpr float kCurveLaneHeightOverlay = 220; // header, ruler and about fifteen rows
 constexpr float kCurveLaneHeightPanel = 120;
+constexpr double kHitCurveGlide = 0.14; // seconds the lower lane takes to grow for a drum hit's curve, and back
 
 } // namespace
 
@@ -175,6 +180,7 @@ void PianoRollView::editNoteCurve(expr::Curve curve) {
 }
 
 void PianoRollView::toggleNoteCurves() {
+    curveLaneFocus = false;
     if (editingNoteCurve())
         noteCurveActions::leave(ctx);
     else if (clip() && !audioMode() && !drumMode())
@@ -309,6 +315,9 @@ PianoRollView::PianoRollView(EditorContext& ctx) : EditorPane(ctx, Pane::Detail)
 
     laneBar = new LaneBar(ctx, *this, [this] { openLowerMenu(); });
     addChild(laneBar);
+    laneDivider = new Splitter(
+        Splitter::Orientation::Horizontal, [this](float y) { dragLowerLane(y); }, [this] { lowerLaneSetting() = 0; });
+    addChild(laneDivider);
 
     clipChip = makeClipChip(ctx, [this] { return source.track; }, [this] { return source.clip; });
     addChild(clipChip);
@@ -444,9 +453,14 @@ PianoRollView::PianoRollView(EditorContext& ctx) : EditorPane(ctx, Pane::Detail)
     curve.settle = [c] { AutomationEditor::keepShape(*c); };
     curve.hasPart = [c] { return !c->state().autoSelection.part.empty(); };
     curve.hasPoints = [c] { return AutomationEditor::hasCurve(*c); };
-    curveTools = new CurveToolbox(ctx, curve);
+    curveTools = new CurveToolbox(ctx, curve); // in the header only where the pane is too short for the strip
     curveTools->visible = false;
     addChild(curveTools);
+    curve.backLabel = "Done";
+    curve.backPaths = nullptr;
+    curve.backTooltip = withShortcut("Done with this lane: closes its tools, the curve stays", Action::Close);
+    clipLaneStrip = new LaneStrip(ctx, curve);
+    addChildBelow(clipLaneStrip, laneDivider); // the divider stays easy to grab along the strip's top edge
 
     // The same toolbox for the curve on the notes (docs/design/CURVES.md step 4).
     CurveToolboxHost onNotes;
@@ -469,6 +483,17 @@ PianoRollView::PianoRollView(EditorContext& ctx) : EditorPane(ctx, Pane::Detail)
     noteCurveTools = new CurveToolbox(ctx, onNotes);
     noteCurveTools->visible = false;
     addChild(noteCurveTools);
+    // In the lower lane there is no row to aim at, and the bar above already names the curve.
+    onNotes.dragOver = CurveToolboxHost().dragOver;
+    onNotes.idleHint.clear();
+    onNotes.title = nullptr;
+    onNotes.pickTitle = nullptr;
+    onNotes.backLabel = "Done";
+    onNotes.backTooltip = withShortcut("Back to the note tools: the curve stays as it is", Action::ToggleNoteCurves);
+    onNotes.back = [c] { noteCurveActions::leave(*c); };
+    noteCurveStrip = new LaneStrip(ctx, onNotes);
+    addChildBelow(noteCurveStrip, laneDivider);
+    clipLaneStrip->visible = noteCurveStrip->visible = false;
 
     ToolButton::Options notesMode;
     notesMode.paths = icons::kNoteBlocks;
@@ -497,6 +522,10 @@ bool PianoRollView::editingLaneCurve() {
            ctx.state().autoSelection.on(LaneOwner::ofClip(shown->id), clipLane->lane);
 }
 
+bool PianoRollView::curveToolsInLane() {
+    return curveLaneFocus && editingNoteCurve() && ctx.state().lowerLane == 0 && shownCurve() == notesCurve();
+}
+
 bool PianoRollView::editingCurve() { return editingLaneCurve() || editingNoteCurve(); }
 
 void PianoRollView::layoutToolbar(float header) {
@@ -522,20 +551,20 @@ void PianoRollView::layoutToolbar(float header) {
     audioHeader->hide();
     // Notes or the curves on them: right after the clip, and it stays put when it is clicked.
     float start = clipChip->box.getRight() + 8;
-    bool switchShown = !drumMode() && !editingLaneCurve() && clip();
+    bool laneCurve = editingLaneCurve() && stripHeight <= 0;
+    bool switchShown = !drumMode() && !laneCurve && clip();
     noteSwitch.first->visible = noteSwitch.second->visible = switchShown;
     if (switchShown) {
         placeDrumViewSwitch(noteSwitch, rack::math::Rect(start, y, kNoteSwitchWidth, kToolButton));
         start += kNoteSwitchWidth + 8;
     }
     statusLeft = start;
-    // While a clip lane or the curve on the notes is edited, the curve toolbox takes the note tools' place; the snap
-    // stays, for its grid.
-    bool laneCurve = editingLaneCurve();
+    // While the curve on the notes is edited, the curve toolbox takes the note tools' place, or leaves it empty when it
+    // is down by the lower lane; the snap stays, for its grid. A clip lane's toolbox is only here in a short pane.
     curveTools->visible = laneCurve;
-    noteCurveTools->visible = !laneCurve && editingNoteCurve();
-    if (curveTools->visible || noteCurveTools->visible) {
-        CurveToolbox* active = curveTools->visible ? curveTools : noteCurveTools;
+    noteCurveTools->visible = !laneCurve && editingNoteCurve() && stripHeight <= 0;
+    if (laneCurve || editingNoteCurve()) {
+        CurveToolbox* active = laneCurve ? curveTools : noteCurveTools;
         for (rack::widget::Widget* w :
              {(rack::widget::Widget*)hearButton, (rack::widget::Widget*)overflowButton,
               (rack::widget::Widget*)viewButton, (rack::widget::Widget*)notesButton, (rack::widget::Widget*)kitButton,
@@ -614,6 +643,79 @@ void PianoRollView::layoutToolbar(float header) {
         });
 }
 
+float PianoRollView::hitCurveGlide(float lane) {
+    bool open = curveFocus().valid();
+    double now = EditorContext::now();
+    if (open != hitCurveOpen) {
+        hitCurveOpen = open;
+        glideFrom = laneHeight;
+        glideStart = now;
+    }
+    double t = (now - glideStart) / kHitCurveGlide;
+    if (laneHeight > 0 && t < 1) {
+        float eased = 1 - float((1 - t) * (1 - t) * (1 - t));
+        lane = glideFrom + (lane - glideFrom) * eased;
+    }
+    return laneHeight = lane;
+}
+
+void PianoRollView::keepHitRowInView() {
+    NoteId hit = curveFocus();
+    if (hit == rowsFor)
+        return;
+    if (!rowsFor.valid()) {
+        rowsBefore = pitch.state();
+        rowsClip = source.clip;
+    }
+    rowsFor = hit;
+    if (!hit.valid()) {
+        // Back: the rows as they were, unless another clip is shown by now.
+        if (rowsClip == source.clip && !(pitch.state() == rowsBefore))
+            pitch.glideTo(rowsBefore, kHitCurveGlide);
+        return;
+    }
+    for (const Note& n : committedNotes())
+        if (n.id == hit) {
+            double rows = gridHeightSettled / std::max(1.0, pitch.rowHeight()), row = pitch.rowOf(n.pitch);
+            double top = std::min(std::max(pitch.top(), row + 1 - rows), row);
+            if (top != pitch.top())
+                pitch.glideTo({top, pitch.rowHeight()}, kHitCurveGlide * 1.5);
+        }
+}
+
+double& PianoRollView::lowerLaneSetting() {
+    ViewState& view = ctx.view();
+    if (ctx.state().lowerLane == kCurveLane && curveView->hasCurve())
+        return view.curveHeight;
+    return curveFocus().valid() ? view.hitCurveHeight : view.lowerLaneHeight;
+}
+
+float PianoRollView::lowerLaneHeight() {
+    ViewState& view = ctx.view();
+    bool panel = ctx.surface == Surface::Panel;
+    double& set = lowerLaneSetting();
+    if (set > 0)
+        return float(set);
+    float usual = panel ? kLaneHeightPanel : kLaneHeightOverlay;
+    if (&set == &view.lowerLaneHeight)
+        return usual;
+    // A curve drawn in detail never opens lower than the lane already is.
+    return std::max(panel ? kCurveLaneHeightPanel : kCurveLaneHeightOverlay, float(view.lowerLaneHeight));
+}
+
+bool PianoRollView::laneDividerActive() const { return visible && laneDivider->visible && laneDivider->active(); }
+
+void PianoRollView::dragLowerLane(float y) {
+    using theme::metrics::kLaneBar;
+    using theme::metrics::kMinGridUnderBar;
+    // Everything under the divider is the lane and, where it fits, its bar. The same rules as layout(), so the divider
+    // stays under the mouse where the bar comes and goes.
+    float all = grid->box.size.y + (box.size.y - grid->box.getBottom());
+    float notes = std::clamp(y - grid->box.pos.y, kMinGrid, std::max(kMinGrid, all - kMinDraggedLane));
+    float bar = notes >= kMinGridUnderBar ? kLaneBar : 0;
+    lowerLaneSetting() = std::max(kMinDraggedLane, all - notes - bar - stripHeight);
+}
+
 void PianoRollView::layout() {
     using namespace theme::metrics;
     float header = kPaneHeader + topInset; // the device strip sits between the header and the ruler
@@ -622,22 +724,26 @@ void PianoRollView::layout() {
     float rest = std::max(0.f, box.size.y - header);
     float rulerHeight = std::min(Ruler::heightFor(source, ctx.surface), rest);
     rest -= rulerHeight;
-    float lane = ctx.surface == Surface::Panel ? kLaneHeightPanel : kLaneHeightOverlay;
-    if (ctx.state().lowerLane == kCurveLane && curveView->hasCurve())
-        lane = ctx.view().curveHeight > 0      ? float(ctx.view().curveHeight)
-               : ctx.surface == Surface::Panel ? kCurveLaneHeightPanel
-                                               : kCurveLaneHeightOverlay;
-    constexpr float kMinGrid = 48, kMinLane = 28;
+    float lane = lowerLaneHeight();
     // The bar that picks what the lane shows, where there is room for it above a full lane; else the lane's own label
     // is the picker.
     float tabs = rest - lane - kLaneBar >= kMinGridUnderBar ? kLaneBar : 0;
     if (rest - lane - tabs < kMinGrid)
         lane = std::max(0.f, rest - tabs - kMinGrid);
+    // The curve toolbox sits above the lower lane and its bar, where the notes keep enough room. Above the bar, not
+    // under it: the name just clicked there must not move away and leave a tool under the mouse.
+    bool clipTools = editingLaneCurve(), noteTools = !clipTools && curveToolsInLane();
+    stripHeight =
+        (clipTools || noteTools) && lane >= kMinLane && rest - lane - tabs - kLaneStrip >= kMinGrid ? kLaneStrip : 0;
+    rest -= stripHeight;
+    gridHeightSettled = std::max(0.f, rest - lane - tabs);
+    lane = hitCurveGlide(lane);
     bool lowerRoom = lane >= kMinLane;
     if (!lowerRoom)
         lane = tabs = 0;
     laneBar->visible = tabs > 0;
-    laneBar->box = rack::math::Rect(0, header + rulerHeight + std::max(0.f, rest - lane - tabs), box.size.x, tabs);
+    laneBar->box =
+        rack::math::Rect(0, header + rulerHeight + std::max(0.f, rest - lane - tabs) + stripHeight, box.size.x, tabs);
     lowerButton->visible = lowerRoom && tabs == 0;
     if (!lowerRoom)
         values->visible = expression->visible = clipLane->visible = timeMap->visible = curveView->visible = false;
@@ -653,21 +759,34 @@ void PianoRollView::layout() {
     lanes->box = keys->box;
     ruler->box = rack::math::Rect(side, header, box.size.x - side, rulerHeight);
     grid->box = rack::math::Rect(side, body, box.size.x - side, gridHeight);
-    values->box = rack::math::Rect(side, body + gridHeight + tabs, box.size.x - side, lane);
+    values->box = rack::math::Rect(side, body + gridHeight + tabs + stripHeight, box.size.x - side, lane);
     clipLane->box = values->box;
     timeMap->box = values->box;
     // The curve's row labels sit under the lower pane's button, where the keys are above.
     curveView->box = rack::math::Rect(0, values->box.pos.y, box.size.x, lane);
     curveView->left = side;
     expression->box = values->box;
+    clipLaneStrip->visible = stripHeight > 0 && clipTools;
+    noteCurveStrip->visible = stripHeight > 0 && noteTools;
+    for (LaneStrip* strip : {clipLaneStrip, noteCurveStrip}) {
+        strip->box = rack::math::Rect(0, body + gridHeight, box.size.x, stripHeight);
+        if (strip->visible)
+            strip->layout();
+    }
+    laneDivider->visible = lowerRoom;
+    // Its line runs just above the strip's accent edge, not over it.
+    laneDivider->box =
+        rack::math::Rect(0, body + gridHeight - kSplitter / 2 - (stripHeight > 0 ? 1 : 0), box.size.x, kSplitter);
     // The label stays inside the lane, however short the lane gets (the in-panel editor).
-    lowerButton->box =
-        rack::math::Rect(2, body + gridHeight + tabs + 2, std::min(kKeyboardWidth, side) - 4, std::min(30.f, lane - 4));
+    lowerButton->box = rack::math::Rect(2, body + gridHeight + tabs + stripHeight + 2,
+                                        std::min(kKeyboardWidth, side) - 4, std::min(30.f, lane - 4));
     bool audio = audioMode();
     audioEditor->visible = audio;
     if (audio) {
         keys->visible = lanes->visible = ruler->visible = grid->visible = false;
         values->visible = expression->visible = clipLane->visible = lowerButton->visible = laneBar->visible = false;
+        laneDivider->visible = clipLaneStrip->visible = noteCurveStrip->visible = false;
+        stripHeight = 0;
         timeMap->visible = curveView->visible = false; // a playhead's lower pane belongs to the notes
         audioEditor->box = rack::math::Rect(0, header, box.size.x, std::max(0.f, box.size.y - header));
         audioEditor->clip = source.clip;
@@ -891,6 +1010,8 @@ void PianoRollView::step() {
         }
         shownDrum = drumMode();
 
+        if (drives)
+            keepHitRowInView();
         double now = EditorContext::now();
         viewport.time.step(lastStep > 0 ? now - lastStep : 0);
         pitch.step(lastStep > 0 ? now - lastStep : 0);

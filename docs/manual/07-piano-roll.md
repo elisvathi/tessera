@@ -155,6 +155,9 @@ The first icon shows **note values**, the second the **clip's automation** (**A*
 after them are what that view can show. **⋯** opens everything as a menu, with **Add note curve**, Curve modulators
 and the time map. In a short pane the bar gives its room to the notes: click the lane's name ("Velocity ▾") instead.
 
+Drag the line above the lane to make it taller or shorter. Double-click the line to go back to the default height. A Curve
+modulator and a drum hit's curve keep a height of their own. The heights are saved with the patch.
+
 - **Note values**: **Velocity**, **Release** (release velocity), **Chance**, **Repeats**, **Micro-timing**. Each note
   has a stem.
 - **Note expression**: **Pitch**, **Timbre**, **Pressure**. Curves inside each note. See

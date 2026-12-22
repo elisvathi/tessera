@@ -1,5 +1,7 @@
 #include "NoteGrid.hpp"
 
+#include "AutomationEditor.hpp"
+
 #include "../../model/NoteCurveEdits.hpp"
 #include "../../model/NoteCurves.hpp"
 #include "../../model/Swing.hpp"
@@ -324,6 +326,9 @@ void NoteGrid::selectForPress(NoteId id, Modifiers mods) {
 
 std::unique_ptr<DragGesture> NoteGrid::startGesture(Vec pos, int button, Modifiers mods) {
     ctx.state().clipLaneFocus = false;
+    // A press up here brings the curve tools back up from the lower lane; a shape's handles were down there until now.
+    if (owner.curveToolsInLane())
+        AutomationEditor::keepShape(ctx);
     owner.curveLaneFocus = false;
     if (auto nav = navigationGesture(pos, button, mods))
         return nav;

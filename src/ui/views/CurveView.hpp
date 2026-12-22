@@ -49,8 +49,6 @@ class CurveView : public InteractiveView {
     bool handleAction(Action action);
     /// Whether point `index` is picked.
     bool isPicked(size_t index) const { return std::binary_search(picked.begin(), picked.end(), index); }
-    /// Sets the curve pane's height (px) from a drag of its top edge; 0 goes back to the default.
-    void setHeight(double height);
     /// Across: ticks into the drawing, zoomed and scrolled on its own.
     TimeAxis time;
 
@@ -58,7 +56,6 @@ class CurveView : public InteractiveView {
     /// ruler and drawing start right of it.
     float left = 0;
 
-    static constexpr float kEdge = 5;  // the top edge that drags to resize the pane
     static constexpr float kHead = 24; // the header row: Length, the toolbox, Moves, Remove, close
     static constexpr float kBar = 28;  // the ruler (positions, then the segment), under the header
 

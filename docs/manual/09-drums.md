@@ -105,14 +105,16 @@ A value can also change across the hit, like a falling tom.
 
 ![The curve of one snare hit, zoomed to fill the lane, with the curve toolbox in its header and a part of the hit picked](images/drum-hit-curve.png)
 
-- **Double-click** a stem. The lane zooms onto that hit, so its curve fills the width, and its header holds the
+- **Double-click** a stem. The lane zooms onto that hit and grows taller, so its curve has room, and its header holds the
   curve toolbox, the same as on every other curve (see [The curve toolbox](12-automation.md#the-curve-toolbox)).
   With **Select**, click to add a point, drag points to move them, drag a hollow middle handle to arch a segment, or
   drag across the hit to pick a part for the toolbox (a **Wobble** with fades on the end of a tom, say). **Draw**,
   **Line** and **Erase** work as on lanes. Right-click or double-click a point to delete it.
 - The curve plays across the hit's written length (shown at the right), even on a trigger lane, then holds.
-- Click **Back** at the left of the header or press **Esc** to return to the stems (with a part picked, the first
-  **Esc** lets go of it).
+- Drag the line above the lane to make it taller or shorter: hit curves open at that height from then on. Double-click
+  the line to go back to the default height.
+- Click **Back** at the left of the header or press **Esc** to return to the stems, at their usual height (with a part
+  picked, the first **Esc** lets go of it).
 - A hit with a curve has a small wave by its stem and **~** after its number on the cell. Dragging its stem moves
   the whole curve and keeps its shape.
 - Right-click a stem for **Shape curve…**, **Flatten to one value** and **Clear**.

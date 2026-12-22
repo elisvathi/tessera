@@ -9,6 +9,7 @@
 #include "views/DetailPane.hpp"
 #include "views/Inspector.hpp"
 #include "views/PaneStack.hpp"
+#include "views/PianoRoll.hpp"
 #include "views/TopPane.hpp"
 #include "views/TransportBar.hpp"
 #include "widgets/Draw.hpp"
@@ -164,7 +165,8 @@ void EditorWindow::step() {
     OpaqueWidget::step();
 
     std::optional<CursorShape> splitterCursor;
-    if (!ctx.dragging && panes->splitterActive())
+    PianoRollView* roll = pianoRoll();
+    if (!ctx.dragging && (panes->splitterActive() || (roll && roll->laneDividerActive())))
         splitterCursor = CursorShape::ResizeV;
     updateCursor(true, splitterCursor);
 }

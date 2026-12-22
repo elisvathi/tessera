@@ -51,6 +51,22 @@ NoteList addPoint(const NoteList& notes, NoteId id, expr::Curve curve, float res
 /// Removes the points of reached notes between `from` and `to`, keeping a note's first point (its start).
 NoteList erasePoints(const NoteList& notes, const IdSet& picked, expr::Curve curve, float rest, Tick from, Tick to);
 
+/// `stroke` for one note, taken on to the note's edge where it stops at most `slack` short of it: else the curve would
+/// drop back to rest just before the note ends, which clicks.
+Points reachEdges(Points stroke, const Note& note, Tick slack);
+
+/// What a box around a picked part changes: every reached note under it, each around its own rest. Around a single note
+/// it can also stretch and move that note's points in time.
+struct Boxed {
+    int count = 0; // the reached notes under the part, counted up to 2
+    Part part;     // the part, kept inside the note when there is just one
+    Part bounds;   // that note's time
+};
+Boxed boxed(const NoteList& notes, const IdSet& picked, Part part);
+/// The lowest and highest value of the note's curve between two times, 0..1 of its span. `restValue`: where the curve
+/// rests, in its own units.
+curveEdits::Extent extentOn(const Note& note, expr::Curve curve, float restValue, Part slice);
+
 /// Copies the shape of the first reached note under `part` (the first reached note with no part).
 curveEdits::CurveShape copyShape(const NoteList& notes, const IdSet& picked, expr::Curve curve, float rest, Part part);
 /// Fits the shape into each reached note's slice of `part`, or across each reached note's length with no part.

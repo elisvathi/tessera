@@ -31,7 +31,6 @@ using rack::math::Vec;
 
 namespace {
 
-constexpr float kPad = 5;
 constexpr float kCurveHit = 8; // px from a curve that still adds a point to it
 // A point is grabbed as far away as a press would add one, so a point on the curve is never covered by "add a point"
 // (the first point, at the note's start, was hard to grab).
@@ -388,13 +387,15 @@ std::unique_ptr<DragGesture> ExpressionLane::startGesture(Vec pos, int button, M
         return nullptr;
     }
     if (button == GLFW_MOUSE_BUTTON_RIGHT) {
+        if (!focus.valid())
+            owner.curveLaneFocus = true;
         openTools(pos, mods);
         return nullptr;
     }
     if (button != GLFW_MOUSE_BUTTON_LEFT)
         return nullptr;
-    owner.curveLaneFocus = true;
     if (focus.valid()) {
+        owner.curveLaneFocus = true;
         // Zoomed onto one hit: the curve toolbox's handles first, then its points, then the tools. Points move on
         // this lane's own time.
         if (pos.y < top())
@@ -420,14 +421,10 @@ std::unique_ptr<DragGesture> ExpressionLane::startGesture(Vec pos, int button, M
                                       pos, add);
         return canvas->toolGesture(pos, mods, add);
     }
-    Hit hit = hitTest(pos);
-    if (hit.kind == Hit::Kind::None) {
-        IdSet allowed = editable();
-        ExpressionLane* lane = this;
-        return noteGestures::pickPoints(
-            owner, pos, curve, [lane](const Note&, float v) { return double(lane->yFor(v)); },
-            [allowed](const Note& n) { return allowed.count(n.id) > 0; }, false, mods);
-    }
+    return toolGesture(pos, mods);
+}
+
+std::unique_ptr<DragGesture> ExpressionLane::pointGesture(Hit hit, Vec pos, Modifiers mods) {
     if (hit.kind == Hit::Kind::Point) {
         // Moves the point, or every picked point when it is one of them; a click picks it (Shift adds).
         const Note* n = nullptr;
@@ -514,6 +511,9 @@ void ExpressionLane::doubleClick(Vec pos, Modifiers mods) {
     if (hit.kind != Hit::Kind::Point) {
         if (focus.valid())
             addPointAt(pos, mods.shift);
+        else if (hasTools() && ctx.state().tool == Tool::Pointer && !ctx.state().liveShape &&
+                 noteHandles().at(pos) == ShapeHandles::Grip::None)
+            addPointsAt(pos);
         return;
     }
     NoteList before = owner.committedNotes();
@@ -577,16 +577,7 @@ CursorShape ExpressionLane::hoverCursor(Vec pos, Modifiers mods) {
     }
     if (curve == expr::Curve::Pitch && rangeButton().contains(pos))
         return CursorShape::Hand;
-    switch (hitTest(pos).kind) {
-    case Hit::Kind::Point:
-        return CursorShape::Move;
-    case Hit::Kind::Bend:
-        return CursorShape::ResizeV;
-    case Hit::Kind::Span:
-        return CursorShape::AddPoint;
-    default:
-        return CursorShape::Arrow;
-    }
+    return toolCursor(pos, mods);
 }
 
 void ExpressionLane::drawHovered(NVGcontext* vg, NVGcolor color) {
@@ -665,6 +656,12 @@ void ExpressionLane::drawView(const DrawArgs& args) {
     else if (hovering)
         mouse = hoverPos;
     draw::CurvePoints marks(vg, mouse, theme::colors().bg0);
+    // A shape still live, placed here or up on the notes, shows on each curve as it would be kept.
+    const std::optional<LiveCurveShape>& placed = ctx.state().liveShape;
+    const LiveCurveShape* live = !focus.valid() && placed && placed->noteCurve == curve ? &*placed : nullptr;
+    float restUnit = noteCurves::restOf(curve, rest);
+    ShapeHandles handles = noteHandles();
+    drawPartBand(vg, handles);
     for (const Note& n : owner.notes()) {
         if (focus.valid() && n.id != focus)
             continue;
@@ -685,8 +682,16 @@ void ExpressionLane::drawView(const DrawArgs& args) {
         nvgFill(vg);
 
         const std::vector<ExprPoint>& points = expr::points(n, curve);
-        auto yAt = [&](float x) { return yFor(expressionAt(points, x1 > x0 ? (x - x0) / (x1 - x0) : 0, rest)); };
-        if (!points.empty()) {
+        bool shaped = live && noteCurves::reaches(live->notes, n.id) && n.end() > live->shape.part.from &&
+                      n.start < live->shape.part.to;
+        auto yAt = [&](float x) {
+            float value = expressionAt(points, x1 > x0 ? (x - x0) / (x1 - x0) : 0, rest);
+            if (shaped)
+                value = noteCurves::fromUnit(curve, curveEdits::withShape(live->shape, t.xToTick(x),
+                                                                          noteCurves::toUnit(curve, value), restUnit));
+            return yFor(value);
+        };
+        if (!points.empty() || shaped) {
             // Filled from the rest line, as in an automation lane: it shows which side of 0 V the curve is on.
             float zero = yFor(rest), last = x0;
             nvgBeginPath(vg);
@@ -710,9 +715,9 @@ void ExpressionLane::drawView(const DrawArgs& args) {
                 nvgLineTo(vg, x, y);
         });
         nvgStrokeColor(vg, color);
-        nvgStrokeWidth(vg, points.empty() ? 1.f : 1.5f);
+        nvgStrokeWidth(vg, points.empty() && !shaped ? 1.f : 1.5f);
         nvgStroke(vg);
-        if (!editableNote)
+        if (!editableNote || shaped)
             continue;
         for (size_t i = 0; i < points.size(); i++) {
             bool picked = owner.pointPicked(n.id, curve, points[i]);
@@ -750,6 +755,9 @@ void ExpressionLane::drawView(const DrawArgs& args) {
         canvas->drawHandles(vg);
     }
 
+    drawShapeHandles(vg, handles, handles.live && live ? &live->shape : nullptr,
+                     handles.live && live ? noteCurveActions::unitText(track, curve, live->shape.depth) : "");
+
     drawVoltScale(vg, rest);
 
     // A curve no note has drawn yet is a flat line at the edge; say how to start, as an empty automation lane does.
@@ -760,7 +768,7 @@ void ExpressionLane::drawView(const DrawArgs& args) {
                              NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE};
         // Above the middle, clear of Pitch's no-bend line.
         draw::text(vg, hint, box.size.x / 2, top() + (box.size.y - top()) * 0.35f,
-                   "Drag from a note's line to draw its curve");
+                   "Click a line to add a point, draw, or drag across to pick a part");
     }
 
     if (curve == expr::Curve::Pitch) {

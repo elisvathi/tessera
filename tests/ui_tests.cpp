@@ -483,6 +483,8 @@ TEST_CASE("editor state survives a save and load, with separate overlay and pane
     ViewState& v = s.overlay;
     s.topFraction = 0.3f;
     v.headerWidth = 220;
+    v.hitCurveHeight = 260;
+    v.lowerLaneHeight = 130;
     s.inspectorOpen = false;
     s.focus = Pane::Top;
     s.maximized = Pane::Detail;
@@ -528,6 +530,8 @@ TEST_CASE("editor state survives a save and load, with separate overlay and pane
     const ViewState& o = t.overlay;
     CHECK(t.topFraction == s.topFraction);
     CHECK(o.headerWidth == v.headerWidth);
+    CHECK(o.hitCurveHeight == 260);
+    CHECK(o.lowerLaneHeight == 130);
     CHECK(t.inspectorOpen == s.inspectorOpen);
     CHECK(t.focus == s.focus);
     CHECK(t.maximized == s.maximized);

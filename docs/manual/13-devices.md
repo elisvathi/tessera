@@ -441,7 +441,7 @@ orders in the Direction panel, such as Outside in, stay as you pick them.) A Cur
   **Moves ▾** with what the curve moves (click it to take a
   setting off the curve, map it to more knobs, or send it out as CV), **Delete modulator** (the whole Curve, with
   what it moves) and a close button that puts the note lane back. To start the drawing again, right-click it:
-  the ✕ icon (**Clear**). Drag the pane's top edge to make it taller or shorter; it keeps the height you set. Double-click the edge to
+  the ✕ icon (**Clear**). Drag the line above it to make it taller or shorter; it keeps the height you set. Double-click the line to
   go back to the default height.
 - **The segment says what plays.** On the curve's ruler, a bar drawn like a playhead's segment marks the part that
   plays, such as "plays 4 bars". Drag its grips to resize it, or the bar to move it; dragging past the drawing's

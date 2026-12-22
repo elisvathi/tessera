@@ -61,12 +61,14 @@ While its track is armed, a mark beside the lane says what the next take does to
 
 ## The curve toolbox
 
-Click a lane, or its name, to edit it. The **curve toolbox** opens on top of that lane: one row of icons, the same on
-every curve. A low lane grows while you edit it, so there is room for the curve. **Done** at the left (or **Esc**)
-closes the toolbox. After the icons, a short line says what to do next, when there is room for it. In the piano roll, a clip lane's toolbox takes the note tools' place, and the note blocks at its left bring them back. The same toolbox edits the
-curves on notes (see [Curves on the notes](08-shaping-notes.md#curves-on-the-notes)), a Curve modulator's drawing
-(see [Curves](13-devices.md#playheads), in its own header) and a drum hit's curve zoomed in the lower lane (see
-[Shaping a hit's curve](09-drums.md#shaping-a-hits-curve)). Everything below works the same in all of them.
+Click a lane, or its name, to edit it. The **curve toolbox** opens on top of that lane: one row of icons, the same
+on every curve. A low lane grows while you edit it, so there is room for the curve. **Done** at the left (or
+**Esc**) closes the toolbox. After the icons, a short line says what to do next, when there is room for it. In the
+piano roll, a clip lane's toolbox opens on top of the lower lane, and the note tools stay at the top. The same
+toolbox edits the curves on notes (see [Curves on the notes](08-shaping-notes.md#curves-on-the-notes)), a Curve
+modulator's drawing (see [Curves](13-devices.md#playheads), in its own header) and a drum hit's curve zoomed in the
+lower lane (see [Shaping a hit's curve](09-drums.md#shaping-a-hits-curve)). Everything below works the same in all
+of them.
 
 ![The curve toolbox on top of the Cutoff lane, and a part of the Cutoff lane picked, with its box and the Scale chip](images/curve-toolbox.png)
 
@@ -298,15 +300,16 @@ A modulator you made in the device strip can move a lane too: **CV out** in its 
 A clip can move knobs, the volume and the pan while it plays. Each clip has its own curves: one clip opens the
 filter, the next keeps it closed. Curves loop with the clip, in the clips panel and on the timeline.
 
-![A Lead clip's automation: chips for Cutoff frequency, Volume and Pan, the three add icons, the Record dot, and a curve drawn on the cutoff](images/clip-automation.png)
+![A clip's automation under its notes: the curve toolbox, then the bar with the Cutoff chip, the add icons and the Record dot, and a curve drawn on the cutoff](images/clip-automation.png)
 
 1. Open a clip and press **A**, or click the curve icon at the left of the lower lane's bar.
 2. The bar lists everything the track can move. It is the same list for every clip of the track. The small ring shows
    where each one is now. A dot after the name means this clip moves it.
 3. Click a name, then draw. The dashed line shows where the knob is now. Until you draw, the clip leaves it alone.
 
-The curve toolbox takes the note tools' place, as on every curve. The note blocks at its left bring them back. Press
-**A** again to see the note values. When you open another clip, the lane stays on the same knob.
+When you click the curve, the curve toolbox opens on top of the lane. **Done** or **Esc** closes it. Press **A** again to see
+the note values. When you open another clip, the lane stays on the same knob. Drag the line above the lane to make it
+taller. In a very short pane the toolbox takes the note tools' place at the top instead.
 
 To move something that is not in the list yet, use the icons after the names:
 

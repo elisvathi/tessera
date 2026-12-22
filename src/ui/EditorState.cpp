@@ -196,7 +196,9 @@ json_t* viewToJson(const ViewState& v) {
     set(j, "launcherScroll", pair(v.launcherScrollX, v.launcherScrollY));
     setNumber(j, "launcherPanelWidth", v.launcherPanelWidth);
     setNumber(j, "mixerHeight", v.mixerHeight);
+    setNumber(j, "lowerLaneHeight", v.lowerLaneHeight);
     setNumber(j, "curveHeight", v.curveHeight);
+    setNumber(j, "hitCurveHeight", v.hitCurveHeight);
     return j;
 }
 
@@ -209,7 +211,9 @@ ViewState viewFromJson(const json_t* j, ViewState v = ViewState()) {
     v.launcherPanelWidth = std::clamp(getFloat(j, "launcherPanelWidth", v.launcherPanelWidth), 40.f, 4000.f);
     v.launcherScrollX = std::max(0.0, numberAt(get(j, "launcherScroll"), 0, 0));
     v.launcherScrollY = std::max(0.0, numberAt(get(j, "launcherScroll"), 1, 0));
+    v.lowerLaneHeight = std::clamp(getNumber(j, "lowerLaneHeight", 0), 0.0, 4000.0);
     v.curveHeight = std::clamp(getNumber(j, "curveHeight", 0), 0.0, 4000.0);
+    v.hitCurveHeight = std::clamp(getNumber(j, "hitCurveHeight", 0), 0.0, 4000.0);
     return v;
 }
 

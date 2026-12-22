@@ -175,8 +175,14 @@ Pitch works the same way, with four differences:
 
 ![A bend drawn on a note: the line heads for the row it lands on](images/pitch-bend.png)
 
-The lower lane also edits the curves, one note value at a time: pick **Pitch**, **Timbre**, **Pressure** or a note
-curve on its bar, then click near a curve to add a point, drag points, double-click a point to delete it.
+The lower lane edits the same curves, with all notes on one scale: pick **Pitch**, **Timbre**, **Pressure** or a note
+curve on its bar. The curve toolbox comes down with you: it sits on top of the lane while you work there, and goes back
+to the top when you click on the notes. Every tool works in both places.
+
+In the lower lane, drag across to pick a part of time. **Draw**, **Line**, **Erase** and the shapes change every note under
+them, so a whole chord at once. Pick notes first to change only those.
+
+![A Wobble placed in the lower lane on Timbre: the toolbox sits on top of the lane, the wobble has its box and chips there, and the notes above show the same curve](images/note-curves-lane.png)
 
 ### Timbre and pressure
 

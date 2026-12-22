@@ -2,6 +2,7 @@
 
 #include "../../model/ExpressionEdits.hpp"
 #include "../../model/NoteEdits.hpp"
+#include "../editing/ShapeHandles.hpp"
 #include "../interaction/InteractiveView.hpp"
 #include "../interaction/Shortcuts.hpp"
 
@@ -66,6 +67,26 @@ class ExpressionLane : public InteractiveView {
 
   private:
     rack::math::Rect rangeButton() const;
+    static constexpr float kPad = 5; // px above the scale (with no header) and below it
+
+    // ---- The curve toolbox on the clip's notes (ExpressionLaneTools.cpp) ----
+
+    /// Whether the toolbox works on the curve shown here (never on a zoomed hit, which has its own).
+    bool hasTools();
+    /// px from the bottom of the curve's whole range to its top.
+    float spanPx() const;
+    /// The box around the picked part, or a live shape's handles, while the tools are down here.
+    ShapeHandles noteHandles();
+    /// A press on the lane: the handles, then the tool in use. The first one brings the toolbox down here.
+    std::unique_ptr<DragGesture> toolGesture(rack::math::Vec pos, Modifiers mods);
+    /// Drags a point (every picked one with it), a segment's bend, or a point added on the line.
+    std::unique_ptr<DragGesture> pointGesture(Hit hit, rack::math::Vec pos, Modifiers mods);
+    CursorShape toolCursor(rack::math::Vec pos, Modifiers mods);
+    /// Adds a point on one note's line, where it runs at `tick`.
+    void addPointOn(NoteId note, double tick);
+    /// Adds a point at `pos` on every note there that the tools reach.
+    void addPointsAt(rack::math::Vec pos);
+
     /// Where the value scale starts: under the header while zoomed onto a hit.
     float top() const;
     /// The volts of a note curve at the lane's top and bottom, and 0 V where the range crosses it.

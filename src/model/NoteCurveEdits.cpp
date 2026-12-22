@@ -1,5 +1,7 @@
 #include "NoteCurveEdits.hpp"
 
+#include "NoteOperators.hpp"
+
 #include <algorithm>
 #include <cmath>
 
@@ -192,6 +194,54 @@ NoteList bakeShape(const NoteList& notes, const IdSet& picked, expr::Curve curve
     return editNotes(notes, picked, curve, rest, shape.part, [&](const Points& points, Part s) {
         return curveEdits::bakeShapeIn(points, shape, rest, s, detailOf(curve));
     });
+}
+
+Points reachEdges(Points stroke, const Note& note, Tick slack) {
+    if (stroke.empty())
+        return stroke;
+    slack = std::min(slack, note.length / 4);
+    AutoPoint first = stroke.front(), last = stroke.back();
+    if (first.t > note.start && first.t - note.start <= slack) {
+        first.t = note.start;
+        stroke.insert(stroke.begin(), first);
+    }
+    if (last.t < note.end() && note.end() - last.t <= slack) {
+        last.t = note.end();
+        stroke.push_back(last);
+    }
+    return stroke;
+}
+
+Boxed boxed(const NoteList& notes, const IdSet& picked, Part part) {
+    Boxed out;
+    out.part = out.bounds = part;
+    for (const Note& n : notes) {
+        if (!reaches(picked, n.id))
+            continue;
+        Part here = slice(n, part);
+        if (here.empty())
+            continue;
+        if (++out.count > 1) {
+            out.part = out.bounds = part;
+            break;
+        }
+        out.part = here;
+        out.bounds = Part{n.start, n.end()};
+    }
+    return out;
+}
+
+curveEdits::Extent extentOn(const Note& note, expr::Curve curve, float restValue, Part slice) {
+    const std::vector<ExprPoint>& points = expr::points(note, curve);
+    double length = double(std::max<Tick>(1, note.length));
+    float from = float(double(slice.from - note.start) / length), to = float(double(slice.to - note.start) / length);
+    curveEdits::Extent e;
+    e.add(toUnit(curve, expressionAt(points, from, restValue)));
+    e.add(toUnit(curve, expressionAt(points, to, restValue)));
+    for (const ExprPoint& p : points)
+        if (p.pos >= from && p.pos <= to)
+            e.add(toUnit(curve, p.value));
+    return e;
 }
 
 } // namespace tessera::noteCurves

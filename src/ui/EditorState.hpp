@@ -159,7 +159,10 @@ struct ViewState {
     float mixerHeight = 260;        // px when open
     double launcherScrollX = 0;     // px across the track columns
     double launcherScrollY = 0;     // px down the scenes
-    double curveHeight = 0;         // the curve pane's height when dragged, px; 0 = the default
+    // The piano roll's lower lane, px as last dragged; 0 = the default. Curves drawn in detail have their own.
+    double lowerLaneHeight = 0; // note values, note curves, clip automation
+    double curveHeight = 0;     // a Curve modulator
+    double hitCurveHeight = 0;  // zoomed onto a drum hit's curve
 
     /// Forgets the clips panel scroll, which belongs to one song. The pane layout stays.
     void forgetSong();

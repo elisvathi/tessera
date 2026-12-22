@@ -226,7 +226,7 @@ void placeShape(EditorContext& ctx, curveEdits::ShapeKind kind) {
         return;
     }
     ctx.state().armedShape = kind;
-    ctx.toast(std::string("Drag a box over the notes to place the ") + curveEdits::shapeName(kind) + " shape");
+    ctx.toast(std::string("Drag across the notes to place the ") + curveEdits::shapeName(kind) + " shape");
 }
 
 void keepShape(EditorContext& ctx) {

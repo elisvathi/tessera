@@ -287,3 +287,38 @@ TEST_CASE("note curve edits: a point is added to one note of a chord, off the cu
     CHECK(addPoint(up, NoteId(1), kTimbre, 0, 1500, 0.5f) == up);
     CHECK(addPoint(up, NoteId(1), kTimbre, 0, 100, 0.5f) == up);
 }
+
+TEST_CASE("note curve edits: a stroke that stops just short of a note's edge goes on to it, a shorter one stays") {
+    Note n = note(1, 480, 960);
+    auto at = [](Tick t, float v) {
+        AutoPoint p;
+        p.t = t;
+        p.value = v;
+        return p;
+    };
+    Points near = reachEdges({at(490, 0.2f), at(1430, 0.8f)}, n, 20);
+    REQUIRE(near.size() == 4);
+    CHECK(near.front().t == 480);
+    CHECK(near.front().value == doctest::Approx(0.2f));
+    CHECK(near.back().t == 1440);
+    CHECK(near.back().value == doctest::Approx(0.8f));
+    CHECK(reachEdges({at(600, 0.2f), at(1200, 0.8f)}, n, 20).size() == 2);
+    CHECK(reachEdges({}, n, 20).empty());
+}
+
+TEST_CASE("note curve edits: a box around one note stays inside it, around a chord it keeps its part") {
+    NoteList chord{note(1, 480, 960), note(2, 480, 960, 64)};
+    Boxed one = boxed(chord, {NoteId(1)}, Part{0, 960});
+    CHECK(one.count == 1);
+    CHECK(one.part == Part{480, 960});
+    CHECK(one.bounds == Part{480, 1440});
+    Boxed both = boxed(chord, {}, Part{0, 960});
+    CHECK(both.count == 2);
+    CHECK(both.part == Part{0, 960});
+    CHECK(boxed(chord, {}, Part{0, 400}).count == 0);
+
+    chord[0].timbreExpr = {{0, 0.2f}, {0.5f, 0.9f}, {1, 0.1f}};
+    curveEdits::Extent e = extentOn(chord[0], expr::Curve::Timbre, 0, Part{480, 1440});
+    CHECK(e.lo == doctest::Approx(0.1f));
+    CHECK(e.hi == doctest::Approx(0.9f));
+}

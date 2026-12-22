@@ -60,6 +60,12 @@ class NoteGrid : public TimelineView {
     const std::vector<HeadNow>& headsNow() const { return heads; }
     const std::vector<ReadNow>& readingNow() const { return reading; }
 
+    /// What dragging one of the shape's handles needs to know of the notes' curve. The lower lane, which has another
+    /// scale, sets its own `span`.
+    ShapeDragHost curveDragHost(expr::Curve curve);
+    /// What dragging the box around the part needs to know of the notes under it.
+    BoxDragHost curveBoxHost(expr::Curve curve);
+
   protected:
     std::unique_ptr<DragGesture> startGesture(rack::math::Vec pos, int button, Modifiers mods) override;
     void click(rack::math::Vec pos, int button, Modifiers mods) override;
@@ -241,10 +247,6 @@ class NoteGrid : public TimelineView {
     CurveHandles curveHandles();
     /// The note at `pos` that a click goes on to while a shape on picked notes shows its handles; else none.
     NoteId nextNoteAt(rack::math::Vec pos);
-    /// What dragging one of the shape's handles needs to know of the notes' curve.
-    ShapeDragHost curveDragHost(expr::Curve curve);
-    /// What dragging the box around the part needs to know of the notes under it.
-    BoxDragHost curveBoxHost(expr::Curve curve);
     /// A press while the curve is edited (or on a faint curve line, which switches to it). Sets `handled` when the
     /// press belongs to the curve, even with no drag.
     std::unique_ptr<DragGesture> noteCurveGesture(rack::math::Vec pos, int button, Modifiers mods, bool& handled);

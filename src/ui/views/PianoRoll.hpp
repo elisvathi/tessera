@@ -22,6 +22,8 @@ namespace tessera {
 class NoteGrid;
 class PianoKeyboard;
 class DrumLaneHeaders;
+class LaneStrip;
+class Splitter;
 class NoteValueLane;
 class ExpressionLane;
 class ClipLaneView;
@@ -49,6 +51,18 @@ class PianoRollView : public EditorPane, public NoteTarget {
     /// Remembers whether a press at `pos` landed in the curve pane, so Delete acts on its points and not on the notes.
     void notePress(rack::math::Vec pos);
     void layout() override;
+    /// The saved height of what the lower lane shows now: the lane itself, a Curve modulator or a drum hit's curve.
+    double& lowerLaneSetting();
+    /// The height the lower lane asks for: as last dragged, or its default.
+    float lowerLaneHeight();
+    /// The mouse is on the divider above the lower lane, or drags it: the pointer shows it can move.
+    bool laneDividerActive() const;
+    /// The divider above the lower lane was dragged to y.
+    void dragLowerLane(float y);
+    /// The lower lane's height on its way between its usual one and the taller one for a drum hit's curve.
+    float hitCurveGlide(float lane);
+    /// The taller lane leaves less room for the rows: scrolls the hit's row into view, and back when it is left.
+    void keepHitRowInView();
     void step() override;
     void draw(const DrawArgs& args) override;
 
@@ -61,6 +75,8 @@ class PianoRollView : public EditorPane, public NoteTarget {
     bool editingLaneCurve();
     /// The curve drawn on every note (docs/design/CURVES.md step 4), or none.
     std::optional<expr::Curve> notesCurve();
+    /// The curve tools and handles are in the lower lane: the last press on the curve was there.
+    bool curveToolsInLane();
     /// That curve is being edited: the tool strip is its toolbox, and the grid's tools draw and pick on it.
     bool editingNoteCurve();
     /// Shows `curve` on every note and switches the tool strip to its toolbox. If the lower pane shows a curve, it
@@ -274,8 +290,20 @@ class PianoRollView : public EditorPane, public NoteTarget {
     NoteLane noteLaneSeen = NoteLane::Velocity;
     bool shownDrum = false;
     double lastStep = 0;
+    Splitter* laneDivider;
+    // The curve toolbox right above the lower lane, while a curve is edited there: the clip lane's, the notes' curve's.
+    LaneStrip *clipLaneStrip, *noteCurveStrip;
+    float stripHeight = 0; // px the one shown takes, 0 with neither
+    bool hitCurveOpen = false;
+    float laneHeight = 0, glideFrom = 0; // px, see hitCurveGlide
+    double glideStart = -1;
+    float gridHeightSettled = 0; // the notes' height once the glide is over
+    NoteId rowsFor;              // the hit whose row was brought into view
+    ClipId rowsClip;
+    PitchAxis::State rowsBefore{0, 0}; // the rows as they were before that
 
     friend class NoteGrid;
+    friend class ExpressionLane;
     friend class NoteValueLane;
     friend class DrumLaneHeaders;
 };

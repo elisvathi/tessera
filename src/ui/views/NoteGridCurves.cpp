@@ -183,7 +183,9 @@ class StrokeNoteCurves : public CurveGesture {
         NoteId owner;
         auto flush = [&] {
             if (run.size() >= 2) {
-                reachEdges(run, owner);
+                for (const Note& n : before)
+                    if (n.id == owner)
+                        run = noteCurves::reachEdges(run, n, slack());
                 if (clean && run.size() > 2)
                     run = autoEdits::fitCurves(run, 0.004f);
                 result = noteCurves::strokeNotes(result, IdSet{owner}, curve, rest, run);
@@ -203,24 +205,8 @@ class StrokeNoteCurves : public CurveGesture {
         return result;
     }
 
-    /// A stroke that ends a few pixels short of its note's edge goes on to the edge: else the curve would drop back
-    /// to the note just before it ends, which clicks.
-    void reachEdges(curveEdits::Points& run, NoteId owner) const {
-        Tick slack = Tick(theme::metrics::kEdgeHit * 1.5 / std::max(1e-9, view.viewport.time.pxPerTick()));
-        for (const Note& n : before) {
-            if (n.id != owner)
-                continue;
-            AutoPoint first = run.front(), last = run.back();
-            if (first.t > n.start && first.t - n.start <= std::min(slack, n.length / 4)) {
-                first.t = n.start;
-                run.insert(run.begin(), first);
-            }
-            if (last.t < n.end() && n.end() - last.t <= std::min(slack, n.length / 4)) {
-                last.t = n.end();
-                run.push_back(last);
-            }
-        }
-    }
+    /// How short of a note's edge a stroke may stop and still go on to it.
+    Tick slack() const { return Tick(theme::metrics::kEdgeHit * 1.5 / std::max(1e-9, view.viewport.time.pxPerTick())); }
 
     bool straight;
     std::function<CurveSample(double, double)> sampleAt;
@@ -278,48 +264,6 @@ class EraseNoteCurves : public CurveGesture {
     std::map<NoteId, std::pair<Tick, Tick>> swept;
     NoteList result;
 };
-
-/// Scale chip or a drag inside the box over several notes: every reached note's curve changes, each around its own
-/// note. A box around a single note can also stretch and move that note's points in time.
-struct BoxedNotes {
-    int count = 0;           // the reached notes under the part
-    curveEdits::Part part;   // the part, kept inside the note when there is just one
-    curveEdits::Part bounds; // that note's time
-};
-
-/// The reached notes under the picked part.
-BoxedNotes boxedNotes(const NoteList& notes, const IdSet& reach, curveEdits::Part part) {
-    BoxedNotes out;
-    out.part = out.bounds = part;
-    for (const Note& n : notes) {
-        if (!noteCurves::reaches(reach, n.id))
-            continue;
-        curveEdits::Part slice = noteCurves::slice(n, part);
-        if (slice.empty())
-            continue;
-        if (++out.count > 1) {
-            out.part = out.bounds = part;
-            break;
-        }
-        out.part = slice;
-        out.bounds = curveEdits::Part{n.start, n.end()};
-    }
-    return out;
-}
-
-/// The lowest and highest value of the note's curve between two times, 0..1 of its span.
-curveEdits::Extent extentOn(const Note& n, expr::Curve curve, float restValue, curveEdits::Part slice) {
-    const std::vector<ExprPoint>& points = expr::points(n, curve);
-    double length = double(std::max<Tick>(1, n.length));
-    float from = float(double(slice.from - n.start) / length), to = float(double(slice.to - n.start) / length);
-    curveEdits::Extent e;
-    e.add(noteCurves::toUnit(curve, expressionAt(points, from, restValue)));
-    e.add(noteCurves::toUnit(curve, expressionAt(points, to, restValue)));
-    for (const ExprPoint& p : points)
-        if (p.pos >= from && p.pos <= to)
-            e.add(noteCurves::toUnit(curve, p.value));
-    return e;
-}
 
 /// An armed shape: draw a box over the notes to pick what it goes on, then its handles show.
 class PlaceNoteShape : public PickNotePart {
@@ -498,7 +442,7 @@ NoteGrid::RangeBox NoteGrid::rangeBoxAt(Vec pos) {
             e.add(0);
             e.add(1);
         } else if (!expr::points(n, *curve).empty()) {
-            curveEdits::Extent own = extentOn(n, *curve, restValue, curveEdits::Part{n.start, n.end()});
+            curveEdits::Extent own = noteCurves::extentOn(n, *curve, restValue, curveEdits::Part{n.start, n.end()});
             e.add(own.lo);
             e.add(own.hi);
         }
@@ -552,7 +496,7 @@ NoteGrid::CurveHandles NoteGrid::curveHandles() {
         if (live)
             target.live = &live->shape;
         else
-            part = boxedNotes(owner.notes(), reach, picked).part;
+            part = noteCurves::boxed(owner.notes(), reach, picked).part;
         CurveY yOf = noteCurveY(*curve);
         float restValue = curveRest(owner.track(), *curve);
         int count = 0;
@@ -560,7 +504,7 @@ NoteGrid::CurveHandles NoteGrid::curveHandles() {
             curveEdits::Part slice = noteCurves::reaches(reach, n.id) ? noteCurves::slice(n, part) : curveEdits::Part{};
             if (slice.empty())
                 continue;
-            curveEdits::Extent e = extentOn(n, *curve, restValue, slice);
+            curveEdits::Extent e = noteCurves::extentOn(n, *curve, restValue, slice);
             if (live) {
                 target.bothWays = curveEdits::swingsBothWays(e, live->shape);
                 e = curveEdits::withSwing(e, live->shape, target.rest);
@@ -574,7 +518,7 @@ NoteGrid::CurveHandles NoteGrid::curveHandles() {
         target.part = &part;
         target.many = count > 1;
         target.box = count == 1 && state.tool == Tool::Pointer;
-        if (count > 0)
+        if (count > 0 && !owner.curveToolsInLane()) // the lower lane shows them while the tools are there
             h.shape = layoutHandles(
                 Rect(0, 0, box.size.x, box.size.y), [&](double tick) { return float(t.tickToX(tick)); }, target);
     }
@@ -767,7 +711,7 @@ BoxDragHost NoteGrid::curveBoxHost(expr::Curve curve) {
     NoteList before = owner.committedNotes();
     IdSet reach = noteCurveActions::reached(ctx);
     curveEdits::Part was = host.base.part;
-    BoxedNotes boxed = boxedNotes(before, reach, was);
+    noteCurves::Boxed boxed = noteCurves::boxed(before, reach, was);
     float rest = noteCurveActions::rest(ctx), restValue = curveRest(owner.track(), curve);
     host.stretches = boxed.count == 1;
     host.base.part = boxed.part;
@@ -777,7 +721,7 @@ BoxDragHost NoteGrid::curveBoxHost(expr::Curve curve) {
     for (const Note& n : before)
         if (host.stretches && noteCurves::reaches(reach, n.id))
             if (curveEdits::Part slice = noteCurves::slice(n, boxed.part); !slice.empty())
-                host.extent = extentOn(n, curve, restValue, slice);
+                host.extent = noteCurves::extentOn(n, curve, restValue, slice);
     if (curve == expr::Curve::Pitch)
         host.snapValue = [](float change) { return std::round(change * kSemitones) / kSemitones; };
     auto apply = [=](const curveEdits::Reshape& r) {

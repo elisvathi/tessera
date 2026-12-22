@@ -241,6 +241,7 @@ void LaneBar::pick(const Chip& chip) {
         return;
     }
     AutomationEditor::keepShape(ctx);
+    owner.curveLaneFocus = true; // a curve picked down here gets its tools down here
     noteCurveActions::showLane(ctx, chip.lane);
 }
 

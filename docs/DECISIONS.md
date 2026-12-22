@@ -4204,3 +4204,23 @@ Each task was done from start to end on notes, lanes, drum hits, the Curve modul
 - **Draw, Line and Erase on a faded note pick that note.** They used to do nothing there, without a word.
 - **The height grip stays in view** when its box runs past the top or bottom of the pane.
 - The help line names Enter, talks of the fade dots only for shapes that have them, and over notes says to drag a box.
+
+## 237. The lower lane: any height, and its curve tools on top of it (22 Dec)
+
+- **A divider above the lower lane drags it to any height**, for note values, note curves, clip automation, Curve modulators
+  and a drum hit's curve. It is the same divider as between the song and the notes, and lights up under the mouse. The lane
+  used to be 72 px, always; only the Curve modulator could be resized, by a thin edge nothing pointed at.
+  Double-click: the default height.
+- **Three heights are saved with the patch** (`ViewState`), for the full editor and the panel each: the lane itself, a Curve
+  modulator, and a drum hit's curve. The last two need more room, and never open lower than the lane already is.
+- **A drum hit's curve opens taller.** It was as low as the stems' lane, about 45 px. It now grows over 0.14 s, keeps the
+  hit's row in view, and Back or Esc puts the height and the rows back.
+- **The curve toolbox sits on top of the lower lane**, as on track lanes (§220). Clip automation's used to replace the note
+  tools at the top of the pane, far from the curve. In a pane too short for the strip it still does. The strip is above
+  the row of lane names, not under it: under it, the names moved up as it opened, and the second click of a double-click
+  on "Timbre" landed on Reverse.
+- **On a note curve the tools follow the hand.** A press in the lower lane brings the toolbox, the box and a shape's
+  handles down there; a press on the notes takes them back up. They are never in both places. Both show the same curve,
+  picked part and live shape.
+- **The lower lane takes every tool** (ExpressionLaneTools.cpp): it only moved points before. All notes share one scale
+  there, so a stroke or a part changes every note of a chord, or only the picked ones.
