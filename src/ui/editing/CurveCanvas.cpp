@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <map>
 
 namespace tessera {
@@ -26,6 +27,7 @@ namespace {
 
 constexpr float kDrawTolerancePx = 1.5f;
 constexpr float kPointHit = 6;
+constexpr float kLineClick = 5; // px from the curve's line where a click adds a point even with a part picked
 
 /// A tick on the canvas's grid (Alt: free), inside its bounds.
 Tick snapped(CurveCanvas& c, double tick, bool free) {
@@ -279,7 +281,7 @@ void CurveCanvas::placeShape(curveEdits::ShapeKind kind) {
     std::optional<LiveCurveShape>& l = ctx.state().liveShape;
     if (l && owns(*l) && curveEdits::swapsShape(l->shape.kind, kind)) {
         l->shape = curveEdits::changeShape(l->shape, kind);
-        shapeMemory().applyRate(*l);
+        shapeMemory().applyOwn(*l);
         return;
     }
     AutomationEditor::keepShape(ctx);
@@ -418,9 +420,12 @@ std::unique_ptr<DragGesture> CurveCanvas::handleGesture(Vec pos, Modifiers mods,
     if (h.live) {
         handled = true;
         Grip grip = h.at(pos);
-        if (grip == Grip::Keep || grip == Grip::None)
-            AutomationEditor::keepShape(ctx); // a press outside the shape keeps it, and only that
-        else if (grip == Grip::Cancel)
+        if (grip == Grip::Keep || grip == Grip::None) {
+            AutomationEditor::keepShape(ctx);
+            // The same press can pick the next part; a click only keeps the shape.
+            if (grip == Grip::None && ctx.state().tool == Tool::Pointer)
+                return std::make_unique<ClickOrDrag>(across(pos, false), pos, nullptr);
+        } else if (grip == Grip::Cancel)
             ctx.state().liveShape.reset();
         else
             return dragLiveShape(ctx, dragHost(), pos, grip);
@@ -457,11 +462,12 @@ std::unique_ptr<DragGesture> CurveCanvas::toolGesture(Vec pos, Modifiers mods, s
     Grip grip = mods.shift ? Grip::None : handles().at(pos);
     if (isBoxGrip(grip) && grip != Grip::Body)
         return dragBox(boxHost(), pos, grip);
-    // Select: a drag inside the box moves it, else picks a part; a click lets go of the part when one is picked, else
-    // does the host's click.
+    // Select: a drag inside the box moves it, else picks a part; a click off the line lets go of the part when one is
+    // picked, else a click does the host's own.
     CurveCanvas* self = this;
-    auto click = [self, onClick] {
-        if (!self->part().empty()) {
+    bool onLine = nearLine(pos);
+    auto click = [self, onClick, onLine] {
+        if (!self->part().empty() && !onLine) {
             self->part() = curveEdits::Part();
             self->setPickedPoints({});
             return;
@@ -472,9 +478,25 @@ std::unique_ptr<DragGesture> CurveCanvas::toolGesture(Vec pos, Modifiers mods, s
     return std::make_unique<ClickOrDrag>(across(pos, grip == Grip::Body), pos, click);
 }
 
-std::unique_ptr<DragGesture> CurveCanvas::orPickPart(std::unique_ptr<DragGesture> upDown, Vec pos) {
+bool CurveCanvas::nearLine(Vec pos) {
+    Points now = points();
+    if (now.empty())
+        return false;
+    size_t cursor = 0;
+    float top = std::numeric_limits<float>::max(), bottom = std::numeric_limits<float>::lowest();
+    for (float side : {-2.f, 0.f, 2.f}) { // on a steep stretch the pointer is beside the line, not above it
+        cursor = 0;
+        float y = yOf(evaluateAt(now, std::max(0.0, tickAt(pos.x + side)), cursor, rest()));
+        top = std::min(top, y);
+        bottom = std::max(bottom, y);
+    }
+    return pos.y >= top - kLineClick && pos.y <= bottom + kLineClick;
+}
+
+std::unique_ptr<DragGesture> CurveCanvas::orPickPart(std::unique_ptr<DragGesture> upDown, Vec pos,
+                                                     std::function<void()> onClick) {
     bool inside = handles().at(pos) == ShapeHandles::Grip::Body;
-    return std::make_unique<DragEitherWay>(across(pos, inside), std::move(upDown), pos, nullptr);
+    return std::make_unique<DragEitherWay>(across(pos, inside), std::move(upDown), pos, std::move(onClick));
 }
 
 std::unique_ptr<DragGesture> CurveCanvas::across(Vec pos, bool inBox) {

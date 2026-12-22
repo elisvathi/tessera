@@ -11,6 +11,7 @@ inline constexpr const char* kLine = "M4.5 15.5L15.5 4.5|O4 16 1.9|O16 4 1.9";
 inline constexpr const char* kErase = "M8 17L3.5 12.5L11 5L16.5 10.5L10 17Z|M7.2 8.8L12.7 14.3|M10 17L17 17";
 inline constexpr const char* kWobble = "M2 10Q4.25 4 6.5 10T11 10T15.5 10T18 8";
 inline constexpr const char* kRamp = "M3 15L7 15L13 5L17 5";
+inline constexpr const char* kRampDown = "M3 5L7 5L13 15L17 15";
 inline constexpr const char* kSwell = "M2 15C7 15 7 4.5 10 4.5C13 4.5 13 15 18 15";
 inline constexpr const char* kSteps = "M3 15L6.5 15L6.5 11.5L10 11.5L10 8L13.5 8L13.5 4.5L17 4.5";
 inline constexpr const char* kFade = "M2 15L7 5L13 5L18 15M2 15L18 15";

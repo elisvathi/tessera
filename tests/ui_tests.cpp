@@ -677,6 +677,21 @@ TEST_CASE("editor state: each clip's own view is saved with the patch") {
     CHECK(s.clipViews.count(999) == 1);
 }
 
+TEST_CASE("editor state: each curve of each track keeps its own height on the notes, saved with the patch") {
+    EditorState s;
+    expr::Curve one = expr::noteCurve(0), two = expr::noteCurve(1);
+    s.setCurveRows(TrackId(7), two, 9);
+    s.setCurveRows(TrackId(7), expr::Curve::Timbre, 100); // more than it goes
+    json::Ref saved(s.toJson());
+    EditorState back = EditorState::fromJson(saved.get());
+    CHECK(back.curveRowsOf(TrackId(7), two) == doctest::Approx(9));
+    CHECK(back.curveRowsOf(TrackId(7), expr::Curve::Timbre) == EditorState::kMaxCurveRows);
+    CHECK(back.curveRowsOf(TrackId(7), one) == EditorState::kCurveRows);
+    CHECK(back.curveRowsOf(TrackId(8), two) == EditorState::kCurveRows);
+    back.forgetSong();
+    CHECK(back.noteCurveRows.empty());
+}
+
 TEST_CASE("editor state: a view key pressed again brings the whole layout back") {
     EditorState s;
     s.focus = Pane::Top;

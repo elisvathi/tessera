@@ -328,11 +328,8 @@ constexpr float kMenuMeter = 40;
 constexpr float kMenuWrap = 300; // longer explanations wrap
 constexpr float kMenuMinWidth = 170;
 constexpr float kMenuRadius = 6;
-// Curves on the notes in the piano roll (docs/design/CURVES.md step 4): how tall a curve's whole range draws, in rows
-// of the roll, and the grip on the hovered note's range box that changes it.
-constexpr float kNoteCurveRows = 3;
-constexpr float kNoteCurveMinRows = 1;
-constexpr float kNoteCurveMaxRows = 24;
+// Curves on the notes in the piano roll (docs/design/CURVES.md step 4): the fade between notes and
+// curves, and the grip on the hovered note's range box (EditorState::kCurveRows holds the heights).
 constexpr float kNoteCurveFade = 0.14f;       // seconds from notes to curves
 constexpr float kNoteCurveBed = 0.2f;         // how strong a note is under its curve
 constexpr float kNoteCurveBedOut = 0.09f;     // and a note the edit doesn't reach

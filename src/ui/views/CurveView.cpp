@@ -1,5 +1,7 @@
 #include "CurveView.hpp"
 
+#include "../interaction/PointReach.hpp"
+
 #include "../../model/Arrangement.hpp"
 #include "../../model/Automation.hpp"
 #include "../../model/DeviceLookup.hpp"
@@ -458,9 +460,15 @@ std::string CurveView::deltaText(float delta) {
 
 int CurveView::pointAt(Vec pos) {
     CurveDrawing d = shown();
-    for (size_t i = 0; i < d.points.size(); i++)
-        if (std::fabs(xOf(double(d.points[i].t)) - pos.x) <= kHit && std::fabs(yOf(d.points[i].value) - pos.y) <= kHit)
+    auto at = [&](size_t i) { return Vec(xOf(double(d.points[i].t)), yOf(d.points[i].value)); };
+    for (size_t i = 0; i < d.points.size(); i++) {
+        Vec p = at(i);
+        double reach = kHit;
+        if (size_t next = pos.x < p.x ? i - 1 : i + 1; next < d.points.size()) // i - 1 wraps past the end at the first
+            reach = pointReach(kHit, at(next).minus(p).norm());
+        if (std::fabs(p.x - pos.x) <= reach && std::fabs(p.y - pos.y) <= reach)
             return int(i);
+    }
     return -1;
 }
 
@@ -688,6 +696,9 @@ void CurveView::addPointAt(Vec pos, bool free) {
     if (t < 0 || t > double(kMaxCurveLength))
         return;
     Tick at = std::clamp<Tick>(free ? Tick(std::llround(t)) : snapPosition(t, snap()), 0, kMaxCurveLength);
+    // Between two points closer than the grid the snapped place is taken: the new point goes where the click was.
+    if (std::any_of(now.points.begin(), now.points.end(), [at](const AutoPoint& p) { return p.t == at; }))
+        at = std::clamp<Tick>(Tick(std::llround(t)), 0, kMaxCurveLength);
     // The first point keeps the setting where it is: the curve starts from no change.
     if (now.points.empty() && at > 0)
         now.points.push_back({0, 0.5f, kindAt(now.points, 0), 0});

@@ -275,6 +275,14 @@ TEST_CASE("note curve edits: a point is added to one note of a chord, off the cu
     for (Tick t = 480; t <= 1440; t += 60)
         CHECK(timbreAt(byId(on, 1), t) == doctest::Approx(timbreAt(byId(up, 1), t)).epsilon(1e-3));
 
+    // On a flat note the point rests on the line, and stays there to be dragged.
+    NoteList flat = addPoint(chord, NoteId(2), kTimbre, 0, 960, std::nullopt);
+    REQUIRE(byId(flat, 2).timbreExpr.size() == 2);
+    CHECK(byId(flat, 2).timbreExpr[1].pos == doctest::Approx(0.5f));
+    CHECK(byId(flat, 2).timbreExpr[1].value == doctest::Approx(0));
+    CHECK(byId(flat, 1) == byId(chord, 1));
+    CHECK(byId(addPoint(flat, NoteId(2), kTimbre, 0, 1200, std::nullopt), 2).timbreExpr.size() == 3); // the first stays
+
     // Outside the note, nothing.
     CHECK(addPoint(up, NoteId(1), kTimbre, 0, 1500, 0.5f) == up);
     CHECK(addPoint(up, NoteId(1), kTimbre, 0, 100, 0.5f) == up);

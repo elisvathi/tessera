@@ -1,5 +1,7 @@
 #include "AutomationEditor.hpp"
 
+#include "../interaction/PointReach.hpp"
+
 #include "../../model/LaneModulators.hpp"
 #include "../../model/Render.hpp"
 #include "../../model/ShapeMemory.hpp"
@@ -666,7 +668,7 @@ void AutomationEditor::placeShape(EditorContext& ctx, curveEdits::ShapeKind kind
     const AutoSelection& sel = ctx.state().autoSelection;
     if (live && live->owner == sel.owner && live->lane == sel.lane && curveEdits::swapsShape(live->shape.kind, kind)) {
         live->shape = curveEdits::changeShape(live->shape, kind);
-        shapeMemory().applyRate(*live);
+        shapeMemory().applyOwn(*live);
         return;
     }
     keepShape(ctx);
@@ -797,8 +799,12 @@ AutomationEditor::Hover AutomationEditor::hitTest(const LaneFrame& f, Vec pos) c
     const Points& p = points(f);
     float best = kPointHit;
     for (size_t i = 0; i < p.size(); i++) {
-        float d = std::hypot(xOf(f, double(p[i].t)) - pos.x, yOf(f, p[i].value) - pos.y);
-        if (d <= best) {
+        float x = xOf(f, double(p[i].t)), y = yOf(f, p[i].value);
+        float d = std::hypot(x - pos.x, y - pos.y);
+        double reach = kPointHit;
+        if (size_t next = pos.x < x ? i - 1 : i + 1; next < p.size()) // i - 1 wraps past the end at the first
+            reach = pointReach(kPointHit, std::hypot(xOf(f, double(p[next].t)) - x, yOf(f, p[next].value) - y));
+        if (d <= best && d <= reach) {
             best = d;
             h.point = int(i);
         }
@@ -870,9 +876,12 @@ std::unique_ptr<DragGesture> AutomationEditor::startGesture(const LaneFrame& f, 
     ShapeHandles handles = this->handles(f);
     if (handles.live) {
         Grip grip = handles.at(pos);
-        if (grip == Grip::Keep || grip == Grip::None)
+        if (grip == Grip::Keep || grip == Grip::None) {
             keepShape(ctx);
-        else if (grip == Grip::Cancel)
+            // The same press can pick the next part; a click only keeps the shape.
+            if (grip == Grip::None && ctx.state().tool == Tool::Pointer)
+                return std::make_unique<ClickOrDrag>(std::make_unique<PickPart>(*this, f, pos), pos, nullptr);
+        } else if (grip == Grip::Cancel)
             ctx.state().liveShape.reset();
         else
             return dragLiveShape(ctx, dragHost(f), pos, grip);
@@ -925,27 +934,27 @@ std::unique_ptr<DragGesture> AutomationEditor::startGesture(const LaneFrame& f, 
             return dragBox(boxHost(f), pos, grip);
         return std::make_unique<PickPart>(*this, f, pos);
     };
-    // On a segment's bend handle, up or down bends it; sideways does what it does anywhere else on the lane.
-    if (h.handle >= 0)
-        return std::make_unique<DragEitherWay>(across(), std::make_unique<BendSegment>(*this, f, pos, size_t(h.handle)),
-                                               pos, nullptr);
-    if (h.segment >= 0 && mods.ctrl)
-        return std::make_unique<MoveSegment>(*this, f, pos, size_t(h.segment));
     // Empty space: a drag moves the box when it starts inside it, else picks a part of the lane (Shift+drag picks
-    // points instead); a click adds a point (Alt: on the curve, keeping its shape), or lets go of the part when one is
-    // picked.
+    // points instead); a click adds a point (on the line, or with Alt anywhere, it keeps the curve's shape). Off the
+    // line, a click lets go of the part when one is picked.
     LaneFrame frame = f;
-    bool alt = mods.alt;
-    auto onClick = [this, frame, pos, alt] {
+    bool alt = mods.alt, onLine = h.segment >= 0 || h.handle >= 0;
+    auto onClick = [this, frame, pos, alt, onLine] {
         const AutomationEnvelope* l = lane(frame);
         if (!l)
             return;
-        if (partOf(frame)) {
+        if (partOf(frame) && !onLine) {
             select(frame, {});
             return;
         }
-        addPointAt(frame, pos, alt);
+        addPointAt(frame, pos, alt, onLine);
     };
+    // On a segment's bend handle, up or down bends it; sideways does what it does anywhere else on the lane.
+    if (h.handle >= 0)
+        return std::make_unique<DragEitherWay>(across(), std::make_unique<BendSegment>(*this, f, pos, size_t(h.handle)),
+                                               pos, onClick);
+    if (h.segment >= 0 && mods.ctrl)
+        return std::make_unique<MoveSegment>(*this, f, pos, size_t(h.segment));
     std::unique_ptr<DragGesture> drag;
     if (mods.shift)
         drag = std::make_unique<SelectBox>(*this, f, pos, true);
@@ -954,15 +963,18 @@ std::unique_ptr<DragGesture> AutomationEditor::startGesture(const LaneFrame& f, 
     return std::make_unique<ClickOrDrag>(std::move(drag), pos, onClick);
 }
 
-void AutomationEditor::addPointAt(const LaneFrame& f, Vec pos, bool onCurve) {
+void AutomationEditor::addPointAt(const LaneFrame& f, Vec pos, bool free, bool onLine) {
     const AutomationEnvelope* l = lane(f);
     if (!l)
         return;
     Points p = l->points;
-    Tick t = snapped(tickAt(f, pos.x), f, onCurve);
+    Tick t = snapped(tickAt(f, pos.x), f, free);
+    // Between two points closer than the grid the snapped place is taken: the new point goes where the click was.
+    if (std::any_of(p.begin(), p.end(), [t](const AutoPoint& q) { return q.t == t; }))
+        t = snapped(tickAt(f, pos.x), f, true);
     CurveType curve = stepped(f) ? CurveType::Hold : CurveType::Linear;
-    size_t i = onCurve ? autoEdits::insertOnCurve(p, t, restOf(ctx, f.owner, *l))
-                       : autoEdits::addPoint(p, t, valueAt(f, pos.y), curve);
+    size_t i = free || onLine ? autoEdits::insertOnCurve(p, t, restOf(ctx, f.owner, *l))
+                              : autoEdits::addPoint(p, t, valueAt(f, pos.y), curve);
     commit(f, p, "Add automation point", {i});
     markPointAdded();
 }
@@ -977,7 +989,7 @@ void AutomationEditor::doubleClick(const LaneFrame& f, Vec pos, Modifiers mods) 
     Hover h = hitTest(f, pos);
     if (h.point < 0) {
         // The first click only let go of a picked part.
-        addPointAt(f, pos, mods.alt);
+        addPointAt(f, pos, mods.alt, h.segment >= 0);
         return;
     }
     commit(f, autoEdits::deletePoints(points(f), {size_t(h.point)}), "Delete automation point", {});

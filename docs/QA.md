@@ -1297,7 +1297,7 @@ Do these in the full editor of a Tessera whose panel is wide enough to show the 
       depth and fades, twice the cycles. A Wobble on notes is untouched by it, and remembers its own. Restart Rack: still so. Jitter and the others keep their own settings.
 - [ ] Hold Ctrl while dragging each chip, dot and side of a shape, on a lane, on notes and in the Curve modulator: it moves
       a tenth as far, and Speed shows tenths. Let go of Ctrl, then of the mouse: the value stays. No note gets selected.
-- [ ] Double-click to add a point, and again on the point to delete it: on the notes (on a line, above it, inside a box, one
+- [ ] Double-click to add a point, and again on the point to delete it: on the notes (above a line, inside a box, one
       note of a chord, on Pitch), on a track lane, a clip lane, the Curve modulator and a hit's curve. Then a Draw click.
 - [ ] Points on every curve: with the mouse away the curve is one clean line with small beads; near the mouse they open into
       rings, the one under it is filled, picked ones are in the accent colour. Crowded points don't cover each other.
@@ -1308,3 +1308,10 @@ Do these in the full editor of a Tessera whose panel is wide enough to show the 
 - [ ] Jitter: click the dice a few times. The movement changes, its depth and speed don't, and Keep keeps the one shown.
 - [ ] Fade on a part with points, on a kept Wobble and on a live one (which is kept first), on a lane, on notes, on Pitch and
       in the Curve modulator: it starts and ends at rest, the dots set the lengths, one undo step.
+- [ ] N, drag a box over a part of one chord note, click Jitter: only that note moves. Drag a box over the next note while the
+      jitter is live: it is kept, and the next shape goes there. A tall box takes the chord; one between rows picks nothing.
+- [ ] Click a curve's line: a point, on a flat line, in the middle of a segment, inside a box and between two close points; on
+      the notes (Pitch and Timbre), a lane, a Curve modulator and a zoomed hit. Each is one undo step.
+- [ ] Ramp on a lane at 0 V: click the flip button beside Depth: it starts high and falls to the line; Keep keeps that. The next
+      Ramp falls too. The same with Steps, and on notes.
+- [ ] Drag the height grip of Curve 2 on the notes: Curve 1, Timbre and other tracks keep theirs. Save, reopen: still there.

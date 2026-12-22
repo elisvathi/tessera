@@ -46,6 +46,11 @@ BendHit hitTestCurves(const edits::NoteList& notes, const TimeAxis& time, expr::
                       const CurveY& yOf, double x, double y, double pointPx, double curvePx,
                       const std::function<bool(const Note&)>& editable = nullptr, double minSpanPx = 14);
 
+/// The notes a box drawn over the notes' curves picks: those whose row it touches, so one note of a chord takes one
+/// drag; a box that touches no row picks the notes whose curve runs through it.
+edits::IdSet notesInCurveBox(const edits::NoteList& notes, const TimeAxis& time, expr::Curve curve, float rest,
+                             const CurveY& yOf, double rowHeight, double x0, double y0, double x1, double y1);
+
 /// The pitch curves, drawn at the pitch they play: hitTestCurves with a reach of at least half a row.
 BendHit hitTestBends(const edits::NoteList& notes, const TimeAxis& time, const PitchAxis& pitch, double x, double y,
                      double pointPx = 6, double curvePx = 6);

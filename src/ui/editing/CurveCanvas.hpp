@@ -104,12 +104,15 @@ class CurveCanvas {
     /// `onPoint`: the host has a point there.
     CursorShape cursorAt(rack::math::Vec pos, bool onPoint, CursorShape otherwise);
     /// A press on the curve's line or a bend handle: up or down runs the host's drag, sideways moves the box
-    /// or picks a part.
-    std::unique_ptr<DragGesture> orPickPart(std::unique_ptr<DragGesture> upDown, rack::math::Vec pos);
+    /// or picks a part, and a click runs `onClick`.
+    std::unique_ptr<DragGesture> orPickPart(std::unique_ptr<DragGesture> upDown, rack::math::Vec pos,
+                                            std::function<void()> onClick);
 
     EditorContext& ctx;
 
   private:
+    /// Whether `pos` is on the curve's line, or a few px from it.
+    bool nearLine(rack::math::Vec pos);
     /// What dragging a handle needs to know of this curve.
     ShapeDragHost dragHost();
     /// What dragging the box needs to know of this curve.

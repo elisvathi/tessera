@@ -86,6 +86,10 @@ void viewsToJson(const EditorState& s, json_t* j) {
     for (const auto& [id, h] : s.laneHeights)
         json_array_append_new(lanes, json_pack("[If]", static_cast<json_int_t>(id), h));
     set(j, "laneHeights", lanes);
+    json_t* rows = json_array();
+    for (const auto& [curve, r] : s.noteCurveRows)
+        json_array_append_new(rows, json_pack("[Iif]", static_cast<json_int_t>(curve.first), curve.second, double(r)));
+    set(j, "noteCurveRows", rows);
     json_t* folded = json_array();
     for (uint64_t id : s.foldedGroups)
         json_array_append_new(folded, json_integer(static_cast<json_int_t>(id)));
@@ -156,6 +160,11 @@ void viewsFromJson(const json_t* j, EditorState& s) {
         int64_t id = intAt(p, 0, 0);
         if (id > 0)
             s.laneHeights[uint64_t(id)] = numberAt(p, 1, EditorState::kDefaultTrackHeight);
+    });
+    forEach(get(j, "noteCurveRows"), [&](const json_t* p) {
+        int64_t id = intAt(p, 0, 0), curve = intAt(p, 1, -1);
+        if (id > 0 && curve >= 0 && curve <= int(expr::Curve::Note8))
+            s.setCurveRows(TrackId(uint64_t(id)), expr::Curve(curve), float(numberAt(p, 2, EditorState::kCurveRows)));
     });
     forEach(get(j, "foldedGroups"), [&](const json_t* g) {
         if (asInt(g, 0) > 0)
@@ -341,6 +350,15 @@ void EditorState::rememberClipView(ClipId clip, const ClipView& view) {
         clipViews.erase(clipViews.begin()->first == clip.value ? std::next(clipViews.begin()) : clipViews.begin());
 }
 
+float EditorState::curveRowsOf(TrackId track, expr::Curve curve) const {
+    auto it = noteCurveRows.find({track.value, int(curve)});
+    return it == noteCurveRows.end() ? EditorState::kCurveRows : it->second;
+}
+
+void EditorState::setCurveRows(TrackId track, expr::Curve curve, float rows) {
+    noteCurveRows[{track.value, int(curve)}] = std::clamp(rows, kMinCurveRows, kMaxCurveRows);
+}
+
 void EditorState::forgetSong() {
     arranger = detail = curveTime = TimeAxis::State{0, 0};
     pitch = PitchAxis::State{0, 0};
@@ -348,6 +366,7 @@ void EditorState::forgetSong() {
     curveTimeFor = 0;
     trackHeights.clear();
     laneHeights.clear();
+    noteCurveRows.clear();
     foldedGroups.clear();
     foldedInputs.clear();
     foldedMixerGroups.clear();

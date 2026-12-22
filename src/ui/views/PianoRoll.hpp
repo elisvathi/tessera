@@ -79,8 +79,6 @@ class PianoRollView : public EditorPane, public NoteTarget {
     std::vector<NoteLane> lowerNoteLanes();
     /// "Velocity", "Timbre", or a note curve's own name.
     std::string lowerLaneName(NoteLane lane);
-    /// How tall a curve's whole range draws on the notes, in rows (the height grip). Session only.
-    float curveRows = theme::metrics::kNoteCurveRows;
     /// The last press was in the Curve modulator's pane.
     bool curvePaneFocus = false;
     /// Notes whose velocity tag stays visible: the ones a velocity drag is changing.

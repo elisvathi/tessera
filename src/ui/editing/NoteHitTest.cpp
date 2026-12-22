@@ -1,5 +1,7 @@
 #include "NoteHitTest.hpp"
 
+#include "../interaction/PointReach.hpp"
+
 #include "../../model/NoteOperators.hpp"
 
 #include <algorithm>
@@ -8,6 +10,8 @@
 namespace tessera {
 
 namespace {
+
+constexpr double kSteepPx = 2; // px to each side where a curve's line still counts
 
 constexpr double kMinBodyPx = 4;
 
@@ -129,6 +133,40 @@ std::vector<std::pair<NoteId, double>> sliceLineCuts(const edits::NoteList& note
     return cuts;
 }
 
+edits::IdSet notesInCurveBox(const edits::NoteList& notes, const TimeAxis& time, expr::Curve curve, float rest,
+                             const CurveY& yOf, double rowHeight, double x0, double y0, double x1, double y1) {
+    if (x0 > x1)
+        std::swap(x0, x1);
+    if (y0 > y1)
+        std::swap(y0, y1);
+    edits::IdSet rows, curves;
+    for (const Note& n : notes) {
+        double from = time.tickToX(double(n.start)), to = time.tickToX(double(n.end()));
+        if (from >= x1)
+            break;
+        if (to <= x0 || to <= from)
+            continue;
+        double row = yOf(n, rest);
+        if (row + rowHeight / 2 > y0 && row - rowHeight / 2 < y1) {
+            rows.insert(n.id);
+            continue;
+        }
+        if (!rows.empty())
+            continue;
+        const std::vector<ExprPoint>& points = expr::points(n, curve);
+        double a = std::max(from, x0), b = std::min(to, x1);
+        constexpr int kSteps = 32;
+        for (int i = 0; i <= kSteps && !points.empty(); i++) {
+            double y = yOf(n, expressionAt(points, float((a + (b - a) * i / kSteps - from) / (to - from)), rest));
+            if (y >= y0 && y <= y1) {
+                curves.insert(n.id);
+                break;
+            }
+        }
+    }
+    return rows.empty() ? curves : rows;
+}
+
 BendHit hitTestCurves(const edits::NoteList& notes, const TimeAxis& time, expr::Curve curve, float rest,
                       const CurveY& yOf, double x, double y, double pointPx, double curvePx,
                       const std::function<bool(const Note&)>& editable, double minSpanPx) {
@@ -154,8 +192,13 @@ BendHit hitTestCurves(const edits::NoteList& notes, const TimeAxis& time, expr::
             const ExprPoint& p = points[i];
             // The grid hides a pitch curve's resting start: it sits on the note's start edge and its label.
             bool hidden = curve == expr::Curve::Pitch && p.pos == 0 && p.value == 0;
-            if (!hidden)
-                consider(x0 + double(p.pos) * (x1 - x0), yOf(n, p.value), {n.id, int(i), p.pos, false});
+            double px = x0 + double(p.pos) * (x1 - x0), py = yOf(n, p.value);
+            double reach = pointPx;
+            if (size_t next = x < px ? i - 1 : i + 1; next < points.size()) // i - 1 wraps past the end at the first
+                reach = pointReach(pointPx, std::hypot(x0 + double(points[next].pos) * (x1 - x0) - px,
+                                                       yOf(n, points[next].value) - py));
+            if (!hidden && std::hypot(px - x, py - y) <= reach)
+                consider(px, py, {n.id, int(i), p.pos, false});
             if (i + 1 < points.size()) {
                 const ExprPoint& q = points[i + 1];
                 if (q.value == p.value || (double(q.pos - p.pos)) * (x1 - x0) < minSpanPx)
@@ -168,7 +211,14 @@ BendHit hitTestCurves(const edits::NoteList& notes, const TimeAxis& time, expr::
         if (x < x0 || x > x1 || x1 <= x0)
             continue;
         float pos = float((x - x0) / (x1 - x0));
-        double dy = std::fabs(yOf(n, expressionAt(points, pos, rest)) - y);
+        // The line a little to each side counts too: on a steep stretch the pointer is beside it, not above it.
+        double top = 1e18, bottom = -1e18;
+        for (double side : {-kSteepPx, 0.0, kSteepPx}) {
+            double at = yOf(n, expressionAt(points, std::clamp(pos + float(side / (x1 - x0)), 0.f, 1.f), rest));
+            top = std::min(top, at);
+            bottom = std::max(bottom, at);
+        }
+        double dy = std::max({0.0, top - y, y - bottom});
         if (dy <= bestCurve) {
             bestCurve = dy;
             onCurve = {n.id, -1, pos, false};

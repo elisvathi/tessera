@@ -234,6 +234,12 @@ struct EditorState {
     static constexpr size_t kMaxClipViews = 512;
     /// Remembers how `clip` shows now.
     void rememberClipView(ClipId clip, const ClipView& view);
+    /// How tall each curve's whole range draws on the notes, in rows (the height grip), by track and curve: a pan of
+    /// ±5 V and a 1 V detune ask for different heights. Only the ones changed are held.
+    std::map<std::pair<uint64_t, int>, float> noteCurveRows;
+    static constexpr float kCurveRows = 3, kMinCurveRows = 1, kMaxCurveRows = 24;
+    float curveRowsOf(TrackId track, expr::Curve curve) const;
+    void setCurveRows(TrackId track, expr::Curve curve, float rows);
     TimeAxis::State curveTime{0, 0};         // the curve pane's zoom and scroll, session only
     uint64_t curveTimeFor = 0;               // the ModulatorId `curveTime` belongs to
     std::map<uint64_t, double> trackHeights; // by TrackId value

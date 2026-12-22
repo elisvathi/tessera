@@ -421,6 +421,8 @@ bool swapsShape(ShapeKind live, ShapeKind next) {
 
 bool shapeHasFades(ShapeKind kind) { return kind != ShapeKind::Steps; }
 
+bool shapeHasDirection(ShapeKind kind) { return kind == ShapeKind::Ramp || kind == ShapeKind::Steps; }
+
 std::string rateNumber(double rate) {
     char text[32];
     snprintf(text, sizeof(text), rate == std::floor(rate) ? "%.0f" : "%.1f", rate);
@@ -529,6 +531,8 @@ float shapeAt(const LiveShape& s, double t, float rest) {
         break;
     }
     }
+    if (s.falling && shapeHasDirection(s.kind))
+        w = 1 - w;
     double env = shapeHasFades(s.kind) ? envelope(s, t) : 1;
     return float(env * s.depth * w);
 }

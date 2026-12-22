@@ -32,11 +32,12 @@ struct ShapeHandles {
         FadeIn,
         FadeOut,
         Dice,
+        Flip,
         Keep,
         Cancel
     };
 
-    rack::math::Rect area, band, scale, depth, rate, dice, keep, cancel; // empty when not shown
+    rack::math::Rect area, band, scale, depth, rate, dice, flip, keep, cancel; // empty when not shown
     rack::math::Vec fadeIn, fadeOut;
     float fadeFoot = 0; // the height the fade lines grow from
     bool fades = false;
@@ -98,7 +99,7 @@ struct ShapeDragHost {
 
 /// The drag of a live shape's grip: Depth (up and down), the speed, a fade, an edge of its part, or its
 /// body, which moves it in time. The shape stays out of the song, so a drag is no undo step; Keep makes the one step.
-/// On the dice it rolls new random values at once and there is no drag (null).
+/// On the dice it rolls new random values, and on the flip chip it turns the shape round, at once with no drag (null).
 /// Ctrl or Shift: a tenth of the way, off the grid, and a Wobble's speed in tenths of a cycle.
 std::unique_ptr<DragGesture> dragLiveShape(EditorContext& ctx, ShapeDragHost host, rack::math::Vec press,
                                            ShapeHandles::Grip grip);

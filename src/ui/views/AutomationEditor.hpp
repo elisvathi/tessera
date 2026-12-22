@@ -77,8 +77,8 @@ class AutomationEditor {
     void setPreview(const LaneFrame& frame, autoEdits::Points points);
     void clearPreview() { preview.reset(); }
     /// One undo step replacing the lane's points; the selection becomes `selectAfter`.
-    /// Adds a point at `pos`, on the grid; `onCurve` puts it right on the curve, off the grid.
-    void addPointAt(const LaneFrame& frame, rack::math::Vec pos, bool onCurve);
+    /// Adds a point at `pos`, on the grid (`free`: off it). On the line, or with `free`, it keeps the curve's shape.
+    void addPointAt(const LaneFrame& frame, rack::math::Vec pos, bool free, bool onLine);
     void commit(const LaneFrame& frame, const autoEdits::Points& after, const std::string& name,
                 const autoEdits::Selection& selectAfter);
     autoEdits::Selection selection(const LaneFrame& frame) const;

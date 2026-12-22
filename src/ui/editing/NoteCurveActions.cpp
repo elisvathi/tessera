@@ -212,7 +212,7 @@ void placeShape(EditorContext& ctx, curveEdits::ShapeKind kind) {
     std::optional<LiveCurveShape>& live = ctx.state().liveShape;
     if (live && live->noteCurve && curveEdits::swapsShape(live->shape.kind, kind)) {
         live->shape = curveEdits::changeShape(live->shape, kind);
-        shapeMemory().applyRate(*live);
+        shapeMemory().applyOwn(*live);
         return;
     }
     keepShape(ctx);
@@ -226,7 +226,7 @@ void placeShape(EditorContext& ctx, curveEdits::ShapeKind kind) {
         return;
     }
     ctx.state().armedShape = kind;
-    ctx.toast(std::string("Drag across the notes to place the ") + curveEdits::shapeName(kind) + " shape");
+    ctx.toast(std::string("Drag a box over the notes to place the ") + curveEdits::shapeName(kind) + " shape");
 }
 
 void keepShape(EditorContext& ctx) {

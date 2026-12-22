@@ -43,6 +43,9 @@ void ShapeMemory::remember(const LiveCurveShape& live, Setting setting) {
         mine.rate = s.kind == ShapeKind::Steps ? s.rate : s.rate / beatsOf(s);
         mine.tenths = s.rate != std::floor(s.rate);
         break;
+    case Setting::Direction:
+        mine.falling = s.falling;
+        break;
     case Setting::Fades: {
         double length = beatsOf(s) * double(kPpq);
         mine.fades = std::make_pair(double(s.fadeIn) / length, double(s.fadeOut) / length);
@@ -51,9 +54,10 @@ void ShapeMemory::remember(const LiveCurveShape& live, Setting setting) {
     }
 }
 
-void ShapeMemory::applyRate(LiveCurveShape& live) const {
+void ShapeMemory::applyOwn(LiveCurveShape& live) const {
     LiveShape& s = live.shape;
     const Settings& mine = all[indexOf(live)];
+    s.falling = mine.falling && curveEdits::shapeHasDirection(s.kind);
     if (!mine.rate || !curveEdits::shapeHasRate(s.kind))
         return;
     s.rate = curveEdits::snapRate(s.kind, *mine.rate * (s.kind == ShapeKind::Steps ? 1 : beatsOf(s)), mine.tenths);
@@ -62,7 +66,7 @@ void ShapeMemory::applyRate(LiveCurveShape& live) const {
 void ShapeMemory::apply(LiveCurveShape& live) const {
     LiveShape& s = live.shape;
     const Settings& mine = all[indexOf(live)];
-    applyRate(live);
+    applyOwn(live);
     if (mine.depth)
         s.depth = *mine.depth;
     // A Fade with neither fade would do nothing.
@@ -78,7 +82,7 @@ json_t* ShapeMemory::toJson() const {
     json_t* root = json_object();
     for (size_t i = 0; i < all.size(); i++) {
         const Settings& s = all[i];
-        if (!s.depth && !s.rate && !s.fades)
+        if (!s.depth && !s.rate && !s.fades && !s.falling)
             continue;
         const char* place = kPlaceKeys[i / kKinds];
         if (!json_object_get(root, place))
@@ -88,6 +92,8 @@ json_t* ShapeMemory::toJson() const {
             json_object_set_new(j, "depth", json_real(double(*s.depth)));
         if (s.rate)
             json_object_set_new(j, "rate", json_real(*s.rate));
+        if (s.falling)
+            json_object_set_new(j, "falling", json_true());
         if (s.tenths)
             json_object_set_new(j, "tenths", json_true());
         if (s.fades) {
@@ -108,6 +114,7 @@ ShapeMemory ShapeMemory::fromJson(const json_t* root) {
         if (std::optional<double> depth = numberIn(j, "depth", -1, 1))
             s.depth = float(*depth);
         s.rate = numberIn(j, "rate", 0, kMaxPerBeat);
+        s.falling = json_is_true(json_object_get(j, "falling"));
         s.tenths = json_is_true(json_object_get(j, "tenths"));
         std::optional<double> in = numberIn(j, "fadeIn", 0, 1), outShare = numberIn(j, "fadeOut", 0, 1);
         if (in && outShare)

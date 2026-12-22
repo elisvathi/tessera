@@ -104,7 +104,7 @@ NoteList addPoint(const NoteList& notes, NoteId id, expr::Curve curve, float res
     const auto note = std::find_if(notes.begin(), notes.end(), [&](const Note& n) { return n.id == id; });
     if (note == notes.end() || t < note->start || t > note->end())
         return notes;
-    return editNotes(notes, IdSet{id}, curve, rest, Part{}, [&](const Points& points, Part whole) {
+    NoteList out = editNotes(notes, IdSet{id}, curve, rest, Part{}, [&](const Points& points, Part whole) {
         Points out = points;
         if (out.empty() && t > whole.from)
             autoEdits::addPoint(out, whole.from, rest);
@@ -114,6 +114,17 @@ NoteList addPoint(const NoteList& notes, NoteId id, expr::Curve curve, float res
             autoEdits::insertOnCurve(out, t, rest);
         return out;
     });
+    // A curve that only rests is dropped after an edit, but a point asked for on a flat note has to be there to drag.
+    for (Note& n : out)
+        if (n.id == id && expr::points(n, curve).empty()) {
+            float value = fromUnit(curve, rest);
+            std::vector<ExprPoint>& points = expr::points(n, curve);
+            points = expr::points(*note, curve);
+            if (points.empty())
+                expr::addPoint(points, 0, value, value);
+            expr::addPoint(points, float(double(t - n.start) / double(std::max<Tick>(1, n.length))), value, value);
+        }
+    return out;
 }
 
 NoteList strokeNotes(const NoteList& notes, const IdSet& picked, expr::Curve curve, float rest, const Points& stroke) {

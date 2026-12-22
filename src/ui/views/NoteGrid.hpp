@@ -88,6 +88,8 @@ class NoteGrid : public TimelineView {
     /// Adds a point to the edited curve at `pos`: on its line when `pos` is on it, else at that height. In a chord it
     /// goes on the note the Draw tool would draw on.
     void addCurvePoint(rack::math::Vec pos);
+    /// Whether `pos` is close enough to a curve's line that a click there adds a point.
+    bool curveNear(rack::math::Vec pos);
 
     /// The transform box around the selection, in view coordinates; empty when it isn't shown.
     rack::math::Rect transformFrame();

@@ -30,6 +30,7 @@ namespace {
 
 constexpr float kSemitones = 96;    // Pitch's span: −48..48
 constexpr float kFineFactor = 0.1f; // Shift on a drag
+constexpr double kLineClick = 5;    // px from a curve's line where a click adds a point to it
 
 /// Base for the grid's curve gestures: the curve, its rest, the notes it reaches and the notes as they were.
 class CurveGesture : public DragGesture {
@@ -58,25 +59,52 @@ class CurveGesture : public DragGesture {
     float rest;
 };
 
-/// Select drag across the notes: picks a part of time (on the grid; Alt free).
+/// A box drawn over the notes: it picks the notes it touches and the time it covers (on the grid; Alt free), both at
+/// once, so a part of one chord note takes one drag. A box over nothing picks nothing.
 class PickNotePart : public CurveGesture {
   public:
-    PickNotePart(PianoRollView& view, expr::Curve curve, Vec press)
-        : CurveGesture(view, curve), pressTick(tickAt(press)), was(view.context().state().noteCurve.part) {}
+    PickNotePart(PianoRollView& view, expr::Curve curve, CurveY yOf, Vec press)
+        : CurveGesture(view, curve), yOf(std::move(yOf)), pressTick(tickAt(press)), press(press), current(press),
+          was(ctx.state().noteCurve.part), wasPicked(view.selectedIds()) {}
     void update(Vec pos, Modifiers mods) override {
+        current = pos;
         Tick a = snapped(pressTick, mods.alt), b = snapped(tickAt(pos), mods.alt);
         part = curveEdits::Part{std::min(a, b), std::max(a, b)};
+        TimeAxis& time = view.viewport.time;
+        // A narrow box, less than a grid step, picks its notes whole.
+        double x0 = time.tickToX(part.empty() ? pressTick : double(part.from));
+        double x1 = part.empty() ? pos.x : time.tickToX(double(part.to));
+        IdSet touched = notesInCurveBox(view.committedNotes(), time, curve, curveRest(view.track(), curve), yOf,
+                                        view.pitch.rowHeight(), x0, press.y, x1, pos.y);
+        if (touched.empty())
+            part = curveEdits::Part{};
+        if (touched != view.selectedIds())
+            view.select(touched);
         ctx.state().noteCurve.part = part;
         ctx.state().noteCurve.partNotes.clear();
     }
-    void cancel() override { ctx.state().noteCurve.part = was; }
+    void cancel() override {
+        ctx.state().noteCurve.part = was;
+        view.select(wasPicked);
+    }
     std::string readout() const override { return part.empty() ? "" : beatsText(part.to - part.from); }
-    CursorShape cursor() const override { return CursorShape::IBeam; }
+    CursorShape cursor() const override { return CursorShape::Arrow; }
     bool autoScrollX() const override { return true; }
+    void drawOverlay(NVGcontext* vg) override {
+        const theme::Palette& c = theme::colors();
+        float x = float(view.viewport.time.tickToX(pressTick));
+        Rect r = Rect(Vec(std::min(x, current.x), std::min(press.y, current.y)),
+                      Vec(std::fabs(current.x - x), std::fabs(current.y - press.y)));
+        draw::roundedRect(vg, r, 0, nvgTransRGBAf(c.select, 0.1f));
+        draw::roundedRectStroke(vg, r, 0, nvgTransRGBAf(c.select, 0.7f), 1);
+    }
 
-  private:
+  protected:
+    CurveY yOf;
     double pressTick;
+    Vec press, current;
     curveEdits::Part was, part;
+    IdSet wasPicked;
 };
 
 /// The note under the pointer at (tick, y), and the curve's value there on it; an invalid id when no note is reached.
@@ -293,56 +321,53 @@ curveEdits::Extent extentOn(const Note& n, expr::Curve curve, float restValue, c
     return e;
 }
 
-/// An armed shape: drag across the notes to pick the part it goes on, then its handles show.
-class PlaceNoteShape : public CurveGesture {
+/// An armed shape: draw a box over the notes to pick what it goes on, then its handles show.
+class PlaceNoteShape : public PickNotePart {
   public:
-    PlaceNoteShape(PianoRollView& view, expr::Curve curve, Vec press, curveEdits::ShapeKind kind)
-        : CurveGesture(view, curve), kind(kind), pressTick(tickAt(press)), was(view.context().state().noteCurve.part) {}
-    void update(Vec pos, Modifiers mods) override {
-        Tick a = snapped(pressTick, mods.alt), b = snapped(tickAt(pos), mods.alt);
-        part = curveEdits::Part{std::min(a, b), std::max(a, b)};
-        ctx.state().noteCurve.part = part;
-        ctx.state().noteCurve.partNotes.clear();
-    }
+    PlaceNoteShape(PianoRollView& view, expr::Curve curve, CurveY yOf, Vec press, curveEdits::ShapeKind kind)
+        : PickNotePart(view, curve, std::move(yOf), press), kind(kind) {}
     void commit() override {
+        if (view.selectedIds().empty())
+            return; // over nothing: still armed, for another try
         ctx.state().armedShape.reset();
-        if (!part.empty())
-            noteCurveActions::startShape(ctx, kind, part);
+        noteCurveActions::placeShape(ctx, kind);
     }
-    void cancel() override { ctx.state().noteCurve.part = was; }
     std::string readout() const override {
-        return std::string(curveEdits::shapeName(kind)) + " on " + beatsText(part.to - part.from);
+        std::string name = curveEdits::shapeName(kind);
+        return part.empty() ? name : name + " on " + beatsText(part.to - part.from);
     }
     CursorShape cursor() const override { return CursorShape::Crosshair; }
 
   private:
     curveEdits::ShapeKind kind;
-    double pressTick;
-    curveEdits::Part was, part;
 };
 
-/// The height grip: how tall every note's curve draws. A view setting, not an edit, so no undo step.
+/// The height grip: how tall this curve draws on every note of the track. A view setting, not an edit, so no undo step.
 class CurveHeight : public DragGesture {
   public:
-    CurveHeight(PianoRollView& view, Vec press, float rest)
-        : view(view), pressY(press.y), start(view.curveRows), rest(rest) {}
+    CurveHeight(PianoRollView& view, expr::Curve curve, Vec press, float rest)
+        : view(view), track(view.track() ? view.track()->id : TrackId()), curve(curve), pressY(press.y),
+          start(view.context().state().curveRowsOf(track, curve)), rest(rest) {}
     void update(Vec pos, Modifiers mods) override {
         float row = float(std::max(1.0, view.pitch.rowHeight()));
         // The grip sits on the range's top: moving it up by dy makes the part above the rest dy taller.
         float above = std::max(0.05f, 1 - rest);
         float rows = start + (pressY - pos.y) / row / above;
-        view.curveRows = std::clamp(rows, theme::metrics::kNoteCurveMinRows, theme::metrics::kNoteCurveMaxRows);
+        view.context().state().setCurveRows(track, curve, rows);
     }
-    void cancel() override { view.curveRows = start; }
+    void cancel() override { view.context().state().setCurveRows(track, curve, start); }
     std::string readout() const override {
         char text[32];
-        snprintf(text, sizeof(text), "Curve height %.1f rows", double(view.curveRows));
+        snprintf(text, sizeof(text), "Curve height %.1f rows",
+                 double(view.context().state().curveRowsOf(track, curve)));
         return text;
     }
     CursorShape cursor() const override { return CursorShape::ResizeV; }
 
   private:
     PianoRollView& view;
+    TrackId track;
+    expr::Curve curve;
     float pressY, start, rest;
 };
 
@@ -358,7 +383,10 @@ std::optional<expr::Curve> NoteGrid::curveOnNotes() {
 
 float NoteGrid::curveSpanPx(expr::Curve curve) {
     float row = float(owner.pitch.rowHeight());
-    return curve == expr::Curve::Pitch ? row * kSemitones : std::max(4.f, owner.curveRows * row);
+    if (curve == expr::Curve::Pitch)
+        return row * kSemitones;
+    const Track* t = owner.track();
+    return std::max(4.f, ctx.state().curveRowsOf(t ? t->id : TrackId(), curve) * row);
 }
 
 CurveY NoteGrid::noteCurveY(expr::Curve curve) {
@@ -417,6 +445,13 @@ BendHit NoteGrid::noteCurveHit(Vec pos) {
     using namespace theme::metrics;
     return hitTestCurves(owner.committedNotes(), time(), *curve, curveRest(owner.track(), *curve), noteCurveY(*curve),
                          pos.x, pos.y, kEdgeHit, kEdgeHit, nullptr);
+}
+
+bool NoteGrid::curveNear(Vec pos) {
+    std::optional<expr::Curve> curve = curveOnNotes();
+    return curve && hitTestCurves(owner.committedNotes(), time(), *curve, curveRest(owner.track(), *curve),
+                                  noteCurveY(*curve), pos.x, pos.y, theme::metrics::kEdgeHit, kLineClick, nullptr)
+                        .any();
 }
 
 const Note* NoteGrid::rangeBoxAt(Vec pos) {
@@ -535,8 +570,8 @@ std::unique_ptr<DragGesture> NoteGrid::noteCurveGesture(Vec pos, int button, Mod
     EditorContext* c = &ctx;
     PianoRollView* view = &owner;
     auto pick = [c, view, note, mods] {
-        // A click picks notes, to limit edits to them (Shift adds or takes
-        // away); a click on nothing lets go of the part, then of the notes.
+        // A click on a note beside its line picks it, to limit edits to it (Shift adds or takes away); a click on
+        // nothing lets go of the part and the notes.
         if (note.any()) {
             IdSet next = mods.shift ? view->selectedIds() : IdSet{};
             if (mods.shift && next.count(note.id))
@@ -548,9 +583,8 @@ std::unique_ptr<DragGesture> NoteGrid::noteCurveGesture(Vec pos, int button, Mod
             curveEdits::Part& part = c->state().noteCurve.part;
             if (!next.empty() && !noteCurves::anyUnder(view->committedNotes(), next, part))
                 part = curveEdits::Part();
-        } else if (!c->state().noteCurve.part.empty()) {
-            c->state().noteCurve.part = curveEdits::Part();
         } else {
+            c->state().noteCurve.part = curveEdits::Part();
             view->select(IdSet{});
         }
     };
@@ -568,6 +602,11 @@ std::unique_ptr<DragGesture> NoteGrid::noteCurveGesture(Vec pos, int button, Mod
             });
         if (grip == Grip::Keep || grip == Grip::None) {
             AutomationEditor::keepShape(ctx);
+            // The same press can draw the next box; a click only keeps the shape, or goes on with another note.
+            if (grip == Grip::None && state.tool == Tool::Pointer)
+                return std::make_unique<ClickOrDrag>(
+                    std::make_unique<PickNotePart>(owner, curve, noteCurveY(curve), pos), pos,
+                    next ? std::function<void()>(pick) : nullptr);
             if (grip == Grip::None && next)
                 pick();
         } else if (grip == Grip::Cancel) {
@@ -580,13 +619,14 @@ std::unique_ptr<DragGesture> NoteGrid::noteCurveGesture(Vec pos, int button, Mod
     if (state.armedShape) {
         curveEdits::ShapeKind kind = *state.armedShape;
         EditorContext* c = &ctx;
-        return std::make_unique<ClickOrDrag>(std::make_unique<PlaceNoteShape>(owner, curve, pos, kind), pos,
-                                             [c] { c->state().armedShape.reset(); });
+        return std::make_unique<ClickOrDrag>(
+            std::make_unique<PlaceNoteShape>(owner, curve, noteCurveY(curve), pos, kind), pos,
+            [c] { c->state().armedShape.reset(); });
     }
     if (h.shape.chipAt(pos) == Grip::Scale)
         return dragBox(curveBoxHost(curve), pos, Grip::Scale);
     if (h.grip.size.x > 0 && h.grip.grow(Vec(2, kNoteCurveGripHit)).contains(pos))
-        return std::make_unique<CurveHeight>(owner, pos, noteCurveActions::rest(ctx));
+        return std::make_unique<CurveHeight>(owner, curve, pos, noteCurveActions::rest(ctx));
 
     Tool tool = state.tool;
     if (tool == Tool::Erase) {
@@ -622,13 +662,18 @@ std::unique_ptr<DragGesture> NoteGrid::noteCurveGesture(Vec pos, int button, Mod
     auto across = [&]() -> std::unique_ptr<DragGesture> {
         if (grip == Grip::Body)
             return dragBox(curveBoxHost(curve), pos, grip);
-        return std::make_unique<PickNotePart>(owner, curve, pos);
+        return std::make_unique<PickNotePart>(owner, curve, noteCurveY(curve), pos);
     };
+    // A click on the line adds a point there, as on a lane. Pitch's line is easy to grab over the note's whole height,
+    // but a click only counts near it: beside it a click picks the note.
+    std::function<void()> click = pick;
+    if (hit.any() && !mods.shift && !mods.ctrl && curveNear(pos))
+        click = [this, pos] { addCurvePoint(pos); };
     if (hit.any()) {
         // The line runs along the notes themselves, where a drag across the clip starts too: up or down shapes the
-        // line, sideways moves the box or picks a part, and a click picks the note.
+        // line, sideways moves the box or picks a part, and a click adds a point.
         auto either = [&](std::unique_ptr<DragGesture> upDown) -> std::unique_ptr<DragGesture> {
-            return std::make_unique<DragEitherWay>(across(), std::move(upDown), pos, pick);
+            return std::make_unique<DragEitherWay>(across(), std::move(upDown), pos, click);
         };
         bool onPoint = hit.point >= 0 && !hit.segment;
         if (!onPoint) {
@@ -636,7 +681,7 @@ std::unique_ptr<DragGesture> NoteGrid::noteCurveGesture(Vec pos, int button, Mod
                 return g;
             // Inside the box the line moves with the rest of the part; only its bend handles stay its own.
             if (grip == Grip::Body && !hit.segment)
-                return std::make_unique<ClickOrDrag>(across(), pos, pick);
+                return std::make_unique<ClickOrDrag>(across(), pos, click);
         }
         if (curve == expr::Curve::Pitch)
             return onPoint ? pitchCurveGesture(hit, pos, mods) : either(pitchCurveGesture(hit, pos, mods));
@@ -787,9 +832,12 @@ CursorShape NoteGrid::noteCurveCursor(Vec pos, Modifiers mods) {
         if (grip != ShapeHandles::Grip::None && (grip != ShapeHandles::Grip::Body || !hit.segment))
             return gripCursor(grip);
         if (hit.any())
-            return hit.segment ? CursorShape::ResizeV : hit.point >= 0 ? CursorShape::Move : CursorShape::AddPoint;
+            return hit.segment      ? CursorShape::ResizeV
+                   : hit.point >= 0 ? CursorShape::Move
+                   : curveNear(pos) ? CursorShape::AddPoint
+                                    : CursorShape::Arrow;
     }
-    return CursorShape::IBeam;
+    return CursorShape::Arrow;
 }
 
 // ---- Drawing ------------------------------------------------------------------------------------------------

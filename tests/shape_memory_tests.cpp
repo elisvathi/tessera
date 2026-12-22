@@ -116,7 +116,7 @@ TEST_CASE("shapes memory: a shape changed to another kind takes that kind's spee
     LiveCurveShape changed = placed(ShapeKind::Wobble, 4);
     changed.shape = curveEdits::changeShape(changed.shape, ShapeKind::Jitter);
     float depth = changed.shape.depth;
-    memory.applyRate(changed);
+    memory.applyOwn(changed);
     CHECK(changed.shape.rate == 20);
     CHECK(changed.shape.depth == depth);
 }
@@ -141,4 +141,20 @@ TEST_CASE("shapes memory: it goes through the settings file, and a damaged file 
     json_t* bad = json_pack("{s:{s:{s:f,s:s,s:f}}}", "lanes", "Wobble", "depth", 40.0, "rate", "fast", "fadeIn", -3.0);
     CHECK(next(ShapeMemory::fromJson(bad), ShapeKind::Wobble, 4) == placed(ShapeKind::Wobble, 4));
     json_decref(bad);
+}
+
+TEST_CASE("shapes memory: a ramp turned round starts that way next time, through the settings too") {
+    ShapeMemory memory;
+    LiveCurveShape live = placed(ShapeKind::Ramp, 4);
+    live.shape.falling = true;
+    memory.remember(live, Setting::Direction);
+    json_t* j = memory.toJson();
+    ShapeMemory read = ShapeMemory::fromJson(j);
+    json_decref(j);
+    CHECK(next(read, ShapeKind::Ramp, 2).shape.falling);
+    CHECK_FALSE(next(read, ShapeKind::Steps, 2).shape.falling);
+    // Turned back, it rises again.
+    live.shape.falling = false;
+    read.remember(live, Setting::Direction);
+    CHECK_FALSE(next(read, ShapeKind::Ramp, 2).shape.falling);
 }

@@ -314,9 +314,9 @@ bool pointJustAdded() {
 }
 
 ShapeHandles::Grip ShapeHandles::chipAt(Vec pos) const {
-    const std::pair<const Rect*, Grip> chips[] = {{&scale, Grip::Scale}, {&depth, Grip::Depth},
-                                                  {&rate, Grip::Rate},   {&dice, Grip::Dice},
-                                                  {&keep, Grip::Keep},   {&cancel, Grip::Cancel}};
+    const std::pair<const Rect*, Grip> chips[] = {{&scale, Grip::Scale},  {&depth, Grip::Depth}, {&rate, Grip::Rate},
+                                                  {&dice, Grip::Dice},    {&flip, Grip::Flip},   {&keep, Grip::Keep},
+                                                  {&cancel, Grip::Cancel}};
     for (const auto& [rect, grip] : chips)
         if (rect->size.x > 0 && rect->contains(pos))
             return grip;
@@ -421,6 +421,7 @@ CursorShape gripCursor(ShapeHandles::Grip grip) {
     case Grip::To:
         return CursorShape::ResizeH;
     case Grip::Dice:
+    case Grip::Flip:
     case Grip::Keep:
     case Grip::Cancel:
         return CursorShape::Hand;
@@ -496,6 +497,15 @@ ShapeHandles layoutHandles(Rect area, const std::function<float(double)>& xOf, c
                {&h.dice, kCurveChipIcon + 10},
                {&h.keep, kKeepChip},
                {&h.cancel, kDiscardChip}});
+    else if (live->kind == curveEdits::ShapeKind::Steps)
+        chips({{&h.depth, kDepthChip},
+               {&h.flip, kCurveChipIcon + 10},
+               {&h.rate, kRateChip},
+               {&h.keep, kKeepChip},
+               {&h.cancel, kDiscardChip}});
+    else if (curveEdits::shapeHasDirection(live->kind))
+        chips(
+            {{&h.depth, kDepthChip}, {&h.flip, kCurveChipIcon + 10}, {&h.keep, kKeepChip}, {&h.cancel, kDiscardChip}});
     else if (!curveEdits::shapeHasDepth(live->kind))
         chips({{&h.keep, kKeepChip}, {&h.cancel, kDiscardChip}});
     else if (curveEdits::shapeHasRate(live->kind))
@@ -593,6 +603,8 @@ void drawShapeHandles(NVGcontext* vg, const ShapeHandles& h, const curveEdits::L
         return;
     chip(h.depth, icons::kRange, depth, c.bg2, c.text0, true);
     chip(h.rate, shapeIcon(live->kind), curveEdits::rateNumber(live->rate), c.bg2, c.text0, true);
+    // It shows the way the shape goes now; a click turns it round.
+    chip(h.flip, live->falling ? icons::kRampDown : icons::kRamp, "", c.bg2, c.text0, true);
     chip(h.dice, icons::kDice, "", c.bg2, c.text0, true);
     chip(h.keep, icons::kCheck, "Keep", c.play, c.ink, false);
     chip(h.cancel, icons::kClear, "Discard", c.bg2, c.text0, true);
@@ -602,6 +614,13 @@ std::unique_ptr<DragGesture> dragLiveShape(EditorContext& ctx, ShapeDragHost hos
     if (grip == Grip::Dice) {
         if (std::optional<LiveCurveShape>& live = ctx.state().liveShape)
             live->shape.seed = deviceActions::freshRoll();
+        return nullptr;
+    }
+    if (grip == Grip::Flip) {
+        if (std::optional<LiveCurveShape>& live = ctx.state().liveShape) {
+            live->shape.falling = !live->shape.falling;
+            shapeMemory().remember(*live, ShapeMemory::Setting::Direction);
+        }
         return nullptr;
     }
     return std::make_unique<DragLive>(ctx, std::move(host), press, grip);

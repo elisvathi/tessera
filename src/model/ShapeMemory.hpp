@@ -15,14 +15,15 @@ namespace tessera {
 class ShapeMemory {
   public:
     /// What a drag of a live shape's handle sets.
-    enum class Setting { Depth, Rate, Fades };
+    enum class Setting { Depth, Rate, Fades, Direction };
 
     /// Takes over one setting of a live shape the user has just changed.
     void remember(const LiveCurveShape& live, Setting setting);
     /// Gives a newly placed shape the remembered settings, fitted to its part.
     void apply(LiveCurveShape& live) const;
-    /// Gives a live shape changed to another kind that kind's speed; its depth and fades stay as they are.
-    void applyRate(LiveCurveShape& live) const;
+    /// Gives a live shape changed to another kind that kind's speed and direction; its depth and fades stay as they
+    /// are.
+    void applyOwn(LiveCurveShape& live) const;
 
     json_t* toJson() const;
     /// Reads what toJson wrote; anything missing or out of range counts as not set.
@@ -32,6 +33,7 @@ class ShapeMemory {
     struct Settings {
         std::optional<float> depth; // share of the range
         std::optional<double> rate; // per beat; for Steps, how many across the part
+        bool falling = false;
         bool tenths = false;        // the speed was set to a part of a cycle, so it isn't rounded to whole ones
         std::optional<std::pair<double, double>> fades; // in and out, as shares of the part
     };

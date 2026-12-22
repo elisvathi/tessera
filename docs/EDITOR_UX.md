@@ -246,7 +246,8 @@ Per-note expression curves (Pitch, Timbre, Pressure):
   sits by it. Around a live shape it is yellow: depth, speed, Keep and Discard chips, two round fade dots, the sides
   stretch and the inside moves it. Over several notes the box only moves the curves up and down, and Scale and the
   depth chip change them all. A drag on a curve's line picks a part (or moves the box) when it goes sideways and shapes
-  the line when it goes up or down. A line of help after the icons says
+  the line when it goes up or down; a click adds a point. On the notes a drag draws a box, which picks the notes it
+  touches and the time it covers (docs/DECISIONS.md §235). A line of help after the icons says
   what to do next.
 - **The lower pane's own curve editors** (docs/DECISIONS.md §217): a Curve modulator's drawing and a zoomed drum
   hit carry the curve toolbox in their own header, with the same tools, shapes, handles, keys and readouts as lanes
@@ -438,7 +439,7 @@ The same automation editing component is used in three places: track lanes in th
 **Point editing**
 | Gesture | Result |
 |---|---|
-| Click empty lane (Pointer) | Add a point on the curve at the click time, value from the click height |
+| Click empty lane (Pointer) | Add a point at the click time, value from the click height. On the line it keeps the curve's shape, and works with a part picked too (DECISIONS §235) |
 | Double-click a point | Delete it |
 | Drag point | Move in time and value (time snaps; Alt bypasses snap; Shift constrains axis then fine-adjusts value) |
 | Drag segment midpoint (the small handle shown on hover) | Bend the curve (tension), live preview |

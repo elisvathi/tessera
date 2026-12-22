@@ -96,6 +96,8 @@ const char* shapeName(ShapeKind kind);
 bool shapeHasRate(ShapeKind kind);
 /// Whether the shape has fade in and fade out handles: all but Steps.
 bool shapeHasFades(ShapeKind kind);
+/// Whether the shape can fall instead of rise: Ramp and Steps.
+bool shapeHasDirection(ShapeKind kind);
 /// Whether the shape has a depth: all but Fade.
 bool shapeHasDepth(ShapeKind kind);
 /// Whether choosing `next` while `live` is on the curve swaps the one for the other. Fade works on what is there, so
@@ -117,10 +119,11 @@ struct LiveShape {
     float depth = 0.25f;          // how far it moves, in 0..1 of the range; below 0 it goes the other way
     double rate = 4;              // cycles (tenths too), steps or changes across the part
     uint32_t seed = 1;            // Jitter's random values
+    bool falling = false;         // Ramp and Steps: starts at its full depth and comes back to the curve
 
     bool operator==(const LiveShape& o) const {
         return kind == o.kind && part == o.part && fadeIn == o.fadeIn && fadeOut == o.fadeOut && depth == o.depth &&
-               rate == o.rate && seed == o.seed;
+               rate == o.rate && seed == o.seed && falling == o.falling;
     }
 };
 /// Places a shape on a part with its starting handles: Wobble about a cycle a beat (2 to 16), fading in over its

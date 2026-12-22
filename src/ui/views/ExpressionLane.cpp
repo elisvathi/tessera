@@ -1,5 +1,7 @@
 #include "ExpressionLane.hpp"
 
+#include "../interaction/PointReach.hpp"
+
 #include "../../model/Automation.hpp"
 #include "../../model/NoteCurveEdits.hpp"
 #include "../../model/NoteCurves.hpp"
@@ -328,9 +330,14 @@ ExpressionLane::Hit ExpressionLane::hitTest(Vec pos) {
             continue;
         const std::vector<ExprPoint>& points = expr::points(n, curve);
         for (size_t i = 0; i < points.size(); i++) {
-            float px = x0 + points[i].pos * (x1 - x0);
-            float d = Vec(px, yFor(points[i].value)).minus(pos).norm();
-            if (d < bestDistance) {
+            Vec at(x0 + points[i].pos * (x1 - x0), yFor(points[i].value));
+            float d = at.minus(pos).norm();
+            double reach = kPointHit;
+            if (size_t next = pos.x < at.x ? i - 1 : i + 1;
+                next < points.size()) // i - 1 wraps past the end at the first
+                reach = pointReach(kPointHit,
+                                   Vec(x0 + points[next].pos * (x1 - x0), yFor(points[next].value)).minus(at).norm());
+            if (d < bestDistance && d <= reach) {
                 bestDistance = d;
                 best = {Hit::Kind::Point, n.id, i};
             }
@@ -402,15 +409,15 @@ std::unique_ptr<DragGesture> ExpressionLane::startGesture(Vec pos, int button, M
         if (hit.kind == Hit::Kind::Point)
             return std::make_unique<CurveGesture>(owner, *this, hit.note, hit.index, CurveGesture::Mode::Move, pos,
                                                   false, owner.committedNotes());
-        if (hit.kind == Hit::Kind::Bend && tool == Tool::Pointer)
-            return canvas->orPickPart(std::make_unique<CurveGesture>(owner, *this, hit.note, hit.index,
-                                                                     CurveGesture::Mode::Bend, pos, false,
-                                                                     owner.committedNotes()),
-                                      pos);
         // A Select click on the hit adds a point there.
         ExpressionLane* lane = this;
         bool shift = mods.shift;
         auto add = [lane, pos, shift] { lane->addPointAt(pos, shift); };
+        if (hit.kind == Hit::Kind::Bend && tool == Tool::Pointer)
+            return canvas->orPickPart(std::make_unique<CurveGesture>(owner, *this, hit.note, hit.index,
+                                                                     CurveGesture::Mode::Bend, pos, false,
+                                                                     owner.committedNotes()),
+                                      pos, add);
         return canvas->toolGesture(pos, mods, add);
     }
     Hit hit = hitTest(pos);

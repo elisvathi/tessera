@@ -233,12 +233,19 @@ void NoteGrid::addCurvePoint(Vec pos) {
         line.any() ? committedNote(line.id) : noteForCurve(before, tick, pos.y, noteCurveActions::reached(ctx), *curve);
     if (!note)
         return;
+    // Notes the edit doesn't reach hide their points: the new one's note joins in, or it would be added unseen.
+    NoteId id = note->id;
+    if (!noteCurves::reaches(noteCurveActions::reached(ctx), id)) {
+        ctx.state().noteCurve.part = curveEdits::Part();
+        owner.select(IdSet{id});
+    }
     std::optional<float> unit;
     if (!line.any())
         unit = unitAt(*note, *curve, pos.y);
     NoteList after =
-        noteCurves::addPoint(before, note->id, *curve, noteCurveActions::rest(ctx), Tick(std::llround(tick)), unit);
+        noteCurves::addPoint(before, id, *curve, noteCurveActions::rest(ctx), Tick(std::llround(tick)), unit);
     noteCurveActions::commit(ctx, "Add " + noteCurveActions::what(ctx) + " point", before, after);
+    markPointAdded();
 }
 
 void NoteGrid::removeCurvePoint(const BendHit& hit, expr::Curve curve) {

@@ -389,3 +389,49 @@ TEST_CASE("the song grid counts each time signature's lines from where it starts
     TimeGrid plain(quarters, 0.05, Meter(TimeSig{4, 4}));
     CHECK(plain.snap(1500) == snapPosition(1500, double(kPpq)));
 }
+
+TEST_CASE("curves on notes: the line between two close points stays free for a click, and a steep one is easy to hit") {
+    TimeAxis time;
+    time.setZoom(100.0 / double(kPpq), 0); // 100 px a beat
+    Note n;
+    n.id = NoteId(1);
+    n.length = kPpq;
+    n.pitch = 60;
+    CurveY yOf = [](const Note&, float v) { return 100 - 80.0 * double(v); };
+    n.timbreExpr = {{0, 0.5f}, {0.10f, 0.5f}, {0.20f, 0.5f}, {0.6f, 0.5f}, {0.62f, 1.f}};
+    edits::NoteList notes{n};
+    auto at = [&](double x, double y) { return hitTestCurves(notes, time, expr::Curve::Timbre, 0, yOf, x, y, 6, 6); };
+    CHECK(at(10, 60).point == 1);
+    CHECK(at(15, 60).point == -1); // midway between points 10 px apart
+    CHECK(at(15, 60).any());
+    CHECK(at(56, 60).point == 3); // nothing close on that side: the full reach
+    CHECK(at(63.5, 40).any() == false);
+    CHECK(at(60, 40).any()); // beside the steep rise
+}
+
+TEST_CASE("curves on notes: a box picks the notes whose row it touches, else those whose curve runs through it") {
+    TimeAxis time;
+    time.setZoom(100.0 / double(kPpq), 0);
+    CurveY yOf = [](const Note& n, float v) { return (70 - n.pitch) * 20.0 - 60.0 * double(v); };
+    auto note = [](uint64_t id, int pitch, Tick start) {
+        Note n;
+        n.id = NoteId(id);
+        n.pitch = pitch;
+        n.start = start;
+        n.length = kPpq;
+        return n;
+    };
+    Note low = note(1, 60, 0), high = note(2, 64, 0), later = note(3, 60, kPpq);
+    low.timbreExpr = {{0, 0}, {0.5f, 1.f}, {1, 0}};
+    edits::NoteList notes{low, high, later};
+    auto box = [&](double x0, double y0, double x1, double y1) {
+        return notesInCurveBox(notes, time, expr::Curve::Timbre, 0, yOf, 20, x0, y0, x1, y1);
+    };
+    CHECK(box(20, 195, 80, 205) == edits::IdSet{low.id});
+    CHECK(box(80, 205, 20, 195) == edits::IdSet{low.id});          // drawn the other way
+    CHECK(box(20, 115, 80, 205) == edits::IdSet{low.id, high.id}); // both rows of the chord
+    CHECK(box(20, 115, 80, 145) == edits::IdSet{high.id});         // the low curve reaches in, but a row is touched
+    CHECK(box(40, 142, 60, 170) == edits::IdSet{low.id});          // only the curve
+    CHECK(box(20, 195, 180, 205) == edits::IdSet{low.id, later.id});
+    CHECK(box(20, 300, 180, 320).empty());
+}

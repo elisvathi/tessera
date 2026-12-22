@@ -84,8 +84,8 @@ std::vector<std::vector<CurveTool>> curveTools(EditorContext& ctx, const CurveTo
     add(shapes, kWobble, "Wobble",
         "Wobble on the part you picked (or drag across to place it): then set its depth, speed and fades",
         placeShape(Sk::Wobble), isShape(Sk::Wobble));
-    add(shapes, kRamp, "Ramp", "Ramp: a rise across the part; drag Depth down for a fall", placeShape(Sk::Ramp),
-        isShape(Sk::Ramp));
+    add(shapes, kRamp, "Ramp", "Ramp: a rise or a fall across the part; the button beside Depth flips it",
+        placeShape(Sk::Ramp), isShape(Sk::Ramp));
     add(shapes, kSwell, "Swell", "Swell: up and back down across the part; drag Depth down for a dip",
         placeShape(Sk::Swell), isShape(Sk::Swell));
     add(shapes, kSteps, "Steps", "Steps: stairs across the part; the speed handle sets how many", placeShape(Sk::Steps),

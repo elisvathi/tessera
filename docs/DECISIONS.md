@@ -3817,7 +3817,7 @@ clip at once, with the same toolbox as lanes.
 - **Picked notes limit an edit**: the reached notes are the note selection, or every note when none is selected.
   A click on a note picks it alone (Shift adds or takes away); Ctrl-drag still box-selects. The part limits in time,
   the selection by note, and both together intersect. This answers "with several notes I might want only one".
-- **Drawing**: a curve rests on its note's row; one scale for every note (`PianoRollView::curveRows`, 3 rows by
+- **Drawing**: a curve rests on its note's row; one scale for every note (3 rows by
   default, 1 to 24), changed by a grip on the hovered note's range box. Alt + scroll was planned for it but already
   zooms the roll vertically, so it stays that and the grip is the only control. Pitch keeps its rows (`drawBends`),
   no box, no grip; Offset on Pitch moves by whole semitones (Alt free).
@@ -4168,3 +4168,22 @@ like 0 V.
 - **The velocity lane on drums always has something to grab.** With nothing selected it changes the hits of the lane last
   clicked, but a faded stem of another lane can be dragged too and goes to that lane, and a lane without hits gives way to
   all hits. Before, a click on an empty lane left every stem locked.
+
+## 235. One box picks notes and time, and a click on a line adds a point (22 Dec)
+
+- **A drag over the notes' curves is a box: it picks the notes it touches and the time it covers.** Before, it picked only
+  time, for every note of a chord, and limiting it to one note took a click first. A box touching a note's row picks that
+  note, whatever other notes' curves reach into it; one that touches no row picks the notes whose curve runs through it.
+  Nothing touched, nothing picked.
+- **A click on a curve's line adds a point, in every editor**, with a part picked too. On the notes it used to pick the
+  note, while the pointer showed "add a point". Beside the line a click still picks the note.
+- A point on a flat line is kept, though it changes nothing yet. It used to be cleaned away at once, so nothing seemed to
+  happen.
+- The middle of a segment (the bend handle) takes a click too, and points standing close leave the line between them free
+  (`pointReach`). A new point on a note that wasn't picked picks that note, since the others hide their points.
+- A press outside a live shape keeps it, as before, and the same press can now draw the next box.
+- **Ramp and Steps can fall** (`LiveShape::falling`, the flip chip, remembered per shape). A depth below 0 already went down,
+  but from the curve: on a curve resting at the bottom of its range that has nowhere to go. A falling shape starts at its
+  full depth and comes back.
+- **The height grip sets one curve of one track** (`EditorState::noteCurveRows`, saved with the view). It used to be one
+  height for all: curves have different ranges, so a height that suits one hides or stretches another.

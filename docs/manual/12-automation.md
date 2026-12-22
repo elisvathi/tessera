@@ -129,7 +129,7 @@ chorus, a few random wanders.
    the lane to place it.
 2. The shape shows in a yellow box, with a row of chips. It plays right away, and follows the chips and handles as you
    drag them. Nothing has changed in the song yet, so you can try things out.
-3. Click **Keep**, or click anywhere outside the box, to turn it into points. That is one undo step. **Discard** or
+3. Click **Keep**, or click anywhere outside the box, to turn it into points. You can also drag there to pick the next part. That is one undo step. **Discard** or
    **Esc** throws it away. A kept wobble has one point on each peak and dip, joined by curved lines.
 
 ![A wobble on a part of the Cutoff lane: its yellow box with two round fade dots, then the depth, speed, Keep and Discard chips](images/curve-shape.png)
@@ -137,7 +137,7 @@ chorus, a few random wanders.
 | Shape | What it does | What you can set |
 |---|---|---|
 | **Wobble** | Goes up and down, like an LFO drawn in. | Depth, speed (cycles), fade in, fade out |
-| **Ramp** | Rises across the part. Drag **Depth** down for a fall. | Depth, fade in, fade out |
+| **Ramp** | Rises across the part, or falls: the button beside **Depth** flips it. | Depth, rise or fall, fade in, fade out |
 | **Swell** | Up and back down. Drag **Depth** down for a dip. | Depth, fade in, fade out |
 | **Steps** | Stairs across the part. | Depth, how many steps |
 | **Jitter** | Wanders at random. | Depth, how often it changes, fade in, fade out |
@@ -146,6 +146,8 @@ chorus, a few random wanders.
   Below zero the shape goes the other way.
 - The chip with the **shape's own icon** is its speed: how many cycles, steps or changes. Drag it up or to the right for
   more.
+- **Ramp** and **Steps** have a **flip** button beside **Depth**. A rising ramp starts on the curve and ends at its full
+  depth. A falling one starts at its full depth and comes back to the curve. The next one starts the way you left it.
 - **Jitter** has a **dice** chip: each click gives another random movement with the same depth and speed. Every new
   Jitter starts with a different one. **Keep** fixes the one you see.
 - Drag the left or right **side** of the box to stretch the shape. Drag **inside** the box to move it in time.
@@ -180,7 +182,7 @@ Tessera draws its points this way.
 
 | To do this | Do this |
 |---|---|
-| Add a point | Click, or **double-click** where a box is in the way. **Alt+click** puts it right on the curve. |
+| Add a point | Click. On the line, the curve keeps its shape, and it works inside a box too. Away from the line the point goes where you click; **double-click** if a box is in the way. **Alt+click** puts it on the curve, off the grid. |
 | Move a point | Drag it. It snaps to the grid in time; **Alt** is free; **Shift** keeps one direction and gives fine values. |
 | Delete a point | Double-click it. |
 | Bend a segment | Drag the handle in the middle of the segment up or down. Sideways picks a part instead, or moves the box around it. |
@@ -189,7 +191,7 @@ Tessera draws its points this way.
 | Draw freehand | **Draw** tool: drag. The line is turned into a few points when you let go. **Shift** (or **Alt**) draws a straight line. |
 | Draw steps | **Paint** tool (**P**): held steps on the grid. |
 | Erase points | **Erase** tool: drag across them. |
-| Pick a part | **Select** tool: drag across empty space. A click in empty space adds a point, or lets go of the part. |
+| Pick a part | **Select** tool: drag across empty space. A click off the line adds a point, or lets go of the part. |
 | Select points | Click them, or **Shift+drag** a box around them. |
 
 Two or more selected points get the same box as a picked part (see

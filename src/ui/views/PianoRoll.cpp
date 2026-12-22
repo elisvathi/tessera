@@ -451,7 +451,7 @@ PianoRollView::PianoRollView(EditorContext& ctx) : EditorPane(ctx, Pane::Detail)
     // The same toolbox for the curve on the notes (docs/design/CURVES.md step 4).
     CurveToolboxHost onNotes;
     onNotes.hints = true;
-    onNotes.idleHint = "Double-click a line to add a point. Drag across the notes to pick a part";
+    onNotes.idleHint = "Click a line to add a point. Drag a box over the notes to pick a part";
     onNotes.whole = [c] { return noteCurveActions::reached(*c).empty() ? "All notes" : "Selected notes"; };
     onNotes.change = [this, c](curveEdits::Change change) { noteCurveActions::change(*c, change, snapStep()); };
     onNotes.copy = [c] { noteCurveActions::copyShape(*c); };

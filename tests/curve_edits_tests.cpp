@@ -573,3 +573,26 @@ TEST_CASE("curve edits: a fade's box reaches down to rest, a wobble's stays with
     CHECK(curveEdits::withSwing(e, wobble, 0.5f).lo == doctest::Approx(0.35f));
     CHECK(curveEdits::withSwing(e, wobble, 0.5f).hi == doctest::Approx(1));
 }
+
+TEST_CASE("curve edits: a falling ramp or steps starts at full depth and comes back, kept as points too") {
+    curveEdits::LiveShape s;
+    s.kind = curveEdits::ShapeKind::Ramp;
+    s.part = {960, 1920};
+    s.depth = 0.5f;
+    s.falling = true;
+    CHECK(curveEdits::shapeAt(s, 960, 0) == doctest::Approx(0.5f));
+    CHECK(curveEdits::shapeAt(s, 1440, 0) == doctest::Approx(0.25f));
+    CHECK(curveEdits::shapeAt(s, 1920, 0) == doctest::Approx(0));
+    autoEdits::Points kept = curveEdits::bakeShape({}, s, 0);
+    size_t cursor = 0;
+    for (Tick t = 961; t < 1920; t += 60)
+        CHECK(evaluateAt(kept, double(t), cursor, 0) ==
+              doctest::Approx(curveEdits::shapeAt(s, double(t), 0)).epsilon(0.02));
+    s.kind = curveEdits::ShapeKind::Steps;
+    s.rate = 3;
+    CHECK(curveEdits::shapeAt(s, 1000, 0) == doctest::Approx(0.5f));
+    CHECK(curveEdits::shapeAt(s, 1440, 0) == doctest::Approx(0.25f));
+    CHECK(curveEdits::shapeAt(s, 1900, 0) == doctest::Approx(0));
+    s.kind = curveEdits::ShapeKind::Swell; // the others have no direction
+    CHECK(curveEdits::shapeAt(s, 960, 0) == doctest::Approx(0));
+}
