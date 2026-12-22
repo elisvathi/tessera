@@ -960,3 +960,11 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
       strip, the FROM row of a send from it and the sources list say Synth. Undo brings back IN 1. Right-click the
       other Track Out module → Input name → "Mic": the mixer follows. Clear it: back to IN 2. Save and reopen.
 - [ ] Mixer with tracks filling the width and a note-only track: "1 track plays notes only" never overlaps Master.
+
+## Loading without a window, 22 Dec (issue 25)
+
+Rack as a plugin loads the patch before it has a window. `Rack -h` does the same, so this needs no DAW.
+
+- [ ] Before each release: from Rack's folder, run `./Rack -h -u <a test user folder with the new build> <patch>` on a
+      patch with a Roll, a Track Out, a Drum Out and an Auto Out. It prints "Press enter to exit" and does not crash.
+- [ ] In a DAW: a project with a Roll, saved, closed and opened again. Rack loads, and its window opens.

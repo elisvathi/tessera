@@ -64,6 +64,9 @@ class FoldedBar : public rack::widget::OpaqueWidget {
         clips->visible = timeline->visible = !lower;
         float h = box.size.y - 6;
         float x = 22;
+        // Not a member: a DAW builds this widget before Rack has a window, and only the window can load a font.
+        draw::TextStyle label{theme::fonts::uiStrong(), theme::metrics::kTextUi, theme::colors().text0,
+                              NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
         for (ToolButton* b : {notes, devices, mixer, clips, timeline}) {
             if (!b->visible)
                 continue;
@@ -102,8 +105,6 @@ class FoldedBar : public rack::widget::OpaqueWidget {
   private:
     EditorContext& ctx;
     ToolButton *notes, *devices, *mixer, *clips, *timeline, *restore;
-    draw::TextStyle label{theme::fonts::uiStrong(), theme::metrics::kTextUi, theme::colors().text0,
-                          NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
 
     /// A text button of the bar.
     ToolButton* button(const char* text, std::string tooltip, std::function<void()> action) {
