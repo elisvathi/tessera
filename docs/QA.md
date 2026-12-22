@@ -1319,3 +1319,8 @@ Do these in the full editor of a Tessera whose panel is wide enough to show the 
       down, and across a ramp from 0 V nothing is cut flat. The same on Timbre.
 - [ ] Hover a note with a low Timbre curve: the box fits the curve, and dragging its grip makes the curve's top follow the
       mouse. A curve of −5 to 5 V that only dips has the grip below. With Draw: the whole range, with its values.
+- [ ] While a shape shows its handles (lane, notes, drum hit, Curve modulator): Enter keeps it and playback goes on, Ctrl+Z
+      drops it and changes nothing else, a second Ctrl+Z undoes the step before.
+- [ ] With one note picked, draw on another note: that one gets picked and drawn. Erase the same way. A stroke that starts on
+      the picked note and passes over others still changes only the picked one.
+- [ ] Make a Timbre curve on the highest visible note very tall: its grip stays at the top of the pane.

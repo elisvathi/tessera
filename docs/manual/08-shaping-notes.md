@@ -131,7 +131,7 @@ While a curve is edited:
 
 | You do | What happens |
 |---|---|
-| **Draw** across the notes | Each note the stroke passes over gets it. Over a chord, only the note whose curve you draw on gets it: draw just above a note's row to draw on that note. Moving up or down onto another note of the chord carries on there. A fast stroke still reaches across the gaps between notes. Hold **Shift**, or use **Line**, for a straight line. |
+| **Draw** across the notes | Each note the stroke passes over gets it. Over a chord, only the note whose curve you draw on gets it: draw just above a note's row to draw on that note. Moving up or down onto another note of the chord carries on there. A fast stroke still reaches across the gaps between notes. Hold **Shift**, or use **Line**, for a straight line. With notes picked, only they change; start the stroke on another note to pick that one instead. |
 | **Select**, drag a box over the notes | Picks the notes it touches and the time it covers, in one go. A box over one note of a chord picks only that note; a tall one takes the whole chord. The other notes fade. The Change buttons and the shapes then work on what you picked. A very narrow box picks its notes whole. |
 | Drag the **Scale** chip by the box | Makes every curve in the box taller or flatter, each from its own note's line. |
 | Drag inside the box | Moves the curves up or down. Around one note's curve the box can do more: its top, bottom, sides and corners scale and stretch it, and its points move in time (see [The box around a part](12-automation.md#the-box-around-a-part)). Around several notes, the sides only change the length of the part. |
@@ -143,8 +143,8 @@ While a curve is edited:
 | Drag a curve's line up or down | Adds a point there and moves it. |
 | Drag a point | Moves it. Point at the line between two points and a hollow handle shows in the middle: drag it to bend that segment. Double-click a point to delete it. |
 | Right-click | The shapes, **Adjust ▸** and **Point type ▸**, where you are. With nothing picked, a shape goes on the note you clicked, and only on that one. |
-| **Erase** across the notes | Removes the points you sweep over, on the note under the pointer only. |
-| A shape (Wobble, Ramp…) | Lands on the part, or across the picked notes, with its box and chips. One depth chip sets every note. A shape across a phrase is one shape: each note takes the slice under it, so a slow wobble keeps going from note to note. **Keep** turns it into points, one undo step. |
+| **Erase** across the notes | Removes the points you sweep over, on the note under the pointer only. Starting on a faded note picks it, as **Draw** does. |
+| A shape (Wobble, Ramp…) | Lands on the part, or across the picked notes, with its box and chips. One depth chip sets every note. A shape across a phrase is one shape: each note takes the slice under it, so a slow wobble keeps going from note to note. **Keep** (or **Enter**) turns it into points, one undo step. **Discard**, **Esc** or **Ctrl+Z** drops it. |
 | Click another note, or drag the next box, while a shape is live | Keeps the shape and goes on there. |
 | **Paste shape** | Fits the copied shape into the part, or into each picked note's length. |
 | **Q** | Quantizes the curves' points to the grid. |

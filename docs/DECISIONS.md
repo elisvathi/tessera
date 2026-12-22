@@ -4193,3 +4193,14 @@ like 0 V.
 - **The box on a hovered note goes around its curve**, not the curve's whole range: with a curve that uses a tenth of its
   range, the full box stood far above everything with nothing to say why. With Draw and Line it is the whole range, with the
   values at its top and bottom, since that is when it helps to know how high a stroke can go.
+
+## 236. A quality pass over the curve tools (22 Dec)
+
+Each task was done from start to end on notes, lanes, drum hits, the Curve modulator and the panel editor. Changed:
+
+- **Enter keeps the shape on show**, as in every small panel. It used to stop playback. Space still stops, and Enter still
+  launches clips over the clips panel.
+- **Ctrl+Z drops the shape on show** before it undoes older steps. It used to undo an edit hidden under the shape.
+- **Draw, Line and Erase on a faded note pick that note.** They used to do nothing there, without a word.
+- **The height grip stays in view** when its box runs past the top or bottom of the pane.
+- The help line names Enter, talks of the fade dots only for shapes that have them, and over notes says to drag a box.

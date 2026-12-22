@@ -139,7 +139,11 @@ bool EditorHost::handleKey(const rack::widget::Widget::KeyBaseEvent& e) {
     if (!action)
         return false;
     if (e.action != GLFW_REPEAT || repeatsWhileHeld(*action))
-        runAction(*action);
+        // While a shape shows its handles, Enter keeps it, as in any small panel. Space still stops.
+        if (*action == Action::Stop && ctx.state().liveShape && !ctx.dragging)
+            AutomationEditor::keepShape(ctx);
+        else
+            runAction(*action);
     return true;
 }
 
@@ -404,7 +408,11 @@ void EditorHost::runAction(Action action) {
         state.follow = FollowMode((int(state.follow) + 1) % 3);
         return;
     case Action::Undo:
-        APP->history->undo();
+        // The shape on show is the last thing done, though it is not in the history yet.
+        if (state.liveShape && !ctx.dragging)
+            state.liveShape.reset();
+        else
+            APP->history->undo();
         return;
     case Action::Redo:
         APP->history->redo();

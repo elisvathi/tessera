@@ -11,7 +11,7 @@ pane* or *clips panel* only work there.
 | Key | What it does |
 |---|---|
 | Space | Play / stop |
-| Enter (not in the clips panel) or Num Enter | Stop; press it again while stopped to go back to the start (as the **■** button does) |
+| Enter (not in the clips panel) or Num Enter | Stop; press it again while stopped to go back to the start (as the **■** button does). While a shape on a curve shows its handles, it keeps the shape instead |
 | Shift+Space | Play from the mouse (or the selection's start) |
 | R | Record |
 | Ctrl+Shift+R | Capture what you just played as a clip |

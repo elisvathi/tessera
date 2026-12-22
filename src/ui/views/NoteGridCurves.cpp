@@ -455,6 +455,25 @@ bool NoteGrid::curveNear(Vec pos) {
                         .any();
 }
 
+IdSet NoteGrid::strokeReach(Vec pos, expr::Curve curve) {
+    IdSet reach = noteCurveActions::reached(ctx);
+    double tick = std::max(0.0, time().xToTick(pos.x));
+    // noteForCurve reaches across gaps, so ask whether the note it finds is really there at this time.
+    auto noteHere = [&](const IdSet& among) -> const Note* {
+        const Note* n = noteForCurve(owner.committedNotes(), tick, pos.y, among, curve);
+        return n && double(n->start) <= tick && tick <= double(n->end()) ? n : nullptr;
+    };
+    if (reach.empty() || noteHere(reach))
+        return reach;
+    const Note* n = noteHere(IdSet());
+    if (!n)
+        return reach;
+    IdSet only{n->id};
+    ctx.state().noteCurve.part = curveEdits::Part();
+    owner.select(only);
+    return only;
+}
+
 NoteGrid::RangeBox NoteGrid::rangeBoxAt(Vec pos) {
     using namespace theme::metrics;
     RangeBox best;
@@ -564,7 +583,8 @@ NoteGrid::CurveHandles NoteGrid::curveHandles() {
             float x0 = b.rect.pos.x, x1 = b.rect.getRight();
             float cx = std::clamp(hoverPos.x, x0 + kNoteCurveGrip / 2,
                                   std::max(x0 + kNoteCurveGrip / 2, x1 - kNoteCurveGrip / 2));
-            float y = b.reach > 0 ? b.rect.pos.y : b.rect.getBottom();
+            // Where the box runs out of view, the grip waits at the edge: a tall curve must stay easy to make lower.
+            float y = std::clamp(b.reach > 0 ? b.rect.pos.y : b.rect.getBottom(), 3.f, std::max(3.f, box.size.y - 3));
             h.grip = Rect(cx - kNoteCurveGrip / 2, y - 1.5f, kNoteCurveGrip, 3);
             h.reach = b.reach;
         }
@@ -655,7 +675,7 @@ std::unique_ptr<DragGesture> NoteGrid::noteCurveGesture(Vec pos, int button, Mod
 
     Tool tool = state.tool;
     if (tool == Tool::Erase) {
-        IdSet reach = noteCurveActions::reached(ctx);
+        IdSet reach = strokeReach(pos, curve);
         PianoRollView* view = &owner;
         auto noteAt = [this, view, curve, reach](double tick, double y) {
             const Note* n = noteForCurve(view->committedNotes(), tick, y, reach, curve);
@@ -664,7 +684,7 @@ std::unique_ptr<DragGesture> NoteGrid::noteCurveGesture(Vec pos, int button, Mod
         return std::make_unique<EraseNoteCurves>(owner, curve, pos, noteAt);
     }
     if (tool == Tool::Draw || tool == Tool::Paint) {
-        IdSet reach = noteCurveActions::reached(ctx);
+        IdSet reach = strokeReach(pos, curve);
         PianoRollView* view = &owner;
         auto sampleAt = [this, view, curve, reach](double tick, double y) -> CurveSample {
             const Note* n = noteForCurve(view->committedNotes(), tick, y, reach, curve);

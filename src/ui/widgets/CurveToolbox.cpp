@@ -322,10 +322,12 @@ float CurveToolbox::fullWidth(float size) const {
 
 std::string CurveToolbox::hint() const {
     const EditorState& s = ctx.state();
-    if (s.liveShape)
-        return s.liveShape->noteCurve && !s.liveShape->notes.empty()
-                   ? "Click another note to keep it and go on, Esc to discard it"
-                   : "Click outside to keep it, Esc to discard it. The dots set the fades";
+    if (s.liveShape) {
+        if (s.liveShape->noteCurve && !s.liveShape->notes.empty())
+            return "Enter keeps it, Esc discards it. Click or box other notes to go on";
+        return std::string("Enter keeps it, Esc discards it") +
+               (curveEdits::shapeHasFades(s.liveShape->shape.kind) ? ". The dots set the fades" : "");
+    }
     if (s.armedShape)
         return host.dragOver + " to place the " + curveEdits::shapeName(*s.armedShape);
     switch (s.tool) {

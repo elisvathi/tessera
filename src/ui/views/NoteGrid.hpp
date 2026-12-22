@@ -218,6 +218,9 @@ class NoteGrid : public TimelineView {
     /// the nearest row); between notes, the nearest in time. Null when `reach` allows no note.
     const Note* noteForCurve(const edits::NoteList& notes, double tick, double y, const edits::IdSet& reach,
                              expr::Curve curve);
+    /// The notes a Draw or Erase stroke that starts at pos works on: the picked ones, or, where none of them is under
+    /// pos, the note that is, which gets picked. So a stroke on a faded note never does nothing.
+    edits::IdSet strokeReach(rack::math::Vec pos, expr::Curve curve);
     /// The curve point, arch handle or line under pos, on any note.
     BendHit noteCurveHit(rack::math::Vec pos);
     /// The box around the curve of the note under pos (nearest by row), with the grip that sets the curve's height.
