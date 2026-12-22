@@ -136,7 +136,7 @@ While a curve is edited:
 | Click a note | Picks just that note: edits then change only it, even in a chord. The other notes fade. **Shift**-click adds or takes away notes. **Ctrl**-drag picks notes with a box. |
 | Click empty space | Lets go of the part, then of the picked notes. |
 | Drag a curve's line up or down | Adds a point there and moves it. |
-| Drag a point | Moves it. Drag the hollow handle in the middle of a segment to bend it. Double-click a point to delete it. |
+| Drag a point | Moves it. Point at the line between two points and a hollow handle shows in the middle: drag it to bend that segment. Double-click a point to delete it. |
 | Right-click | The shapes, **Adjust ▸** and **Point type ▸**, where you are. With nothing picked, a shape goes on the note you clicked, and only on that one. |
 | **Erase** across the notes | Removes the points you sweep over, on the note under the pointer only. |
 | A shape (Wobble, Ramp…) | Lands on the part, or across the picked notes, with its box and chips. One depth chip sets every note. A shape across a phrase is one shape: each note takes the slice under it, so a slow wobble keeps going from note to note. **Keep** turns it into points, one undo step. |
@@ -189,7 +189,8 @@ of a chord, a second envelope's depth, a wavefolder's amount.
    for an automation lane. For panning, pick **−5 to 5 V**: the note's row is then the middle, 0 V, and the curve
    goes above and below it.
    The lower lane shows the volts at its left edge and a line at 0 V, and fills the curve from that line. Changing the
-   range keeps the drawn shape, so points at the bottom go from 0 V to −5 V.
+   range keeps the volts you drew, so 0 V stays 0 V and the points move to where that is now. Volts outside the new
+   range stop at its end.
 4. Patch the Auto Out jack of that channel to the module you want to move. It is a poly cable with one channel per
    voice, so in a chord each note moves its own voice. Patched into an input that takes one channel, it gives voice
    1 only, as any poly cable in Rack does. The poly **AUTO** jack on Track Out sends the value of the note that
@@ -201,7 +202,7 @@ While a note curve is shown, the **⋯** menu also has:
 |---|---|
 | **Rename…** | Gives it a name, such as **Cutoff**. The lane, Auto Out and a **Note** modulator use it. |
 | **Output** | Picks its AUTO channel. Channels an automation lane already uses can't be picked. When no Auto Out follows the track, the menu says **No Auto Out follows this track**. |
-| **Voltage range** | The volts at the bottom and the top, from the presets or typed as **Top** and **Bottom**. Drawn points keep their height, so they send new volts. A note with nothing drawn sends 0 V, or the end of the range nearest 0 V. A MIDI export with MPE sends that as the CC value at the same height. |
+| **Voltage range** | The volts at the bottom and the top, from the presets or typed as **Top** and **Bottom**. Drawn points keep their volts, and stop at the end of the range when they don't fit. A note with nothing drawn sends 0 V, or the end of the range nearest 0 V. A MIDI export with MPE sends that as the CC value at the same height. |
 | **Delete note curve** | Removes it, and its points from every note. **Undo** brings both back. |
 
 A **Note** modulator can follow a note curve: pick it in **Follows**. It moves along the curve while the note
@@ -232,8 +233,11 @@ moves on, as when you play legato on a mono synth. The pitch can jump, or glide 
 - In a chord, each tied note continues the note before it nearest in pitch, so a chord can glide into the next.
 - A tied note needs a note on its channel that ends where it starts (or overlaps it). If you drag them apart, the
   tie shows as an empty dot and the note plays as a normal note again.
-- While tied, the glide belongs to the tie: move or transpose either note and the line stays joined. Each note's own
-  bend plays on top of it.
+- One line moves the pitch of tied notes. A glide is a quick way to draw that line across the joint, and while it is
+  the only thing there it belongs to the tie: move or transpose either note and the line stays joined.
+- Open the pitch curve (**N**) and the glide is part of the curve, with points you can move. When you change the curve of
+  tied notes, their glides become points of it for good. The notes stay tied, and it sounds the same until you change it.
+- Dragging the dot on the joint of notes with a drawn curve draws a new glide in the curve, in place of what was there.
 - Several selected tied notes change their glides together. **Glide before** and **Glide after** in the inspector
   type the same values in.
 - Ties carry on round a clip's loop (the last note into the first). Stop, a loop of the song, and switching clips

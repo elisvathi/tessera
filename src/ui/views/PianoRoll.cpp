@@ -1064,7 +1064,41 @@ const Clip* PianoRollView::clip() {
 const NoteList& PianoRollView::committedNotes() {
     static const NoteList none;
     const Clip* c = clip();
-    return c ? c->notes : none;
+    if (!c)
+        return none;
+    if (!editsPitchLine())
+        return c->notes;
+    return committedLines(*c);
+}
+
+const NoteList& PianoRollView::committedLines(const Clip& c) {
+    uint64_t revision = ctx.module()->songRevision();
+    if (lineClip != c.id || lineRevision != revision) {
+        lineClip = c.id;
+        lineRevision = revision;
+        lineNotes = ties::glidesAsCurves(c.notes);
+    }
+    return lineNotes;
+}
+
+const NoteList& PianoRollView::pitchLines() {
+    const Clip* c = clip();
+    if (!c)
+        return committedNotes();
+    if (!preview)
+        return committedLines(*c);
+    previewLines = ties::glidesAsCurves(*preview);
+    return previewLines;
+}
+
+const NoteList& PianoRollView::tiedNotes() {
+    const Clip* c = clip();
+    return preview || bendMode() || !c ? notes() : c->notes;
+}
+
+bool PianoRollView::editsPitchLine() {
+    const EditorState& s = ctx.state();
+    return !drumMode() && (bendMode() || (s.lowerLane == 0 && s.noteLane == NoteLane::Pitch));
 }
 
 const NoteList& PianoRollView::notes() { return preview ? *preview : committedNotes(); }

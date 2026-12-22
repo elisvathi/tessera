@@ -342,9 +342,48 @@ SegmentFit fitSegment(const Points& samples, size_t i, size_t j, float tolerance
     return {};
 }
 
+/// The S-curve or bent line that stays closest to the samples from `i` to `j`; ok when it is within `tolerance`.
+SegmentFit closestSegment(const Points& samples, size_t i, size_t j, float tolerance) {
+    const AutoPoint& a = samples[i];
+    const AutoPoint& b = samples[j];
+    double span = double(b.t - a.t), rise = double(b.value) - double(a.value), least = 1e9;
+    SegmentFit best;
+    auto attempt = [&](CurveType curve, float tension) {
+        double worst = 0;
+        for (size_t k = i + 1; k < j && worst < least; k++) {
+            double x = span > 0 ? double(samples[k].t - a.t) / span : 1;
+            double v = double(a.value) + rise * curveShape(curve, tension, x);
+            worst = std::max(worst, std::fabs(v - double(samples[k].value)));
+        }
+        if (worst < least) {
+            least = worst;
+            best = {true, curve, tension};
+        }
+    };
+    // Coarse bends first, then finer ones around the best: this runs on every step of a shape's drag.
+    for (CurveType curve : {CurveType::SCurve, CurveType::Linear})
+        for (int bend = -3; bend <= 3; bend++)
+            attempt(curve, 0.24f * float(bend));
+    for (float step : {0.08f, 0.03f, 0.01f}) {
+        SegmentFit from = best;
+        for (int side : {-2, -1, 1, 2})
+            attempt(from.curve, from.tension + float(side) * step);
+    }
+    best.ok = least < double(tolerance);
+    return best;
+}
+
 /// Appends points for samples `from` up to (not including) `to`, each segment as long as a shape still fits.
-void fitRun(const Points& samples, size_t from, size_t to, float tolerance, Points& out) {
+void fitRun(const Points& samples, size_t from, size_t to, float tolerance, float wholeTolerance, Points& out) {
     size_t i = from;
+    if (wholeTolerance > tolerance)
+        if (SegmentFit whole = closestSegment(samples, from, to, wholeTolerance); whole.ok) {
+            AutoPoint p = samples[from];
+            p.curve = whole.curve;
+            p.tension = whole.tension;
+            out.push_back(p);
+            return;
+        }
     while (i < to) {
         // The rest of the run first: a whole half sine fits an S-curve even where a part of it doesn't.
         if (SegmentFit whole = fitSegment(samples, i, to, tolerance); whole.ok) {
@@ -386,7 +425,7 @@ void fitRun(const Points& samples, size_t from, size_t to, float tolerance, Poin
 
 } // namespace
 
-Points fitCurves(const Points& samples, float tolerance) {
+Points fitCurves(const Points& samples, float tolerance, float wholeTolerance) {
     if (samples.size() < 3)
         return samples;
     // Each rise or fall gets its own segments, so they start and end on the peaks: a half sine between two peaks
@@ -400,13 +439,13 @@ Points fitCurves(const Points& samples, float tolerance) {
         if (sign == 0)
             continue;
         if (direction != 0 && sign != direction && peak > start) {
-            fitRun(samples, start, peak, tolerance, out);
+            fitRun(samples, start, peak, tolerance, wholeTolerance, out);
             start = peak;
         }
         direction = sign;
         peak = k + 1;
     }
-    fitRun(samples, start, samples.size() - 1, tolerance, out);
+    fitRun(samples, start, samples.size() - 1, tolerance, wholeTolerance, out);
     AutoPoint end = samples.back();
     end.curve = CurveType::Linear;
     end.tension = 0;

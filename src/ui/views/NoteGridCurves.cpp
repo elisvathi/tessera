@@ -618,7 +618,7 @@ std::unique_ptr<DragGesture> NoteGrid::noteCurveGesture(Vec pos, int button, Mod
             return onPoint ? pitchCurveGesture(hit, pos, mods) : either(pitchCurveGesture(hit, pos, mods));
         if (hit.segment || (mods.alt && hit.point < 0)) {
             if (!hit.segment)
-                if (const Note* n = owner.clip()->findNote(hit.id)) {
+                if (const Note* n = committedNote(hit.id)) {
                     const std::vector<ExprPoint>& points = expr::points(*n, curve);
                     hit.point = segmentAt(points, hit.pos);
                     hit.segment = hit.point >= 0;
@@ -626,7 +626,7 @@ std::unique_ptr<DragGesture> NoteGrid::noteCurveGesture(Vec pos, int button, Mod
             if (hit.segment)
                 return either(noteGestures::arch(owner, pos, hit, curve));
         }
-        const Note* n = owner.clip()->findNote(hit.id);
+        const Note* n = committedNote(hit.id);
         if (n) {
             Note note = *n;
             float rest = noteCurveActions::rest(ctx);
@@ -813,11 +813,16 @@ void NoteGrid::drawNoteCurves(NVGcontext* vg) {
                 bool out = !noteCurves::reaches(reached, n.id);
                 if (out != (pass == PointsOut) || width < theme::metrics::kNoteCurvePointMinWidth || shaped)
                     continue;
-                for (const ExprPoint& p : points) {
+                for (size_t i = 0; i < points.size(); i++) {
+                    const ExprPoint& p = points[i];
                     bool picked = owner.pointPicked(n.id, curve, p);
                     if (!out && picked != (pass == Picked))
                         continue;
-                    nvgCircle(vg, x0 + p.pos * width, float(yOf(n, p.value)), picked ? 4.5f : 3.5f);
+                    float x = x0 + p.pos * width;
+                    float r =
+                        draw::curvePointRadius(x, i > 0 ? x0 + points[i - 1].pos * width : x - box.size.x,
+                                               i + 1 < points.size() ? x0 + points[i + 1].pos * width : x + box.size.x);
+                    nvgCircle(vg, x, float(yOf(n, p.value)), picked ? theme::metrics::kCurvePointHot : r);
                     any = true;
                 }
                 continue;
@@ -833,23 +838,10 @@ void NoteGrid::drawNoteCurves(NVGcontext* vg) {
                     noteCurves::toUnit(curve, value) + curveEdits::shapeAt(live->shape, tick, restUnit), 0.f, 1.f);
                 return base - (unit - restUnit) * span;
             };
-            // Like a bend, the line is left out where the curve rests: the note body already says so.
-            float px = 0, py = base;
-            bool open = false;
-            draw::sampleSpan(x0, x1, 0, box.size.x, 2, [&](float x, bool first) {
-                float y = yAt(x);
-                if (!first && (std::fabs(py - base) > 0.25f || std::fabs(y - base) > 0.25f)) {
-                    if (!open)
-                        nvgMoveTo(vg, px, py);
-                    nvgLineTo(vg, x, y);
-                    open = true;
-                    any = true;
-                } else {
-                    open = false;
-                }
-                px = x;
-                py = y;
-            });
+            // Over the note's whole length, also where the curve rests on the note: it reads as one line.
+            draw::sampleSpan(x0, x1, 0, box.size.x, 2,
+                             [&](float x, bool first) { first ? nvgMoveTo(vg, x, yAt(x)) : nvgLineTo(vg, x, yAt(x)); });
+            any = true;
         }
         if (!any)
             continue;
@@ -989,6 +981,8 @@ void NoteGrid::drawCurveHandles(NVGcontext* vg) {
         }
     const LiveCurveShape* live = h.shape.live ? &*state.liveShape : nullptr;
     drawPartBand(vg, h.shape);
+    if (hovering && !hasGesture() && !live && *curve != expr::Curve::Pitch) // drawBends shows Pitch's
+        drawHoveredPoint(vg, noteCurveHit(hoverPos), *curve, noteCurveY(*curve), c.text1);
     drawShapeHandles(vg, h.shape, live ? &live->shape : nullptr,
                      live ? noteCurveActions::unitText(owner.track(), *curve, live->shape.depth) : "");
 }

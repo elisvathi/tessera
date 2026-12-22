@@ -54,6 +54,28 @@ void clearSlot(Song& work, CompoundCommand& all, TrackId track, int slot, const 
     }
 }
 
+/// Moves the points of note curve slot `slot` in the track's clips to where they send the same volts in a new range.
+void keepSlotVolts(Song& work, CompoundCommand& all, TrackId track, const NoteCurveDef& was, float bottom, float top,
+                   const std::string& name) {
+    const Track* t = work.findTrack(track);
+    if (!t)
+        return;
+    std::vector<ClipId> ids;
+    for (const Clip* c : clipsOf(work, *t))
+        ids.push_back(c->id);
+    for (ClipId id : ids) {
+        const Clip* clip = work.findClip(id);
+        if (!clip || sharedSlot(work, track, *clip, was.slot))
+            continue;
+        std::vector<Note> after = clip->notes;
+        for (Note& n : after)
+            if (was.slot < n.curves.size())
+                for (ExprPoint& p : n.curves[was.slot])
+                    p.value = sameVolts(p.value, was.rangeMin, was.rangeMax, bottom, top);
+        step(work, all, replaceNotes(name, id, clip->notes, after));
+    }
+}
+
 } // namespace
 
 const NoteCurveDef* findNoteCurve(const Track& track, int slot) {
@@ -210,7 +232,13 @@ CommandPtr setNoteCurveRange(const Song& song, TrackId track, int slot, float bo
             c.rangeMin = bottom;
             c.rangeMax = top;
         }
-    return setTrackField(song, track, &Track::noteCurves, curves, "Set " + curve->name + " range");
+    std::string name = "Set " + curve->name + " range";
+    NoteCurveDef was = *curve;
+    auto all = std::make_unique<CompoundCommand>(name);
+    Song work = song;
+    step(work, *all, setTrackField(work, track, &Track::noteCurves, curves, name));
+    keepSlotVolts(work, *all, track, was, bottom, top, name);
+    return all;
 }
 
 CommandPtr deleteNoteCurve(const Song& song, TrackId track, int slot) {

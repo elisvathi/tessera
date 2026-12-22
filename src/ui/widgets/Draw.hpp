@@ -34,6 +34,13 @@ void roundedRect(NVGcontext* vg, rack::math::Rect r, float radius, NVGcolor fill
 /// Draws a line icon drawn on a 20 x 20 grid, scaled into `r`. `paths` is SVG path data (M L H V C Q T Z, and h v
 /// relative), several paths split by '|', plus "O x y r" for a filled dot. The curve toolbox's icons use it.
 void linePaths(NVGcontext* vg, const char* paths, rack::math::Rect r, NVGcolor color);
+/// How large to draw the point at `x` of a curve whose neighbours stand at `before` and `after` (screen px), so
+/// close points read as beads on the line and don't cover it.
+float curvePointRadius(float x, float before, float after);
+/// The point under the pointer: larger, with a dark edge.
+void hotCurvePoint(NVGcontext* vg, rack::math::Vec at, NVGcolor color, NVGcolor edge);
+/// The hollow handle that bends a curve's segment.
+void bendHandle(NVGcontext* vg, rack::math::Vec at, NVGcolor color, NVGcolor inside);
 /// A small knob of `size` px: an open ring, filled up to `value` (0..1).
 void valueRing(NVGcontext* vg, rack::math::Vec at, float size, float value, NVGcolor ring, NVGcolor fill);
 void roundedRectStroke(NVGcontext* vg, rack::math::Rect r, float radius, NVGcolor stroke, float width);

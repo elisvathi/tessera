@@ -25,6 +25,7 @@ namespace {
 
 constexpr float kTriggerSeconds = 1e-3f;
 constexpr float kBeatFlashSeconds = 0.05f;
+constexpr double kHearSeconds = 0.04; // between snapshots while a live shape is dragged: soon enough for the ear
 constexpr float kGateLow = 0.1f;
 constexpr float kGateHigh = 1.f;
 // Launcher state for the UI doesn't need every sample.
@@ -302,6 +303,7 @@ void TesseraModule::uiStep() {
     sourcesStep();
     audioStep();
     captureStep();
+    hearLiveShape();
     syncMappings();
     if (learning()) {
         learnMovedControl();
@@ -1377,10 +1379,35 @@ float TesseraModule::modulatorOutput(ModulatorId id) const {
 void TesseraModule::publish(const ChangeSet& changes) {
     revision++;
     slots.sync(songData);
-    if (bounce)
+    publishSnapshot(changes);
+}
+
+void TesseraModule::publishSnapshot(ChangeSet changes) {
+    if (bounce) {
         snapshots.publish(snapshotBuilder.build(songAsBounceHears(*bounce), slots, changes));
-    else
-        snapshots.publish(snapshotBuilder.build(songData, slots, changes));
+        return;
+    }
+    const std::optional<PendingLane>& pending = editorState.pendingLane;
+    heardShape = editorState.liveShape;
+    CommandPtr heard = heardShape ? bakeLiveShape(songData, *heardShape, pending ? &*pending : nullptr) : nullptr;
+    changes.merge(heardChanges);
+    heardChanges = heard ? heard->changes() : ChangeSet();
+    changes.merge(heardChanges);
+    if (heard)
+        heard->apply(songData);
+    snapshots.publish(snapshotBuilder.build(songData, slots, changes));
+    if (heard)
+        heard->revert(songData);
+}
+
+void TesseraModule::hearLiveShape() {
+    if (bounce || editorState.liveShape == heardShape)
+        return;
+    double now = rack::system::getTime();
+    if (editorState.liveShape && now < hearAgainAt)
+        return;
+    hearAgainAt = now + kHearSeconds;
+    publishSnapshot(ChangeSet());
 }
 
 void TesseraModule::perform(CommandPtr command, std::optional<NoteSelection> selectionAfter) {

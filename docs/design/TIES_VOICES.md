@@ -30,7 +30,7 @@ The glide belongs to the tie. It is stored on the tied note:
 Both 0 = the pitch jumps at the joint. There is no track-wide glide time: a slew limiter does that job.
 
 - While tied, the tie owns the glide: moving or transposing either note keeps the line joined.
-- Each note's own pitch curve plays on top of the glide.
+- One line moves the pitch: next to a drawn pitch curve, the glide is written into that curve (DECISIONS §231).
 - **Untie, keep the glide** (J) writes the line into the two notes' own pitch curves. **Untie, remove the glide**
   (right-click) drops it.
 

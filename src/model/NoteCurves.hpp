@@ -48,8 +48,8 @@ CommandPtr addNoteCurve(const Song& song, TrackId track, int* added = nullptr);
 CommandPtr renameNoteCurve(const Song& song, TrackId track, int slot, const std::string& name);
 /// Moves a note curve to AUTO channel `channel`. Null when the channel is taken or unchanged.
 CommandPtr setNoteCurveOutput(const Song& song, TrackId track, int slot, int channel);
-/// Sets the volts a note curve sends at its bottom and top. Drawn points keep their place between the two. Null
-/// when unchanged, or when the bottom is not below the top.
+/// Sets the volts a note curve sends at its bottom and top. Drawn points keep their volts, held inside the
+/// new range. Null when unchanged, or when the bottom is not below the top.
 CommandPtr setNoteCurveRange(const Song& song, TrackId track, int slot, float bottom, float top);
 /// Deletes a note curve and the points the track's notes hold for it, as one undo step. A clip another track also
 /// plays keeps them when that track has a note curve in the same slot.

@@ -125,9 +125,10 @@ chorus, a few random wanders.
 
 1. Pick a part with **Select** (drag across the lane), then click a shape. Or click the shape first and drag across
    the lane to place it.
-2. The shape shows in a yellow box, with a row of chips. Nothing has changed in the song yet, so you can try things out.
+2. The shape shows in a yellow box, with a row of chips. It plays right away, and follows the chips and handles as you
+   drag them. Nothing has changed in the song yet, so you can try things out.
 3. Click **Keep**, or click anywhere outside the box, to turn it into points. That is one undo step. **Discard** or
-   **Esc** throws it away.
+   **Esc** throws it away. A kept wobble has one point on each peak and dip, joined by curved lines.
 
 ![A wobble on a part of the Cutoff lane: its yellow box with two round fade dots, then the depth, speed, Keep and Discard chips](images/curve-shape.png)
 
@@ -188,7 +189,7 @@ then the lane's own:
 |---|---|
 | **Lane settings ▸ Name** | The name shown in the header and on the Auto Out. |
 | **Lane settings ▸ Output** | The AUTO channel, 1 to 8. The lane's modulators move with it. |
-| **Lane settings ▸ Voltage range** | Pick 0 to 10 V, −5 to 5 V, 0 to 5 V, −10 to 10 V or 0 to 1 V, or type any **Top** and **Bottom** (−12 to 12 V). A lane with no points sends 0 V. When 0 V is outside the range, as in 2 to 8 V, it sends the end nearest 0 V, and the menu says which. A thin line marks 0 V on the lane when it falls inside the range. |
+| **Lane settings ▸ Voltage range** | Pick 0 to 10 V, −5 to 5 V, 0 to 5 V, −10 to 10 V or 0 to 1 V, or type any **Top** and **Bottom** (−12 to 12 V). The points keep their volts, and stop at the end of the range when they don't fit. A lane with no points sends 0 V. When 0 V is outside the range, as in 2 to 8 V, it sends the end nearest 0 V, and the menu says which. A thin line marks 0 V on the lane when it falls inside the range. |
 | **Lane settings ▸ Slew** | Smooths jumps, from Off to 100 ms. |
 | **Recording ▸** | What the lane records, and how. See [Recording automation](#recording-automation). |
 | **Modulators ▸** | Each modulator that moves the lane, **Convert to points** and **Add a modulator**. See [A lane moved by a modulator](#a-lane-moved-by-a-modulator). |

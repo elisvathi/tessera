@@ -355,6 +355,11 @@ Extent extentOf(const Points& points, const autoEdits::Selection& selected) {
 namespace {
 
 constexpr float kBakeTolerance = 0.004f;
+// A wobble gives up a little of its exact sine, as shares of its depth: each rise and fall is one segment, so its
+// points stand on its peaks and dips, easy to grab. The swings
+// stay within 1%; the quarter cycle at each end and the swings under a fade use the rest.
+constexpr float kWobbleWhole = 0.12f;
+constexpr float kWobbleShare = 0.035f;
 constexpr int kMaxRate = 64;
 
 /// A repeatable random value in -1..1 for Jitter's change number `k`.
@@ -528,6 +533,10 @@ Points bakeShapeIn(const Points& points, const LiveShape& s, float rest, Part wi
             times.push_back(part.from + Tick(std::llround(span * k / count)));
         // The shape's own corners are where they fall across its whole part; the slice keeps those inside it.
         auto inside = [&](Tick t) { return t >= part.from && t <= part.to; };
+        if (s.kind == ShapeKind::Wobble)
+            for (int k = 1; k < 4 * rate; k++)
+                if (Tick t = s.part.from + Tick(std::llround(whole * k / (4.0 * rate))); inside(t))
+                    times.push_back(t);
         if (s.kind == ShapeKind::Jitter)
             for (int k = 0; k <= rate; k++)
                 if (Tick t = s.part.from + Tick(std::llround(whole * k / rate)); inside(t))
@@ -563,7 +572,9 @@ Points bakeShapeIn(const Points& points, const LiveShape& s, float rest, Part wi
             p.value = value(double(t));
             samples.push_back(p);
         }
-        in = autoEdits::fitCurves(samples, kBakeTolerance * detail);
+        float depth = s.kind == ShapeKind::Wobble ? std::fabs(s.depth) : 0;
+        in = autoEdits::fitCurves(samples, std::max(kBakeTolerance * detail, kWobbleShare * depth),
+                                  kWobbleWhole * depth);
     });
 }
 

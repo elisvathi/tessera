@@ -62,6 +62,31 @@ std::string ellipsize(NVGcontext* vg, const TextStyle& style, const std::string&
     return "";
 }
 
+float curvePointRadius(float x, float before, float after) {
+    using namespace theme::metrics;
+    return std::clamp(std::min(x - before, after - x) * kCurvePointRoom, kCurvePointCrowded, kCurvePoint);
+}
+
+void hotCurvePoint(NVGcontext* vg, rack::math::Vec at, NVGcolor color, NVGcolor edge) {
+    nvgBeginPath(vg);
+    nvgCircle(vg, at.x, at.y, theme::metrics::kCurvePointHot);
+    nvgFillColor(vg, color);
+    nvgFill(vg);
+    nvgStrokeColor(vg, edge);
+    nvgStrokeWidth(vg, 1.2f);
+    nvgStroke(vg);
+}
+
+void bendHandle(NVGcontext* vg, rack::math::Vec at, NVGcolor color, NVGcolor inside) {
+    nvgBeginPath(vg);
+    nvgCircle(vg, at.x, at.y, theme::metrics::kCurveBend);
+    nvgFillColor(vg, inside);
+    nvgFill(vg);
+    nvgStrokeColor(vg, color);
+    nvgStrokeWidth(vg, 1.2f);
+    nvgStroke(vg);
+}
+
 void roundedRect(NVGcontext* vg, rack::math::Rect r, float radius, NVGcolor fill) {
     nvgBeginPath(vg);
     nvgRoundedRect(vg, r.pos.x, r.pos.y, r.size.x, r.size.y, radius);

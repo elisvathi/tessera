@@ -4093,3 +4093,29 @@ like 0 V.
 - The lane shows the range's top and bottom volts, and 0 V when the range crosses it, as automation lanes show theirs.
 - A line at 0 V, and the curve filled from it, for every curve in the lane.
 - `N` opens the curve the lane shows. After a patch was opened it always went to Pitch.
+
+## 231. A shape plays before Keep, fewer and quieter points, and one pitch line for tied notes (22 Dec)
+
+- **A live shape is heard at once.** `publishSnapshot` applies the edit Keep would make (`bakeLiveShape`), builds the
+  snapshot and takes the edit back, at most every 40 ms. The song, undo, saving and exports never see it.
+- **A new voltage range keeps the volts of the points**, clamped, on lanes and note curves. Keeping their height changed
+  every value the user had set.
+- **A kept wobble has one point per peak and dip**, joined by S-curves (2 a cycle; it was 10 or more). Each swing is
+  the closest S-curve or bent line. Plain swings stay within 1% of the wobble's depth; the quarter cycle at each end,
+  and swings under a fade, within about 10% of it. The user asked for points that are easy to control, and the peaks
+  are exact. Bezier handles were not needed:
+  a segment's bend already does that job with one handle in place of two.
+- **Points are small beads on the line** in every curve editor, smaller where they stand close, larger under the
+  pointer or picked. The hollow bend handle shows only on the segment under the pointer.
+- **The faint line runs over the note's whole length** in the notes view, for every note with a curve. Leaving out the
+  resting part looked like a broken line. The note's name is drawn over the line.
+- **One line moves the pitch of tied notes** (changes §176, where a note's own curve played on top of the glide and two
+  lines showed). `ties::oneLine` runs on every note edit: a glide with no drawn curve near it stays on its tie, still
+  joined when a note is transposed; a glide next to a drawn curve is written into the curve. While the pitch curve is
+  open the editor works on `ties::glidesAsCurves`, and lines the edit left alone go back to their ties. A glide dragged
+  open over a drawn curve replaces the curve across it. Old songs sound the same: their two lines become one at the
+  first edit of the clip.
+- Given up: once a glide is points, transposing one of the two notes no longer moves the line with it. A glide round a
+  clip's loop still stays with its tie, and still adds to a drawn curve.
+- Tying notes takes a drawn curve back as the tie's glide only when it runs like one. It used to erase any curve that met
+  at the joint.

@@ -512,6 +512,11 @@ class TesseraModule : public rack::engine::Module {
     void commitCapture();
     void restoreLauncher(const json_t* launcherJ);
     void publish(const ChangeSet& changes);
+    /// Hands the engine a new snapshot. A live curve shape (Wobble and so on) plays as if it were kept, while the song
+    /// itself stays without it. A bounce hears the song only.
+    void publishSnapshot(ChangeSet changes);
+    /// Publishes again when the live shape changed since the last snapshot, at most every kHearSeconds in a drag.
+    void hearLiveShape();
     void readRecordInputs(const ProcessArgs& args);
     /// One thing a MIDI message meant, played into the engine: a note, or a value for a note or the channel.
     void playMidiEvent(const MidiEvent& event);
@@ -580,6 +585,9 @@ class TesseraModule : public rack::engine::Module {
     int64_t savedId = -1; // this module's ID when its JSON was written; differs after paste or duplicate
     EditorState editorState;
     uint64_t revision = 0;
+    std::optional<LiveCurveShape> heardShape; // the live shape in the last snapshot
+    ChangeSet heardChanges;                   // what it changed there: built again once it moves or goes
+    double hearAgainAt = 0;
     std::map<std::pair<uint64_t, int>, Channel> drumInputHolds; // mixer drags on lane strips (UI thread)
     std::vector<TrackId> soundTracks; // the tracks of the last audio snapshot, in its order (UI thread)
     std::vector<GroupId> soundGroups; // its group strips, in its order

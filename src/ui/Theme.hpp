@@ -337,6 +337,12 @@ constexpr float kNoteCurveFade = 0.14f;       // seconds from notes to curves
 constexpr float kNoteCurveBed = 0.2f;         // how strong a note is under its curve
 constexpr float kNoteCurveBedOut = 0.09f;     // and a note the edit doesn't reach
 constexpr float kNoteCurvePointsOut = 0.3f;   // its points
+// Points on every curve: small beads on the line, smaller where they stand close, larger under the pointer or picked.
+constexpr float kCurvePoint = 2.75f;
+constexpr float kCurvePointCrowded = 1.25f;
+constexpr float kCurvePointHot = 4;
+constexpr float kCurvePointRoom = 0.22f;      // of the gap to the nearest point, between those two sizes
+constexpr float kCurveBend = 2.5f;            // the hollow handle that bends a segment, shown near the pointer
 constexpr float kNoteCurveGrip = 14;          // width of the grip bar
 constexpr float kNoteCurveGripHit = 6;        // px around it that grab it
 constexpr float kNoteCurvePointMinWidth = 10; // a narrower note hides its points (the line still shows)

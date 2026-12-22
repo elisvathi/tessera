@@ -1383,6 +1383,8 @@ void appendLaneSettings(rack::ui::Menu* menu, EditorContext& ctx, LaneOwner owne
                         edit(name, [bottom, top](AutomationEnvelope& l) {
                             float lo = bottom.value_or(l.rangeMin), hi = top.value_or(l.rangeMax);
                             if (lo < hi) {
+                                for (AutoPoint& p : l.points)
+                                    p.value = sameVolts(p.value, l.rangeMin, l.rangeMax, lo, hi);
                                 l.rangeMin = lo;
                                 l.rangeMax = hi;
                             }
@@ -1712,17 +1714,15 @@ void AutomationEditor::draw(NVGcontext* vg, const LaneFrame& f) {
         float y = yOf(f, p[i].value);
         bool hot = hovered.lane == f.lane && hovered.point == int(i);
         nvgBeginPath(vg);
-        nvgCircle(vg, x, y, kPointRadius + (hot ? 1 : 0));
-        if (selected.count(i)) {
-            nvgFillColor(vg, c.select);
-            nvgFill(vg);
-        } else {
-            nvgFillColor(vg, c.bg0);
-            nvgFill(vg);
-            nvgStrokeColor(vg, color);
-            nvgStrokeWidth(vg, 1.5f);
-            nvgStroke(vg);
-        }
+        bool picked = selected.count(i) > 0;
+        float before = i > 0 ? xOf(f, double(p[i - 1].t)) : x - r.size.x;
+        float after = i + 1 < p.size() ? xOf(f, double(p[i + 1].t)) : x + r.size.x;
+        nvgCircle(vg, x, y, hot || picked ? theme::metrics::kCurvePointHot : draw::curvePointRadius(x, before, after));
+        nvgFillColor(vg, picked ? c.select : hot ? c.text0 : nvgLerpRGBA(color, c.text0, 0.4f));
+        nvgFill(vg);
+        nvgStrokeColor(vg, c.bg0);
+        nvgStrokeWidth(vg, 1);
+        nvgStroke(vg);
     }
     // What is being recorded into this lane right now, in red, over the old curve.
     if (TesseraModule* m = ctx.module())
@@ -1745,10 +1745,8 @@ void AutomationEditor::draw(NVGcontext* vg, const LaneFrame& f) {
         size_t i = size_t(hovered.segment);
         double mid = (double(p[i].t) + double(p[i + 1].t)) / 2;
         size_t cur = i;
-        nvgBeginPath(vg);
-        nvgCircle(vg, xOf(f, mid), yOf(f, valueOf(p, mid, rest, cur)), 2.5f);
-        nvgFillColor(vg, hovered.handle >= 0 ? c.text0 : c.text1);
-        nvgFill(vg);
+        draw::bendHandle(vg, Vec(xOf(f, mid), yOf(f, valueOf(p, mid, rest, cur))),
+                         hovered.handle >= 0 ? c.text0 : c.text1, c.bg0);
     }
     // A dot rides the curve at the playhead.
     if (std::isfinite(f.playhead)) {

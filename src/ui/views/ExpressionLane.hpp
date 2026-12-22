@@ -59,6 +59,7 @@ class ExpressionLane : public InteractiveView {
     void openTools(rack::math::Vec pos, Modifiers mods);
     void wheel(rack::math::Vec pos, rack::math::Vec delta, Modifiers mods) override;
     CursorShape hoverCursor(rack::math::Vec pos, Modifiers mods) override;
+    void onLeave(const LeaveEvent& e) override;
     void drawView(const DrawArgs& args) override;
 
   private:
@@ -71,7 +72,12 @@ class ExpressionLane : public InteractiveView {
     void drawFocusHeader(NVGcontext* vg, const Note& note);
 
     class Canvas;
+    /// The point under the pointer, larger than the rest, or the handle that bends the segment under it.
+    void drawHovered(NVGcontext* vg, NVGcolor color);
+
     PianoRollView& owner;
+    rack::math::Vec hoverPos;
+    bool hovering = false;
     NoteId focus;                   // the zoomed hit, refreshed each frame
     NoteId canvasFor;               // the hit the picked part and a live shape belong to
     TimeAxis focusAxis;             // its span across the lane

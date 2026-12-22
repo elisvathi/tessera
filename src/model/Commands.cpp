@@ -1,6 +1,7 @@
 #include "Commands.hpp"
 
 #include "ExpressionEdits.hpp"
+#include "Ties.hpp"
 
 #include <algorithm>
 #include <cassert>
@@ -119,10 +120,14 @@ CommandPtr replaceNotes(const std::string& name, ClipId clip, const std::vector<
     return std::make_unique<EditNotes>(name, clip, std::move(removed), std::move(added));
 }
 
-CommandPtr editNotes(const Song& song, const std::string& name, ClipId id, const std::vector<Note>& before,
-                     const std::vector<Note>& after) {
-    CommandPtr notes = replaceNotes(name, id, before, after);
+CommandPtr editNotes(const Song& song, const std::string& name, ClipId id, const std::vector<Note>& shown,
+                     const std::vector<Note>& edited) {
     const Clip* c = song.findClip(id);
+    // While the pitch curve is edited, `shown` has the glides written out as curves: undo goes back to the clip's own.
+    bool drawn = c && !(shown == c->notes) && ties::glidesAsCurves(c->notes) == shown;
+    const std::vector<Note>& before = drawn ? c->notes : shown;
+    std::vector<Note> after = ties::oneLine(before, edited);
+    CommandPtr notes = replaceNotes(name, id, before, after);
     if (!notes || !c || c->loopMode != LoopMode::Loop || c->loopEnd <= c->loopStart || c->loopEnd < c->length)
         return notes;
     Tick end = c->loopEnd, bar = ticksPerBar(song.timeSig);

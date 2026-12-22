@@ -255,7 +255,7 @@ TEST_CASE("note curve edits: a one-semitone vibrato survives Keep and Simplify o
     for (int k = 0; k <= 96; k++) {
         float pos = float(k) / 96;
         float exact = 96 * curveEdits::shapeAt(vibrato, pos * 960, rest);
-        CHECK(std::fabs(expressionAt(kept.front().pitchExpr, pos, 0) - exact) < 0.05f);
+        CHECK(std::fabs(expressionAt(kept.front().pitchExpr, pos, 0) - exact) < 0.1f);
         CHECK(std::fabs(expressionAt(simple.front().pitchExpr, pos, 0) - exact) < 0.1f);
     }
 }

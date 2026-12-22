@@ -498,16 +498,8 @@ void keepModulatorShape(EditorContext& ctx) {
         return;
     ctx.state().liveShape.reset();
     TesseraModule* m = ctx.module();
-    const Modulator* mod = m ? findModulator(m->song(), live->modulator) : nullptr;
-    if (!mod || live->shape.depth == 0)
-        return;
-    CurveDrawing d{mod->length, mod->points, mod->segmentStart, mod->segmentEnd};
-    // A Curve rests in its middle: 0.5 leaves the setting as its knob is.
-    Points after = curveEdits::bakeShape(d.points, live->shape, 0.5f);
-    if (after == d.points)
-        return;
-    d.points = after;
-    m->perform(setCurve(m->song(), mod->id, d, std::string(curveEdits::shapeName(live->shape.kind)) + " curve"));
+    if (CommandPtr command = m ? bakeLiveShape(m->song(), *live, nullptr) : nullptr)
+        m->perform(std::move(command));
 }
 
 } // namespace tessera

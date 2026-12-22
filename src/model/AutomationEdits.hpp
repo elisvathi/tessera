@@ -111,7 +111,9 @@ Points replaceRange(const Points& points, Tick from, Tick to, const Points& draw
 Points thin(const Points& points, float tolerance);
 /// The fewest points, each with a straight, bent or S-shaped segment, that stay within `tolerance` of `samples` (read
 /// as straight lines between them). Convert to points uses it, so a sine needs about two points a cycle, not eight.
-Points fitCurves(const Points& samples, float tolerance);
+/// With `wholeTolerance`, a rise or fall from one peak to the next becomes one segment, the closest there is, when that
+/// stays within it: a wave then has its points on its peaks and dips only.
+Points fitCurves(const Points& samples, float tolerance, float wholeTolerance = 0);
 Points quantizeTimes(const Points& points, const Selection& selected, Tick grid);
 /// Flips values around the middle.
 Points invert(const Points& points, const Selection& selected);

@@ -7,6 +7,7 @@
 #include "../editing/NoteGestures.hpp"
 #include "../editing/NoteHitTest.hpp"
 #include "../editing/ShapeHandles.hpp"
+#include "../widgets/Draw.hpp"
 #include "TimelineView.hpp"
 
 #include <optional>
@@ -76,6 +77,10 @@ class NoteGrid : public TimelineView {
     BendHit selectedBendAt(rack::math::Vec pos);
     /// Starts the drag for a press on a pitch curve: arch a glide, move a point (or all picked points), or add one.
     std::unique_ptr<DragGesture> pitchCurveGesture(BendHit bend, rack::math::Vec pos, Modifiers mods);
+    /// The committed note with this id, its pitch line as it is edited, or nullptr.
+    const Note* committedNote(NoteId id);
+    /// The point or the bend handle of a curve that the pointer is near, larger than the rest.
+    void drawHoveredPoint(NVGcontext* vg, const BendHit& hit, expr::Curve curve, const CurveY& yOf, NVGcolor color);
     /// Where the grid draws a pitch curve value of a note.
     CurveY pitchCurveY();
     /// Right-click on a curve point: deletes it, and the whole curve once only resting points are left.
@@ -155,6 +160,13 @@ class NoteGrid : public TimelineView {
     /// Every note's pitch curve, drawn at the pitch it plays, with its points while the Bend tool is on or the
     /// note is selected.
     void drawBends(NVGcontext* vg);
+    /// The pitch name of a note a curve line runs through: drawn after the line, so it can still be read.
+    struct LineLabel {
+        draw::TextStyle style;
+        rack::math::Vec at;
+        std::string text;
+    };
+    std::vector<LineLabel> labelsOverLines; // refilled by drawNotes each frame
     /// A tie as the grid draws it (docs/design/TIES_VOICES.md): where its joint dot and glide handles are.
     struct TieMark {
         NoteId tied;
@@ -163,6 +175,7 @@ class NoteGrid : public TimelineView {
         bool glides = false; // the pitch moves along a line, not a jump
         bool shown = false;  // one of its notes is selected: its handles show and can be dragged
         ties::Glide glide;
+        double leaves = 0, lands = 0; // the pitch on each side of the joint, with the notes' own curves
         rack::math::Vec joint, start, end, middle;
     };
     /// The ties of the shown notes, in view coordinates.

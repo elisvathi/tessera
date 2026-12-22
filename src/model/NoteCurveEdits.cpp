@@ -112,7 +112,11 @@ NoteList strokeNotes(const NoteList& notes, const IdSet& picked, expr::Curve cur
         auto add = [&](Tick t, float v, CurveType kind, float tension) {
             shape.points.push_back({double(t - s.from) / width, v, kind, tension});
         };
-        add(s.from, evaluateAt(stroke, double(s.from), cursor, rest), CurveType::Linear, 0);
+        // A stroke point right on the edge keeps the bend of the segment it starts.
+        auto edge = std::find_if(stroke.begin(), stroke.end(), [&](const AutoPoint& p) { return p.t == s.from; });
+        bool on = edge != stroke.end();
+        add(s.from, evaluateAt(stroke, double(s.from), cursor, rest), on ? edge->curve : CurveType::Linear,
+            on ? edge->tension : 0);
         for (const AutoPoint& p : stroke)
             if (p.t > s.from && p.t < s.to)
                 add(p.t, p.value, p.curve, p.tension);

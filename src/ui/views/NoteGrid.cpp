@@ -215,6 +215,13 @@ BendHit NoteGrid::bendAt(Vec pos) {
                         theme::metrics::kEdgeHit);
 }
 
+const Note* NoteGrid::committedNote(NoteId id) {
+    for (const Note& n : owner.committedNotes())
+        if (n.id == id)
+            return &n;
+    return nullptr;
+}
+
 void NoteGrid::removeCurvePoint(const BendHit& hit, expr::Curve curve) {
     NoteList before = owner.committedNotes();
     NoteList after = before;
@@ -440,7 +447,7 @@ std::unique_ptr<DragGesture> NoteGrid::startGesture(Vec pos, int button, Modifie
 
 std::unique_ptr<DragGesture> NoteGrid::pitchCurveGesture(BendHit bend, Vec pos, Modifiers mods) {
     if (mods.alt && bend.point < 0)
-        if (const Note* n = owner.clip()->findNote(bend.id)) {
+        if (const Note* n = committedNote(bend.id)) {
             // Alt on a glide arches it; Alt elsewhere still places a point off the grid.
             int segment = segmentAt(n->pitchExpr, bend.pos);
             if (segment >= 0 && n->pitchExpr[size_t(segment)].value != n->pitchExpr[size_t(segment) + 1].value) {
@@ -451,7 +458,7 @@ std::unique_ptr<DragGesture> NoteGrid::pitchCurveGesture(BendHit bend, Vec pos, 
     if (bend.segment)
         return noteGestures::arch(owner, pos, bend, expr::Curve::Pitch);
     if (bend.point < 0 && !mods.alt)
-        if (const Note* n = owner.clip()->findNote(bend.id); n && n->length > 0) {
+        if (const Note* n = committedNote(bend.id); n && n->length > 0) {
             // A new point lands on the grid, like a drawn note.
             double at = double(n->start) + double(bend.pos) * double(n->length);
             Tick snapped = snapPosition(at, owner.snapStep());
@@ -870,6 +877,8 @@ void NoteGrid::drawForeground(const DrawArgs& args) {
             drawBends(vg);
             drawTies(vg);
             drawNoteCurves(vg);
+            for (const LineLabel& l : labelsOverLines)
+                draw::text(vg, l.style, l.at.x, l.at.y, l.text);
         }
         drawTakeNotes(vg);
         if (!owner.editingNoteCurve())
@@ -1286,6 +1295,8 @@ void NoteGrid::drawNotes(NVGcontext* vg) {
     updateMotionMoved();
 
     // Notes are sorted by start, so stop at the first one past the right edge.
+    const NoteList& lines = owner.pitchLines();
+    labelsOverLines.clear();
     for (const Note& n : owner.notes()) {
         if (double(n.start) > right)
             break;
@@ -1410,7 +1421,13 @@ void NoteGrid::drawNotes(NVGcontext* vg) {
             if (quiet < 1) {
                 draw::TextStyle fading = label;
                 fading.color = nvgTransRGBAf(label.color, label.color.a * (1 - quiet));
-                draw::text(vg, fading, labelX, y + row / 2, pitchName(n.pitch));
+                size_t index = size_t(&n - owner.notes().data());
+                bool lined = (index < lines.size() && !lines[index].pitchExpr.empty()) ||
+                             (onNotes && !expr::points(n, *onNotes).empty());
+                if (lined)
+                    labelsOverLines.push_back({fading, Vec(labelX, y + row / 2), pitchName(n.pitch)});
+                else
+                    draw::text(vg, fading, labelX, y + row / 2, pitchName(n.pitch));
             }
             labelRight = labelX + draw::textWidth(vg, label, pitchName(n.pitch));
         }
@@ -1454,7 +1471,11 @@ void NoteGrid::drawBends(NVGcontext* vg) {
     const std::optional<LiveCurveShape>& state = ctx.state().liveShape;
     const LiveCurveShape* live = state && state->noteCurve == expr::Curve::Pitch ? &*state : nullptr;
     float unitRest = noteCurves::restOf(expr::Curve::Pitch, 0);
-    for (const Note& n : owner.notes()) {
+    // The line is the pitch each note really plays, a tie's glide included; its points are the ones the note has.
+    const NoteList& lines = owner.pitchLines();
+    const NoteList& own = owner.notes();
+    for (size_t index = 0; index < lines.size() && index < own.size(); index++) {
+        const Note& n = lines[index];
         if (double(n.start) > right)
             break;
         bool shaped = live && noteCurves::reaches(live->notes, n.id) && n.end() > live->shape.part.from &&
@@ -1473,25 +1494,12 @@ void NoteGrid::drawBends(NVGcontext* vg) {
             }
             return float(pitch.bentPitchToY(n.pitch + double(bend)));
         };
-        // The curve at the pitch it really plays, so a glide visibly lands on the row it heads for. Where it rests
-        // on the note's own pitch the note body already says so, and a line there would cover the pitch label.
+        // Over the note's whole length, also where it rests on the note's own pitch, so it reads as one line.
         float width = x1 - x0;
-        float rest = float(pitch.bentPitchToY(n.pitch));
-        float px = 0, py = rest;
-        bool open = false;
         nvgBeginPath(vg);
         draw::sampleSpan(x0, x1, 0, box.size.x, 3, [&](float x, bool first) {
             float y = yAt(width > 0 ? (x - x0) / width : 0);
-            if (!first && (py != rest || y != rest)) {
-                if (!open)
-                    nvgMoveTo(vg, px, py);
-                nvgLineTo(vg, x, y);
-                open = true;
-            } else {
-                open = false;
-            }
-            px = x;
-            py = y;
+            first ? nvgMoveTo(vg, x, y) : nvgLineTo(vg, x, y);
         });
         if (!bendMode) { // else drawCurveLines drew it
             nvgStrokeColor(vg, n.muted ? nvgTransRGBAf(line, 0.4f) : line);
@@ -1503,30 +1511,18 @@ void NoteGrid::drawBends(NVGcontext* vg) {
         NVGcolor mark = bendMode && !noteCurves::reaches(selected, n.id)
                             ? nvgTransRGBAf(line, theme::metrics::kNoteCurvePointsOut)
                             : line;
-        for (size_t i = 0; i + 1 < n.pitchExpr.size(); i++) {
-            // A hollow handle in the middle of each glide: drag it to arch the glide.
-            const ExprPoint& a = n.pitchExpr[i];
-            const ExprPoint& b = n.pitchExpr[i + 1];
-            if (a.value == b.value || (b.pos - a.pos) * width < kMinArchSpan)
-                continue;
-            float mid = (a.pos + b.pos) / 2;
-            nvgBeginPath(vg);
-            nvgCircle(vg, x0 + mid * width, yAt(mid), 2.5f);
-            nvgFillColor(vg, c.bg0);
-            nvgFill(vg);
-            nvgStrokeColor(vg, mark);
-            nvgStrokeWidth(vg, 1.2f);
-            nvgStroke(vg);
-        }
-        for (const ExprPoint& p : n.pitchExpr) {
+        const std::vector<ExprPoint>& points = own[index].pitchExpr;
+        for (size_t i = 0; i < points.size(); i++) {
+            const ExprPoint& p = points[i];
             if (!bendMode && p.pos == 0 && p.value == 0)
                 continue; // the resting start point sits on the pitch label; it is still there to grab
             bool picked = owner.pointPicked(n.id, expr::Curve::Pitch, p);
+            float x = x0 + p.pos * width;
+            float r = draw::curvePointRadius(x, i > 0 ? x0 + points[i - 1].pos * width : x - box.size.x,
+                                             i + 1 < points.size() ? x0 + points[i + 1].pos * width : x + box.size.x);
             nvgBeginPath(vg);
-            nvgCircle(vg, x0 + p.pos * width, float(pitch.bentPitchToY(n.pitch + double(p.value))),
-                      picked     ? 4.5f
-                      : bendMode ? 3.5f
-                                 : 3.f);
+            nvgCircle(vg, x, float(pitch.bentPitchToY(n.pitch + double(p.value))),
+                      picked ? theme::metrics::kCurvePointHot : r);
             nvgFillColor(vg, picked ? c.select : mark);
             nvgFill(vg);
             nvgStrokeColor(vg, c.bg0);
@@ -1534,11 +1530,40 @@ void NoteGrid::drawBends(NVGcontext* vg) {
             nvgStroke(vg);
         }
     }
+    if (hovering && !hasGesture() && !live)
+        drawHoveredPoint(vg, bendMode ? bendAt(hoverPos) : selectedBendAt(hoverPos), expr::Curve::Pitch, pitchCurveY(),
+                         line);
+}
+
+void NoteGrid::drawHoveredPoint(NVGcontext* vg, const BendHit& hit, expr::Curve curve, const CurveY& yOf,
+                                NVGcolor color) {
+    const Note* n = hit.any() ? committedNote(hit.id) : nullptr;
+    if (!n)
+        return;
+    const theme::Palette& c = theme::colors();
+    const std::vector<ExprPoint>& points = expr::points(*n, curve);
+    float x0 = float(time().tickToX(double(n->start))), width = float(time().tickToX(double(n->end()))) - x0;
+    if (hit.point >= 0 && !hit.segment && size_t(hit.point) < points.size()) {
+        const ExprPoint& p = points[size_t(hit.point)];
+        draw::hotCurvePoint(vg, Vec(x0 + p.pos * width, float(yOf(*n, p.value))),
+                            owner.pointPicked(n->id, curve, p) ? c.select : c.text0, c.bg0);
+        return;
+    }
+    // On the line: the handle that bends the segment under the pointer.
+    int i = hit.segment ? hit.point : segmentAt(points, hit.pos);
+    if (i < 0 || size_t(i) + 1 >= points.size())
+        return;
+    const ExprPoint &a = points[size_t(i)], &b = points[size_t(i) + 1];
+    if (a.value == b.value || a.curve == CurveType::Hold || (b.pos - a.pos) * width < kMinArchSpan)
+        return;
+    float mid = (a.pos + b.pos) / 2;
+    float value = expressionAt(points, mid, curveRest(owner.track(), curve));
+    draw::bendHandle(vg, Vec(x0 + mid * width, float(yOf(*n, value))), hit.segment ? c.text0 : color, c.bg0);
 }
 
 std::vector<NoteGrid::TieMark> NoteGrid::tieMarks() {
     std::vector<TieMark> marks;
-    const NoteList& notes = owner.notes();
+    const NoteList& notes = owner.tiedNotes();
     if (std::none_of(notes.begin(), notes.end(), [](const Note& n) { return n.tied; }))
         return marks;
     const Clip* clip = owner.clip();
@@ -1569,7 +1594,9 @@ std::vector<NoteGrid::TieMark> NoteGrid::tieMarks() {
         m.glides = m.glide.moves();
         m.shown = selected.count(a.id) || selected.count(b.id);
         double joint = double(b.start);
-        m.joint = at(joint, m.glides ? ties::pitchAt(m.glide, joint) : (a.pitch + b.pitch) / 2.0);
+        m.leaves = a.pitch + double(expressionAt(a.pitchExpr, 1.f, 0));
+        m.lands = b.pitch + double(expressionAt(b.pitchExpr, 0.f, 0));
+        m.joint = at(joint, m.glides ? ties::pitchAt(m.glide, joint) : (m.leaves + m.lands) / 2);
         if (m.samePitch)
             m.joint.y = float(pitch.bentPitchToY(b.pitch) - pitch.rowHeight() / 2);
         m.start = at(double(m.glide.from), a.pitch);
@@ -1583,6 +1610,8 @@ std::vector<NoteGrid::TieMark> NoteGrid::tieMarks() {
 
 std::optional<std::pair<NoteId, noteGestures::GlideGrab>> NoteGrid::tieAt(Vec pos, bool anyTie) {
     using G = noteGestures::GlideGrab;
+    if (owner.bendMode() && !anyTie)
+        return std::nullopt; // the line has its own points there
     constexpr float kReach = 6;
     auto near = [&](Vec p) { return std::hypot(p.x - pos.x, p.y - pos.y) <= kReach; };
     for (const TieMark& m : tieMarks()) {
@@ -1613,7 +1642,6 @@ void NoteGrid::drawTies(NVGcontext* vg) {
     const theme::Palette& c = theme::colors();
     const Track* track = owner.track();
     NVGcolor line = nvgLerpRGBA(theme::track(track ? track->color : 0x9AA1AB), c.text0, 0.55f);
-    TimeAxis& t = time();
     PitchAxis& pitch = owner.pitch;
     auto dot = [&](Vec p, float r, NVGcolor fill, NVGcolor stroke) {
         nvgBeginPath(vg);
@@ -1637,29 +1665,17 @@ void NoteGrid::drawTies(NVGcontext* vg) {
             float w = theme::metrics::kTieArc;
             nvgMoveTo(vg, m.joint.x - w, m.joint.y + 2);
             nvgQuadTo(vg, m.joint.x, m.joint.y - 4, m.joint.x + w, m.joint.y + 2);
-        } else if (m.glides) {
-            const ties::Glide& g = m.glide;
-            float x0 = float(t.tickToX(double(g.from))), x1 = float(t.tickToX(double(g.to)));
-            bool first = true;
-            draw::sampleSpan(x0, x1, 0, box.size.x, 3, [&](float x, bool) {
-                double tick = t.xToTick(x);
-                float y = float(pitch.bentPitchToY(ties::pitchAt(g, tick)));
-                if (first)
-                    nvgMoveTo(vg, x, y);
-                else
-                    nvgLineTo(vg, x, y);
-                first = false;
-            });
-        } else {
-            // A jump: straight from one pitch to the other at the joint.
-            nvgMoveTo(vg, m.joint.x, float(pitch.bentPitchToY(m.glide.p0)));
-            nvgLineTo(vg, m.joint.x, float(pitch.bentPitchToY(m.glide.p1)));
+        } else if (!m.glides) {
+            // A jump: straight from one pitch to the other at the joint. drawBends draws a glide, as part of the
+            // notes' one pitch line.
+            nvgMoveTo(vg, m.joint.x, float(pitch.bentPitchToY(m.leaves)));
+            nvgLineTo(vg, m.joint.x, float(pitch.bentPitchToY(m.lands)));
         }
         nvgStrokeColor(vg, line);
         nvgStrokeWidth(vg, theme::metrics::kTieLine);
         nvgLineCap(vg, NVG_ROUND);
         nvgStroke(vg);
-        if (m.samePitch)
+        if (m.samePitch || owner.bendMode())
             continue;
         if (m.shown && m.glides) {
             // Selected: its ends and the hollow handle that bends it, which sits where the dot was.

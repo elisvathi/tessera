@@ -18,6 +18,8 @@ void leave(EditorContext& ctx);
 
 /// The clip and track being edited, or nullptr.
 const Clip* clip(EditorContext& ctx);
+/// The clip's notes as curve edits work on them: for Pitch, with every tie's glide written as curve points.
+edits::NoteList notes(EditorContext& ctx);
 const Track* track(EditorContext& ctx);
 /// Where the edited curve rests, 0..1 of its span.
 float rest(EditorContext& ctx);

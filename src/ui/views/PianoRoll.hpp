@@ -115,8 +115,13 @@ class PianoRollView : public EditorPane, public NoteTarget {
 
     /// The notes to draw: the running gesture's preview, or the clip's notes.
     const edits::NoteList& notes() override;
-    /// The clip's notes as committed, for gestures to start from.
+    /// The clip's notes as committed, for gestures to start from. While the pitch curve is edited, each tie's glide is
+    /// written as curve points in them, so the line that is drawn is the line that is edited (ties::oneLine).
     const edits::NoteList& committedNotes() override;
+    /// notes() with each tie's glide written as curve points: the pitch every note really plays, in the same order.
+    const edits::NoteList& pitchLines();
+    /// notes() with the glides still on their ties, for the ties' handles.
+    const edits::NoteList& tiedNotes();
     void setPreview(edits::NoteList notes) override { preview = std::move(notes); }
     void clearPreview() override { preview.reset(); }
 
@@ -174,6 +179,8 @@ class PianoRollView : public EditorPane, public NoteTarget {
     std::optional<expr::Curve> shownCurve();
     /// Pitch is being edited on the notes: a press on a bend line adds and drags bend points instead of moving notes.
     bool bendMode();
+    /// A pitch curve is open for editing, on the notes or in the lower pane.
+    bool editsPitchLine();
     /// Drum lanes with the lower pane on Pitch, Timbre or Pressure: hits take one value each, shown as stems (and
     /// in the cells), so this is the field they edit. Nothing otherwise.
     std::optional<fields::Field> drumValueField();
@@ -251,6 +258,11 @@ class PianoRollView : public EditorPane, public NoteTarget {
     Tool pointsTool = Tool::Pointer; // and the tool
 
     std::optional<edits::NoteList> preview;
+    /// The clip's notes with their glides as curves, worked out again when the song or the clip changes.
+    const edits::NoteList& committedLines(const Clip& clip);
+    edits::NoteList lineNotes, previewLines;
+    ClipId lineClip;
+    uint64_t lineRevision = 0;
     bool restored = false;
     ClipId shownClip;
     /// Takes down how the shown clip's view and lane are now, for the next time it opens.

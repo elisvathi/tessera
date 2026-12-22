@@ -240,3 +240,31 @@ TEST_CASE("note curves: the range is one undo step, saved only when changed, and
     CHECK(json_object_get(saved, "range") == nullptr); // 0 to 10 V, as files had before ranges
     json_decref(j);
 }
+
+TEST_CASE("note curves: a new range keeps the volts of what is drawn, in one undo step") {
+    Song song = curveSong();
+    TrackId track = song.tracks[0].id;
+    addNoteCurve(song, track)->apply(song);
+    expr::Curve curve = expr::noteCurve(song.tracks[0].noteCurves[0].slot);
+    REQUIRE_FALSE(song.clips.empty());
+    Clip& clip = song.clips.begin()->second;
+    REQUIRE_FALSE(clip.notes.empty());
+    std::vector<ExprPoint>& points = expr::points(clip.notes[0], curve);
+    points = {ExprPoint{}, ExprPoint{}, ExprPoint{}};
+    points[1].pos = 0.5f;
+    points[1].value = 0.3f; // 3 V of 0 to 10 V
+    points[2].pos = 1;
+    points[2].value = 1; // 10 V
+    std::vector<Note> before = clip.notes;
+
+    CommandPtr range = setNoteCurveRange(song, track, 0, -5, 5);
+    REQUIRE(range);
+    range->apply(song);
+    const std::vector<ExprPoint>& now = expr::points(song.clips.begin()->second.notes[0], curve);
+    CHECK(now[0].value == doctest::Approx(0.5f)); // 0 V stays 0 V
+    CHECK(now[1].value == doctest::Approx(0.8f)); // 3 V
+    CHECK(now[2].value == 1);                     // 10 V is past the top: held at 5 V
+    range->revert(song);
+    CHECK(song.clips.begin()->second.notes == before);
+    CHECK(song.tracks[0].noteCurves[0].rangeMin == 0);
+}

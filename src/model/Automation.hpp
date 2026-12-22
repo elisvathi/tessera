@@ -119,6 +119,12 @@ inline float restInRange(float lo, float hi) {
     return span != 0 ? std::clamp(-lo / span, 0.f, 1.f) : 0.f;
 }
 
+/// Where a value (0..1 of the range `lo` to `hi`) sends the same volts in the range `bottom` to `top`: the nearest end
+/// when they are outside it.
+inline float sameVolts(float value, float lo, float hi, float bottom, float top) {
+    return std::clamp((lo + value * (hi - lo) - bottom) / (top - bottom), 0.f, 1.f);
+}
+
 /// The value a lane rests at with no points: where 0 V (or 0 BPM on the tempo lane) falls in its range.
 inline float restValue(const AutomationEnvelope& lane) { return restInRange(lane.rangeMin, lane.rangeMax); }
 

@@ -170,9 +170,10 @@ QA checks:
   - each shape with no fades and with both fades,
   - negative depth,
   - a part that crosses a point,
-  - the baked points stay within 1% of the live shape (using `fitCurves`).
+  - the baked points stay within 1% of the live shape (using `fitCurves`; a wobble has its points on its peaks and dips and strays up to a tenth of its depth between them, DECISIONS §231).
 - Keep, a click elsewhere, switching tool, and Esc each finish or cancel correctly, as one undo step.
-- Moving a handle never allocates on the audio thread: the shape lives in the editor until it is kept.
+- Moving a handle never allocates on the audio thread: the shape lives in the editor until it is kept, and is heard
+  through a snapshot built with it (DECISIONS §231).
 
 UX checks:
 - The walkthrough "wobble that fades in at the end of a note", done cold.

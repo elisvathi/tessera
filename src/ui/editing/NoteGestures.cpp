@@ -950,6 +950,7 @@ class GlideGesture : public NoteGesture {
   public:
     GlideGesture(PianoRollView& view, Vec press, NoteId tied, GlideGrab grab)
         : NoteGesture(view, press), grab(grab), pressY(press.y) {
+        before = view.tiedNotes();
         IdSet selected = view.selectedIds();
         bool group = selected.count(tied) > 0;
         for (const Note& n : before)
@@ -997,7 +998,7 @@ class GlideGesture : public NoteGesture {
             if (grab != GlideGrab::Start)
                 n.glideAfter = std::min(after0, n.length);
         }
-        view.setPreview(result);
+        view.setPreview(ties::oneLine(before, result)); // over a drawn curve, the line it will leave
     }
 
     void commit() override {

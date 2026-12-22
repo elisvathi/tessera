@@ -3,6 +3,7 @@
 #include "../../model/Commands.hpp"
 #include "../../model/NoteCurveEdits.hpp"
 #include "../../model/NoteCurves.hpp"
+#include "../../model/Ties.hpp"
 #include "../../module/TesseraModule.hpp"
 #include "../views/AutomationEditor.hpp"
 
@@ -90,6 +91,13 @@ std::string unitText(const Track* track, expr::Curve curve, float unit) {
     return text;
 }
 
+NoteList notes(EditorContext& ctx) {
+    const Clip* c = clip(ctx);
+    if (!c)
+        return {};
+    return curveOf(ctx) == expr::Curve::Pitch ? ties::glidesAsCurves(c->notes) : c->notes;
+}
+
 void commit(EditorContext& ctx, const std::string& name, const NoteList& before, const NoteList& after) {
     TesseraModule* m = ctx.module();
     const Clip* c = clip(ctx);
@@ -104,9 +112,10 @@ void edit(EditorContext& ctx, const std::string& name, const noteCurves::Edit& e
     const Clip* c = clip(ctx);
     if (!c)
         return;
+    NoteList before = notes(ctx);
     NoteList after =
-        noteCurves::editNotes(c->notes, reached(ctx), curveOf(ctx), rest(ctx), ctx.state().noteCurve.part, edit);
-    commit(ctx, name, c->notes, after);
+        noteCurves::editNotes(before, reached(ctx), curveOf(ctx), rest(ctx), ctx.state().noteCurve.part, edit);
+    commit(ctx, name, before, after);
 }
 
 void change(EditorContext& ctx, curveEdits::Change change, double grid) {
@@ -125,7 +134,7 @@ void copyShape(EditorContext& ctx) {
     if (!c)
         return;
     curveEdits::CurveShape shape =
-        noteCurves::copyShape(c->notes, reached(ctx), curveOf(ctx), rest(ctx), ctx.state().noteCurve.part);
+        noteCurves::copyShape(notes(ctx), reached(ctx), curveOf(ctx), rest(ctx), ctx.state().noteCurve.part);
     if (shape.empty()) {
         ctx.toast("Nothing to copy: the notes under the part have no curve");
         return;
@@ -144,9 +153,10 @@ void pasteShape(EditorContext& ctx) {
         ctx.toast("Pick notes or a part first: click notes, or drag across the notes with Select");
         return;
     }
+    NoteList before = notes(ctx);
     NoteList after =
-        noteCurves::pasteShape(c->notes, reached(ctx), curveOf(ctx), rest(ctx), ctx.state().noteCurve.part, shape);
-    commit(ctx, "Paste shape", c->notes, after);
+        noteCurves::pasteShape(before, reached(ctx), curveOf(ctx), rest(ctx), ctx.state().noteCurve.part, shape);
+    commit(ctx, "Paste shape", before, after);
 }
 
 curveEdits::Part selectedSpan(EditorContext& ctx) {
@@ -168,8 +178,13 @@ void startShape(EditorContext& ctx, curveEdits::ShapeKind kind, curveEdits::Part
     if (!c || part.empty())
         return;
     uint32_t seed = uint32_t(part.from * 31 + part.to) | 1;
-    LiveCurveShape live{LaneOwner::ofClip(c->id), AutomationId(), curveEdits::placeShape(kind, part, seed),
-                        curveOf(ctx), reached(ctx)};
+    LiveCurveShape live{LaneOwner::ofClip(c->id),
+                        AutomationId(),
+                        curveEdits::placeShape(kind, part, seed),
+                        curveOf(ctx),
+                        reached(ctx),
+                        ModulatorId(),
+                        ctx.state().noteCurve.track};
     // On Pitch a share of the range would be octaves: start at a vibrato's semitone, or a whole tone for the rest.
     if (curveOf(ctx) == expr::Curve::Pitch) {
         bool swings = kind == curveEdits::ShapeKind::Wobble || kind == curveEdits::ShapeKind::Jitter;
@@ -206,18 +221,10 @@ void keepShape(EditorContext& ctx) {
         return;
     ctx.state().liveShape.reset();
     TesseraModule* m = ctx.module();
-    const Clip* c = m ? m->song().findClip(live->owner.clip) : nullptr;
-    if (!c || live->shape.depth == 0)
+    CommandPtr command = m ? bakeLiveShape(m->song(), *live, nullptr) : nullptr;
+    if (!command)
         return;
-    expr::Curve curve = *live->noteCurve;
-    const Track* t = track(ctx);
-    float r = noteCurves::restOf(curve, curveRest(t, curve));
-    NoteList after = noteCurves::bakeShape(c->notes, live->notes, curve, r, live->shape);
-    std::string name = std::string(curveEdits::shapeName(live->shape.kind)) + " " +
-                       (curve == expr::Curve::Pitch ? "bend" : curveName(t, curve, true));
-    CommandPtr command = editNotes(m->song(), name, c->id, c->notes, after);
-    if (command)
-        m->perform(std::move(command), ctx.state().selection);
+    m->perform(std::move(command), ctx.state().selection);
     // A shape put on picked notes leaves its box around what it made, as one put on a dragged part does.
     if (!ctx.state().noteCurve.partNotes.empty())
         ctx.state().noteCurve.part = live->shape.part;
@@ -231,7 +238,7 @@ bool hasCurve(EditorContext& ctx) {
         return true;
     IdSet ids = reached(ctx);
     expr::Curve curve = curveOf(ctx);
-    for (const Note& n : c->notes)
+    for (const Note& n : notes(ctx))
         if (noteCurves::reaches(ids, n.id) && !expr::points(n, curve).empty())
             return true;
     return false;

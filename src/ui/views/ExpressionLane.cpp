@@ -182,8 +182,13 @@ class ExpressionLane::Canvas : public CurveCanvas {
     }
     LiveCurveShape tag(const curveEdits::LiveShape& shape) override {
         const Clip* c = lane.owner.clip();
-        return LiveCurveShape{LaneOwner::ofClip(c ? c->id : ClipId()), AutomationId(), shape, lane.curve,
-                              edits::IdSet{lane.focus}};
+        return LiveCurveShape{LaneOwner::ofClip(c ? c->id : ClipId()),
+                              AutomationId(),
+                              shape,
+                              lane.curve,
+                              edits::IdSet{lane.focus},
+                              ModulatorId(),
+                              lane.owner.track() ? lane.owner.track()->id : TrackId()};
     }
     bool owns(const LiveCurveShape& live) override {
         const Clip* c = lane.owner.clip();
@@ -536,7 +541,14 @@ bool ExpressionLane::handleAction(Action action) {
     }
 }
 
+void ExpressionLane::onLeave(const LeaveEvent& e) {
+    hovering = false;
+    InteractiveView::onLeave(e);
+}
+
 CursorShape ExpressionLane::hoverCursor(Vec pos, Modifiers mods) {
+    hoverPos = pos;
+    hovering = true;
     if (focus.valid() && pos.y >= top()) {
         Hit::Kind kind = hitTest(pos).kind;
         return canvas->cursorAt(pos, kind == Hit::Kind::Point,
@@ -555,6 +567,32 @@ CursorShape ExpressionLane::hoverCursor(Vec pos, Modifiers mods) {
         return CursorShape::AddPoint;
     default:
         return CursorShape::Arrow;
+    }
+}
+
+void ExpressionLane::drawHovered(NVGcontext* vg, NVGcolor color) {
+    Hit hit = hitTest(hoverPos);
+    if (hit.kind == Hit::Kind::None)
+        return;
+    const theme::Palette& c = theme::colors();
+    for (const Note& n : owner.committedNotes()) {
+        const std::vector<ExprPoint>& points = expr::points(n, curve);
+        if (n.id != hit.note || points.empty())
+            continue;
+        float x0 = float(axis().tickToX(double(n.start))), width = float(axis().tickToX(double(n.end()))) - x0;
+        if (hit.kind == Hit::Kind::Span && width > 0)
+            hit.index = size_t(std::max(0, segmentAt(points, (hoverPos.x - x0) / width)));
+        if (hit.index >= points.size())
+            return;
+        const ExprPoint& p = points[hit.index];
+        if (hit.kind == Hit::Kind::Point) {
+            draw::hotCurvePoint(vg, Vec(x0 + p.pos * width, yFor(p.value)),
+                                owner.pointPicked(n.id, curve, p) ? c.select : c.text0, c.bg0);
+        } else if (hit.index + 1 < points.size() && (points[hit.index + 1].pos - p.pos) * width >= kMinBendSpan) {
+            float mid = (p.pos + points[hit.index + 1].pos) / 2;
+            float value = expressionAt(points, mid, curveRest(owner.track(), curve));
+            draw::bendHandle(vg, Vec(x0 + mid * width, yFor(value)), nvgLerpRGBA(color, c.text0, 0.6f), c.bg0);
+        }
     }
 }
 
@@ -653,24 +691,18 @@ void ExpressionLane::drawView(const DrawArgs& args) {
             continue;
         for (size_t i = 0; i < points.size(); i++) {
             bool picked = owner.pointPicked(n.id, curve, points[i]);
+            float x = x0 + points[i].pos * (x1 - x0);
+            float r =
+                draw::curvePointRadius(x, i > 0 ? x0 + points[i - 1].pos * (x1 - x0) : x - box.size.x,
+                                       i + 1 < points.size() ? x0 + points[i + 1].pos * (x1 - x0) : x + box.size.x);
             nvgBeginPath(vg);
-            nvgCircle(vg, x0 + points[i].pos * (x1 - x0), yFor(points[i].value),
-                      picked ? kPointRadius + 1 : kPointRadius);
+            nvgCircle(vg, x, yFor(points[i].value), picked ? theme::metrics::kCurvePointHot : r);
             nvgFillColor(vg, picked ? theme::colors().select : color);
             nvgFill(vg);
         }
-        for (size_t i = 0; i + 1 < points.size(); i++) {
-            float ax = x0 + points[i].pos * (x1 - x0), bx = x0 + points[i + 1].pos * (x1 - x0);
-            if (bx - ax < kMinBendSpan)
-                continue;
-            float mid = (points[i].pos + points[i + 1].pos) / 2;
-            nvgBeginPath(vg);
-            nvgCircle(vg, (ax + bx) / 2, yFor(expressionAt(points, mid, rest)), kBendRadius);
-            nvgStrokeColor(vg, color);
-            nvgStrokeWidth(vg, 1);
-            nvgStroke(vg);
-        }
     }
+    if (hovering && !hasGesture() && !ctx.state().liveShape)
+        drawHovered(vg, base);
 
     // Zoomed onto a hit: a live shape shows on the line as it would be kept, then the part's band and the handles.
     if (focus.valid()) {

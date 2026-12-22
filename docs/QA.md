@@ -1272,3 +1272,15 @@ Do these in the full editor of a Tessera whose panel is wide enough to show the 
 - [ ] A note curve set to −5 to 5 V, shown in the lower lane: 5 V, 0 V and −5 V at the left, a line at 0 V, the colour
       above it for positive parts and below it for negative ones. The same in the in-panel editor (no room for 0 V).
       Save, reopen the patch, press N: the curve in the lane opens, not Pitch.
+
+## Live shapes, points and tied pitch lines, 22 Dec (docs/DECISIONS.md §231)
+
+- [ ] Play a clip, put Wobble on a lane, on one note of a chord, and on a Curve modulator: each is heard before Keep.
+      Drag the depth: the sound follows. Discard: it stops. Keep: it goes on, not twice as strong. Save the
+      patch with a shape not kept: the saved file has no shape.
+- [ ] Keep a wobble: one point on each peak and dip. Rest on the line between two: one hollow handle; drag it.
+- [ ] A lane and a note curve at 0 to 10 V with points at 0 V and 3 V: pick −5 to 5 V. The volts read the same.
+- [ ] Notes view: a note with a curve has a line over its whole length, and its name can still be read.
+- [ ] Two tied notes with a glide: one line over both. **N**: the same line, with points. Press **N** again without a
+      change: the glide's handles are back. Wobble the second note, Keep: still one line, still tied, one attack.
+- [ ] On those notes in the notes view, drag the dot on the joint wide, then narrow: the line follows, no jump.

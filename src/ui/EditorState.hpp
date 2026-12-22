@@ -6,6 +6,7 @@
 #include "../model/Chord.hpp"
 #include "../model/CurveEdits.hpp"
 #include "../model/ExpressionEdits.hpp"
+#include "../model/LiveShapes.hpp"
 #include "../model/NoteEdits.hpp"
 #include "../model/Render.hpp"
 #include "../model/ScaleRef.hpp"
@@ -84,17 +85,6 @@ struct AutoSelection {
     bool on(LaneOwner o, AutomationId l) const { return owner == o && lane == l; }
 };
 
-/// A shape placed on a lane, its handles still live (docs/design/CURVES.md step 3). It is not in the song until
-/// Keep, a click elsewhere or another tool turns it into points, as one undo step; Esc or ✕ drops it.
-struct LiveCurveShape {
-    LaneOwner owner;
-    AutomationId lane;
-    curveEdits::LiveShape shape;
-    std::optional<expr::Curve> noteCurve; // set: the shape goes on this curve of the clip's notes, not on a lane
-    edits::IdSet notes;                   // with noteCurve: the notes it reaches (none: every note under it)
-    ModulatorId modulator;                // set: the shape goes on this Curve modulator's drawing
-};
-
 /// The curve edited on the notes in the piano roll (docs/design/CURVES.md step 4). It is drawn on every note, and
 /// while `editing` the tool strip is its toolbox. The notes an edit reaches are the selected notes, or every note
 /// when none is selected.
@@ -162,16 +152,6 @@ constexpr uint64_t kCurveLane = ~uint64_t(0) - 1;
 /// EditorState's lowerLane value for the clip's automation: what EditorState::clipControl picks, whether or not the
 /// shown clip has a lane for it yet (docs/DECISIONS.md §221).
 constexpr uint64_t kClipAutomationLane = ~uint64_t(0) - 2;
-
-/// The lane the clip automation view edits while the song has none for it: the first edit adds it. `lane` keeps its ID,
-/// so undoing that edit goes on editing the same curve. Session only.
-struct PendingLane {
-    LaneOwner owner;
-    AutomationEnvelope lane;
-    float now = 0; // where what it moves is now, 0..1: an empty lane rests there, not at 0 V
-
-    bool is(LaneOwner o, AutomationId id) const { return owner == o && lane.id == id; }
-};
 
 struct ViewState {
     float headerWidth = 190;        // track header column, px at 100% scale

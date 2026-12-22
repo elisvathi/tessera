@@ -1169,8 +1169,9 @@ TEST_CASE("a Curve modulator takes the curve toolbox's shapes and point kinds, a
     mods::Drawn drawn{kept.points.data(), int(kept.points.size()), kept.length, kept.segmentStart, kept.segmentEnd};
     for (Tick t = 0; t <= 4 * kPpq; t += kPpq / 16) {
         CAPTURE(t);
-        CHECK(mods::drawnAt(drawn, double(t)) ==
-              doctest::Approx(0.5f + curveEdits::shapeAt(wobble, double(t), 0.5f)).epsilon(0.01));
+        // Points on the peaks and dips only: near the wave, not exactly on it.
+        CHECK(std::fabs(mods::drawnAt(drawn, double(t)) - 0.5f - curveEdits::shapeAt(wobble, double(t), 0.5f)) <
+              0.12f * wobble.depth);
     }
     // Curved points ease: halfway between two points a curved segment is at the middle, a quarter in it is below
     // a straight line's quarter.

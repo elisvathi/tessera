@@ -256,6 +256,7 @@ Per-note expression curves (Pitch, Timbre, Pressure):
   glide line, an arc for the same pitch, an open dot when nothing is there to continue. Drag the dot sideways to
   open a glide evenly; on a selected tie drag its start or end handle, or its hollow middle handle to bend it. These
   handles go before note edges. J ties or unties; the tie's right-click menu removes the glide or unties without it.
+  The glide is part of the notes' one pitch line: in the pitch curve it has points (DECISIONS §231).
 
 ### 4.7 Inspector
 

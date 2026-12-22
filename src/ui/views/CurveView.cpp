@@ -1248,18 +1248,19 @@ void CurveView::drawCurve(NVGcontext* vg, NVGcolor color, const CurveDrawing& d,
             continue;
         bool inside = p.t >= d.segmentStart && p.t <= d.segmentEnd;
         float alpha = p.t > d.length ? 0.3f : inside ? 1.f : 0.5f;
+        bool on = isPicked(i);
+        float before = i > 0 ? xOf(double(pts[i - 1].t)) : x - box.size.x;
+        float after = i + 1 < pts.size() ? xOf(double(pts[i + 1].t)) : x + box.size.x;
+        float radius = on ? theme::metrics::kCurvePointHot : draw::curvePointRadius(x, before, after);
         nvgBeginPath(vg);
         if (isStep(p))
-            nvgRect(vg, x - 3.5f, y - 3.5f, 7, 7);
+            nvgRect(vg, x - radius, y - radius, 2 * radius, 2 * radius);
         else
-            nvgCircle(vg, x, y, 3.8f);
-        nvgFillColor(vg, c.bg0);
+            nvgCircle(vg, x, y, radius);
+        nvgFillColor(vg, on ? c.select : nvgTransRGBAf(nvgLerpRGBA(color, c.text0, 0.4f), alpha));
         nvgFill(vg);
-        bool on = isPicked(i);
-        nvgFillColor(vg, nvgTransRGBAf(color, on ? 1.f : alpha * 0.6f));
-        nvgFill(vg);
-        nvgStrokeColor(vg, on ? c.text0 : nvgTransRGBAf(color, alpha));
-        nvgStrokeWidth(vg, on ? 1.6f : 1.4f);
+        nvgStrokeColor(vg, c.bg0);
+        nvgStrokeWidth(vg, 1);
         nvgStroke(vg);
     }
 }

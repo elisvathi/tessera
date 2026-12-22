@@ -339,7 +339,7 @@ float bakeError(const Points& base, const LiveShape& s, float rest) {
 
 } // namespace
 
-TEST_CASE("shapes: each adds to the curve inside its part only, and keeping it stays within 1%") {
+TEST_CASE("shapes: each adds to the curve inside its part only, and keeping it stays close") {
     Points base = {pt(0, 0.4f), pt(3000, 0.6f), pt(7000, 0.5f)}; // the part crosses the point at 3000
     Part part{960, 5760};
     for (ShapeKind kind : kShapes)
@@ -350,7 +350,8 @@ TEST_CASE("shapes: each adds to the curve inside its part only, and keeping it s
             s.fadeIn = s.fadeOut = fades ? 960 : 0;
             CHECK(shapeAt(s, 900, 0.5f) == 0);
             CHECK(shapeAt(s, 5800, 0.5f) == 0);
-            CHECK(bakeError(base, s, 0.5f) < 0.01f);
+            // A wobble gives up a little of its exact sine for points on its peaks and dips.
+            CHECK(bakeError(base, s, 0.5f) < (kind == ShapeKind::Wobble ? 0.125f * s.depth : 0.01f));
             Points baked = bakeShape(base, s, 0.5f);
             for (Tick t : {0, 500, 900, 5800, 6500, 7000})
                 CHECK(at(baked, double(t)) == doctest::Approx(at(base, double(t))).epsilon(1e-4));
@@ -474,4 +475,31 @@ TEST_CASE("curve edits: keeping shapes again and again never piles points up at 
                 CHECK_FALSE(points[i].t == points[i + 2].t); // two make a jump; a third does nothing
             }
         }
+}
+
+TEST_CASE("curve shapes: a kept wobble has about two points a cycle, on its peaks and dips") {
+    LiveShape faded = placeShape(ShapeKind::Wobble, {0, 8 * kPpq}, 1);
+    faded.rate = 10;
+    faded.fadeIn = faded.fadeOut = 2 * kPpq;
+    CHECK(bakeShape({}, faded, 0.5f).size() <= 24);
+    CHECK(bakeShape({}, faded, 0.5f, 1 / 24.f).size() <= 24);
+    for (float depth : {0.01f, 0.1f, 0.4f}) { // 0.01 is about a semitone on Pitch
+        LiveShape s = placeShape(ShapeKind::Wobble, {0, 8 * kPpq}, 1);
+        s.fadeIn = s.fadeOut = 0;
+        s.rate = 10;
+        s.depth = depth;
+        for (float detail : {1.f, 1 / 24.f}) {
+            Points baked = bakeShape({}, s, 0.5f, detail);
+            CAPTURE(depth);
+            CAPTURE(detail);
+            CHECK(baked.size() >= 20);
+            CHECK(baked.size() <= 24);
+            size_t cursor = 0;
+            float worst = 0;
+            for (Tick t = 0; t < 8 * kPpq; t += 7)
+                worst = std::max(worst, std::fabs(evaluateAt(baked, double(t), cursor, 0.5f) -
+                                                  (0.5f + shapeAt(s, double(t), 0.5f))));
+            CHECK(worst <= std::max(0.1f * depth, 0.0045f * detail));
+        }
+    }
 }
