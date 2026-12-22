@@ -4121,3 +4121,5 @@ like 0 V.
   clip's loop still stays with its tie, and still adds to a drawn curve.
 - Tying notes takes a drawn curve back as the tie's glide only when it runs like one. It used to erase any curve that met
   at the joint.
+- **While another curve is edited, the pitch line is thin, grey and behind it**, with no points or handles. It stays
+  because it tells where the note sounds, but it stood out as much as the curve being edited.

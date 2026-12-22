@@ -146,6 +146,9 @@ While a curve is edited:
 | **Ctrl+C** / **Ctrl+V** | Copy and paste a shape. |
 | **Delete** | Clears the curve on the part, or on the picked notes. It never deletes notes. |
 
+While you edit another curve, such as Timbre, notes with a pitch curve or a glide show it as a thin grey line behind
+the curve you edit. It is there to look at only: open **Pitch** to change it.
+
 When you change a note's length or start, its curve stays at the same beat.
 
 To shape a chord note by note, click its first note, click **Wobble** and set its chips. Then click the next note:

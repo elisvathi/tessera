@@ -873,9 +873,14 @@ void NoteGrid::drawForeground(const DrawArgs& args) {
         drawSegmentEdges(vg);
         dimSilentLanes(vg);
         if (!owner.drumMode()) {
-            drawCurveLines(vg);
+            // The edited curve goes on top: Pitch's own points over its line, another curve over the pitch line.
+            bool behind = pitchInBackground();
+            if (!behind)
+                drawCurveLines(vg);
             drawBends(vg);
             drawTies(vg);
+            if (behind)
+                drawCurveLines(vg);
             drawNoteCurves(vg);
             for (const LineLabel& l : labelsOverLines)
                 draw::text(vg, l.style, l.at.x, l.at.y, l.text);
@@ -1459,13 +1464,23 @@ void NoteGrid::drawNotes(NVGcontext* vg) {
     }
 }
 
+bool NoteGrid::pitchInBackground() { return owner.editingNoteCurve() && !owner.bendMode(); }
+
+NVGcolor NoteGrid::pitchLineColor() {
+    const theme::Palette& c = theme::colors();
+    const Track* track = owner.track();
+    NVGcolor line = nvgLerpRGBA(theme::track(track ? track->color : 0x9AA1AB), c.text0, 0.55f);
+    if (!pitchInBackground())
+        return line;
+    return nvgLerpRGBA(line, nvgTransRGBAf(c.text2, theme::metrics::kNoteCurveOther), curveFocus);
+}
+
 void NoteGrid::drawBends(NVGcontext* vg) {
     const theme::Palette& c = theme::colors();
     TimeAxis& t = time();
     PitchAxis& pitch = owner.pitch;
-    const Track* track = owner.track();
-    NVGcolor line = nvgLerpRGBA(theme::track(track ? track->color : 0x9AA1AB), c.text0, 0.55f);
-    bool bendMode = owner.bendMode();
+    NVGcolor line = pitchLineColor();
+    bool bendMode = owner.bendMode(), background = pitchInBackground();
     IdSet selected = owner.selectedIds();
     double right = t.right();
     const std::optional<LiveCurveShape>& state = ctx.state().liveShape;
@@ -1503,10 +1518,10 @@ void NoteGrid::drawBends(NVGcontext* vg) {
         });
         if (!bendMode) { // else drawCurveLines drew it
             nvgStrokeColor(vg, n.muted ? nvgTransRGBAf(line, 0.4f) : line);
-            nvgStrokeWidth(vg, 1.5f);
+            nvgStrokeWidth(vg, background ? 1.f : 1.5f);
             nvgStroke(vg);
         }
-        if (shaped || (!bendMode && !selected.count(n.id)))
+        if (shaped || background || (!bendMode && !selected.count(n.id)))
             continue;
         NVGcolor mark = bendMode && !noteCurves::reaches(selected, n.id)
                             ? nvgTransRGBAf(line, theme::metrics::kNoteCurvePointsOut)
@@ -1530,7 +1545,7 @@ void NoteGrid::drawBends(NVGcontext* vg) {
             nvgStroke(vg);
         }
     }
-    if (hovering && !hasGesture() && !live)
+    if (hovering && !hasGesture() && !live && !background)
         drawHoveredPoint(vg, bendMode ? bendAt(hoverPos) : selectedBendAt(hoverPos), expr::Curve::Pitch, pitchCurveY(),
                          line);
 }
@@ -1610,7 +1625,7 @@ std::vector<NoteGrid::TieMark> NoteGrid::tieMarks() {
 
 std::optional<std::pair<NoteId, noteGestures::GlideGrab>> NoteGrid::tieAt(Vec pos, bool anyTie) {
     using G = noteGestures::GlideGrab;
-    if (owner.bendMode() && !anyTie)
+    if (owner.editingNoteCurve() && !anyTie)
         return std::nullopt; // the line has its own points there
     constexpr float kReach = 6;
     auto near = [&](Vec p) { return std::hypot(p.x - pos.x, p.y - pos.y) <= kReach; };
@@ -1640,8 +1655,7 @@ void NoteGrid::drawTies(NVGcontext* vg) {
     if (marks.empty())
         return;
     const theme::Palette& c = theme::colors();
-    const Track* track = owner.track();
-    NVGcolor line = nvgLerpRGBA(theme::track(track ? track->color : 0x9AA1AB), c.text0, 0.55f);
+    NVGcolor line = pitchLineColor();
     PitchAxis& pitch = owner.pitch;
     auto dot = [&](Vec p, float r, NVGcolor fill, NVGcolor stroke) {
         nvgBeginPath(vg);
@@ -1675,7 +1689,7 @@ void NoteGrid::drawTies(NVGcontext* vg) {
         nvgStrokeWidth(vg, theme::metrics::kTieLine);
         nvgLineCap(vg, NVG_ROUND);
         nvgStroke(vg);
-        if (m.samePitch || owner.bendMode())
+        if (m.samePitch || owner.editingNoteCurve())
             continue;
         if (m.shown && m.glides) {
             // Selected: its ends and the hollow handle that bends it, which sits where the dot was.

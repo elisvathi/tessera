@@ -1285,3 +1285,5 @@ Do these in the full editor of a Tessera whose panel is wide enough to show the 
 - [ ] Two tied notes with a glide: one line over both. **N**: the same line, with points. Press **N** again without a
       change: the glide's handles are back. Wobble the second note, Keep: still one line, still tied, one attack.
 - [ ] On those notes in the notes view, drag the dot on the joint wide, then narrow: the line follows, no jump.
+- [ ] Notes with a pitch curve, a glide and a Timbre curve: edit Timbre. The pitch shows thin and grey behind it, and
+      nothing on it can be grabbed. Switch to Pitch, then to the notes view: it is back at full strength.

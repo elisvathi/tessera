@@ -336,6 +336,7 @@ constexpr float kNoteCurveMaxRows = 24;
 constexpr float kNoteCurveFade = 0.14f;       // seconds from notes to curves
 constexpr float kNoteCurveBed = 0.2f;         // how strong a note is under its curve
 constexpr float kNoteCurveBedOut = 0.09f;     // and a note the edit doesn't reach
+constexpr float kNoteCurveOther = 0.35f;      // the pitch line while another curve is edited
 constexpr float kNoteCurvePointsOut = 0.3f;   // its points
 // Points on every curve: small beads on the line, smaller where they stand close, larger under the pointer or picked.
 constexpr float kCurvePoint = 2.75f;

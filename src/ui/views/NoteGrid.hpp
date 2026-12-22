@@ -157,6 +157,10 @@ class NoteGrid : public TimelineView {
     SwingFeel swingFeel();
     /// A note that swing moves: a tick where it really starts, joined to where it is written.
     void drawSwingMark(NVGcontext* vg, const Note& note, rack::math::Rect r, const SwingFeel& feel);
+    /// Another note curve is being edited: the pitch line then shows thin and grey, with nothing to grab.
+    bool pitchInBackground();
+    /// The colour of the pitch line, ties included.
+    NVGcolor pitchLineColor();
     /// Every note's pitch curve, drawn at the pitch it plays, with its points while the Bend tool is on or the
     /// note is selected.
     void drawBends(NVGcontext* vg);
