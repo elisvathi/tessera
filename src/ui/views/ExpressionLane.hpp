@@ -3,9 +3,13 @@
 #include "../../model/ExpressionEdits.hpp"
 #include "../../model/NoteEdits.hpp"
 #include "../interaction/InteractiveView.hpp"
+#include "../interaction/Shortcuts.hpp"
+
+#include <memory>
 
 namespace tessera {
 
+class CurveToolbox;
 class PianoRollView;
 
 /// A per-note expression lane under the piano roll (EDITOR_UX §4.6): each note's pitch bend, timbre or
@@ -15,11 +19,13 @@ class PianoRollView;
 /// it, double-click a point to delete it. Pitch values snap to semitones with Shift. With notes selected, only
 /// their curves can be changed.
 ///
-/// Zoomed onto one drum hit (PianoRollView::curveFocus), the hit's span fills the lane under a header with a Back
-/// button, and only its curve is shown and edited; right-click also deletes a point there.
+/// Zoomed onto one drum hit (PianoRollView::curveFocus), the hit's span fills the lane under a header holding the
+/// curve toolbox (docs/design/CURVES.md step 5), whose first button goes back; only its curve is shown and edited,
+/// with the toolbox's tools, shapes and handles; right-click also deletes a point there.
 class ExpressionLane : public InteractiveView {
   public:
-    ExpressionLane(EditorContext& ctx, PianoRollView& owner) : InteractiveView(ctx), owner(owner) {}
+    ExpressionLane(EditorContext& ctx, PianoRollView& owner);
+    ~ExpressionLane() override;
 
     expr::Curve curve = expr::Curve::Pitch;
 
@@ -42,6 +48,9 @@ class ExpressionLane : public InteractiveView {
         size_t index = 0; // the point, or the segment's first point
     };
     Hit hitTest(rack::math::Vec pos);
+    /// The editing keys while zoomed onto a hit: Delete clears the picked part, Q quantizes, Copy and Paste copy and
+    /// paste a shape. True when the key was used.
+    bool handleAction(Action action);
 
   protected:
     std::unique_ptr<DragGesture> startGesture(rack::math::Vec pos, int button, Modifiers mods) override;
@@ -52,15 +61,18 @@ class ExpressionLane : public InteractiveView {
 
   private:
     rack::math::Rect rangeButton() const;
-    rack::math::Rect backButton() const;
     /// Where the value scale starts: under the header while zoomed onto a hit.
     float top() const;
-    /// The zoomed hit's header: Back, what is shaped, and how long the curve lasts.
+    /// The zoomed hit's header: the toolbox, what is shaped, and how long the curve lasts.
     void drawFocusHeader(NVGcontext* vg, const Note& note);
 
+    class Canvas;
     PianoRollView& owner;
-    NoteId focus;       // the zoomed hit, refreshed each frame
-    TimeAxis focusAxis; // its span across the lane
+    NoteId focus;                   // the zoomed hit, refreshed each frame
+    NoteId canvasFor;               // the hit the picked part and a live shape belong to
+    TimeAxis focusAxis;             // its span across the lane
+    std::unique_ptr<Canvas> canvas; // the toolbox's gestures and handles on the zoomed hit
+    CurveToolbox* tools;
 };
 
 } // namespace tessera

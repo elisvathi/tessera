@@ -6,6 +6,7 @@
 
 #include "../../module/TesseraModule.hpp"
 #include "../Theme.hpp"
+#include "../editing/CurveCanvas.hpp"
 #include "../editing/DeviceActions.hpp"
 #include "../editing/NoteCurveActions.hpp"
 #include "../editing/TrackActions.hpp"
@@ -848,6 +849,10 @@ void AutomationEditor::placeShape(EditorContext& ctx, curveEdits::ShapeKind kind
 void AutomationEditor::keepShape(EditorContext& ctx) {
     if (ctx.state().liveShape && ctx.state().liveShape->noteCurve) {
         noteCurveActions::keepShape(ctx);
+        return;
+    }
+    if (ctx.state().liveShape && ctx.state().liveShape->modulator.valid()) {
+        keepModulatorShape(ctx);
         return;
     }
     std::optional<LiveCurveShape> live = ctx.state().liveShape;

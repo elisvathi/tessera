@@ -192,8 +192,8 @@ struct CurveDrawing {
 /// past the end are kept, so lengthening again brings them back), a segment of at least a 1/16 inside the length (one
 /// past the end slides back in, as long as before unless the drawing is shorter).
 void tidyCurve(CurveDrawing& d);
-/// A Curve modulator's drawing (tidied first).
-CommandPtr setCurve(const Song& song, ModulatorId id, CurveDrawing drawing);
+/// A Curve modulator's drawing (tidied first), as an undo step named `name` ("Draw <modulator>" when empty).
+CommandPtr setCurve(const Song& song, ModulatorId id, CurveDrawing drawing, const std::string& name = "");
 /// Starts moving `target` with a drawn shape, in one undo step: a new Curve modulator at `place`, named `name` (what it
 /// moves), turning the target all the way, so a point's height is the setting's own value. Without `drawing` it gets
 /// a new Curve's usual shape. Null when there is no room there or the target is out of its reach.

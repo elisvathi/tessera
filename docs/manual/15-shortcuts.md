@@ -71,10 +71,12 @@ Keys act on the pane under the mouse. Keys marked *song pane* or *notes pane* on
 | Q / Shift+Q | Quantize hits with warp markers / its settings (*audio editor, or selected audio clips*) |
 | Up / Down | The selected parts of an audio clip use the take above or below (*audio editor, takes showing*) |
 | Ctrl+Shift+I | Insert silence as long as the range (*song pane*) |
-| Q | Quantize the curve's points to the grid (*a curve on the notes or a lane, while its toolbox shows*) |
+| Q | Quantize the curve's points to the grid (*any curve while its toolbox shows: a lane, the notes, a Curve modulator, a zoomed drum hit*) |
 | Ctrl+C / Ctrl+V | Copy a shape / paste it into the part or the picked notes (*a curve's toolbox*) |
 | Delete | Clear the curve on the part or the picked notes; notes stay (*a curve on the notes*) |
+| Delete | Clear the picked part, or the picked points (*a Curve modulator, a zoomed drum hit*) |
 | Esc | Let go of the part, then back to the note tools (*a curve on the notes*) |
+| Esc | Drop a live shape, let go of the part, then back to the stems (*a zoomed drum hit*) |
 
 ## View
 

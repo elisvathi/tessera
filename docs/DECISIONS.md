@@ -3839,3 +3839,40 @@ clip at once, with the same toolbox as lanes.
   0.34 ms a frame in the hidden Rack (1.5 ms before the lines and points were batched into four paths); at -O3,
   Smooth 1 ms, Simplify 11 to 18 ms, a stroke or Scale step 1 ms, keeping a wobble 4 ms (33 ms before a note's slice
   took only its share of the samples).
+
+## 217. The Curve modulator and drum hits take the curve toolbox (22 Dec)
+
+Step 5 of [docs/design/CURVES.md](design/CURVES.md).
+
+- **One canvas for the lower pane's curve editors**: `CurveCanvas` (`src/ui/editing/`) holds what a single curve
+  editor shares: Select's drag across to pick a part, Draw strokes, Line, Erase, the part's Scale and Offset, live
+  shapes with their handles, and the toolbox's actions. A host says how times and values map to the screen, what the
+  points are and how an edit is kept; picking and moving points stay with the host. The Curve modulator's pane
+  (`CurveView`) and the zoomed drum hit (`ExpressionLane`) use it. Lanes and the curve on the notes keep their own
+  code, built earlier; they behave the same, and the readouts and undo names match.
+- **Where the toolbox sits**: in the editor's own header, not in the piano roll's tool strip, because the notes above
+  stay editable while the lower pane shows a curve. The Curve modulator's header has no back button (it is always a
+  curve editor; its ✕ still puts the note lane back); the zoomed hit's first button is **Back**, in place of
+  "← Back". The tool (Select, Draw, Erase) is the editor's one tool, shared with the notes.
+- **The Curve modulator**: the toolbox replaces Step | Ramp and the four ready shapes (Rise, Fall, Up and down, Two
+  steps), which Ramp, Swell, Wobble and Steps cover with handles. Points are Hold, Straight or Curved, the names the
+  rest of Tessera uses; the stored kinds are the same (`CurveType::Hold` and `Linear`, plus `SCurve`, which the
+  modulator already played), so nothing changes in saved songs and the modulator's output is what it was. The
+  drawing rests at 0.5 (the knob as set). A new shape starts a quarter of the rows shown high, not a quarter of
+  everything the setting can reach (a quarter of Key steps' range was a 14-step wobble). Depth and Offset read in the
+  setting's units ("+4 steps"). A plain drag in empty space now picks a part; Shift+drag still boxes points. Its
+  undo steps are named after the edit ("Wobble curve"): `setCurve` takes a name.
+- **The zoomed drum hit**: its curve is edited as clip-time points (`noteCurves::toCurve` / `fromCurve`), so a live
+  shape there is a note-curve shape on that one hit and is kept by the same code. The grid inside a hit is an
+  eighth of the hit at most, since a hit is often a sixteenth long. A shape on Pitch starts at a quarter of the
+  pitch window shown.
+- **Stems stay values**: a hit's stem is one value per hit with the velocity lane's gestures (§88); the toolbox comes
+  in where there is a curve to shape, on the zoomed hit.
+- **One picked part** for the lower pane (`EditorState::canvasPart`): it goes when the shown curve changes or neither
+  editor shows. Esc now drops a live shape (or disarms one), then lets go of that part, before leaving a zoomed hit,
+  so a shape on a hit is never kept by mistake on the way out. Leaving a zoomed hit keeps a shape still live on it.
+- **Keys**: with the curve pane clicked, or a hit zoomed, Delete clears the picked part (or the modulator's picked
+  points), Q quantizes, Ctrl+C / Ctrl+V copy and paste a shape; Cut and Duplicate never touch the zoomed hit.
+- **Checked**: a test keeps a wobble on a Curve's drawing and reads it back within 1% of the shape at every 1/64; a
+  curved point eases; a hit's curve goes to points and back unchanged, kinds and tension included.
+

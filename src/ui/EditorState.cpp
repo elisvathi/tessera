@@ -335,6 +335,7 @@ void EditorState::forgetSong() {
     armedShape.reset();
     liveShape.reset();
     noteCurve = NoteCurvePick{};
+    canvasPart = curveEdits::Part();
     range = ArrangerRange();
     stepInput = false;
     stepCursor = 0;

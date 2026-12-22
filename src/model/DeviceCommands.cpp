@@ -1040,9 +1040,9 @@ void tidyCurve(CurveDrawing& d) {
     d.segmentEnd = d.segmentStart + span;
 }
 
-CommandPtr setCurve(const Song& song, ModulatorId id, CurveDrawing drawing) {
+CommandPtr setCurve(const Song& song, ModulatorId id, CurveDrawing drawing, const std::string& name) {
     tidyCurve(drawing);
-    return chainEdit(song, "Draw " + modulatorName(song, id), [&](Song& work) {
+    return chainEdit(song, name.empty() ? "Draw " + modulatorName(song, id) : name, [&](Song& work) {
         Modulator* m = findModulator(work, id);
         if (!m || m->type != ModulatorType::Curve ||
             (m->length == drawing.length && m->points == drawing.points && m->segmentStart == drawing.segmentStart &&

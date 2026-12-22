@@ -186,14 +186,17 @@ CurveToolbox::Item CurveToolbox::add(Group& group, const char* paths, const std:
 
 void CurveToolbox::layout(float width, float size) {
     box.size = rack::math::Vec(width, size);
-    float backWidth = kBackWidth;
+    // An editor that is always a curve editor has nothing to go back to: no back button.
+    bool hasBack = !host.backLabel.empty();
+    backButton->visible = hasBack;
+    float backWidth = hasBack ? kBackWidth : 0;
     backButton->box = rack::math::Rect(0, 0, kBackWidth, size);
     if (titleButton) {
         titleButton->setText(host.title());
-        titleButton->box = rack::math::Rect(kBackWidth + 2, 0, kTitleWidth, size);
-        backWidth += 2 + kTitleWidth;
+        titleButton->box = rack::math::Rect(backWidth + (hasBack ? 2 : 0), 0, kTitleWidth, size);
+        backWidth += (hasBack ? 2 : 0) + kTitleWidth;
     }
-    float x = backWidth + kGroupGap;
+    float x = backWidth + (backWidth > 0 ? kGroupGap : 0);
     // Which groups fit, keeping room for the "more" button when some don't. The tools always show.
     float needed = x;
     for (const Group& g : groups)
@@ -224,7 +227,8 @@ void CurveToolbox::layout(float width, float size) {
         moreButton->box = rack::math::Rect(x - kGroupGap + 3, 0, size, size);
         x = moreButton->box.getRight() + kGroupGap;
     }
-    dividers.insert(dividers.begin(), backWidth + kGroupGap / 2);
+    if (backWidth > 0)
+        dividers.insert(dividers.begin(), backWidth + kGroupGap / 2);
     used = x - kGroupGap;
 }
 

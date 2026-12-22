@@ -90,6 +90,7 @@ struct LiveCurveShape {
     curveEdits::LiveShape shape;
     std::optional<expr::Curve> noteCurve; // set: the shape goes on this curve of the clip's notes, not on a lane
     edits::IdSet notes;                   // with noteCurve: the notes it reaches (none: every note under it)
+    ModulatorId modulator;                // set: the shape goes on this Curve modulator's drawing
 };
 
 /// The curve edited on the notes in the piano roll (docs/design/CURVES.md step 4). It is drawn on every note, and
@@ -273,10 +274,11 @@ struct EditorState {
     AutoSelection autoSelection;                     // session only
     std::optional<curveEdits::ShapeKind> armedShape; // the next drag across a lane places this shape
     std::optional<LiveCurveShape> liveShape;         // a shape with handles, until Keep; session only
-    NoteCurvePick noteCurve;                         // the curve on the piano roll's notes; session only
-    bool lineTool = false;                           // the curve toolbox's Line: Draw makes straight lines
-    curveEdits::CurveShape copiedShape;              // the curve toolbox's Copy shape, for any curve; session only
-    ArrangerRange range;                             // the arranger's time selection, session only
+    curveEdits::Part canvasPart;        // the part picked in the lower pane's curve editor (CurveCanvas); session only
+    NoteCurvePick noteCurve;            // the curve on the piano roll's notes; session only
+    bool lineTool = false;              // the curve toolbox's Line: Draw makes straight lines
+    curveEdits::CurveShape copiedShape; // the curve toolbox's Copy shape, for any curve; session only
+    ArrangerRange range;                // the arranger's time selection, session only
     // The drum hit whose curve the lower pane is zoomed onto (double-click its stem), session only. Esc goes back.
     ClipId curveFocusClip;
     NoteId curveFocusNote;

@@ -1127,3 +1127,22 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 - [ ] `dense-curves.vcv` (384 notes with curves): scroll and zoom stay smooth with Timbre shown; drag the pane
       divider: no stall (the GPU-memory guard, §168).
 - [ ] Light schemes: the faint curves and the range box read clearly.
+
+## The Curve modulator and drum hits, 22 Dec (docs/DECISIONS.md §217)
+
+- [ ] `curve.vcv`, lower pane → Bass Key steps: the header shows Length, the toolbox, Moves, Delete modulator and ✕.
+      No Step | Ramp, no ready shapes.
+- [ ] Drag across bars 5.3 to 6.3: a band with Scale and Offset. Wobble: Depth reads "+4 steps", the cycles pill and
+      fades work, the line shows the wobble with its stairs; Keep makes one undo step called "Wobble curve".
+- [ ] Draw a stroke: held steps on the rows. Erase a few points. Line tool: a straight line.
+- [ ] Right-click a point: Hold, Straight, Curved, Delete point. Curved eases in and out.
+- [ ] Click in the pane, then Q, Delete, Ctrl+C on a part and Ctrl+V on another part.
+- [ ] Shift+drag still boxes points; a plain click still adds a point.
+- [ ] Play: the Transpose follows the curve as before on the user's own patches (nothing about playback changed).
+- [ ] Demo song, Drums, lower pane → Timbre, double-click a hat's stem: the header shows **Back**, the toolbox and
+      the hit's name. Drag across the hit, Wobble, Keep. Esc lets go of the part, a second Esc goes back to the stems,
+      where the hit's stem shows its wave.
+- [ ] Zoomed on a Pitch hit: Offset reads semitones; a shape starts a quarter of the window shown.
+- [ ] Place a shape on a zoomed hit, then press Esc: the shape goes, the zoom stays.
+- [ ] Light schemes: the toolbox in both headers reads clearly.
+

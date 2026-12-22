@@ -416,22 +416,29 @@ orders in the Direction panel, such as Outside in, stay as you pick them.) A Cur
   plays, and points snap to the rows (hold **Alt** to place them between rows). The rows cover everything the setting
   can reach. The dashed line is the setting as you set it: the curve adds to it, so with the setting on +2 a point
   on the +5 row plays +5, and changing the setting moves the whole line.
-- **Two kinds of point.** A square is a **Step**: it holds its value until the next point. A circle is a **Ramp**:
-  it glides to the next point. A new point takes the kind of the point before it; the first point on a setting with
-  rows is a Step. A ramp across rows is heard one row at a time, drawn as dotted stairs under it.
+- **The curve toolbox.** The row on top holds the same toolbox as every other curve in Tessera (see
+  [The curve toolbox](12-automation.md#the-curve-toolbox)): **Select**, **Draw**, **Line** and **Erase**, the shapes
+  (**Wobble**, **Ramp**, **Swell**, **Steps**, **Jitter**) with their live handles, **Smooth**, **Simplify**,
+  **Quantize**, **Reverse**, **Invert**, the point kinds, and **Copy shape**, **Paste shape** and **Clear**. With
+  **Select**, drag across the curve to pick a part: the toolbox then acts on that part, and **Scale** and **Offset**
+  sit on it. A shape starts a quarter of the rows shown high; its **Depth** says how far it moves the setting
+  ("+4 steps").
+- **Three kinds of point.** A square **holds** its value until the next point. A circle goes **straight** or
+  **curved** (easing in and out) to the next point. A new point takes the kind of the point before it; the first
+  point on a setting with rows holds. A straight or curved line across rows is heard one row at a time, drawn as
+  dotted stairs under it.
 - **Picking points.** Click a point to pick it: it draws brighter, and a drag moves every picked point together, so
-  a shape you built moves as one. **Shift+click** picks one more (or unpicks it). Drag an empty spot and a box
-  picks the points it touches; **Shift** adds them to the picked ones. A plain click in empty space still adds a
-  point, picked.
-- **Step and Ramp in the row on top** make every picked point that kind, as one undo step; right-clicking a point
-  does the same (it picks the point first). The count between the two says how many points are picked, and a button
-  lights when every picked point is already its kind. Right-click a point also deletes it. **Delete** removes every
-  picked point, after you have clicked in the curve pane. Selecting another track closes the curve.
+  a shape you built moves as one. **Shift+click** picks one more (or unpicks it). **Shift**+drag an empty spot and a
+  box picks the points it touches. A plain click in empty space adds a point, picked.
+- **Hold**, **Straight** and **Curved** in the toolbox make every picked point that kind (or every point in the
+  picked part), as one undo step; right-clicking a point does the same (it picks the point first) and also deletes
+  it. After you have clicked in the curve pane, **Delete** removes the picked points (or clears the picked part),
+  **Q** quantizes, and **Ctrl+C** / **Ctrl+V** copy and paste a shape. Selecting another track closes the curve.
 - **Its own zoom.** The curve zooms and scrolls on its own: **Ctrl+wheel** across, **Alt+wheel** up and down, the
   wheel scrolls up and down, **Shift+wheel** across. Double-click its ruler to see the whole drawing. It opens lined
   up under the notes; right-click for **Line up under the notes** or **Show the whole drawing**.
-- **Length** in the row on top says how much curve there is to draw: 1 to 256 bars. Next to it are ready **Shapes**
-  (drawn across the segment and the rows shown), then **Moves ▾** with what the curve moves (click it to take a
+- **Length** in the row on top says how much curve there is to draw: 1 to 256 bars. Next to it is the toolbox, then
+  **Moves ▾** with what the curve moves (click it to take a
   setting off the curve, map it to more knobs, or send it out as CV), **Delete modulator** (the whole Curve, with
   what it moves) and a close button that puts the note lane back. To start the drawing again, right-click it:
   **Clear the drawing**. Drag the pane's top edge to make it taller or shorter; it keeps the height you set. Double-click the edge to
@@ -447,7 +454,7 @@ Drag points, double-click to delete one. A tag that a curve moves has a dot in t
 bar under it showing how far the curve takes it. While the song
 plays, a playhead line crosses the curve where it reads now.
 
-![A curve on the Bass track's Key steps: 16 bars drawn, bars 5 to 8 play, two ramp points picked](images/curve-pane.png)
+![A curve on the Bass track's Key steps: 16 bars drawn, bars 5 to 8 play, and a wobble placed on a part with its Depth, cycles, Keep and ✕ handles](images/curve-pane.png)
 
 **Moved notes.** When the shown playhead plays notes at another pitch (its Invert, or a Transpose in its own chain,
 and the curves on them), the piano roll shows where they go: each moved note appears again at the pitch it plays, in the playhead's

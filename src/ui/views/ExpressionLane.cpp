@@ -1,11 +1,16 @@
 #include "ExpressionLane.hpp"
 
+#include "../../model/Automation.hpp"
+#include "../../model/NoteCurveEdits.hpp"
 #include "../../model/NoteCurves.hpp"
 #include "../../model/NoteOperators.hpp"
 #include "../Theme.hpp"
+#include "../editing/CurveCanvas.hpp"
 #include "../editing/NoteGestures.hpp"
 #include "../interaction/Navigation.hpp"
+#include "../widgets/CurveToolbox.hpp"
 #include "../widgets/Draw.hpp"
+#include "AutomationEditor.hpp"
 #include "PianoRoll.hpp"
 #include "TimelineDraw.hpp"
 
@@ -120,12 +125,139 @@ class CurveGesture : public DragGesture {
 
 } // namespace
 
+/// The curve toolbox's gestures and handles on the zoomed hit's curve. Times are the clip's ticks, values 0..1 of the
+/// curve's span (noteCurves), so a live shape here is a note-curve shape on that one hit and is kept like one.
+class ExpressionLane::Canvas : public CurveCanvas {
+  public:
+    Canvas(EditorContext& ctx, ExpressionLane& lane) : CurveCanvas(ctx), lane(lane) {}
+    curveEdits::Points points() override {
+        const Note* n = find(lane.owner.notes());
+        return n ? noteCurves::toCurve(*n, lane.curve) : curveEdits::Points{};
+    }
+    void preview(std::optional<curveEdits::Points> p) override {
+        if (!p) {
+            lane.owner.clearPreview();
+            return;
+        }
+        lane.owner.setPreview(with(*p));
+    }
+    void commit(const curveEdits::Points& p, const std::string& name) override {
+        NoteList before = lane.owner.committedNotes();
+        NoteList after = with(p);
+        if (!(after == before))
+            lane.owner.commit(name, before, after);
+    }
+    float xOf(double t) override { return float(lane.axis().tickToX(t)); }
+    double tickAt(float x) override { return lane.axis().xToTick(x); }
+    float yOf(float value) override { return lane.yFor(noteCurves::fromUnit(lane.curve, value)); }
+    float valueAt(float y, bool free) override { return noteCurves::toUnit(lane.curve, lane.valueAt(y)); }
+    Rect area() override { return Rect(0, lane.top(), lane.box.size.x, lane.box.size.y - lane.top() - kPad); }
+    float rest() override { return noteCurves::restOf(lane.curve, curveRest(lane.owner.track(), lane.curve)); }
+    double snap() override {
+        // A hit is often a sixteenth long: the grid inside it is an eighth of the hit at most.
+        const Note* n = find(lane.owner.committedNotes());
+        double step = lane.owner.snapStep();
+        return n ? std::min(step > 0 ? step : double(n->length), double(std::max<Tick>(1, n->length / 8))) : step;
+    }
+    curveEdits::Part bounds() override {
+        const Note* n = find(lane.owner.committedNotes());
+        return n ? curveEdits::Part{n->start, n->end()} : curveEdits::Part{};
+    }
+    std::string deltaText(float delta) override {
+        char text[32];
+        if (lane.curve == expr::Curve::Pitch)
+            snprintf(text, sizeof(text), "%+.2f st",
+                     double(noteCurves::fromUnit(lane.curve, delta) - noteCurves::fromUnit(lane.curve, 0)));
+        else
+            snprintf(text, sizeof(text), "%+.0f%%", double(delta) * 100);
+        return text;
+    }
+    std::string noun() override {
+        return lane.curve == expr::Curve::Pitch ? "bend" : curveName(lane.owner.track(), lane.curve, true);
+    }
+    float startDepth() override {
+        // A quarter of what the lane shows: Pitch shows a window of the whole ±48.
+        return lane.curve == expr::Curve::Pitch
+                   ? noteCurves::toUnit(lane.curve, lane.owner.pitchWindow / 2) - noteCurves::toUnit(lane.curve, 0)
+                   : 0.25f;
+    }
+    LiveCurveShape tag(const curveEdits::LiveShape& shape) override {
+        const Clip* c = lane.owner.clip();
+        return LiveCurveShape{LaneOwner::ofClip(c ? c->id : ClipId()), AutomationId(), shape, lane.curve,
+                              edits::IdSet{lane.focus}};
+    }
+    bool owns(const LiveCurveShape& live) override {
+        const Clip* c = lane.owner.clip();
+        return c && live.owner.clip == c->id && live.noteCurve == lane.curve && live.notes.size() == 1 &&
+               live.notes.count(lane.focus);
+    }
+
+  private:
+    /// The zoomed hit in `notes`, or null.
+    const Note* find(const NoteList& notes) {
+        for (const Note& n : notes)
+            if (n.id == lane.focus)
+                return &n;
+        return nullptr;
+    }
+    /// The clip's notes with the hit's curve made of `p`.
+    NoteList with(const curveEdits::Points& p) {
+        NoteList notes = lane.owner.committedNotes();
+        for (Note& n : notes)
+            if (n.id == lane.focus)
+                noteCurves::fromCurve(n, lane.curve, p, rest());
+        return notes;
+    }
+    ExpressionLane& lane;
+};
+
+ExpressionLane::ExpressionLane(EditorContext& ctx, PianoRollView& owner)
+    : InteractiveView(ctx), owner(owner), canvas(std::make_unique<Canvas>(ctx, *this)) {
+    Canvas* cv = canvas.get();
+    EditorContext* c = &ctx;
+    PianoRollView* roll = &owner;
+    CurveToolboxHost host;
+    host.backLabel = "Back";
+    host.backTooltip = withShortcut("Back to the hits: the curve stays as it is", Action::Close);
+    host.back = [c, roll] {
+        AutomationEditor::keepShape(*c);
+        roll->focusCurve(NoteId());
+    };
+    host.change = [cv](curveEdits::Change change) { cv->change(change); };
+    host.copy = [cv] { cv->copyShape(); };
+    host.paste = [cv] { cv->pasteShape(); };
+    host.shape = [cv](curveEdits::ShapeKind kind) { cv->placeShape(kind); };
+    host.settle = [c] { AutomationEditor::keepShape(*c); };
+    host.hasPart = [c] { return !c->state().canvasPart.empty(); };
+    host.hasPoints = [cv] { return cv->hasCurve(); };
+    tools = new CurveToolbox(ctx, host);
+    tools->visible = false;
+    addChild(tools);
+}
+
+ExpressionLane::~ExpressionLane() = default;
+
 float ExpressionLane::low() const { return curve == expr::Curve::Pitch ? -owner.pitchWindow : expr::info(curve).min; }
 
 float ExpressionLane::high() const { return curve == expr::Curve::Pitch ? owner.pitchWindow : expr::info(curve).max; }
 
 void ExpressionLane::step() {
     focus = owner.curveFocus();
+    // Another hit (or none): the part picked on the last one goes, and a shape still live on it is kept.
+    if (focus != canvasFor) {
+        const std::optional<LiveCurveShape>& live = ctx.state().liveShape;
+        if (live && live->noteCurve && live->notes.size() == 1 && live->notes.count(canvasFor))
+            AutomationEditor::keepShape(ctx);
+        if (canvasFor.valid())
+            ctx.state().canvasPart = curveEdits::Part();
+        canvasFor = focus;
+    }
+    tools->visible = focus.valid() && visible;
+    if (tools->visible) {
+        tools->box.pos = Vec(6, 3);
+        float room = (curve == expr::Curve::Pitch ? rangeButton().pos.x : box.size.x) - 6 - 180;
+        tools->layout(std::max(kFocusHeader - 6, room), kFocusHeader - 6);
+    }
     if (focus.valid())
         for (const Note& n : owner.committedNotes())
             if (n.id == focus) {
@@ -172,8 +304,6 @@ std::string ExpressionLane::describe(float value) const {
 Rect ExpressionLane::rangeButton() const {
     return focus.valid() ? Rect(box.size.x - 44, 5, 40, 14) : Rect(box.size.x - 44, 3, 40, 14);
 }
-
-Rect ExpressionLane::backButton() const { return Rect(6, 4, 56, 16); }
 
 ExpressionLane::Hit ExpressionLane::hitTest(Vec pos) {
     Hit best;
@@ -244,10 +374,6 @@ std::unique_ptr<DragGesture> ExpressionLane::startGesture(Vec pos, int button, M
         owner.openPitchWindowMenu();
         return nullptr;
     }
-    if (focus.valid() && backButton().contains(pos)) {
-        owner.focusCurve(NoteId());
-        return nullptr;
-    }
     if (focus.valid() && button == GLFW_MOUSE_BUTTON_RIGHT) {
         doubleClick(pos, mods); // deletes the point under the pointer, if any
         return nullptr;
@@ -255,13 +381,47 @@ std::unique_ptr<DragGesture> ExpressionLane::startGesture(Vec pos, int button, M
     if (button != GLFW_MOUSE_BUTTON_LEFT)
         return nullptr;
     owner.curveLaneFocus = true;
+    if (focus.valid()) {
+        // Zoomed onto one hit: the curve toolbox's handles first, then its points, then the tools. Points move on
+        // this lane's own time.
+        if (pos.y < top())
+            return nullptr;
+        bool handled = false;
+        if (std::unique_ptr<DragGesture> g = canvas->handleGesture(pos, mods, handled))
+            return g;
+        if (handled)
+            return nullptr;
+        Tool tool = ctx.state().tool;
+        Hit hit = tool == Tool::Erase ? Hit() : hitTest(pos);
+        if (hit.kind == Hit::Kind::Point)
+            return std::make_unique<CurveGesture>(owner, *this, hit.note, hit.index, CurveGesture::Mode::Move, pos,
+                                                  false, owner.committedNotes());
+        if (hit.kind == Hit::Kind::Bend && tool == Tool::Pointer)
+            return std::make_unique<CurveGesture>(owner, *this, hit.note, hit.index, CurveGesture::Mode::Bend, pos,
+                                                  false, owner.committedNotes());
+        // A Select click on the hit adds a point there.
+        ExpressionLane* lane = this;
+        bool shift = mods.shift;
+        auto add = [lane, pos, shift] {
+            NoteList before = lane->owner.committedNotes();
+            NoteList after = before;
+            for (Note& n : after)
+                if (n.id == lane->focus) {
+                    float x0 = float(lane->axis().tickToX(double(n.start)));
+                    float x1 = float(lane->axis().tickToX(double(n.end())));
+                    if (pos.x < x0 || pos.x > x1)
+                        return;
+                    float v = lane->valueAt(pos.y);
+                    if (lane->curve == expr::Curve::Pitch && shift)
+                        v = std::round(v);
+                    expr::addPoint(expr::points(n, lane->curve), x1 > x0 ? (pos.x - x0) / (x1 - x0) : 0, v,
+                                   curveRest(lane->owner.track(), lane->curve));
+                }
+            lane->owner.commit("Add " + curveName(lane->owner.track(), lane->curve, true) + " point", before, after);
+        };
+        return canvas->toolGesture(pos, mods, add);
+    }
     Hit hit = hitTest(pos);
-    // Zoomed onto one hit, a press away from its curve does nothing, and points move on this lane's own time.
-    if (focus.valid() && hit.kind == Hit::Kind::None)
-        return nullptr;
-    if (focus.valid() && hit.kind == Hit::Kind::Point)
-        return std::make_unique<CurveGesture>(owner, *this, hit.note, hit.index, CurveGesture::Mode::Move, pos, false,
-                                              owner.committedNotes());
     if (hit.kind == Hit::Kind::None) {
         IdSet allowed = editable();
         ExpressionLane* lane = this;
@@ -325,9 +485,49 @@ void ExpressionLane::wheel(Vec pos, Vec delta, Modifiers mods) {
         owner.viewport.time.scrollByPx(-(delta.y + delta.x));
 }
 
+bool ExpressionLane::handleAction(Action action) {
+    if (!focus.valid())
+        return false;
+    switch (action) {
+    case Action::Delete:
+        if (!ctx.state().canvasPart.empty())
+            canvas->change(curveEdits::Change::Clear);
+        return true;
+    case Action::Quantize:
+        canvas->change(curveEdits::Change::Quantize);
+        return true;
+    case Action::Copy:
+        canvas->copyShape();
+        return true;
+    case Action::Paste:
+    case Action::PasteAtMouse:
+        canvas->pasteShape();
+        return true;
+    case Action::Cut:
+    case Action::Duplicate:
+        return true; // never the hit itself while its curve is zoomed
+    default:
+        return false;
+    }
+}
+
 CursorShape ExpressionLane::hoverCursor(Vec pos, Modifiers mods) {
-    if (focus.valid() && backButton().contains(pos))
-        return CursorShape::Hand;
+    if (focus.valid()) {
+        CurveCanvas::Handles h = canvas->handles();
+        if (h.depth.contains(pos) || h.scale.contains(pos) || h.offset.contains(pos))
+            return CursorShape::ResizeV;
+        if (h.rate.contains(pos) || (h.fades && (pos.minus(h.fadeIn).norm() <= theme::metrics::kFadeGripHit ||
+                                                 pos.minus(h.fadeOut).norm() <= theme::metrics::kFadeGripHit)))
+            return CursorShape::ResizeH;
+        if (h.keep.contains(pos) || h.cancel.contains(pos))
+            return CursorShape::Hand;
+        if (ctx.state().armedShape)
+            return CursorShape::Crosshair;
+        if (ctx.state().tool == Tool::Erase)
+            return CursorShape::NotAllowed;
+        if (ctx.state().tool == Tool::Draw || ctx.state().tool == Tool::Paint)
+            return hitTest(pos).kind == Hit::Kind::Point ? CursorShape::Move : CursorShape::Crosshair;
+    }
     if (curve == expr::Curve::Pitch && rangeButton().contains(pos))
         return CursorShape::Hand;
     switch (hitTest(pos).kind) {
@@ -435,6 +635,29 @@ void ExpressionLane::drawView(const DrawArgs& args) {
         }
     }
 
+    // Zoomed onto a hit: a live shape shows on the line as it would be kept, then the part's band and the handles.
+    if (focus.valid()) {
+        curveEdits::Points live = canvas->withLive();
+        if (!live.empty()) {
+            float r = canvas->rest();
+            size_t cursor = 0;
+            curveEdits::Part b = canvas->bounds();
+            float x0 = canvas->xOf(double(b.from)), x1 = canvas->xOf(double(b.to));
+            nvgBeginPath(vg);
+            draw::sampleSpan(x0, x1, 0, box.size.x, kSampleStep, [&](float x, bool first) {
+                float y = canvas->yOf(evaluateAt(live, canvas->tickAt(x), cursor, r));
+                if (first)
+                    nvgMoveTo(vg, x, y);
+                else
+                    nvgLineTo(vg, x, y);
+            });
+            nvgStrokeColor(vg, c.queue);
+            nvgStrokeWidth(vg, 1.5f);
+            nvgStroke(vg);
+        }
+        canvas->drawHandles(vg);
+    }
+
     // A curve no note has drawn yet is a flat line at the edge; say how to start, as an empty automation lane does.
     bool drawnAny = std::any_of(owner.notes().begin(), owner.notes().end(),
                                 [&](const Note& n) { return !expr::points(n, curve).empty(); });
@@ -460,10 +683,8 @@ void ExpressionLane::drawView(const DrawArgs& args) {
 
 void ExpressionLane::drawFocusHeader(NVGcontext* vg, const Note& note) {
     const theme::Palette& c = theme::colors();
-    Rect back = backButton();
-    draw::roundedRect(vg, back, theme::metrics::kRadiusControl, c.bg2);
-    draw::TextStyle button{theme::fonts::ui(), theme::metrics::kTextUi, c.text0, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE};
-    draw::text(vg, button, back.getCenter().x, back.getCenter().y, "← Back");
+    // The toolbox (a child widget) sits at the left of the header; the title follows it.
+    Rect back(tools->box.pos.x, tools->box.pos.y, tools->usedWidth(), tools->box.size.y);
 
     std::string what = curveName(owner.track(), curve, true);
     const DrumLane* lane = owner.laneOf(note.pitch);

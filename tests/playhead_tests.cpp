@@ -221,6 +221,7 @@ TEST_CASE("notes repeating with their own length inside the region are read at t
 
 #include "../src/engine/Snapshot.hpp"
 #include "../src/model/AutomationEdits.hpp"
+#include "../src/model/CurveEdits.hpp"
 #include "../src/model/DeviceCommands.hpp"
 #include "../src/model/DeviceTypes.hpp"
 #include "../src/model/Devices.hpp"
@@ -1141,6 +1142,45 @@ TEST_CASE("Curve modulators are drawn and added with undo, and survive saving") 
     CHECK(savedAndLoaded(song) == song);
     // The route the curve is drawn in has no amount of its own.
     CHECK(setRouteAmount(song, added, 0, 0.5f) == nullptr);
+}
+
+TEST_CASE("a Curve modulator takes the curve toolbox's shapes and point kinds, as one named undo step") {
+    // docs/design/CURVES.md step 5: the toolbox edits a Curve's drawing as it edits any curve. Its rest is the middle
+    // (0.5: the knob as set), a kept shape plays within 1% of what its handles showed, and a curved point plays and
+    // saves as curved.
+    Song song = songWithTrack();
+    applyUndoable(song, addDevice(song, song.tracks[0].id, DeviceType::Playheads, -1, idsOf(song)));
+    PlayheadId id = firstDevice(song).playheads[0].id;
+    ParamRef speed{ParamRef::Kind::Playhead, id.value, uint16_t(playheads::knob::kDirection)};
+    ModulatorId added;
+    applyUndoable(song, animateWithCurve(song, trackPlace(song.tracks[0].id), speed, "1 Direction",
+                                         CurveDrawing{4 * kPpq, {{0, 0.5f, CurveType::Linear, 0}}, 0, 4 * kPpq},
+                                         idsOf(song), &added));
+    const Modulator& before = song.tracks[0].modulators[0];
+    curveEdits::LiveShape wobble = curveEdits::placeShape(curveEdits::ShapeKind::Wobble, {kPpq, 3 * kPpq}, 7);
+    wobble.depth = 0.2f;
+    CurveDrawing d{before.length, curveEdits::bakeShape(before.points, wobble, 0.5f), before.segmentStart,
+                   before.segmentEnd};
+    CommandPtr keep = setCurve(song, added, d, "Wobble curve");
+    REQUIRE(keep);
+    CHECK(keep->name() == "Wobble curve");
+    applyUndoable(song, std::move(keep));
+    const Modulator& kept = song.tracks[0].modulators[0];
+    mods::Drawn drawn{kept.points.data(), int(kept.points.size()), kept.length, kept.segmentStart, kept.segmentEnd};
+    for (Tick t = 0; t <= 4 * kPpq; t += kPpq / 16) {
+        CAPTURE(t);
+        CHECK(mods::drawnAt(drawn, double(t)) ==
+              doctest::Approx(0.5f + curveEdits::shapeAt(wobble, double(t), 0.5f)).epsilon(0.01));
+    }
+    // Curved points ease: halfway between two points a curved segment is at the middle, a quarter in it is below
+    // a straight line's quarter.
+    CurveDrawing eased{4 * kPpq, {{0, 0, CurveType::SCurve, 0}, {2 * kPpq, 1, CurveType::Linear, 0}}, 0, 4 * kPpq};
+    applyUndoable(song, setCurve(song, added, eased));
+    const Modulator& e = song.tracks[0].modulators[0];
+    mods::Drawn ed{e.points.data(), int(e.points.size()), e.length, e.segmentStart, e.segmentEnd};
+    CHECK(mods::drawnAt(ed, double(kPpq)) == doctest::Approx(0.5f));
+    CHECK(mods::drawnAt(ed, double(kPpq / 2)) < 0.25f);
+    CHECK(savedAndLoaded(song) == song);
 }
 
 TEST_CASE("a playhead curve saved before curves were modulators loads as a Curve modulator") {

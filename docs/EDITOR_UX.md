@@ -233,6 +233,9 @@ Per-note expression curves (Pitch, Timbre, Pressure):
   writes every note under the stroke (every note of a chord). Shapes, Scale, Offset, Change, the point kinds and
   Copy / Paste shape work as on lanes; a shape across a phrase is one shape, each note taking its slice. Delete
   clears curves and never deletes notes. The old strips above the selection are gone.
+- **The lower pane's own curve editors** (docs/DECISIONS.md §217): a Curve modulator's drawing and a zoomed drum
+  hit carry the curve toolbox in their own header, with the same tools, shapes, handles, keys and readouts as lanes
+  (`CurveCanvas`). The tool is the editor's one tool, so picking Draw there also draws notes above.
 - Output: per voice, the Pitch curve is added to the V/OCT output; Timbre and Pressure go to Track Out's **TIMBRE** and **PRESS** poly outputs (see DESIGN.md §6).
 - **Ties and glides** (docs/design/TIES_VOICES.md, DECISIONS §176): a tie is a dot on the joint with the jump or
   glide line, an arc for the same pitch, an open dot when nothing is there to continue. Drag the dot sideways to
@@ -318,7 +321,8 @@ instead of pitch rows (DESIGN.md §9). Differences:
   value per hit, the velocity lane's gestures, drags move from where the value was). Pitch snaps to semitones
   (Shift: tenths) in a ±2 to ±48 window shared with the curve view. A shaped curve shows a wave by its stem and moves
   as a whole. Cells show the value (+3, or a bar for timbre and pressure). Double-click a stem zooms the lane onto
-  that hit's curve (header with ← Back, Esc goes back); right-click a stem: Shape curve…, Flatten to one value,
+  that hit's curve; its header holds the curve toolbox (docs/DECISIONS.md §217), whose first button, Back, goes back
+  (Esc too, after letting go of a picked part); right-click a stem: Shape curve…, Flatten to one value,
   Clear. Pitch curves aren't drawn on the grid rows, which are lanes. The inspector adds Pitch, Timbre and Pressure
   rows and calls the note's own pitch "Note".
 - "Lanes | Keys" (G) switches to the plain piano roll of the same notes, on the keys, and back.

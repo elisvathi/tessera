@@ -144,6 +144,34 @@ TEST_CASE("note curve edits: pitch works in semitones, and points keep their kin
     CHECK(back.clips.begin()->second.notes.front().timbreExpr == held.timbreExpr);
 }
 
+TEST_CASE("note curve edits: a hit's curve goes to the canvas's points and back unchanged") {
+    // The zoomed drum hit edits its curve as clip-time points (docs/design/CURVES.md step 5): taking them out and
+    // putting them back, with no edit between, must give the very same curve, kinds and tension included.
+    for (expr::Curve curve : {expr::Curve::Pitch, expr::Curve::Timbre, expr::Curve::Pressure}) {
+        CAPTURE(int(curve));
+        Note hit = note(1, 480, 120, 36);
+        std::vector<ExprPoint>& pts = expr::points(hit, curve);
+        float lo = curve == expr::Curve::Pitch ? -7.f : 0.f, hi = curve == expr::Curve::Pitch ? 5.f : 1.f;
+        pts.push_back({0.f, lo + (hi - lo) * 0.2f, 0.f, CurveType::Hold});
+        pts.push_back({0.25f, lo + (hi - lo) * 0.9f, 0.4f, CurveType::Linear});
+        pts.push_back({0.6f, lo + (hi - lo) * 0.5f, 0.f, CurveType::SCurve});
+        pts.push_back({1.f, lo, 0.f, CurveType::Linear});
+        Note back = hit;
+        float rest = restOf(curve, 0.f);
+        fromCurve(back, curve, toCurve(hit, curve), rest);
+        const std::vector<ExprPoint>& a = expr::points(hit, curve);
+        const std::vector<ExprPoint>& b = expr::points(back, curve);
+        REQUIRE(a.size() == b.size());
+        for (size_t i = 0; i < a.size(); i++) {
+            CAPTURE(i);
+            CHECK(b[i].pos == doctest::Approx(a[i].pos).epsilon(1e-4));
+            CHECK(b[i].value == doctest::Approx(a[i].value).epsilon(1e-4));
+            CHECK(b[i].tension == doctest::Approx(a[i].tension));
+            CHECK(b[i].curve == a[i].curve);
+        }
+    }
+}
+
 TEST_CASE("note curve edits: a moved or resized note keeps its curve in time") {
     Note n = note(1, 960, 960);
     n.timbreExpr = {{0, 0.2f, 0}, {0.5f, 0.9f, 0}, {1, 0.4f, 0}};
@@ -164,8 +192,8 @@ TEST_CASE("performance: curve edits on 400 notes with curves fit inside a frame"
     for (int step = 0; step < 67; step++)
         for (int k = 0; k < 6; k++) {
             Note n = note(id++, Tick(step) * 240, 240, 60 + 3 * k);
-            n.timbreExpr = {{0, 0.1f, 0}, {0.3f, 0.6f, 0}, {0.5f, 0.4f, 0, CurveType::SCurve}, {0.7f, 0.5f, 0},
-                            {1, 0.1f, 0}};
+            n.timbreExpr = {
+                {0, 0.1f, 0}, {0.3f, 0.6f, 0}, {0.5f, 0.4f, 0, CurveType::SCurve}, {0.7f, 0.5f, 0}, {1, 0.1f, 0}};
             notes.push_back(n);
         }
     auto msOf = [](auto run) {
@@ -177,9 +205,8 @@ TEST_CASE("performance: curve edits on 400 notes with curves fit inside a frame"
     for (curveEdits::Change change : {curveEdits::Change::Smooth, curveEdits::Change::Simplify,
                                       curveEdits::Change::Quantize, curveEdits::Change::Invert}) {
         double ms = msOf([&] {
-            (void)editNotes(notes, {}, kTimbre, 0, Part{}, [change](const Points& p, Part s) {
-                return curveEdits::apply(p, s, change, 0, 60);
-            });
+            (void)editNotes(notes, {}, kTimbre, 0, Part{},
+                            [change](const Points& p, Part s) { return curveEdits::apply(p, s, change, 0, 60); });
         });
         CAPTURE(curveEdits::changeName(change));
         worst = std::max(worst, ms);

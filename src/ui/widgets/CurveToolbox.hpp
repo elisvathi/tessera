@@ -12,7 +12,7 @@ namespace tessera {
 
 /// What the curve toolbox does in the editor it sits in.
 struct CurveToolboxHost {
-    std::string backLabel;   // the editor's own tools, which the first button goes back to: "Clips", "Notes"
+    std::string backLabel; // the editor's own tools, which the first button goes back to: "Clips", "Notes"; empty: none
     std::string backTooltip; // what going back means there
     std::function<void()> back;
     std::function<void(curveEdits::Change)> change;

@@ -708,8 +708,9 @@ void PianoRollView::step() {
         const Song& song = m->song();
         if (!song.findTrack(state.selectedTrack) && !song.tracks.empty())
             state.selectedTrack = song.tracks.front().id;
-        // Leaving a clip lane any way at all keeps its live shape.
-        if (state.liveShape && state.liveShape->owner.clip.valid() && !editingCurve())
+        // Leaving a clip lane or the notes' curve any way at all keeps its live shape (a zoomed hit keeps its own
+        // when it is left).
+        if (state.liveShape && state.liveShape->owner.clip.valid() && !editingCurve() && !curveFocus().valid())
             AutomationEditor::keepShape(ctx);
         const Track* t = track();
         source.clip = t ? clipActions::shownClip(ctx, *t) : ClipId();
@@ -761,6 +762,13 @@ void PianoRollView::step() {
         values->visible = !clipLane->visible && !mapShown && (!curve || (drumValues && !focused));
         timeMap->visible = mapShown && !curveShown;
         curveView->visible = curveShown;
+        // The lower pane's curve editors share one picked part: it goes when neither shows, and a shape still live
+        // on a Curve modulator that is no longer shown is kept.
+        if (!curveShown && !focused) {
+            state.canvasPart = curveEdits::Part();
+            if (state.liveShape && state.liveShape->modulator.valid())
+                AutomationEditor::keepShape(ctx);
+        }
         if (curve)
             expression->curve = *curve;
         values->field = drumValues ? *drumValues : fieldOf(noteLane);
@@ -1293,10 +1301,10 @@ void PianoRollView::notePress(rack::math::Vec pos) {
 bool PianoRollView::handleAction(Action action) {
     if (audioMode() && audioEditor->handleAction(action))
         return true;
-    if (action == Action::Delete && curvePaneFocus && curveView->visible) {
-        curveView->deletePicked();
+    if (curvePaneFocus && curveView->visible && curveView->handleAction(action))
         return true;
-    }
+    if (curveFocus().valid() && expression->visible && expression->handleAction(action))
+        return true;
     if (automationFocus && clipLane->visible && clipLane->handleAction(action))
         return true;
     // While the curve on the notes is edited, the editing keys act on it: they never move, cut or delete notes.
