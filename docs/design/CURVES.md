@@ -161,8 +161,8 @@ UX checks:
 Build:
 - Wobble, Ramp, Swell, Steps and Jitter. Each places on a picked part, or by clicking it and then dragging across.
 - Live handles for fade in, fade out, depth and speed, plus ✓ Keep and ✕.
-- Shapes add to the curve under them. On a range that only goes up from 0 V (or only down), Wobble and Jitter swing
-  one way only.
+- Shapes add to the curve under them. Wobble and Jitter swing both ways around it; where the curve runs too near an end
+  of its range, only away from that end.
 - This replaces "Stamp a shape".
 
 QA checks:

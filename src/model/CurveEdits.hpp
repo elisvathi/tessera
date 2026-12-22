@@ -139,13 +139,15 @@ Part movedPart(Part part, Tick by, Part bounds);
 LiveShape onNewPart(LiveShape shape, Part part);
 /// The same shape, another kind: the part, fades and depth stay; the speed starts again.
 LiveShape changeShape(const LiveShape& shape, ShapeKind kind);
-/// What the shape adds to the curve at `t`, in 0..1 of the range: 0 outside its part. On a range that rests at its
-/// bottom (or top), Wobble and Jitter swing up (or down) only.
-float shapeAt(const LiveShape& shape, double t, float rest);
+/// What the shape adds to a curve that has `value` at `t`, in 0..1 of the range: 0 outside its part. Wobble and Jitter
+/// swing both ways around the curve; where it runs too near an end of the range, only away from that end.
+float shapeAt(const LiveShape& shape, double t, float value);
 /// The curve's `value` at `t` with the shape on it, 0..1: what plays and what is drawn.
 float withShape(const LiveShape& shape, double t, float value, float rest);
 /// How far below and above the curve the shape reaches at most: `lo` at or under 0, `hi` at or over it.
-Extent swingOf(const LiveShape& shape, float rest);
+Extent swingOf(const LiveShape& shape);
+/// Whether the shape has room to swing in full above and below a curve that stays inside `e`.
+bool swingsBothWays(const Extent& e, const LiveShape& shape);
 /// The values the curve inside `e` can reach with the shape on it: what the shape's box goes around.
 Extent withSwing(Extent e, const LiveShape& shape, float rest);
 /// The curve with the shape added, as points: what Keep makes. Within 1% of the curve plus shapeAt, times `detail`: a

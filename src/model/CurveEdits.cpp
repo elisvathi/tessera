@@ -494,21 +494,35 @@ LiveShape changeShape(const LiveShape& shape, ShapeKind kind) {
     return s;
 }
 
-float shapeAt(const LiveShape& s, double t, float rest) {
+float shapeAt(const LiveShape& s, double t, float value) {
     if (s.part.empty() || t < double(s.part.from) || t > double(s.part.to))
         return 0;
     double u = (t - double(s.part.from)) / double(s.part.to - s.part.from);
     double cycles = snapRate(s.kind, s.rate, true);
     int rate = int(cycles); // whole for all but Wobble
-    // Wobble and Jitter swing both ways around the curve, unless the range rests at an end: then one way only.
-    int oneWay = rest < 0.02f ? 1 : rest > 0.98f ? -1 : 0;
+    double depth = (shapeHasFades(s.kind) ? envelope(s, t) : 1) * double(s.depth);
+    // Wobble and Jitter swing both ways around the curve. Where it runs too near an end of the range for that, they
+    // turn over to swinging away from that end only, so nothing is cut flat: `w` both ways, `away` (0..1) one way.
+    auto swing = [&](double w, double away) {
+        double reach = std::fabs(depth);
+        if (reach <= 0)
+            return 0.f;
+        double down = std::clamp(double(value) / reach, 0.0, 1.0),
+               up = std::clamp((1 - double(value)) / reach, 0.0, 1.0);
+        return float(std::min(down, up) * depth * w + (up - down) * reach * away);
+    };
     double w = 0;
     switch (s.kind) {
     case ShapeKind::Wobble: {
         double phase = 2 * M_PI * cycles * u;
-        // One way, it starts from the curve and comes back to it each cycle.
-        w = oneWay ? oneWay * (1 - std::cos(phase)) / 2 : std::sin(phase);
-        break;
+        return swing(std::sin(phase), (1 - std::cos(phase)) / 2); // both start on the curve and come back to it
+    }
+    case ShapeKind::Jitter: {
+        double x = u * rate;
+        int k = std::min(rate - 1, int(x));
+        double a = jitterValue(s.seed, k), b = jitterValue(s.seed, k + 1);
+        double at = a + (b - a) * (x - k);
+        return swing(at, (at + 1) / 2);
     }
     case ShapeKind::Fade:
         return 0; // it adds nothing: see withShape
@@ -521,43 +535,34 @@ float shapeAt(const LiveShape& s, double t, float rest) {
     case ShapeKind::Steps:
         w = double(std::min(rate - 1, int(u * rate))) / double(rate - 1);
         break;
-    case ShapeKind::Jitter: {
-        double x = u * rate;
-        int k = std::min(rate - 1, int(x));
-        double a = jitterValue(s.seed, k), b = jitterValue(s.seed, k + 1);
-        w = a + (b - a) * (x - k);
-        if (oneWay)
-            w = oneWay * (w + 1) / 2;
-        break;
-    }
     }
     if (s.falling && shapeHasDirection(s.kind))
         w = 1 - w;
-    double env = shapeHasFades(s.kind) ? envelope(s, t) : 1;
-    return float(env * s.depth * w);
+    return float(depth * w);
 }
 
 float withShape(const LiveShape& s, double t, float value, float rest) {
     if (s.kind != ShapeKind::Fade)
-        return clamp01(value + shapeAt(s, t, rest));
+        return clamp01(value + shapeAt(s, t, value));
     if (s.part.empty() || t < double(s.part.from) || t > double(s.part.to))
         return value;
     return clamp01(rest + (value - rest) * float(envelope(s, t)));
 }
 
-Extent swingOf(const LiveShape& s, float rest) {
+Extent swingOf(const LiveShape& s) {
     if (s.kind == ShapeKind::Fade)
         return Extent();
-    bool wave = s.kind == ShapeKind::Wobble || s.kind == ShapeKind::Jitter;
-    float reach = s.depth;
-    if (wave && rest > 0.98f)
-        reach = -reach;
     Extent e;
     e.add(0);
-    e.add(reach);
-    if (wave && rest >= 0.02f && rest <= 0.98f)
-        e.add(-reach);
+    e.add(s.depth);
+    if (s.kind == ShapeKind::Wobble || s.kind == ShapeKind::Jitter)
+        e.add(-s.depth);
     return e;
+}
+
+bool swingsBothWays(const Extent& e, const LiveShape& s) {
+    float reach = std::fabs(s.depth);
+    return (s.kind == ShapeKind::Wobble || s.kind == ShapeKind::Jitter) && e.lo >= reach && e.hi + reach <= 1;
 }
 
 Extent withSwing(Extent e, const LiveShape& s, float rest) {
@@ -566,7 +571,7 @@ Extent withSwing(Extent e, const LiveShape& s, float rest) {
             e.add(rest);
         return e;
     }
-    Extent swing = swingOf(s, rest);
+    Extent swing = swingOf(s);
     e.lo = std::max(0.f, e.lo + swing.lo);
     e.hi = std::min(1.f, e.hi + swing.hi);
     return e;

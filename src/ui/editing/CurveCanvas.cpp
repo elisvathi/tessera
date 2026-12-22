@@ -323,6 +323,7 @@ ShapeHandles CurveCanvas::handles() {
     curveEdits::Extent e =
         l || !part().empty() ? curveEdits::extentOf(now, p, target.rest) : curveEdits::extentOf(now, pickedPoints());
     if (l) {
+        target.bothWays = curveEdits::swingsBothWays(e, l->shape);
         e = curveEdits::withSwing(e, l->shape, target.rest);
         target.live = &l->shape;
     }

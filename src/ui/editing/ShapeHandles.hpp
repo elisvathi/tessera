@@ -75,7 +75,8 @@ struct HandleTarget {
     float top = 0, bottom = 0;
     bool box = false;  // one curve and the Select tool: every side of the box can be dragged
     bool many = false; // a live shape over several notes: its fades show by the topmost curve only
-    float rest = 0;    // where the curve rests, 0..1: a shape on a curve that rests at an end swings one way
+    float rest = 0;    // where the curve rests, 0..1
+    bool bothWays = false; // the live shape swings above and below the curve in full
 };
 
 /// Lays out the handles inside `area`, where the curve is drawn.

@@ -160,8 +160,8 @@ chorus, a few random wanders.
   fades keep their share of the part. The notes' pitch, their other curves, and lanes each keep their own settings, so a
   slow sweep on a lane doesn't change your next vibrato.
 - The chips sit above the box, below it, or beside it, wherever there is room.
-- On a range that rests at its bottom, such as 0 to 10 V, Wobble and Jitter only go up from the curve. On −5 to 5 V
-  they swing both ways.
+- Wobble and Jitter swing above and below the curve. Where the curve runs close to the end of its range, such as a line
+  at 0 V on a 0 to 10 V lane, they only move away from that end, so nothing is cut off.
 - Clicking another shape while one is live swaps it, keeping the part, fades and depth; the speed is the one you
   last gave that shape. Any other button, another
   tool or another lane keeps the live shape first.

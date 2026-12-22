@@ -509,6 +509,7 @@ ShapeHandles AutomationEditor::handles(const LaneFrame& f) const {
     curveEdits::Extent e = live || partOf(f) ? curveEdits::extentOf(points(f), part, target.rest)
                                              : curveEdits::extentOf(points(f), selection(f));
     if (live) {
+        target.bothWays = curveEdits::swingsBothWays(e, live->shape);
         e = curveEdits::withSwing(e, live->shape, target.rest);
         target.live = &live->shape;
     }

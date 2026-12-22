@@ -518,8 +518,10 @@ NoteGrid::CurveHandles NoteGrid::curveHandles() {
             if (slice.empty())
                 continue;
             curveEdits::Extent e = extentOn(n, *curve, restValue, slice);
-            if (live)
+            if (live) {
+                target.bothWays = curveEdits::swingsBothWays(e, live->shape);
                 e = curveEdits::withSwing(e, live->shape, target.rest);
+            }
             float top = float(yOf(n, noteCurves::fromUnit(*curve, e.hi)));
             float bottom = float(yOf(n, noteCurves::fromUnit(*curve, e.lo)));
             target.top = count ? std::min(target.top, top) : top;

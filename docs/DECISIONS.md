@@ -4187,3 +4187,6 @@ like 0 V.
   full depth and comes back.
 - **The height grip sets one curve of one track** (`EditorState::noteCurveRows`, saved with the view). It used to be one
   height for all: curves have different ranges, so a height that suits one hides or stretches another.
+- **Wobble and Jitter look at the curve, not at the lane's rest, to know which way they can swing** (changes "One way on
+  end-resting ranges"). A lane of 0 to 10 V rests at 0 V, so a wobble on a line at 5 V only went up. Now they swing both ways,
+  and turn over smoothly to one way as the curve nears an end of the range.

@@ -515,8 +515,7 @@ ShapeHandles layoutHandles(Rect area, const std::function<float(double)>& xOf, c
     // The fade dots ride the box's top edge, or its bottom one where the chips cover the top.
     h.fades = curveEdits::shapeHasFades(live->kind) && x1 - x0 >= 16;
     float dotY = over ? bottom : top;
-    bool wave = live->kind == curveEdits::ShapeKind::Wobble || live->kind == curveEdits::ShapeKind::Jitter;
-    h.mirrored = wave && target.rest >= 0.02f && target.rest <= 0.98f && !target.many;
+    h.mirrored = target.bothWays && !target.many;
     float height = target.many ? std::min(16.f, bottom - top) : h.mirrored ? (bottom - top) / 2 : bottom - top;
     h.fadeFoot = over ? dotY - height : dotY + height;
     h.fadeIn = Vec(xOf(double(live->part.from + live->fadeIn)), dotY);

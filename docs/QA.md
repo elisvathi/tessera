@@ -1315,3 +1315,5 @@ Do these in the full editor of a Tessera whose panel is wide enough to show the 
 - [ ] Ramp on a lane at 0 V: click the flip button beside Depth: it starts high and falls to the line; Keep keeps that. The next
       Ramp falls too. The same with Steps, and on notes.
 - [ ] Drag the height grip of Curve 2 on the notes: Curve 1, Timbre and other tracks keep theirs. Save, reopen: still there.
+- [ ] Wobble and Jitter on a 0 to 10 V lane: on a line at 5 V they go above and below it, on a line at 0 V only up, at 10 V only
+      down, and across a ramp from 0 V nothing is cut flat. The same on Timbre.

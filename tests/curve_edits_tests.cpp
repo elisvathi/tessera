@@ -159,7 +159,7 @@ TEST_CASE("curve box: it hugs the curve, and a live shape as far as it swings") 
             for (float depth : {0.3f, -0.3f}) {
                 LiveShape shape = placeShape(kind, Part{0, 960}, 7);
                 shape.depth = depth;
-                Extent swing = swingOf(shape, rest);
+                Extent swing = swingOf(shape);
                 for (int i = 0; i <= 200; i++) {
                     float v = shapeAt(shape, 960.0 * i / 200, rest);
                     CHECK(v >= swing.lo - 1e-4f);
@@ -331,7 +331,7 @@ float bakeError(const Points& base, const LiveShape& s, float rest) {
     Points baked = bakeShape(base, s, rest);
     float worst = 0;
     for (Tick t = s.part.from; t <= s.part.to; t += 7) {
-        float want = std::clamp(at(base, double(t), rest) + shapeAt(s, double(t), rest), 0.f, 1.f);
+        float want = std::clamp(at(base, double(t), rest) + shapeAt(s, double(t), at(base, double(t), rest)), 0.f, 1.f);
         worst = std::max(worst, std::fabs(at(baked, double(t), rest) - want));
     }
     return worst;
@@ -595,4 +595,36 @@ TEST_CASE("curve edits: a falling ramp or steps starts at full depth and comes b
     CHECK(curveEdits::shapeAt(s, 1900, 0) == doctest::Approx(0));
     s.kind = curveEdits::ShapeKind::Swell; // the others have no direction
     CHECK(curveEdits::shapeAt(s, 960, 0) == doctest::Approx(0));
+}
+
+TEST_CASE("shapes: a wobble swings both ways around a curve, and turns one way only where the range ends") {
+    LiveShape s = placeShape(ShapeKind::Wobble, Part{0, 3840}, 1);
+    s.fadeIn = s.fadeOut = 0;
+    s.depth = 0.2f;
+    auto swing = [&](float value, float rest) {
+        Extent e;
+        for (Tick t = 0; t <= 3840; t += 4)
+            e.add(withShape(s, double(t), value, rest));
+        return e;
+    };
+    // A lane that rests at 0 V, with its curve well above it: the reported case.
+    CHECK(swing(0.55f, 0).lo == doctest::Approx(0.35f).epsilon(0.01));
+    CHECK(swing(0.55f, 0).hi == doctest::Approx(0.75f).epsilon(0.01));
+    CHECK(swing(0, 0).lo == doctest::Approx(0));
+    CHECK(swing(0, 0).hi == doctest::Approx(0.2f).epsilon(0.01));
+    CHECK(swing(1, 0).lo == doctest::Approx(0.8f).epsilon(0.01));
+    // In between it still never passes the end, and always starts and ends on the curve.
+    for (ShapeKind kind : {ShapeKind::Wobble, ShapeKind::Jitter})
+        for (float depth : {0.2f, -0.2f, 0.9f})
+            for (float value = 0; value <= 1; value += 0.05f)
+                for (Tick t = 0; t <= 3840; t += 16) {
+                    s.kind = kind;
+                    s.depth = depth;
+                    float v = value + shapeAt(s, double(t), value);
+                    CHECK(v >= -1e-5f);
+                    CHECK(v <= 1 + 1e-5f);
+                }
+    s.kind = ShapeKind::Wobble;
+    s.depth = 0.2f;
+    CHECK(withShape(s, 3840, 0.1f, 0) == doctest::Approx(0.1f));
 }
