@@ -3,6 +3,7 @@
 #include "../../model/CurveEdits.hpp"
 #include "../EditorContext.hpp"
 #include "../interaction/Gesture.hpp"
+#include "ShapeHandles.hpp"
 
 #include <memory>
 #include <optional>
@@ -51,6 +52,8 @@ class CurveCanvas {
     virtual bool stepped() { return false; }
     /// How far a new shape moves at first, in 0..1: a quarter of what the editor shows.
     virtual float startDepth() { return 0.25f; }
+    /// How closely shapes and tools must keep the curve (curveEdits::bakeShape's `detail`).
+    virtual float detail() { return 1; }
     /// The live shape, tagged with this curve, so every place that keeps a live shape keeps it here.
     virtual LiveCurveShape tag(const curveEdits::LiveShape& shape) = 0;
     /// Whether `live` belongs to this curve.
@@ -90,18 +93,20 @@ class CurveCanvas {
     /// The live shape added to the curve, for drawing the line while it is live; empty without one.
     curveEdits::Points withLive();
 
-    /// Where the handles are; empty rects when not shown.
-    struct Handles {
-        rack::math::Rect band, scale, offset, depth, rate, keep, cancel;
-        rack::math::Vec fadeIn, fadeOut;
-        bool fades = false;
-        bool live = false;
-    };
-    Handles handles();
+    /// The handles of the live shape, or of the picked part.
+    ShapeHandles handles();
+    /// The cursor at `pos`: the handles', the tool's, or `otherwise` (the host's own) where neither says.
+    /// `onPoint`: the host has a point there.
+    CursorShape cursorAt(rack::math::Vec pos, bool onPoint, CursorShape otherwise);
+    /// A press on the curve's line or a bend handle: up or down runs the host's drag, sideways picks a part.
+    std::unique_ptr<DragGesture> orPickPart(std::unique_ptr<DragGesture> upDown, rack::math::Vec pos);
 
     EditorContext& ctx;
 
   private:
+    /// What dragging a handle needs to know of this curve.
+    ShapeDragHost dragHost();
+
     // withLive's last answer, so a live shape is not fitted again every frame.
     curveEdits::LiveShape cachedShape;
     curveEdits::Points cachedFrom, cachedLive;

@@ -657,7 +657,7 @@ class DrawGesture : public ClipGesture {
         m->perform(arrange::drawClip(m->song(), track, start, length, clip, instance,
                                      [this] { return lanes.newInstanceId(); }));
         lanes.selection() = {instance};
-        lanes.owner.target = ArrangerView::Target::Clips;
+        lanes.context().state().songTarget = SongTarget::Clips;
         clipActions::select(lanes.context(), track, clip);
     }
     std::string readout() const override {
@@ -738,7 +738,7 @@ class RubberBandGesture : public ClipGesture {
         sel.insert(inside.begin(), inside.end());
         lanes.selection() = sel;
     }
-    void commit() override { lanes.owner.target = ArrangerView::Target::Clips; }
+    void commit() override { lanes.context().state().songTarget = SongTarget::Clips; }
     void cancel() override { lanes.selection() = start; }
     void drawOverlay(NVGcontext* vg) override {
         const theme::Palette& c = theme::colors();

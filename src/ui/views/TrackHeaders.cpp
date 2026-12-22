@@ -747,7 +747,7 @@ TrackHeaders::DropTarget TrackHeaders::dropTargetAt(float y) {
 // ---- Mouse --------------------------------------------------------------------------------------------------
 
 std::unique_ptr<DragGesture> TrackHeaders::startGesture(Vec pos, int button, Modifiers mods) {
-    owner.target = ArrangerView::Target::Tracks;
+    ctx.state().songTarget = SongTarget::Tracks;
     if (button != GLFW_MOUSE_BUTTON_LEFT)
         return nullptr;
     Hit hit = hitTest(pos);
@@ -826,7 +826,7 @@ std::unique_ptr<DragGesture> TrackHeaders::startGesture(Vec pos, int button, Mod
 }
 
 void TrackHeaders::click(Vec pos, int button, Modifiers mods) {
-    owner.target = ArrangerView::Target::Tracks;
+    ctx.state().songTarget = SongTarget::Tracks;
     Hit hit = hitTest(pos);
     if (hit.part == Part::Master) {
         if (button == GLFW_MOUSE_BUTTON_LEFT)
@@ -876,7 +876,7 @@ void TrackHeaders::click(Vec pos, int button, Modifiers mods) {
     }
     if (row.kind == TrackRow::Kind::Lane) {
         LaneOwner laneOwner = LaneOwner::ofTrack(row.track);
-        owner.target = ArrangerView::Target::Automation;
+        ctx.state().songTarget = SongTarget::Automation;
         AutomationEditor::editLane(ctx, laneOwner, row.lane);
         if (button == GLFW_MOUSE_BUTTON_RIGHT) {
             AutomationEditor::appendLaneMenu(rack::createMenu(), ctx, laneOwner, row.lane,

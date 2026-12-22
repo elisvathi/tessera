@@ -3912,3 +3912,28 @@ Changes §216 after the user's test: a stroke over a chord wrote on every note o
 - **Parts stay whole-time.** Select across the notes, and shapes placed across them, still reach every note under
   the part, chords included: a part is a stretch of time across the clip. Clicking a note limits them.
 
+## 220. The toolbox sits on the lane, and one set of handles everywhere (22 Dec)
+
+Changes §214 to §217 after the user's test: the toolbox in the song pane's corner was easy to miss, shapes on a track
+lane turned into points at once with no handles, and a part could no longer be picked on notes.
+
+- **Why the handles vanished.** The in-panel editor stays alive behind the full editor, and each had its own idea of
+  what was being edited. The one behind saw "no lane is edited" and kept the live shape one frame after it landed.
+  What is being edited (`EditorState::songTarget`, `clipLaneFocus`) is now shared, and only the editor in use
+  (`EditorContext::drivesView`) keeps a shape because its lane was left. Test editor changes with both editors alive.
+- **The toolbox is a strip on top of the lane being edited** (`LaneStrip`). The corner's clip tools stay where they
+  are. The lane's row grows by the strip, and a low lane to at least 72 px of curve; the saved height does not change.
+  Opening and closing keeps the curve where it is on screen, except when the lane would be out of sight. The strip
+  waits at the pane's top while its lane is partly scrolled out. **Done** or Esc closes it.
+- **A short hint after the icons**, in every toolbox with room for it: what to do next. Whole or not at all.
+- **One set of handles** (`ShapeHandles`) for lanes, notes, Curve modulators and drum hits, in place of three copies.
+  New on all of them: the edges of a part and of a shape drag, a shape's body moves it in time, and the fades have
+  labels when there is room.
+- **Sideways picks, up or down shapes** (`DragEitherWay`): a drag that starts on a note's line or on a segment's
+  handle decides by its first pixels. A curve with nothing drawn lies on its note, so without this a part could only
+  be picked from empty space. On an automation lane a press on a point still moves the point.
+- **Leaving a lane lets go of its part**, or its handles would stay with no tools to use them.
+- **Pitch shapes.** A quarter of Pitch's range is 24 semitones, so Wobble and Jitter now start at one semitone and the
+  rest at two. The live shape is drawn on the notes (it was missing). Keep and Simplify work to a finer tolerance on
+  Pitch (`noteCurves::detailOf`), since 1% of its range is a whole semitone.
+

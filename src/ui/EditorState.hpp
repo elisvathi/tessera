@@ -104,6 +104,10 @@ struct NoteCurvePick {
     curveEdits::Part part; // a picked part of time across the clip
 };
 
+/// What Delete, Ctrl/Cmd+D and Ctrl/Cmd+A act on in the song pane: clips after a click in the lanes, tracks after a
+/// click in the headers, and so on.
+enum class SongTarget { Clips, Tracks, Automation, Range };
+
 /// A time range across tracks in the arranger (EDITOR_UX §6.4).
 struct ArrangerRange {
     Tick from = 0, to = 0;
@@ -272,6 +276,10 @@ struct EditorState {
     // Stretch") for as long as they are what is selected. Session only.
     arrange::IdSet freshAudio;
     AutoSelection autoSelection;                     // session only
+    // Which editing the panes are in. Here, not in the views: the in-panel editor stays alive behind the full one,
+    // and both must agree on what is being edited (docs/DECISIONS.md §220). Session only.
+    SongTarget songTarget = SongTarget::Tracks;
+    bool clipLaneFocus = false;                      // the piano roll edits the clip lane in its lower pane
     std::optional<curveEdits::ShapeKind> armedShape; // the next drag across a lane places this shape
     std::optional<LiveCurveShape> liveShape;         // a shape with handles, until Keep; session only
     curveEdits::Part canvasPart;        // the part picked in the lower pane's curve editor (CurveCanvas); session only

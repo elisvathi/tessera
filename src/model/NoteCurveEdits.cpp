@@ -33,6 +33,8 @@ float fromUnit(expr::Curve curve, float unit) {
     return i.min + unit * (i.max - i.min);
 }
 
+float detailOf(expr::Curve curve) { return curve == expr::Curve::Pitch ? 1 / 24.f : 1; }
+
 float restOf(expr::Curve curve, float restValue) { return std::clamp(toUnit(curve, restValue), 0.f, 1.f); }
 
 Points toCurve(const Note& note, expr::Curve curve) {
@@ -150,8 +152,9 @@ NoteList pasteShape(const NoteList& notes, const IdSet& picked, expr::Curve curv
 
 NoteList bakeShape(const NoteList& notes, const IdSet& picked, expr::Curve curve, float rest,
                    const curveEdits::LiveShape& shape) {
-    return editNotes(notes, picked, curve, rest, shape.part,
-                     [&](const Points& points, Part s) { return curveEdits::bakeShapeIn(points, shape, rest, s); });
+    return editNotes(notes, picked, curve, rest, shape.part, [&](const Points& points, Part s) {
+        return curveEdits::bakeShapeIn(points, shape, rest, s, detailOf(curve));
+    });
 }
 
 } // namespace tessera::noteCurves

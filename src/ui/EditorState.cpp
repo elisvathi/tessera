@@ -334,6 +334,8 @@ void EditorState::forgetSong() {
     autoSelection = AutoSelection();
     armedShape.reset();
     liveShape.reset();
+    songTarget = SongTarget::Tracks;
+    clipLaneFocus = false;
     noteCurve = NoteCurvePick{};
     canvasPart = curveEdits::Part();
     range = ArrangerRange();

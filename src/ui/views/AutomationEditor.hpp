@@ -2,6 +2,7 @@
 
 #include "../../model/AutomationEdits.hpp"
 #include "../EditorContext.hpp"
+#include "../editing/ShapeHandles.hpp"
 #include "../interaction/Axes.hpp"
 #include "../interaction/Shortcuts.hpp"
 
@@ -85,22 +86,12 @@ class AutomationEditor {
     const curveEdits::Part* partOf(const LaneFrame& f) const;
     /// Picks a part of the lane, and the points in it.
     void pickPart(const LaneFrame& f, curveEdits::Part part);
-    /// Where the picked part's Scale and Offset handles are; empty rects when no part is picked.
-    struct PartHandles {
-        rack::math::Rect scale, offset;
-    };
-    PartHandles partHandles(const LaneFrame& f) const;
-
     /// The live shape on this lane, or null.
     const LiveCurveShape* liveOf(const LaneFrame& f) const;
-    /// A live shape's handles: the part's band, the Depth, speed, Keep and ✕ pills, and the two fade grips (when
-    /// `fades`). Empty when the lane has no live shape.
-    struct ShapeHandles {
-        rack::math::Rect band, depth, rate, keep, cancel;
-        rack::math::Vec fadeIn, fadeOut;
-        bool fades = false;
-    };
-    ShapeHandles shapeHandles(const LaneFrame& f) const;
+    /// The handles of the live shape, or of the picked part, on this lane.
+    ShapeHandles handles(const LaneFrame& f) const;
+    /// What dragging one of those handles needs to know of this lane.
+    ShapeDragHost dragHost(const LaneFrame& f);
     /// "+2.50 V" (or "+25%" on a lane without volts): a shape's depth.
     std::string depthText(const LaneFrame& f, float depth) const;
 

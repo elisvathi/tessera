@@ -171,6 +171,7 @@ class ExpressionLane::Canvas : public CurveCanvas {
     std::string noun() override {
         return lane.curve == expr::Curve::Pitch ? "bend" : curveName(lane.owner.track(), lane.curve, true);
     }
+    float detail() override { return noteCurves::detailOf(lane.curve); }
     float startDepth() override {
         // A quarter of what the lane shows: Pitch shows a window of the whole ±48.
         return lane.curve == expr::Curve::Pitch
@@ -363,7 +364,7 @@ ExpressionLane::Hit ExpressionLane::hitTest(Vec pos) {
 }
 
 std::unique_ptr<DragGesture> ExpressionLane::startGesture(Vec pos, int button, Modifiers mods) {
-    owner.automationFocus = false;
+    ctx.state().clipLaneFocus = false;
     if (!owner.clip())
         return nullptr;
     if (button == GLFW_MOUSE_BUTTON_LEFT && curve == expr::Curve::Pitch && rangeButton().contains(pos)) {
@@ -393,8 +394,10 @@ std::unique_ptr<DragGesture> ExpressionLane::startGesture(Vec pos, int button, M
             return std::make_unique<CurveGesture>(owner, *this, hit.note, hit.index, CurveGesture::Mode::Move, pos,
                                                   false, owner.committedNotes());
         if (hit.kind == Hit::Kind::Bend && tool == Tool::Pointer)
-            return std::make_unique<CurveGesture>(owner, *this, hit.note, hit.index, CurveGesture::Mode::Bend, pos,
-                                                  false, owner.committedNotes());
+            return canvas->orPickPart(std::make_unique<CurveGesture>(owner, *this, hit.note, hit.index,
+                                                                     CurveGesture::Mode::Bend, pos, false,
+                                                                     owner.committedNotes()),
+                                      pos);
         // A Select click on the hit adds a point there.
         ExpressionLane* lane = this;
         bool shift = mods.shift;
@@ -508,21 +511,12 @@ bool ExpressionLane::handleAction(Action action) {
 }
 
 CursorShape ExpressionLane::hoverCursor(Vec pos, Modifiers mods) {
-    if (focus.valid()) {
-        CurveCanvas::Handles h = canvas->handles();
-        if (h.depth.contains(pos) || h.scale.contains(pos) || h.offset.contains(pos))
-            return CursorShape::ResizeV;
-        if (h.rate.contains(pos) || (h.fades && (pos.minus(h.fadeIn).norm() <= theme::metrics::kFadeGripHit ||
-                                                 pos.minus(h.fadeOut).norm() <= theme::metrics::kFadeGripHit)))
-            return CursorShape::ResizeH;
-        if (h.keep.contains(pos) || h.cancel.contains(pos))
-            return CursorShape::Hand;
-        if (ctx.state().armedShape)
-            return CursorShape::Crosshair;
-        if (ctx.state().tool == Tool::Erase)
-            return CursorShape::NotAllowed;
-        if (ctx.state().tool == Tool::Draw || ctx.state().tool == Tool::Paint)
-            return hitTest(pos).kind == Hit::Kind::Point ? CursorShape::Move : CursorShape::Crosshair;
+    if (focus.valid() && pos.y >= top()) {
+        Hit::Kind kind = hitTest(pos).kind;
+        return canvas->cursorAt(pos, kind == Hit::Kind::Point,
+                                kind == Hit::Kind::Bend   ? CursorShape::ResizeV
+                                : kind == Hit::Kind::Span ? CursorShape::AddPoint
+                                                          : CursorShape::Arrow);
     }
     if (curve == expr::Curve::Pitch && rangeButton().contains(pos))
         return CursorShape::Hand;

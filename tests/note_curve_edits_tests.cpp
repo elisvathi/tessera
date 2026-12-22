@@ -232,3 +232,20 @@ TEST_CASE("performance: curve edits on 400 notes with curves fit inside a frame"
     CHECK(scaling < 40);
     CHECK(keep < 120);
 }
+
+TEST_CASE("note curve edits: a one-semitone vibrato survives Keep and Simplify on Pitch") {
+    curveEdits::LiveShape vibrato = curveEdits::placeShape(curveEdits::ShapeKind::Wobble, Part{0, 960}, 1);
+    vibrato.depth = 1.f / 96;
+    vibrato.fadeIn = 0;
+    float rest = restOf(expr::Curve::Pitch, 0);
+    NoteList kept = bakeShape({note(1, 0, 960)}, {}, expr::Curve::Pitch, rest, vibrato);
+    NoteList simple = editNotes(kept, {}, expr::Curve::Pitch, rest, Part{0, 960}, [&](const Points& p, Part s) {
+        return curveEdits::apply(p, s, curveEdits::Change::Simplify, rest, 60, detailOf(expr::Curve::Pitch));
+    });
+    for (int k = 0; k <= 96; k++) {
+        float pos = float(k) / 96;
+        float exact = 96 * curveEdits::shapeAt(vibrato, pos * 960, rest);
+        CHECK(std::fabs(expressionAt(kept.front().pitchExpr, pos, 0) - exact) < 0.05f);
+        CHECK(std::fabs(expressionAt(simple.front().pitchExpr, pos, 0) - exact) < 0.1f);
+    }
+}

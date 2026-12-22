@@ -23,6 +23,8 @@ struct CurveToolboxHost {
     std::function<bool()> hasPoints;                  // the curve has points to change
     std::function<std::string()> title;               // optional: the edited curve's name, on a button after back
     std::function<void()> pickTitle;                  // that button: pick another curve
+    bool hints = false;                               // says what to do next, in the room after the icons
+    std::string idleHint; // that text while nothing is picked; empty: the one for a single curve
 };
 
 /// The curve toolbox (docs/design/CURVES.md): one strip of icons, the same in every curve editor. While a curve is
@@ -36,6 +38,8 @@ class CurveToolbox : public rack::widget::Widget {
     void layout(float width, float size);
     /// How wide the toolbox is as laid out.
     float usedWidth() const { return used; }
+    /// How wide it is with every group showing, for buttons of `size`.
+    float fullWidth(float size) const;
 
     void draw(const DrawArgs& args) override;
 
@@ -57,6 +61,8 @@ class CurveToolbox : public rack::widget::Widget {
     Item add(Group& group, const char* paths, const std::string& name, const std::string& tooltip,
              std::function<void()> action, std::function<bool()> active = nullptr,
              std::function<bool()> enabled = nullptr);
+    /// What to do next, for the tool in use: pick a part, choose a shape, drag its handles.
+    std::string hint() const;
     /// The "more" menu: the folded groups' actions, by name.
     void openMore();
 

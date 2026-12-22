@@ -99,12 +99,12 @@ Points onPart(const Points& points, Part part, float rest, F change) {
 
 /// Fewer points, same shape. Steps and jumps are kept as they are; anything else is redrawn with as few straight,
 /// bent and S-shaped segments as stay near it.
-Points simplified(const Points& inside) {
+Points simplified(const Points& inside, float detail) {
     bool steps = false;
     for (size_t i = 0; i + 1 < inside.size(); i++)
         steps |= inside[i].curve == CurveType::Hold || inside[i].t == inside[i + 1].t;
     if (steps || inside.size() < 3)
-        return autoEdits::thin(inside, kSimplifyTolerance);
+        return autoEdits::thin(inside, kSimplifyTolerance * detail);
     Tick from = inside.front().t, to = inside.back().t;
     Points samples;
     size_t cursor = 0;
@@ -117,7 +117,7 @@ Points simplified(const Points& inside) {
         p.value = evaluateAt(inside, double(t), cursor, 0);
         samples.push_back(p);
     }
-    Points fitted = autoEdits::fitCurves(samples, kSimplifyTolerance);
+    Points fitted = autoEdits::fitCurves(samples, kSimplifyTolerance * detail);
     return fitted.size() < inside.size() ? fitted : inside;
 }
 
@@ -175,7 +175,7 @@ autoEdits::Selection pointsIn(const Points& points, Part part) {
     return in;
 }
 
-Points apply(const Points& points, Part part, Change change, float rest, Tick grid) {
+Points apply(const Points& points, Part part, Change change, float rest, Tick grid, float detail) {
     return onPart(points, part, rest, [&](Points& in) {
         switch (change) {
         case Change::Smooth:
@@ -183,7 +183,7 @@ Points apply(const Points& points, Part part, Change change, float rest, Tick gr
                    !points.empty() && part.to >= points.back().t);
             break;
         case Change::Simplify:
-            in = simplified(in);
+            in = simplified(in, detail);
             break;
         case Change::Quantize: {
             if (grid <= 0 || in.size() < 3)
@@ -346,6 +346,27 @@ LiveShape placeShape(ShapeKind kind, Part part, uint32_t seed) {
     return s;
 }
 
+Part withEdge(Part part, bool from, Tick at, Part bounds) {
+    if (from)
+        part.from = std::clamp<Tick>(at, bounds.from, std::max(bounds.from, part.to - 1));
+    else
+        part.to = std::clamp<Tick>(at, part.from + 1, std::max(part.from + 1, bounds.to));
+    return part;
+}
+
+Part movedPart(Part part, Tick by, Part bounds) {
+    by = std::max(std::min(by, bounds.to - part.to), bounds.from - part.from);
+    return Part{part.from + by, part.to + by};
+}
+
+LiveShape onNewPart(LiveShape s, Part part) {
+    s.part = part;
+    Tick length = std::max<Tick>(0, part.to - part.from);
+    s.fadeIn = std::min(s.fadeIn, length);
+    s.fadeOut = std::min(s.fadeOut, length - s.fadeIn);
+    return s;
+}
+
 LiveShape changeShape(const LiveShape& shape, ShapeKind kind) {
     LiveShape s = placeShape(kind, shape.part, shape.seed);
     if (shapeHasFades(kind)) {
@@ -396,9 +417,11 @@ float shapeAt(const LiveShape& s, double t, float rest) {
     return float(env * s.depth * w);
 }
 
-Points bakeShape(const Points& points, const LiveShape& s, float rest) { return bakeShapeIn(points, s, rest, s.part); }
+Points bakeShape(const Points& points, const LiveShape& s, float rest, float detail) {
+    return bakeShapeIn(points, s, rest, s.part, detail);
+}
 
-Points bakeShapeIn(const Points& points, const LiveShape& s, float rest, Part within) {
+Points bakeShapeIn(const Points& points, const LiveShape& s, float rest, Part within, float detail) {
     Part part{std::max(within.from, s.part.from), std::min(within.to, s.part.to)};
     if (part.empty())
         return points;
@@ -457,7 +480,7 @@ Points bakeShapeIn(const Points& points, const LiveShape& s, float rest, Part wi
             p.value = value(double(t));
             samples.push_back(p);
         }
-        in = autoEdits::fitCurves(samples, kBakeTolerance);
+        in = autoEdits::fitCurves(samples, kBakeTolerance * detail);
     });
 }
 

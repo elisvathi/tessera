@@ -33,6 +33,7 @@ constexpr const char* kClear = "M5 5L15 15|M15 5L5 15";
 constexpr float kGroupGap = 9; // room for the divider between groups
 constexpr float kBackWidth = 46;
 constexpr float kTitleWidth = 82;
+constexpr float kHintGap = 14;
 
 } // namespace
 
@@ -232,6 +233,33 @@ void CurveToolbox::layout(float width, float size) {
     used = x - kGroupGap;
 }
 
+float CurveToolbox::fullWidth(float size) const {
+    float width = (host.backLabel.empty() ? 0 : kBackWidth) + (titleButton ? kTitleWidth + 2 : 0) + kGroupGap;
+    for (const Group& g : groups)
+        width += float(g.items.size()) * (size + 1) + kGroupGap;
+    return width;
+}
+
+std::string CurveToolbox::hint() const {
+    const EditorState& s = ctx.state();
+    if (s.liveShape)
+        return "Drag the yellow handles, the edges or the shape itself. Click outside it to keep it, Esc to drop it";
+    if (s.armedShape)
+        return std::string("Drag across the curve to place the ") + curveEdits::shapeName(*s.armedShape);
+    switch (s.tool) {
+    case Tool::Draw:
+    case Tool::Paint:
+        return s.lineTool ? "Drag to draw a straight line" : "Draw on the curve. Shift: a straight line";
+    case Tool::Erase:
+        return "Sweep across points to remove them";
+    default:
+        break;
+    }
+    if (host.hasPart && host.hasPart())
+        return "Now choose a shape or a change, or drag Scale and Offset";
+    return host.idleHint.empty() ? "Drag across the curve to pick a part, or click to add a point" : host.idleHint;
+}
+
 void CurveToolbox::openMore() {
     rack::ui::Menu* menu = rack::createMenu();
     for (const Group& g : groups) {
@@ -258,6 +286,14 @@ void CurveToolbox::draw(const DrawArgs& args) {
         nvgFill(args.vg);
     }
     Widget::draw(args);
+    if (!host.hints || !ctx.module())
+        return;
+    // Whole or not at all: a cut sentence helps nobody.
+    draw::TextStyle style{theme::fonts::ui(), theme::metrics::kTextRuler, ctx.state().liveShape ? c.queue : c.text1,
+                          NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
+    std::string text = hint();
+    if (used + kHintGap + draw::textWidth(args.vg, style, text) <= box.size.x)
+        draw::text(args.vg, style, used + kHintGap, box.size.y / 2, text);
 }
 
 } // namespace tessera

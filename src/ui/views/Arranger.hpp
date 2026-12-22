@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../Theme.hpp"
 #include "../interaction/TrackRows.hpp"
 #include "../widgets/EditTools.hpp"
 #include "../widgets/PaintedButton.hpp"
@@ -14,7 +15,7 @@ namespace tessera {
 class CachedLayer;
 class ArrangerLanes;
 class ToolButton;
-class CurveToolbox;
+class LaneStrip;
 class LauncherPanel;
 
 /// The top pane, the song (EDITOR_UX §6): track headers, the clips (LauncherPanel) and the timeline (ruler and one
@@ -54,12 +55,10 @@ class ArrangerView : public EditorPane {
     /// The tick under the mouse, or NaN when the mouse isn't over the lanes.
     double tickUnderMouse();
 
-    /// What Delete, Ctrl/Cmd+D and Ctrl/Cmd+A act on: clips after a click in the lanes, tracks after a click
-    /// in the headers.
-    enum class Target { Clips, Tracks, Automation, Range };
-    Target target = Target::Tracks;
-    /// A track lane is being edited (a press in it or on its name): the corner shows the curve toolbox.
-    bool editingCurve() const;
+    /// The track lane being edited (a press in it or on its name), or none.
+    AutomationId editedLane() const;
+    /// How much of a lane row's height is the strip with the curve toolbox: its height on the lane that has it, else 0.
+    float stripHeight(AutomationId lane) const { return lane.valid() && lane == stripLane ? kStrip : 0; }
 
     /// Room the in-panel editor keeps at the corner's left for its transport buttons.
     float cornerInset = 0;
@@ -83,13 +82,19 @@ class ArrangerView : public EditorPane {
     /// The tool caret's menu after the tools: Range, the timeline's settings, and the clips' when the corner has
     /// no room for them.
     void appendSongMenu(rack::ui::Menu* menu);
+    /// Gives the lane being edited its strip, or takes it back, keeping that lane's curve where it is on screen.
+    void openLaneStrip();
+    /// Places the strip on its lane, once the rows are laid out.
+    void layoutLaneStrip();
+    /// The row of a track lane, or -1.
+    int laneRow(AutomationId lane) const;
     void drawPlayingSection(NVGcontext* vg);
     /// The tab that stands for the folded clips in a narrow song pane, and the RIPPLE tag.
     void drawCornerLabels(NVGcontext* vg);
 
     TrackHeaders* headers;
     ToolSwitch toolSwitch;
-    CurveToolbox* curveTools;   // in place of the corner's tools while a lane is edited
+    LaneStrip* laneStrip;       // the curve toolbox, on top of the lane being edited
     ToolButton* quantizeButton; // "Launch 1 bar": launch quantize, and recording the clips into the timeline
     ToolButton* stopAllButton;
     // The corner's second row: the song pane's own grid, and the song's key.
@@ -108,6 +113,9 @@ class ArrangerView : public EditorPane {
     bool restored = false;
     double lastStep = 0;
     TrackId revealedTrack;
+    static constexpr float kStrip = theme::metrics::kLaneStrip;
+    static constexpr double kEditedLaneMinHeight = 72;
+    AutomationId stripLane; // the lane whose row has the strip now
 };
 
 } // namespace tessera

@@ -117,9 +117,10 @@ While a curve is edited:
 | You do | What happens |
 |---|---|
 | **Draw** across the notes | Each note the stroke passes over gets it. Over a chord, only the note whose curve you draw on gets it: draw just above a note's row to draw on that note. Moving up or down onto another note of the chord carries on there. A fast stroke still reaches across the gaps between notes. Hold **Shift**, or use **Line**, for a straight line. |
-| **Select**, drag across the notes | Picks a part of time. **Scale**, **Offset**, the Change buttons and the shapes then work on that part of every curve under it, every note of a chord included. Click a note first to limit them to it. |
+| **Select**, drag sideways across the notes | Picks a part of time. You can start on a note or beside it. Drag the edges of the part to change its length. **Scale**, **Offset**, the Change buttons and the shapes then work on that part of every curve under it, every note of a chord included. Click a note first to limit them to it. |
 | Click a note | Picks just that note: edits then change only it, even in a chord. **Shift**-click adds or takes away notes. **Ctrl**-drag picks notes with a box. |
 | Click empty space | Lets go of the part, then of the picked notes. |
+| Drag a curve's line up or down | Adds a point there and moves it. |
 | Drag a point | Moves it. Drag the hollow handle in the middle of a segment to bend it. Right-click a point to delete it. |
 | **Erase** across the notes | Removes the points you sweep over, on the note under the pointer only. |
 | A shape (Wobble, Ramp…) | Lands on the part, or across the picked notes, with its handles. A shape across a phrase is one shape: each note takes the slice under it, so a slow wobble keeps going from note to note. **Keep** turns it into points, one undo step. |
@@ -132,13 +133,14 @@ When you change a note's length or start, its curve stays at the same beat.
 
 ### Bending notes
 
-Pitch works the same way, with three differences:
+Pitch works the same way, with four differences:
 
 - The bend is drawn at the pitch it really plays, in the roll's own rows, so you see which note it lands on. It has
   no range box and no height grip: up to ±48 semitones.
 - Dragging a bend point snaps to whole semitones (to key steps when snapping to a key). Hold **Alt** for any value.
   With several notes picked, they all bend together, by the same amount, so a chord glides to another chord.
 - **Offset** moves the part by whole semitones; hold **Alt** for any value.
+- A **Wobble** or **Jitter** starts one semitone deep, like a vibrato. The other shapes start at two semitones.
 
 ![A bend drawn on a note: the line heads for the row it lands on](images/pitch-bend.png)
 

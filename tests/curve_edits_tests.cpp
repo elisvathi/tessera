@@ -329,3 +329,51 @@ TEST_CASE("performance: keeping a fast wobble on a long part fits inside a frame
     CHECK(ms < 16);
 #endif
 }
+
+TEST_CASE("curve edits: a part's edge stops at the other edge and at the bounds") {
+    const Part bounds{0, 4000};
+    CHECK(withEdge({1000, 2000}, true, 500, bounds) == Part{500, 2000});
+    CHECK(withEdge({1000, 2000}, true, -300, bounds) == Part{0, 2000});
+    CHECK(withEdge({1000, 2000}, true, 2500, bounds) == Part{1999, 2000});
+    CHECK(withEdge({1000, 2000}, false, 3000, bounds) == Part{1000, 3000});
+    CHECK(withEdge({1000, 2000}, false, 9000, bounds) == Part{1000, 4000});
+    CHECK(withEdge({1000, 2000}, false, 200, bounds) == Part{1000, 1001});
+}
+
+TEST_CASE("curve edits: a moved part keeps its length and stops at the bounds") {
+    const Part bounds{0, 4000};
+    CHECK(movedPart({1000, 2000}, 500, bounds) == Part{1500, 2500});
+    CHECK(movedPart({1000, 2000}, -5000, bounds) == Part{0, 1000});
+    CHECK(movedPart({1000, 2000}, 5000, bounds) == Part{3000, 4000});
+}
+
+TEST_CASE("curve edits: a stretched shape keeps its depth, speed and fades; a short part shrinks the fades") {
+    LiveShape s = placeShape(ShapeKind::Wobble, {0, 1000}, 1);
+    s.fadeIn = 400;
+    s.fadeOut = 300;
+    s.depth = 0.6f;
+    s.rate = 7;
+    LiveShape wide = onNewPart(s, {0, 4000});
+    CHECK(wide.part == Part{0, 4000});
+    CHECK(wide.fadeIn == 400);
+    CHECK(wide.fadeOut == 300);
+    CHECK(wide.depth == 0.6f);
+    CHECK(wide.rate == 7);
+    LiveShape narrow = onNewPart(s, {0, 500});
+    CHECK(narrow.fadeIn == 400);
+    CHECK(narrow.fadeOut == 100);
+}
+
+TEST_CASE("curve edits: keeping shapes again and again never piles points up at one time") {
+    Points points{pt(0, 0.2f), pt(1000, 0.6f), pt(4000, 0.4f)};
+    // The same part, parts that share an edge, and parts that overlap.
+    const Part parts[] = {{960, 1920}, {960, 1920}, {1920, 2880}, {960, 1920}, {1440, 2400}, {960, 2880}, {960, 1920}};
+    for (ShapeKind kind : {ShapeKind::Wobble, ShapeKind::Ramp, ShapeKind::Steps, ShapeKind::Jitter})
+        for (const Part& part : parts) {
+            points = bakeShape(points, placeShape(kind, part, 1), 0.f);
+            for (size_t i = 0; i + 2 < points.size(); i++) {
+                CHECK(points[i].t <= points[i + 1].t);
+                CHECK_FALSE(points[i].t == points[i + 2].t); // two make a jump; a third does nothing
+            }
+        }
+}

@@ -50,6 +50,8 @@ curveEdits::CurveShape copyShape(const NoteList& notes, const IdSet& picked, exp
 /// Fits the shape into each reached note's slice of `part`, or across each reached note's length with no part.
 NoteList pasteShape(const NoteList& notes, const IdSet& picked, expr::Curve curve, float rest, Part part,
                     const curveEdits::CurveShape& shape);
+/// How closely curveEdits must keep this curve's shape: Pitch's range is 96 semitones, where 1% is a whole semitone.
+float detailOf(expr::Curve curve);
 /// Keeps a live shape on each reached note under its part, each note taking the slice that crosses it.
 NoteList bakeShape(const NoteList& notes, const IdSet& picked, expr::Curve curve, float rest,
                    const curveEdits::LiveShape& shape);

@@ -32,8 +32,8 @@ const char* changeName(Change change);
 Part wholeCurve(const Points& points);
 
 /// Applies `change` to the part. `grid` (ticks) is Quantize's step and how short a wiggle Smooth evens out. Returns
-/// `points` unchanged when nothing changes.
-Points apply(const Points& points, Part part, Change change, float rest, Tick grid);
+/// `points` unchanged when nothing changes. `detail`: see bakeShape.
+Points apply(const Points& points, Part part, Change change, float rest, Tick grid, float detail = 1);
 /// Moves the part's values toward `rest` (factor below 1) or away from it (above 1).
 Points scale(const Points& points, Part part, float rest, float factor);
 /// Moves the part's values up (`amount` > 0) or down, in 0..1 of the range.
@@ -88,16 +88,24 @@ struct LiveShape {
 /// Places a shape on a part with its starting handles: Wobble about a cycle a beat (2 to 16), fading in over its
 /// first 40%; Jitter two changes a beat (4 to 32); four Steps.
 LiveShape placeShape(ShapeKind kind, Part part, uint32_t seed);
+/// `part` with one edge (its start when `from`) moved to `at`, inside `bounds` and at least one tick long.
+Part withEdge(Part part, bool from, Tick at, Part bounds);
+/// `part` moved by `by` ticks, its length kept, stopping at `bounds`.
+Part movedPart(Part part, Tick by, Part bounds);
+/// The shape stretched or moved onto another part: depth and speed stay, and its fades shrink only when they no
+/// longer fit.
+LiveShape onNewPart(LiveShape shape, Part part);
 /// The same shape, another kind: the part, fades and depth stay; the speed starts again.
 LiveShape changeShape(const LiveShape& shape, ShapeKind kind);
 /// What the shape adds to the curve at `t`, in 0..1 of the range: 0 outside its part. On a range that rests at its
 /// bottom (or top), Wobble and Jitter swing up (or down) only.
 float shapeAt(const LiveShape& shape, double t, float rest);
-/// The curve with the shape added, as points: what Keep makes. Within 1% of the curve plus shapeAt.
-Points bakeShape(const Points& points, const LiveShape& shape, float rest);
+/// The curve with the shape added, as points: what Keep makes. Within 1% of the curve plus shapeAt, times `detail`: a
+/// curve whose range is far wider than its moves (Pitch, ±48 semitones) asks for less than 1.
+Points bakeShape(const Points& points, const LiveShape& shape, float rest, float detail = 1);
 /// The same, kept only over `within` (inside the shape's part): a note under a part takes the slice of the shape
 /// that crosses it, with the shape's phase and fades as they are across the whole part.
-Points bakeShapeIn(const Points& points, const LiveShape& shape, float rest, Part within);
+Points bakeShapeIn(const Points& points, const LiveShape& shape, float rest, Part within, float detail = 1);
 
 /// The points of `points` inside the part, by index: what a part selects.
 autoEdits::Selection pointsIn(const Points& points, Part part);

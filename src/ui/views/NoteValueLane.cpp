@@ -280,7 +280,7 @@ NoteId NoteValueLane::stemAt(Vec pos) {
 }
 
 std::unique_ptr<DragGesture> NoteValueLane::startGesture(Vec pos, int button, Modifiers mods) {
-    owner.automationFocus = false;
+    ctx.state().clipLaneFocus = false;
     if (button != GLFW_MOUSE_BUTTON_LEFT || !owner.clip())
         return nullptr;
     if (field == fields::Field::Bend && rangeButton().contains(pos)) {

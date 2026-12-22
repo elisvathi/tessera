@@ -374,7 +374,7 @@ void changeLength(ArrangerLanes& lanes, Tick ticks) {
 
 void selectAll(ArrangerLanes& lanes) {
     lanes.selection() = arrange::idsOf(lanes.committed());
-    lanes.owner.target = ArrangerView::Target::Clips;
+    lanes.context().state().songTarget = SongTarget::Clips;
 }
 
 void selectNone(ArrangerLanes& lanes) { lanes.selection().clear(); }

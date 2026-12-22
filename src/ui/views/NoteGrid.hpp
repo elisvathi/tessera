@@ -6,6 +6,7 @@
 #include "../../model/Ties.hpp"
 #include "../editing/NoteGestures.hpp"
 #include "../editing/NoteHitTest.hpp"
+#include "../editing/ShapeHandles.hpp"
 #include "TimelineView.hpp"
 
 #include <optional>
@@ -193,11 +194,12 @@ class NoteGrid : public TimelineView {
     /// The handles while the curve is edited: the part's Scale and Offset, a live shape's pills and fade grips, and
     /// the height grip on the hovered note.
     struct CurveHandles {
-        rack::math::Rect band, scale, offset, depth, rate, keep, cancel, grip;
-        rack::math::Vec fadeIn, fadeOut;
-        bool fades = false;
+        ShapeHandles shape;
+        rack::math::Rect grip;
     };
     CurveHandles curveHandles();
+    /// What dragging one of the shape's handles needs to know of the notes' curve.
+    ShapeDragHost curveDragHost(expr::Curve curve);
     /// A press while the curve is edited (or on a faint curve line, which switches to it). Sets `handled` when the
     /// press belongs to the curve, even with no drag.
     std::unique_ptr<DragGesture> noteCurveGesture(rack::math::Vec pos, int button, Modifiers mods, bool& handled);

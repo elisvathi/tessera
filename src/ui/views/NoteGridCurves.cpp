@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <map>
 
 namespace tessera {
@@ -29,15 +30,6 @@ namespace {
 
 constexpr float kSemitones = 96;    // Pitch's span: −48..48
 constexpr float kFineFactor = 0.1f; // Shift on a drag
-
-/// "2 beats" for a readout.
-std::string beatsLength(Tick ticks) {
-    char text[32];
-    double beats = double(ticks) / double(kPpq);
-    snprintf(text, sizeof(text), "%g %s", std::round(beats * 100) / 100,
-             std::fabs(beats - 1) < 1e-9 ? "beat" : "beats");
-    return text;
-}
 
 /// Base for the grid's curve gestures: the curve, its rest, the notes it reaches and the notes as they were.
 class CurveGesture : public DragGesture {
@@ -77,7 +69,7 @@ class PickNotePart : public CurveGesture {
         ctx.state().noteCurve.part = part;
     }
     void cancel() override { ctx.state().noteCurve.part = was; }
-    std::string readout() const override { return part.empty() ? "" : beatsLength(part.to - part.from); }
+    std::string readout() const override { return part.empty() ? "" : beatsText(part.to - part.from); }
     CursorShape cursor() const override { return CursorShape::IBeam; }
     bool autoScrollX() const override { return true; }
 
@@ -296,7 +288,7 @@ class PlaceNoteShape : public CurveGesture {
     }
     void cancel() override { ctx.state().noteCurve.part = was; }
     std::string readout() const override {
-        return std::string(curveEdits::shapeName(kind)) + " on " + beatsLength(part.to - part.from);
+        return std::string(curveEdits::shapeName(kind)) + " on " + beatsText(part.to - part.from);
     }
     CursorShape cursor() const override { return CursorShape::Crosshair; }
 
@@ -304,71 +296,6 @@ class PlaceNoteShape : public CurveGesture {
     curveEdits::ShapeKind kind;
     double pressTick;
     curveEdits::Part was, part;
-};
-
-/// Drags a live shape's handle: a fade grip, Depth or the speed. The shape stays out of the song until Keep.
-class AdjustNoteShape : public CurveGesture {
-  public:
-    enum class Handle { FadeIn, FadeOut, Depth, Rate };
-    AdjustNoteShape(PianoRollView& view, expr::Curve curve, Vec press, Handle handle, float spanPx)
-        : CurveGesture(view, curve), handle(handle), press(press), spanPx(std::max(1.f, spanPx)),
-          start(view.context().state().liveShape->shape) {}
-    void update(Vec pos, Modifiers mods) override {
-        std::optional<LiveCurveShape>& live = ctx.state().liveShape;
-        if (!live)
-            return;
-        curveEdits::LiveShape& s = live->shape;
-        s = start;
-        Tick length = s.part.to - s.part.from;
-        switch (handle) {
-        case Handle::FadeIn:
-            s.fadeIn = std::clamp<Tick>(snapped(tickAt(pos), mods.alt) - s.part.from, 0, length - s.fadeOut);
-            break;
-        case Handle::FadeOut:
-            s.fadeOut = std::clamp<Tick>(s.part.to - snapped(tickAt(pos), mods.alt), 0, length - s.fadeIn);
-            break;
-        case Handle::Depth: {
-            float dy = (press.y - pos.y) / spanPx * (mods.shift ? kFineFactor : 1.f);
-            s.depth = std::clamp(start.depth + dy, -1.f, 1.f);
-            break;
-        }
-        case Handle::Rate: {
-            int least = s.kind == curveEdits::ShapeKind::Steps ? 2 : 1;
-            s.rate = std::clamp(start.rate + int(std::lround((pos.x - press.x) / 16)), least, 64);
-            break;
-        }
-        }
-    }
-    void cancel() override {
-        if (ctx.state().liveShape)
-            ctx.state().liveShape->shape = start;
-    }
-    std::string readout() const override {
-        const std::optional<LiveCurveShape>& live = ctx.state().liveShape;
-        if (!live)
-            return "";
-        const curveEdits::LiveShape& s = live->shape;
-        switch (handle) {
-        case Handle::FadeIn:
-            return "Fade in " + beatsLength(s.fadeIn);
-        case Handle::FadeOut:
-            return "Fade out " + beatsLength(s.fadeOut);
-        case Handle::Depth:
-            return "Depth " + noteCurveActions::unitText(noteCurveActions::track(ctx), curve, s.depth);
-        case Handle::Rate:
-            return curveEdits::rateText(s.kind, s.rate);
-        }
-        return "";
-    }
-    CursorShape cursor() const override {
-        return handle == Handle::Depth ? CursorShape::ResizeV : CursorShape::ResizeH;
-    }
-
-  private:
-    Handle handle;
-    Vec press;
-    float spanPx;
-    curveEdits::LiveShape start;
 };
 
 /// The height grip: how tall every note's curve draws. A view setting, not an edit, so no undo step.
@@ -504,34 +431,10 @@ NoteGrid::CurveHandles NoteGrid::curveHandles() {
         return h;
     const EditorState& state = ctx.state();
     TimeAxis& t = time();
-    auto pills = [&](float x0, std::initializer_list<std::pair<Rect*, float>> list) {
-        float total = 0;
-        for (const auto& p : list)
-            total += p.second + kCurvePillGap;
-        float x = std::clamp(x0 + 3, 3.f, std::max(3.f, box.size.x - total - 3));
-        for (const auto& p : list) {
-            *p.first = Rect(x, 3, p.second, kCurvePillHeight);
-            x += p.second + kCurvePillGap;
-        }
-    };
-    if (state.liveShape && state.liveShape->noteCurve) {
-        const curveEdits::LiveShape& s = state.liveShape->shape;
-        float x0 = float(t.tickToX(double(s.part.from))), x1 = float(t.tickToX(double(s.part.to)));
-        h.band = Rect(x0, 0, x1 - x0, box.size.y);
-        if (curveEdits::shapeHasRate(s.kind))
-            pills(x0, {{&h.depth, kDepthPill}, {&h.rate, kRatePill}, {&h.keep, kKeepPill}, {&h.cancel, kCancelPill}});
-        else
-            pills(x0, {{&h.depth, kDepthPill}, {&h.keep, kKeepPill}, {&h.cancel, kCancelPill}});
-        h.fades = curveEdits::shapeHasFades(s.kind) && x1 - x0 >= 16 && box.size.y >= 40;
-        float gy = box.size.y - kFadeRise - 2;
-        h.fadeIn = Vec(float(t.tickToX(double(s.part.from + s.fadeIn))), gy);
-        h.fadeOut = Vec(float(t.tickToX(double(s.part.to - s.fadeOut))), gy);
-    } else if (!state.noteCurve.part.empty()) {
-        const curveEdits::Part& p = state.noteCurve.part;
-        float x0 = float(t.tickToX(double(p.from))), x1 = float(t.tickToX(double(p.to)));
-        h.band = Rect(x0, 0, x1 - x0, box.size.y);
-        pills(x0, {{&h.scale, kScalePill}, {&h.offset, kOffsetPill}});
-    }
+    const LiveCurveShape* live = state.liveShape && state.liveShape->noteCurve ? &*state.liveShape : nullptr;
+    h.shape = layoutHandles(
+        Rect(0, 0, box.size.x, box.size.y), [&](double tick) { return float(t.tickToX(tick)); }, &state.noteCurve.part,
+        live ? &live->shape : nullptr);
     if (hovering && !hasGesture())
         if (const Note* n = rangeBoxAt(hoverPos)) {
             float span = curveSpanPx(*curve);
@@ -566,29 +469,16 @@ std::unique_ptr<DragGesture> NoteGrid::noteCurveGesture(Vec pos, int button, Mod
     handled = true;
     float span = curveSpanPx(curve);
     CurveHandles h = curveHandles();
-    if (state.liveShape && state.liveShape->noteCurve) {
-        using A = AdjustNoteShape::Handle;
-        if (h.keep.contains(pos)) {
+    using Grip = ShapeHandles::Grip;
+    if (h.shape.live) {
+        // Its handles, its edges and its body, which moves it; a press outside keeps the shape, and only that.
+        Grip grip = h.shape.at(pos);
+        if (grip == Grip::Keep || grip == Grip::None)
             AutomationEditor::keepShape(ctx);
-            return nullptr;
-        }
-        if (h.cancel.contains(pos)) {
+        else if (grip == Grip::Cancel)
             state.liveShape.reset();
-            return nullptr;
-        }
-        if (h.depth.contains(pos))
-            return std::make_unique<AdjustNoteShape>(owner, curve, pos, A::Depth, span);
-        if (h.rate.size.x > 0 && h.rate.contains(pos))
-            return std::make_unique<AdjustNoteShape>(owner, curve, pos, A::Rate, span);
-        if (h.fades) {
-            if (pos.minus(h.fadeIn).norm() <= kFadeGripHit)
-                return std::make_unique<AdjustNoteShape>(owner, curve, pos, A::FadeIn, span);
-            if (pos.minus(h.fadeOut).norm() <= kFadeGripHit)
-                return std::make_unique<AdjustNoteShape>(owner, curve, pos, A::FadeOut, span);
-        }
-        // A press inside the shape's part does nothing; outside, the shape is kept, and that is all the press does.
-        if (!h.band.contains(pos))
-            AutomationEditor::keepShape(ctx);
+        else
+            return dragLiveShape(ctx, curveDragHost(curve), pos, grip);
         return nullptr;
     }
     if (state.armedShape) {
@@ -597,10 +487,8 @@ std::unique_ptr<DragGesture> NoteGrid::noteCurveGesture(Vec pos, int button, Mod
         return std::make_unique<ClickOrDrag>(std::make_unique<PlaceNoteShape>(owner, curve, pos, kind), pos,
                                              [c] { c->state().armedShape.reset(); });
     }
-    if (h.scale.size.x > 0 && h.scale.contains(pos))
-        return std::make_unique<ScaleNoteCurves>(owner, curve, pos, true, span);
-    if (h.offset.size.x > 0 && h.offset.contains(pos))
-        return std::make_unique<ScaleNoteCurves>(owner, curve, pos, false, span);
+    if (Grip pill = h.shape.pillAt(pos); pill != Grip::None)
+        return std::make_unique<ScaleNoteCurves>(owner, curve, pos, pill == Grip::Scale, span);
     if (h.grip.size.x > 0 && h.grip.grow(Vec(2, kNoteCurveGripHit)).contains(pos))
         return std::make_unique<CurveHeight>(owner, pos, noteCurveActions::rest(ctx));
 
@@ -645,13 +533,18 @@ std::unique_ptr<DragGesture> NoteGrid::noteCurveGesture(Vec pos, int button, Mod
     };
     BendHit hit = noteCurveHit(pos);
     if (hit.any()) {
-        if (curve == expr::Curve::Pitch)
-            return pitchCurveGesture(hit, pos, mods);
-        // A curve with nothing drawn lies along its note's middle, so a click there must still pick the note:
-        // only a drag shapes the line.
-        auto orPick = [&](std::unique_ptr<DragGesture> drag) -> std::unique_ptr<DragGesture> {
-            return note.any() ? std::make_unique<ClickOrDrag>(std::move(drag), pos, pick) : std::move(drag);
+        // The line runs along the notes themselves, where a drag across the clip starts too: up or down shapes the
+        // line, sideways picks a part, and a click picks the note.
+        auto either = [&](std::unique_ptr<DragGesture> upDown) -> std::unique_ptr<DragGesture> {
+            return std::make_unique<DragEitherWay>(std::make_unique<PickNotePart>(owner, curve, pos), std::move(upDown),
+                                                   pos, pick);
         };
+        bool onPoint = hit.point >= 0 && !hit.segment;
+        if (!onPoint)
+            if (Grip edge = h.shape.at(pos); edge == Grip::From || edge == Grip::To)
+                return dragPartEdge(curveDragHost(curve), edge == Grip::From);
+        if (curve == expr::Curve::Pitch)
+            return onPoint ? pitchCurveGesture(hit, pos, mods) : either(pitchCurveGesture(hit, pos, mods));
         if (hit.segment || (mods.alt && hit.point < 0)) {
             if (!hit.segment)
                 if (const Note* n = owner.clip()->findNote(hit.id)) {
@@ -660,7 +553,7 @@ std::unique_ptr<DragGesture> NoteGrid::noteCurveGesture(Vec pos, int button, Mod
                     hit.segment = hit.point >= 0;
                 }
             if (hit.segment)
-                return orPick(noteGestures::arch(owner, pos, hit, curve));
+                return either(noteGestures::arch(owner, pos, hit, curve));
         }
         const Note* n = owner.clip()->findNote(hit.id);
         if (n) {
@@ -673,10 +566,29 @@ std::unique_ptr<DragGesture> NoteGrid::noteCurveGesture(Vec pos, int button, Mod
                 return double(noteCurves::fromUnit(curve, std::clamp(float(rest + (base - y) / spanPx), 0.f, 1.f)));
             };
             std::unique_ptr<DragGesture> drag = noteGestures::shapeCurve(owner, pos, hit, curve, valueAt);
-            return hit.point < 0 ? orPick(std::move(drag)) : std::move(drag);
+            return onPoint ? std::move(drag) : either(std::move(drag));
         }
     }
+    if (Grip edge = h.shape.at(pos); edge == Grip::From || edge == Grip::To)
+        return dragPartEdge(curveDragHost(curve), edge == Grip::From);
     return std::make_unique<ClickOrDrag>(std::make_unique<PickNotePart>(owner, curve, pos), pos, pick);
+}
+
+ShapeDragHost NoteGrid::curveDragHost(expr::Curve curve) {
+    ShapeDragHost host;
+    PianoRollView* view = &owner;
+    EditorContext* c = &ctx;
+    host.tickAt = [this, view](float x, bool free) {
+        double t = std::max(0.0, time().xToTick(x)), step = free ? 0 : view->snapStep();
+        return step > 0 ? snapPosition(t, step) : Tick(std::llround(t));
+    };
+    host.depthText = [view, curve](float depth) { return noteCurveActions::unitText(view->track(), curve, depth); };
+    host.pickPart = [c](const curveEdits::Part& part) { c->state().noteCurve.part = part; };
+    host.part = c->state().noteCurve.part;
+    // Notes may run past the clip's length (a clip that doesn't loop), and their curves with them.
+    host.bounds = curveEdits::Part{0, std::numeric_limits<Tick>::max() / 4};
+    host.span = curveSpanPx(curve);
+    return host;
 }
 
 bool NoteGrid::noteCurveClick(Vec pos, int button, Modifiers mods) {
@@ -695,21 +607,12 @@ CursorShape NoteGrid::noteCurveCursor(Vec pos, Modifiers mods) {
     std::optional<expr::Curve> curve = curveOnNotes();
     CurveHandles h = curveHandles();
     const EditorState& state = ctx.state();
-    if (state.liveShape && state.liveShape->noteCurve) {
-        if (h.depth.contains(pos))
-            return CursorShape::ResizeV;
-        if (h.rate.size.x > 0 && h.rate.contains(pos))
-            return CursorShape::ResizeH;
-        if (h.keep.contains(pos) || h.cancel.contains(pos))
-            return CursorShape::Hand;
-        if (h.fades && (pos.minus(h.fadeIn).norm() <= kFadeGripHit || pos.minus(h.fadeOut).norm() <= kFadeGripHit))
-            return CursorShape::ResizeH;
-        return CursorShape::Arrow;
-    }
+    if (h.shape.live)
+        return gripCursor(h.shape.at(pos));
     if (state.armedShape)
         return CursorShape::Crosshair;
-    if ((h.scale.size.x > 0 && h.scale.contains(pos)) || (h.offset.size.x > 0 && h.offset.contains(pos)))
-        return CursorShape::ResizeV;
+    if (ShapeHandles::Grip pill = h.shape.pillAt(pos); pill != ShapeHandles::Grip::None)
+        return gripCursor(pill);
     if (h.grip.size.x > 0 && h.grip.grow(Vec(2, kNoteCurveGripHit)).contains(pos))
         return CursorShape::ResizeV;
     switch (state.tool) {
@@ -723,6 +626,11 @@ CursorShape NoteGrid::noteCurveCursor(Vec pos, Modifiers mods) {
     }
     if (curve) {
         BendHit hit = noteCurveHit(pos);
+        if (hit.any() && hit.point >= 0 && !hit.segment)
+            return CursorShape::Move;
+        if (ShapeHandles::Grip edge = h.shape.at(pos);
+            edge == ShapeHandles::Grip::From || edge == ShapeHandles::Grip::To)
+            return CursorShape::ResizeH;
         if (hit.any())
             return hit.segment ? CursorShape::ResizeV : hit.point >= 0 ? CursorShape::Move : CursorShape::AddPoint;
     }
@@ -836,7 +744,6 @@ void NoteGrid::drawCurveHandles(NVGcontext* vg) {
     const theme::Palette& c = theme::colors();
     const EditorState& state = ctx.state();
     CurveHandles h = curveHandles();
-    bool live = state.liveShape && state.liveShape->noteCurve;
     // The hovered note's range box: where the curve's bottom and top are, and the grip that sets the height.
     if (h.grip.size.x > 0)
         if (const Note* n = rangeBoxAt(hoverPos)) {
@@ -852,68 +759,10 @@ void NoteGrid::drawCurveHandles(NVGcontext* vg) {
             nvgStroke(vg);
             draw::roundedRect(vg, h.grip, 1.5f, c.text1);
         }
-    if (h.band.size.x > 0) {
-        nvgBeginPath(vg);
-        nvgRect(vg, h.band.pos.x, h.band.pos.y, h.band.size.x, h.band.size.y);
-        nvgFillColor(vg, nvgTransRGBAf(live ? c.queue : c.select, 0.08f));
-        nvgFill(vg);
-        for (float x : {h.band.pos.x, h.band.getRight()}) {
-            nvgBeginPath(vg);
-            nvgRect(vg, x - 0.5f, 0, 1, box.size.y);
-            nvgFillColor(vg, nvgTransRGBAf(live ? c.queue : c.select, 0.6f));
-            nvgFill(vg);
-        }
-    }
-    draw::TextStyle ink{theme::fonts::uiStrong(), kTextRuler, c.ink, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE};
-    draw::TextStyle plain = ink;
-    plain.color = c.text0;
-    auto pill = [&](Rect rect, NVGcolor fill, const draw::TextStyle& style, const std::string& label) {
-        if (rect.size.x <= 0)
-            return;
-        draw::roundedRect(vg, rect, rect.size.y / 2, fill);
-        if (!label.empty())
-            draw::text(vg, style, rect.getCenter().x, rect.getCenter().y, label);
-    };
-    if (live) {
-        const curveEdits::LiveShape& s = state.liveShape->shape;
-        if (h.fades) {
-            float low = box.size.y - 2;
-            nvgBeginPath(vg);
-            nvgMoveTo(vg, h.band.pos.x, low);
-            nvgLineTo(vg, h.fadeIn.x, h.fadeIn.y);
-            nvgLineTo(vg, h.fadeOut.x, h.fadeOut.y);
-            nvgLineTo(vg, h.band.getRight(), low);
-            nvgStrokeColor(vg, nvgTransRGBAf(c.queue, 0.8f));
-            nvgStrokeWidth(vg, 1.25f);
-            nvgStroke(vg);
-            for (Vec g : {h.fadeIn, h.fadeOut}) {
-                nvgBeginPath(vg);
-                nvgMoveTo(vg, g.x, g.y - kFadeGrip);
-                nvgLineTo(vg, g.x + kFadeGrip, g.y);
-                nvgLineTo(vg, g.x, g.y + kFadeGrip);
-                nvgLineTo(vg, g.x - kFadeGrip, g.y);
-                nvgClosePath(vg);
-                nvgFillColor(vg, c.queue);
-                nvgFill(vg);
-            }
-        }
-        pill(h.depth, c.queue, ink, "Depth " + noteCurveActions::unitText(owner.track(), *curve, s.depth));
-        pill(h.rate, c.queue, ink, curveEdits::rateText(s.kind, s.rate));
-        pill(h.keep, c.accent, ink, "Keep");
-        pill(h.cancel, c.line1, plain, "");
-        Vec m = h.cancel.getCenter();
-        nvgBeginPath(vg);
-        nvgMoveTo(vg, m.x - 3, m.y - 3);
-        nvgLineTo(vg, m.x + 3, m.y + 3);
-        nvgMoveTo(vg, m.x + 3, m.y - 3);
-        nvgLineTo(vg, m.x - 3, m.y + 3);
-        nvgStrokeColor(vg, c.text0);
-        nvgStrokeWidth(vg, 1.25f);
-        nvgStroke(vg);
-    } else {
-        pill(h.scale, c.line1, plain, "Scale");
-        pill(h.offset, c.line1, plain, "Offset");
-    }
+    const LiveCurveShape* live = h.shape.live ? &*state.liveShape : nullptr;
+    drawPartBand(vg, h.shape);
+    drawShapeHandles(vg, h.shape, live ? &live->shape : nullptr,
+                     live ? noteCurveActions::unitText(owner.track(), *curve, live->shape.depth) : "");
 }
 
 } // namespace tessera

@@ -234,6 +234,11 @@ Per-note expression curves (Pitch, Timbre, Pressure):
   whose curve they pass over (docs/DECISIONS.md §219). Shapes, Scale, Offset, Change, the point kinds and
   Copy / Paste shape work as on lanes; a shape across a phrase is one shape, each note taking its slice. Delete
   clears curves and never deletes notes. The old strips above the selection are gone.
+- **On a track lane** the toolbox is a strip on top of the lane being edited (docs/DECISIONS.md §220); the corner's
+  tools stay. Every curve editor shares one set of handles (`ShapeHandles`): Scale and Offset on a picked part; Depth,
+  speed, fades, Keep and ✕ on a live shape; the edges stretch, a live shape's body moves it. A drag on a curve's line
+  picks a part when it goes sideways and shapes the line when it goes up or down. A line of help after the icons says
+  what to do next.
 - **The lower pane's own curve editors** (docs/DECISIONS.md §217): a Curve modulator's drawing and a zoomed drum
   hit carry the curve toolbox in their own header, with the same tools, shapes, handles, keys and readouts as lanes
   (`CurveCanvas`). The tool is the editor's one tool, so picking Draw there also draws notes above.

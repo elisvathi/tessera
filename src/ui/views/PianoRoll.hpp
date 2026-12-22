@@ -57,8 +57,6 @@ class PianoRollView : public EditorPane, public NoteTarget {
     TimeViewport viewport;
     PitchAxis pitch;
     ClipSource source;
-    /// The last click was in the automation lane, so editing keys act on its points rather than on notes.
-    bool automationFocus = false;
     /// One of the clip's lanes, or a curve on the notes, is being edited: the header's tools become the curve toolbox.
     bool editingCurve();
     /// One of the clip's lanes is being edited (not a curve on the notes).

@@ -443,7 +443,7 @@ void ArrangerLanes::commit(const std::string& name, const arrange::Layout& befor
         compound->add(rangeEdits::automationFollowing(m->song(), before, after));
     m->perform(std::move(compound));
     selection() = selectAfter;
-    owner.target = ArrangerView::Target::Clips;
+    ctx.state().songTarget = SongTarget::Clips;
 }
 
 ArrangementId ArrangerLanes::newInstanceId() { return ctx.module()->newId<ArrangementId>(); }
@@ -531,7 +531,7 @@ void ArrangerLanes::clickInstance(ArrangementId id, Modifiers mods) {
     } else {
         sel = {id};
     }
-    owner.target = ArrangerView::Target::Clips;
+    ctx.state().songTarget = SongTarget::Clips;
     if (const arrange::Placed* p = arrange::find(committed(), id); p && sel.count(id))
         clipActions::select(ctx, p->track, p->clip.clip);
 }
@@ -680,14 +680,14 @@ std::unique_ptr<DragGesture> ArrangerLanes::startGesture(Vec pos, int button, Mo
     int row = rowAt(pos.y);
     std::optional<LaneFrame> frame = laneFrame(row);
     if (frame && !ctx.state().rangeTool) {
-        owner.target = ArrangerView::Target::Automation;
+        ctx.state().songTarget = SongTarget::Automation;
         AutomationEditor::editLane(ctx, frame->owner, frame->lane);
         return automation.startGesture(*frame, pos, button, mods);
     }
     Hit hit = hitTest(pos);
     // Time ranges: with the Range tool anywhere, or Alt+drag where there is no clip (EDITOR_UX §6.4).
     if (ctx.state().rangeTool || (mods.alt && !mods.ctrl && hit.part == Part::None && row >= 0)) {
-        owner.target = ArrangerView::Target::Range;
+        ctx.state().songTarget = SongTarget::Range;
         return rangeGesture(pos, mods);
     }
     if (row >= 0 && owner.rows[size_t(row)].isLane())
@@ -711,7 +711,7 @@ std::unique_ptr<DragGesture> ArrangerLanes::startGesture(Vec pos, int button, Mo
 
     // A crossfade belongs to two clips: its drags leave the selection alone.
     if (hit.part == Part::Crossfade || hit.part == Part::CrossfadeCurve) {
-        owner.target = ArrangerView::Target::Clips;
+        ctx.state().songTarget = SongTarget::Clips;
         return hit.part == Part::Crossfade ? clipGestures::crossfade(*this, pos, hit.other, hit.id)
                                            : clipGestures::crossfadeCurve(*this, pos, hit.other, hit.id);
     }
@@ -726,7 +726,7 @@ std::unique_ptr<DragGesture> ArrangerLanes::startGesture(Vec pos, int button, Mo
         clickInstance(id, Modifiers());
     else if (!wasSelected)
         clickInstance(id, mods);
-    owner.target = ArrangerView::Target::Clips;
+    ctx.state().songTarget = SongTarget::Clips;
     auto onClick = [this, id, wasSelected, ctrlOnNew, previous, mods] {
         if (ctrlOnNew) {
             selection() = previous;
@@ -768,7 +768,7 @@ void ArrangerLanes::click(Vec pos, int button, Modifiers mods) {
         return;
     int row = rowAt(pos.y);
     if (std::optional<LaneFrame> frame = laneFrame(row)) {
-        owner.target = ArrangerView::Target::Automation;
+        ctx.state().songTarget = SongTarget::Automation;
         automation.click(*frame, pos, button, mods);
         return;
     }
@@ -869,7 +869,7 @@ void ArrangerLanes::doubleClick(Vec pos, Modifiers mods) {
     m->perform(arrange::drawClip(
         m->song(), track, start, bar, clip, id, [this] { return newInstanceId(); }, ctx.state().stackClips));
     selection() = {id};
-    owner.target = ArrangerView::Target::Clips;
+    ctx.state().songTarget = SongTarget::Clips;
     clipActions::select(ctx, track, clip);
 }
 
@@ -937,7 +937,8 @@ std::optional<LaneFrame> ArrangerLanes::laneFrame(int row) {
     LaneFrame f;
     f.owner = LaneOwner::ofTrack(r.track);
     f.lane = r.lane;
-    f.rect = Rect(0, rowTop(row) + 1, box.size.x, rowHeight(row) - 2);
+    float strip = owner.stripHeight(r.lane);
+    f.rect = Rect(0, rowTop(row) + 1 + strip, box.size.x, rowHeight(row) - 2 - strip);
     f.time = &time();
     f.snap = snapStep();
     f.grid = &timeGrid();

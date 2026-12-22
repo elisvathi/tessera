@@ -8,9 +8,9 @@
 #include "../editing/SendActions.hpp"
 #include "../editing/TrackActions.hpp"
 #include "../widgets/CachedLayer.hpp"
-#include "../widgets/CurveToolbox.hpp"
 #include "../widgets/Draw.hpp"
 #include "../widgets/EditTools.hpp"
+#include "../widgets/LaneStrip.hpp"
 #include "../widgets/ToolButton.hpp"
 #include "ArrangerLanes.hpp"
 #include "AutomationEditor.hpp"
@@ -75,17 +75,22 @@ ArrangerView::ArrangerView(EditorContext& ctx) : EditorPane(ctx, Pane::Top), sou
     toolSwitch = makeToolSwitch(
         ctx, {Tool::Erase, Tool::Slice, Tool::Mute}, [this](rack::ui::Menu* menu) { appendSongMenu(menu); },
         [c] { return c->module() && c->state().rangeTool ? Icon::Range : Icon::None; }, nullptr,
-        [this] { return target == Target::Clips && !lanes->selection().empty() && lanes->clipAction(Action::Delete); });
+        [this, c] {
+            return c->state().songTarget == SongTarget::Clips && !lanes->selection().empty() &&
+                   lanes->clipAction(Action::Delete);
+        });
     for (ToolButton* b : {toolSwitch.select, toolSwitch.draw, toolSwitch.more})
         addChild(b);
 
     CurveToolboxHost curve;
-    curve.backLabel = "Clips";
-    curve.backTooltip = withShortcut("Back to the clip tools: the lane stays as it is", Action::Close);
+    curve.backLabel = "Done";
+    curve.backTooltip = withShortcut("Done with this lane: closes its tools, the curve stays", Action::Close);
+    curve.hints = true;
     curve.back = [this, c] {
         AutomationEditor::keepShape(*c);
         c->state().autoSelection = AutoSelection{};
-        target = Target::Clips;
+        c->state().armedShape.reset();
+        c->state().songTarget = SongTarget::Clips;
     };
     curve.change = [this, c](curveEdits::Change change) { AutomationEditor::change(*c, change, lanes->snapStep()); };
     curve.copy = [c] { AutomationEditor::copyShape(*c); };
@@ -94,8 +99,9 @@ ArrangerView::ArrangerView(EditorContext& ctx) : EditorPane(ctx, Pane::Top), sou
     curve.settle = [c] { AutomationEditor::keepShape(*c); };
     curve.hasPart = [c] { return !c->state().autoSelection.part.empty(); };
     curve.hasPoints = [c] { return AutomationEditor::hasCurve(*c); };
-    curveTools = new CurveToolbox(ctx, curve);
-    curveTools->visible = false;
+    laneStrip = new LaneStrip(ctx, curve);
+    laneStrip->visible = false;
+    addChild(laneStrip);
 
     ToolButton::Options quantize;
     quantize.tooltip = "Launch quantize: launched clips start on the next line of this grid. Red while the clips are "
@@ -157,8 +163,6 @@ ArrangerView::ArrangerView(EditorContext& ctx) : EditorPane(ctx, Pane::Top), sou
     timelineTab->visible = false;
     addChild(timelineTab);
     maximizeButton = makeMaximizeButton(ctx, Pane::Top);
-    // Over the corner and the clips' top row, so it goes on top of both.
-    addChild(curveTools);
     addChild(maximizeButton);
 
     // The clips' edge handle (docs/DECISIONS.md §190): › widens the clips, ‹ puts them back. Over everything else.
@@ -276,28 +280,42 @@ void ArrangerView::layoutCorner(float rulerHeight) {
     float tagRight = clipsFit ? quantizeButton->box.pos.x - 6 : right;
     rippleTagX = ctx.module() && ctx.state().ripple && tagRight - switchRight >= 46 ? switchRight + 6 : -1;
 
-    // While a lane is edited the curve toolbox takes the corner, and the clips' top row next to it when it is free.
-    bool curve = editingCurve();
-    curveTools->visible = curve;
-    if (curve) {
-        float end = lanes->box.pos.x - 6;
-        float top = y;
-        if (panel->visible && end > headerWidth)
-            top = std::min(y, panel->box.pos.y + panel->headerTop - tool - 1);
-        curveTools->box.pos = rack::math::Vec(x, std::max(1.f, top));
-        curveTools->layout(std::max(tool, end - x), tool);
-        for (ToolButton* b : {toolSwitch.select, toolSwitch.draw, toolSwitch.more, snapButton, keyButton,
-                              quantizeButton, stopAllButton})
-            b->visible = false;
-        rippleTagX = -1;
-    }
 }
 
-bool ArrangerView::editingCurve() const {
+AutomationId ArrangerView::editedLane() const {
     const AutoSelection& s = ctx.state().autoSelection;
     TesseraModule* m = ctx.module();
-    return m && target == Target::Automation && !timelineFolded() && s.owner.track.valid() &&
-           findLane(m->song(), s.owner, s.lane);
+    return m && ctx.state().songTarget == SongTarget::Automation && s.owner.track.valid() &&
+                   findLane(m->song(), s.owner, s.lane)
+               ? s.lane
+               : AutomationId();
+}
+
+void ArrangerView::layoutLaneStrip() {
+    laneStrip->visible = false;
+    int row = laneRow(stripLane);
+    if (row < 0 || timelineFolded() || lanes->box.size.x < kMinViewSize)
+        return;
+    // On top of the lane. When the lane is scrolled partly out, the strip waits at the pane's top edge.
+    double top = tracks.trackTop(row), bottom = top + tracks.trackHeight(row);
+    if (bottom <= kStrip || top >= double(lanes->box.size.y))
+        return;
+    float y = lanes->box.pos.y + float(std::max(0.0, top));
+    // Beside the clips, the timeline can be too narrow for the tools: the strip then starts at the headers' edge.
+    float x = lanes->box.pos.x;
+    if (box.size.x - x < laneStrip->neededWidth())
+        x = headers->box.getRight();
+    laneStrip->visible = true;
+    laneStrip->box = rack::math::Rect(x, y, box.size.x - x, std::min(kStrip, box.size.y - y));
+    laneStrip->layout();
+}
+
+int ArrangerView::laneRow(AutomationId lane) const {
+    if (lane.valid())
+        for (size_t i = 0; i < rows.size() && i < tracks.heights().size(); i++)
+            if (rows[i].isLane() && rows[i].lane == lane)
+                return int(i);
+    return -1;
 }
 
 rack::math::Rect ArrangerView::cornerTopRow() const { return toolSwitch.select->box; }
@@ -359,6 +377,35 @@ void ArrangerView::applyZoomLimits() {
     viewport.time.setContentEnd(source.contentEnd());
 }
 
+void ArrangerView::openLaneStrip() {
+    AutomationId lane = editedLane();
+    // Not while the mouse is down: the press that opens the strip may be drawing on the lane.
+    if (lane == stripLane || ctx.dragging)
+        return;
+    // The strip takes its room from the rows above, so the curve you clicked stays where it is under the mouse.
+    AutomationId anchor = lane.valid() ? lane : stripLane;
+    auto curveBottom = [&] {
+        int row = laneRow(anchor);
+        return row < 0 ? NAN : tracks.trackTop(row) + tracks.trackHeight(row);
+    };
+    double before = curveBottom();
+    stripLane = lane;
+    syncFromState();
+    double after = curveBottom();
+    if (!ctx.drivesView() || !std::isfinite(before) || !std::isfinite(after))
+        return;
+    tracks.scrollByPx(after - before);
+    // A lane partly below the pane (a small editor) comes up whole; the strip on its top edge matters most.
+    if (int row = laneRow(lane); row >= 0) {
+        double below = tracks.trackTop(row) + tracks.trackHeight(row) - double(lanes->box.size.y);
+        if (below > 0)
+            tracks.scrollByPx(below);
+        if (tracks.trackTop(row) < 0)
+            tracks.scrollByPx(tracks.trackTop(row));
+    }
+    ctx.state().trackScroll = tracks.scroll();
+}
+
 void ArrangerView::syncFromState() {
     EditorState& state = ctx.state();
     const Song& song = ctx.module()->song();
@@ -389,7 +436,10 @@ void ArrangerView::syncFromState() {
             heights.push_back(kGroupRowHeight);
             break;
         case TrackRow::Kind::Lane:
-            heights.push_back(state.laneHeight(row.lane));
+            // The lane being edited opens tall enough for its handles, under the strip with its tools.
+            heights.push_back(row.lane == stripLane
+                                  ? std::max(state.laneHeight(row.lane), kEditedLaneMinHeight) + double(kStrip)
+                                  : state.laneHeight(row.lane));
             break;
         case TrackRow::Kind::AddLane:
             heights.push_back(kAddLaneRowHeight);
@@ -444,7 +494,7 @@ void ArrangerView::writeHeights() {
         if (rows[i].kind == TrackRow::Kind::Track)
             ctx.state().trackHeights[rows[i].track.value] = tracks.heights()[i];
         else if (rows[i].kind == TrackRow::Kind::Lane)
-            ctx.state().laneHeights[rows[i].lane.value] = tracks.heights()[i];
+            ctx.state().laneHeights[rows[i].lane.value] = tracks.heights()[i] - stripHeight(rows[i].lane);
     }
 }
 
@@ -481,12 +531,17 @@ void ArrangerView::step() {
             return;
         }
         quantizeButton->setText("Launch " + clipActions::quantizeLabel(m->song().launchQuantize));
-        // Leaving a track lane any way at all (a click on a clip, another pane) keeps its live shape.
+        // Leaving a track lane any way at all (a click on a clip, another pane) keeps its live shape. Only the editor
+        // in use decides: the in-panel one runs behind the full editor and must not finish a shape made there.
         const std::optional<LiveCurveShape>& live = ctx.state().liveShape;
-        if (live && live->owner.track.valid() && !editingCurve())
+        if (ctx.drivesView() && live && live->owner.track.valid() && !editedLane().valid())
             AutomationEditor::keepShape(ctx);
+        // The lane that was left lets go of its part and points, or their handles would stay with no tools to use.
+        if (ctx.drivesView() && ctx.state().autoSelection.owner.track.valid() && !editedLane().valid())
+            ctx.state().autoSelection = AutoSelection{};
         applyZoomLimits();
         syncFromState();
+        openLaneStrip();
         revealSelectedTrack();
 
         double now = EditorContext::now();
@@ -497,6 +552,7 @@ void ArrangerView::step() {
             if (auto left = followScroll(ctx.state().follow, source.playhead(), viewport.time))
                 viewport.time.scrollTo(*left);
         saveToState();
+        layoutLaneStrip();
     }
     EditorPane::step();
 }
@@ -635,11 +691,11 @@ double ArrangerView::tickUnderMouse() {
 
 bool ArrangerView::handleAction(Action action) {
     TesseraModule* m = ctx.module();
-    if (target == Target::Clips && lanes->clipAction(action))
+    if (ctx.state().songTarget == SongTarget::Clips && lanes->clipAction(action))
         return true;
-    if (target == Target::Automation && lanes->automationAction(action))
+    if (ctx.state().songTarget == SongTarget::Automation && lanes->automationAction(action))
         return true;
-    if (target == Target::Range && lanes->rangeAction(action))
+    if (ctx.state().songTarget == SongTarget::Range && lanes->rangeAction(action))
         return true;
     switch (action) {
     case Action::Delete:

@@ -960,25 +960,7 @@ CursorShape CurveView::hoverCursor(Vec pos, Modifiers mods) {
     }
     if (pos.x < left)
         return CursorShape::Arrow;
-    CurveCanvas::Handles h = canvas->handles();
-    if (h.depth.contains(pos) || h.scale.contains(pos) || h.offset.contains(pos))
-        return CursorShape::ResizeV;
-    if (h.rate.contains(pos) || (h.fades && (pos.minus(h.fadeIn).norm() <= theme::metrics::kFadeGripHit ||
-                                             pos.minus(h.fadeOut).norm() <= theme::metrics::kFadeGripHit)))
-        return CursorShape::ResizeH;
-    if (h.keep.contains(pos) || h.cancel.contains(pos))
-        return CursorShape::Hand;
-    if (ctx.state().armedShape)
-        return CursorShape::Crosshair;
-    switch (ctx.state().tool) {
-    case Tool::Draw:
-    case Tool::Paint:
-        return pointAt(pos) >= 0 ? CursorShape::Move : CursorShape::Crosshair;
-    case Tool::Erase:
-        return CursorShape::NotAllowed;
-    default:
-        return pointAt(pos) >= 0 ? CursorShape::Move : CursorShape::AddPoint;
-    }
+    return canvas->cursorAt(pos, pointAt(pos) >= 0, CursorShape::AddPoint);
 }
 
 void CurveView::drawHeader(NVGcontext* vg, NVGcolor color) {

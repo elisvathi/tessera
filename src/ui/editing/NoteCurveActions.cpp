@@ -81,10 +81,10 @@ void edit(EditorContext& ctx, const std::string& name, const noteCurves::Edit& e
 void change(EditorContext& ctx, curveEdits::Change change, double grid) {
     keepShape(ctx);
     Tick step = grid > 0 ? std::max<Tick>(1, Tick(std::llround(grid))) : kPpq / 4;
-    float r = rest(ctx);
+    float r = rest(ctx), detail = noteCurves::detailOf(curveOf(ctx));
     edit(ctx, std::string(curveEdits::changeName(change)) + " " + what(ctx),
-         [change, r, step](const curveEdits::Points& p, curveEdits::Part s) {
-             return curveEdits::apply(p, s, change, r, step);
+         [change, r, step, detail](const curveEdits::Points& p, curveEdits::Part s) {
+             return curveEdits::apply(p, s, change, r, step, detail);
          });
 }
 
@@ -139,6 +139,12 @@ void startShape(EditorContext& ctx, curveEdits::ShapeKind kind, curveEdits::Part
     uint32_t seed = uint32_t(part.from * 31 + part.to) | 1;
     LiveCurveShape live{LaneOwner::ofClip(c->id), AutomationId(), curveEdits::placeShape(kind, part, seed),
                         curveOf(ctx), reached(ctx)};
+    // On Pitch a share of the range would be octaves: start at a vibrato's semitone, or a whole tone for the rest.
+    if (curveOf(ctx) == expr::Curve::Pitch) {
+        bool swings = kind == curveEdits::ShapeKind::Wobble || kind == curveEdits::ShapeKind::Jitter;
+        live.shape.depth =
+            noteCurves::toUnit(expr::Curve::Pitch, swings ? 1.f : 2.f) - noteCurves::toUnit(expr::Curve::Pitch, 0);
+    }
     ctx.state().liveShape = live;
     ctx.state().armedShape.reset();
 }

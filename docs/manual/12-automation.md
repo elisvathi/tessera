@@ -56,14 +56,14 @@ While its track is armed, a mark beside the lane says what the next take does to
 
 ## The curve toolbox
 
-Click a lane, or its name, to edit it. The tools in the song pane's top-left corner become the **curve toolbox**: one
-row of icons, the same on every curve. **Clips** at its left (or **Esc**) brings the clip tools back. In the piano
-roll, a clip lane's toolbox takes the note tools' place, and **Notes** brings them back. The same toolbox edits the
+Click a lane, or its name, to edit it. The **curve toolbox** opens on top of that lane: one row of icons, the same on
+every curve. A low lane grows while you edit it, so there is room for the curve. **Done** at the left (or **Esc**)
+closes the toolbox. After the icons, a short line says what to do next, when there is room for it. In the piano roll, a clip lane's toolbox takes the note tools' place, and **Notes** brings them back. The same toolbox edits the
 curves on notes (see [Curves on the notes](08-shaping-notes.md#curves-on-the-notes)), a Curve modulator's drawing
 (see [Curves](13-devices.md#playheads), in its own header) and a drum hit's curve zoomed in the lower lane (see
 [Shaping a hit's curve](09-drums.md#shaping-a-hits-curve)). Everything below works the same in all of them.
 
-![The curve toolbox in the song pane's corner, and a part of the Cutoff lane picked, with its Scale and Offset handles](images/curve-toolbox.png)
+![The curve toolbox on top of the Cutoff lane, and a part of the Cutoff lane picked, with its Scale and Offset handles](images/curve-toolbox.png)
 
 | Icon | What it does |
 |---|---|
@@ -85,11 +85,13 @@ curves on notes (see [Curves on the notes](08-shaping-notes.md#curves-on-the-not
 The buttons act on the picked part. With no part picked, they act on the whole lane. The curve outside the part never
 moves: where the part starts and ends, the curve keeps its value.
 
+To make a picked part longer or shorter, drag its left or right edge.
+
 A picked part has two handles at its top left. Drag **Scale** up to make the part taller, away from where the lane
 rests, or down to flatten it. Drag **Offset** up or down to move the whole part. **Shift** gives fine steps. Each
 button and each drag is one undo step. **Esc** lets go of the part.
 
-When the corner is narrow, the groups that don't fit go into a **⋯** menu.
+When the lane is narrow, the groups that don't fit go into a **⋯** menu.
 
 ## Shapes
 
@@ -115,7 +117,8 @@ chorus, a few random wanders.
 - **Depth** (drag up or down; **Shift** for fine steps) is how far the shape moves, in volts. Below zero it goes the
   other way.
 - The speed pill (**cycles**, **steps** or **changes**) changes as you drag it sideways.
-- The two yellow diamonds low on the part are the fades: drag the left one in to fade the shape in, the right one to
+- Drag the left or right **edge** of the shape to stretch it. Drag the **shape itself** sideways to move it in time.
+- The two yellow diamonds low on the part (**Fade in** and **Fade out**) are the fades: drag the left one in to fade the shape in, the right one to
   fade it out. They snap to the grid; **Alt** is free.
 - On a range that rests at its bottom, such as 0 to 10 V, Wobble and Jitter only go up from the curve. On −5 to 5 V
   they swing both ways.
@@ -129,7 +132,7 @@ chorus, a few random wanders.
 | Add a point | Click. **Alt+click** puts it right on the curve. |
 | Move a point | Drag it. It snaps to the grid in time; **Alt** is free; **Shift** keeps one direction and gives fine values. |
 | Delete a point | Double-click it. |
-| Bend a segment | Drag the handle in the middle of the segment up or down. |
+| Bend a segment | Drag the handle in the middle of the segment up or down. Sideways picks a part instead. |
 | Move a segment | **Ctrl+drag** the segment: both its points move. |
 | Change the curve type | Right-click a point: **Hold**, **Straight**, **Slow, then fast** or **Curved**. The same menu sets an exact value (in volts) and deletes. |
 | Draw freehand | **Draw** tool: drag. The line is turned into a few points when you let go. **Shift** (or **Alt**) draws a straight line. |

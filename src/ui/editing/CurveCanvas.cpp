@@ -34,15 +34,6 @@ Tick snapped(CurveCanvas& c, double tick, bool free) {
     return std::clamp(t, b.from, b.to);
 }
 
-/// "1.5 beats": a length for a readout.
-std::string beatsText(Tick ticks) {
-    char text[32];
-    double beats = double(ticks) / double(kPpq);
-    snprintf(text, sizeof(text), "%g %s", std::round(beats * 100) / 100,
-             std::fabs(beats - 1) < 1e-9 ? "beat" : "beats");
-    return text;
-}
-
 /// Shared by the gestures below: the canvas and its points when the press began.
 class CanvasGesture : public DragGesture {
   public:
@@ -197,73 +188,6 @@ class PlaceShape : public DragGesture {
     curveEdits::Part was;
 };
 
-/// Drags a live shape's handle: a fade grip (sideways), Depth (up and down, Shift fine) or the speed (sideways). The
-/// shape stays out of the song, so a drag is no undo step; Keep makes the one step.
-class AdjustShape : public DragGesture {
-  public:
-    enum class Handle { FadeIn, FadeOut, Depth, Rate };
-    AdjustShape(CurveCanvas& c, Vec press, Handle handle)
-        : canvas(c), handle(handle), press(press), start(c.ctx.state().liveShape->shape) {}
-    void update(Vec pos, Modifiers mods) override {
-        std::optional<LiveCurveShape>& live = canvas.ctx.state().liveShape;
-        if (!live)
-            return;
-        curveEdits::LiveShape& s = live->shape;
-        s = start;
-        Tick length = s.part.to - s.part.from;
-        switch (handle) {
-        case Handle::FadeIn:
-            s.fadeIn =
-                std::clamp<Tick>(snapped(canvas, canvas.tickAt(pos.x), mods.alt) - s.part.from, 0, length - s.fadeOut);
-            break;
-        case Handle::FadeOut:
-            s.fadeOut =
-                std::clamp<Tick>(s.part.to - snapped(canvas, canvas.tickAt(pos.x), mods.alt), 0, length - s.fadeIn);
-            break;
-        case Handle::Depth: {
-            float span = std::max(1.f, std::fabs(canvas.yOf(0) - canvas.yOf(1)));
-            s.depth = std::clamp(start.depth + (press.y - pos.y) / span * (mods.shift ? kFineFactor : 1.f), -1.f, 1.f);
-            break;
-        }
-        case Handle::Rate: {
-            int least = s.kind == curveEdits::ShapeKind::Steps ? 2 : 1;
-            s.rate = std::clamp(start.rate + int(std::lround((pos.x - press.x) / 16)), least, 64);
-            break;
-        }
-        }
-    }
-    void cancel() override {
-        if (canvas.ctx.state().liveShape)
-            canvas.ctx.state().liveShape->shape = start;
-    }
-    std::string readout() const override {
-        const std::optional<LiveCurveShape>& live = canvas.ctx.state().liveShape;
-        if (!live)
-            return "";
-        const curveEdits::LiveShape& s = live->shape;
-        switch (handle) {
-        case Handle::FadeIn:
-            return "Fade in " + beatsText(s.fadeIn);
-        case Handle::FadeOut:
-            return "Fade out " + beatsText(s.fadeOut);
-        case Handle::Depth:
-            return "Depth " + canvas.deltaText(s.depth);
-        case Handle::Rate:
-            return curveEdits::rateText(s.kind, s.rate);
-        }
-        return "";
-    }
-    CursorShape cursor() const override {
-        return handle == Handle::Depth ? CursorShape::ResizeV : CursorShape::ResizeH;
-    }
-
-  private:
-    CurveCanvas& canvas;
-    Handle handle;
-    Vec press;
-    curveEdits::LiveShape start;
-};
-
 /// Drags the part's Scale handle (up: taller, away from the rest) or its Offset handle (up and down).
 class ScalePart : public CanvasGesture {
   public:
@@ -341,7 +265,7 @@ void CurveCanvas::change(curveEdits::Change change) {
         return;
     double grid = snap();
     Tick step = grid > 0 ? std::max<Tick>(1, Tick(std::llround(grid))) : kPpq / 4;
-    Points after = curveEdits::apply(now, p, change, rest(), step);
+    Points after = curveEdits::apply(now, p, change, rest(), step, detail());
     if (after == now)
         return;
     commit(after, name);
@@ -397,62 +321,58 @@ bool CurveCanvas::hasCurve() { return !part().empty() || points().size() >= 2; }
 
 // ---- Mouse --------------------------------------------------------------------------------------------------
 
-CurveCanvas::Handles CurveCanvas::handles() {
-    using namespace theme::metrics;
-    Handles h;
-    Rect r = area();
-    auto pills = [&](float x0, std::initializer_list<std::pair<Rect*, float>> list) {
-        float total = 0;
-        for (const auto& p : list)
-            total += p.second + kCurvePillGap;
-        float x = std::clamp(x0 + 3, r.pos.x + 3, std::max(r.pos.x + 3, r.getRight() - total - 3));
-        for (const auto& p : list) {
-            *p.first = Rect(x, r.pos.y + 2, p.second, kCurvePillHeight);
-            x += p.second + kCurvePillGap;
-        }
+ShapeHandles CurveCanvas::handles() {
+    const LiveCurveShape* l = live();
+    return layoutHandles(area(), [this](double t) { return xOf(t); }, &part(), l ? &l->shape : nullptr);
+}
+
+ShapeDragHost CurveCanvas::dragHost() {
+    ShapeDragHost host;
+    CurveCanvas* self = this;
+    host.tickAt = [self](float x, bool free) { return snapped(*self, self->tickAt(x), free); };
+    host.depthText = [self](float depth) { return self->deltaText(depth); };
+    host.pickPart = [self](const curveEdits::Part& part) {
+        self->part() = part;
+        self->setPickedPoints(curveEdits::pointsIn(self->points(), part));
     };
-    if (const LiveCurveShape* l = live()) {
-        const curveEdits::LiveShape& s = l->shape;
-        float x0 = xOf(double(s.part.from)), x1 = xOf(double(s.part.to));
-        h.live = true;
-        h.band = Rect(x0, r.pos.y, x1 - x0, r.size.y);
-        if (curveEdits::shapeHasRate(s.kind))
-            pills(x0, {{&h.depth, kDepthPill}, {&h.rate, kRatePill}, {&h.keep, kKeepPill}, {&h.cancel, kCancelPill}});
-        else
-            pills(x0, {{&h.depth, kDepthPill}, {&h.keep, kKeepPill}, {&h.cancel, kCancelPill}});
-        h.fades = curveEdits::shapeHasFades(s.kind) && x1 - x0 >= 16 && r.size.y >= 30;
-        float gy = r.getBottom() - kFadeRise - 2;
-        h.fadeIn = Vec(xOf(double(s.part.from + s.fadeIn)), gy);
-        h.fadeOut = Vec(xOf(double(s.part.to - s.fadeOut)), gy);
-    } else if (!part().empty()) {
-        float x0 = xOf(double(part().from)), x1 = xOf(double(part().to));
-        h.band = Rect(x0, r.pos.y, x1 - x0, r.size.y);
-        if (r.size.y >= 16)
-            pills(x0, {{&h.scale, kScalePill}, {&h.offset, kOffsetPill}});
-    }
-    return h;
+    host.part = part();
+    host.bounds = bounds();
+    host.span = std::fabs(yOf(0) - yOf(1));
+    return host;
+}
+
+CursorShape CurveCanvas::cursorAt(Vec pos, bool onPoint, CursorShape otherwise) {
+    ShapeHandles h = handles();
+    if (h.live)
+        return gripCursor(h.at(pos));
+    if (ShapeHandles::Grip pill = h.pillAt(pos); pill != ShapeHandles::Grip::None)
+        return gripCursor(pill);
+    if (ctx.state().armedShape)
+        return CursorShape::Crosshair;
+    Tool tool = ctx.state().tool;
+    if (tool == Tool::Erase)
+        return CursorShape::NotAllowed;
+    if (onPoint)
+        return CursorShape::Move;
+    if (tool == Tool::Draw || tool == Tool::Paint)
+        return CursorShape::Crosshair;
+    ShapeHandles::Grip edge = h.at(pos);
+    return edge == ShapeHandles::Grip::From || edge == ShapeHandles::Grip::To ? CursorShape::ResizeH : otherwise;
 }
 
 std::unique_ptr<DragGesture> CurveCanvas::handleGesture(Vec pos, Modifiers mods, bool& handled) {
     handled = false;
-    if (live()) {
+    using Grip = ShapeHandles::Grip;
+    ShapeHandles h = handles();
+    if (h.live) {
         handled = true;
-        Handles sh = handles();
-        using H = AdjustShape::Handle;
-        if (sh.keep.contains(pos))
-            AutomationEditor::keepShape(ctx);
-        else if (sh.cancel.contains(pos))
-            ctx.state().liveShape.reset();
-        else if (sh.depth.contains(pos))
-            return std::make_unique<AdjustShape>(*this, pos, H::Depth);
-        else if (sh.rate.contains(pos))
-            return std::make_unique<AdjustShape>(*this, pos, H::Rate);
-        else if (sh.fades && pos.minus(sh.fadeIn).norm() <= theme::metrics::kFadeGripHit)
-            return std::make_unique<AdjustShape>(*this, pos, H::FadeIn);
-        else if (sh.fades && pos.minus(sh.fadeOut).norm() <= theme::metrics::kFadeGripHit)
-            return std::make_unique<AdjustShape>(*this, pos, H::FadeOut);
-        else if (!sh.band.contains(pos))
+        Grip grip = h.at(pos);
+        if (grip == Grip::Keep || grip == Grip::None)
             AutomationEditor::keepShape(ctx); // a press outside the shape keeps it, and only that
+        else if (grip == Grip::Cancel)
+            ctx.state().liveShape.reset();
+        else
+            return dragLiveShape(ctx, dragHost(), pos, grip);
         return nullptr;
     }
     if (ctx.state().liveShape)
@@ -463,10 +383,9 @@ std::unique_ptr<DragGesture> CurveCanvas::handleGesture(Vec pos, Modifiers mods,
         return std::make_unique<ClickOrDrag>(std::make_unique<PlaceShape>(*this, pos, *kind), pos,
                                              [c] { c->state().armedShape.reset(); });
     }
-    Handles h = handles();
-    if (h.scale.contains(pos) || h.offset.contains(pos)) {
+    if (Grip pill = h.pillAt(pos); pill != Grip::None) {
         handled = true;
-        return std::make_unique<ScalePart>(*this, pos, h.scale.contains(pos));
+        return std::make_unique<ScalePart>(*this, pos, pill == Grip::Scale);
     }
     return nullptr;
 }
@@ -481,6 +400,9 @@ std::unique_ptr<DragGesture> CurveCanvas::toolGesture(Vec pos, Modifiers mods, s
     default:
         break;
     }
+    using Grip = ShapeHandles::Grip;
+    if (Grip edge = handles().at(pos); edge == Grip::From || edge == Grip::To)
+        return dragPartEdge(dragHost(), edge == Grip::From);
     // Select: a drag picks a part; a click lets go of the part when one is picked, else does the host's click.
     CurveCanvas* self = this;
     auto click = [self, onClick] {
@@ -495,6 +417,10 @@ std::unique_ptr<DragGesture> CurveCanvas::toolGesture(Vec pos, Modifiers mods, s
     return std::make_unique<ClickOrDrag>(std::make_unique<PickPart>(*this, pos), pos, click);
 }
 
+std::unique_ptr<DragGesture> CurveCanvas::orPickPart(std::unique_ptr<DragGesture> upDown, Vec pos) {
+    return std::make_unique<DragEitherWay>(std::make_unique<PickPart>(*this, pos), std::move(upDown), pos, nullptr);
+}
+
 // ---- Drawing --------------------------------------------------------------------------------------------------
 
 Points CurveCanvas::withLive() {
@@ -505,79 +431,16 @@ Points CurveCanvas::withLive() {
     if (!(l->shape == cachedShape && now == cachedFrom) || cachedLive.empty()) {
         cachedShape = l->shape;
         cachedFrom = now;
-        cachedLive = curveEdits::bakeShape(now, l->shape, rest());
+        cachedLive = curveEdits::bakeShape(now, l->shape, rest(), detail());
     }
     return cachedLive;
 }
 
 void CurveCanvas::drawHandles(NVGcontext* vg) {
-    using namespace theme::metrics;
-    const theme::Palette& c = theme::colors();
-    Handles h = handles();
-    Rect r = area();
-    if (h.band.size.x > 0) {
-        nvgBeginPath(vg);
-        nvgRect(vg, h.band.pos.x, r.pos.y, h.band.size.x, r.size.y);
-        nvgFillColor(vg, nvgTransRGBAf(h.live ? c.queue : c.select, 0.1f));
-        nvgFill(vg);
-        for (float x : {h.band.pos.x, h.band.getRight()}) {
-            nvgBeginPath(vg);
-            nvgRect(vg, x - 0.5f, r.pos.y, 1, r.size.y);
-            nvgFillColor(vg, nvgTransRGBAf(h.live ? c.queue : c.select, 0.6f));
-            nvgFill(vg);
-        }
-    }
-    draw::TextStyle ink{theme::fonts::uiStrong(), kTextRuler, c.ink, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE};
-    draw::TextStyle plain = ink;
-    plain.color = c.text0;
-    auto pill = [&](Rect rect, NVGcolor fill, const draw::TextStyle& style, const std::string& label) {
-        if (rect.size.x <= 0)
-            return;
-        draw::roundedRect(vg, rect, rect.size.y / 2, fill);
-        if (!label.empty())
-            draw::text(vg, style, rect.getCenter().x, rect.getCenter().y, label);
-    };
-    if (const LiveCurveShape* l = live()) {
-        const curveEdits::LiveShape& s = l->shape;
-        if (h.fades) {
-            float low = r.getBottom() - 2;
-            nvgBeginPath(vg);
-            nvgMoveTo(vg, h.band.pos.x, low);
-            nvgLineTo(vg, h.fadeIn.x, h.fadeIn.y);
-            nvgLineTo(vg, h.fadeOut.x, h.fadeOut.y);
-            nvgLineTo(vg, h.band.getRight(), low);
-            nvgStrokeColor(vg, nvgTransRGBAf(c.queue, 0.8f));
-            nvgStrokeWidth(vg, 1.25f);
-            nvgStroke(vg);
-            for (Vec g : {h.fadeIn, h.fadeOut}) {
-                nvgBeginPath(vg);
-                nvgMoveTo(vg, g.x, g.y - kFadeGrip);
-                nvgLineTo(vg, g.x + kFadeGrip, g.y);
-                nvgLineTo(vg, g.x, g.y + kFadeGrip);
-                nvgLineTo(vg, g.x - kFadeGrip, g.y);
-                nvgClosePath(vg);
-                nvgFillColor(vg, c.queue);
-                nvgFill(vg);
-            }
-        }
-        pill(h.depth, c.queue, ink, "Depth " + deltaText(s.depth));
-        pill(h.rate, c.queue, ink, curveEdits::rateText(s.kind, s.rate));
-        pill(h.keep, c.accent, ink, "Keep");
-        pill(h.cancel, c.line1, plain, "");
-        // ✕ drawn as two strokes: the UI font may not have the sign.
-        Vec m = h.cancel.getCenter();
-        nvgBeginPath(vg);
-        nvgMoveTo(vg, m.x - 3, m.y - 3);
-        nvgLineTo(vg, m.x + 3, m.y + 3);
-        nvgMoveTo(vg, m.x + 3, m.y - 3);
-        nvgLineTo(vg, m.x - 3, m.y + 3);
-        nvgStrokeColor(vg, c.text0);
-        nvgStrokeWidth(vg, 1.25f);
-        nvgStroke(vg);
-    } else {
-        pill(h.scale, c.line1, plain, "Scale");
-        pill(h.offset, c.line1, plain, "Offset");
-    }
+    const LiveCurveShape* l = live();
+    ShapeHandles h = handles();
+    drawPartBand(vg, h);
+    drawShapeHandles(vg, h, l ? &l->shape : nullptr, l ? deltaText(l->shape.depth) : "");
 }
 
 // ---- The Curve modulator's live shape ---------------------------------------------------------------------------

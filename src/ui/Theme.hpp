@@ -288,7 +288,7 @@ constexpr float kWaveformAlpha = 0.85f;    // the waveform over a clip body
 constexpr float kHatchSpacing = 6;         // the stripes of a clip whose file is missing
 // The curve toolbox's handles on a picked part (docs/design/CURVES.md): Scale and Offset, and a live shape's Depth,
 // speed, Keep and ✕ pills, its fade grips and how high the fade line rises.
-constexpr float kCurvePillHeight = 13;
+constexpr float kCurvePillHeight = 15;
 constexpr float kCurvePillGap = 3;
 constexpr float kScalePill = 38;
 constexpr float kOffsetPill = 42;
@@ -296,8 +296,10 @@ constexpr float kDepthPill = 86;
 constexpr float kRatePill = 68;
 constexpr float kKeepPill = 38;
 constexpr float kCancelPill = 16;
-constexpr float kFadeGrip = 4;
-constexpr float kFadeGripHit = 7;
+constexpr float kFadeGrip = 5;
+constexpr float kFadeGripHit = 9;
+constexpr float kLaneStrip = 28;  // the curve toolbox's strip on the track lane being edited
+constexpr float kPartEdgeHit = 5; // how near a picked part's edge a press grabs it
 constexpr float kFadeRise = 9;
 // Curves on the notes in the piano roll (docs/design/CURVES.md step 4): how tall a curve's whole range draws, in rows
 // of the roll, and the grip on the hovered note's range box that changes it.

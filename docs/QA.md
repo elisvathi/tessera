@@ -1066,9 +1066,9 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 
 ## The curve toolbox on automation lanes, 21 Dec (docs/DECISIONS.md §214)
 
-- [ ] Demo song: click the Cutoff lane's name. The song pane's corner shows **Clips**, then the icons in four groups.
+- [ ] Demo song: click the Cutoff lane's name. The toolbox opens on top of the lane: **Done**, then the icons in groups.
       Hover each icon: the tooltip says what it does, and Select, Draw, Erase and Quantize name their keys (S, D, E,
-      Q). **Clips** or Esc brings the clip tools back.
+      Q). **Done** or Esc closes it.
 - [ ] With Draw, draw a wiggle over bars 2 to 4. With Select, drag across bars 2 to 4: a shaded band with **Scale**
       and **Offset** handles; the points inside turn blue. A click in empty space lets go of it.
 - [ ] Press each button once on the part: Smooth (the wave keeps its height, corners round off), Simplify, Quantize,
@@ -1160,3 +1160,18 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 - [ ] Click the bottom note's body (its curve flat): the note is picked. Wobble: only that note gets it.
 - [ ] Drag a flat line on a note: it still shapes the line.
 
+## The toolbox on the lane, 22 Dec (docs/DECISIONS.md §220)
+
+Do these in the full editor of a Tessera whose panel is wide enough to show the in-panel editor too.
+
+- [ ] Click a track lane: the toolbox opens on top of it, a low lane grows, and the curve stays under the mouse. The
+      corner keeps its clip tools. **Done** or Esc closes it and the lane goes back to its height.
+- [ ] Pick a part, click Wobble: the yellow handles stay until you Keep. Drag Depth, cycles, both fades, both edges,
+      and the shape itself. Esc drops it.
+- [ ] Undo after Keep: the part stays picked, and only points inside it are blue.
+- [ ] Scroll the lane half out of the top: the strip stays at the pane's top edge.
+- [ ] The same in the in-panel editor: the lane comes up whole when you click it.
+- [ ] Curves on notes, a chord: drag sideways starting on a note: a part is picked. Drag up on a note: its line gets a
+      point. Click a note: it is picked.
+- [ ] Pitch on notes: Wobble starts at 1 semitone and shows on every note before Keep.
+- [ ] The same handles on a Curve modulator and a zoomed drum hit.

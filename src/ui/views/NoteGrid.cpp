@@ -1,5 +1,6 @@
 #include "NoteGrid.hpp"
 
+#include "../../model/NoteCurveEdits.hpp"
 #include "../../model/NoteCurves.hpp"
 #include "../../model/Swing.hpp"
 
@@ -270,7 +271,7 @@ void NoteGrid::selectForPress(NoteId id, Modifiers mods) {
 // ---- Mouse --------------------------------------------------------------------------------------------------
 
 std::unique_ptr<DragGesture> NoteGrid::startGesture(Vec pos, int button, Modifiers mods) {
-    owner.automationFocus = false;
+    ctx.state().clipLaneFocus = false;
     owner.curveLaneFocus = false;
     if (auto nav = navigationGesture(pos, button, mods))
         return nav;
@@ -1398,14 +1399,27 @@ void NoteGrid::drawBends(NVGcontext* vg) {
     bool bendMode = owner.bendMode();
     IdSet selected = owner.selectedIds();
     double right = t.right();
+    const std::optional<LiveCurveShape>& state = ctx.state().liveShape;
+    const LiveCurveShape* live = state && state->noteCurve == expr::Curve::Pitch ? &*state : nullptr;
+    float unitRest = noteCurves::restOf(expr::Curve::Pitch, 0);
     for (const Note& n : owner.notes()) {
         if (double(n.start) > right)
             break;
-        if (n.pitchExpr.empty() || double(n.end()) < t.left())
+        bool shaped = live && noteCurves::reaches(live->notes, n.id) && n.end() > live->shape.part.from &&
+                      n.start < live->shape.part.to;
+        if ((n.pitchExpr.empty() && !shaped) || double(n.end()) < t.left())
             continue;
         float x0 = float(t.tickToX(double(n.start))), x1 = float(t.tickToX(double(n.end())));
         auto yAt = [&](float pos) {
-            return float(pitch.bentPitchToY(n.pitch + double(expressionAt(n.pitchExpr, pos, 0))));
+            float bend = expressionAt(n.pitchExpr, pos, 0);
+            if (shaped) {
+                double tick = double(n.start) + double(pos) * double(n.length);
+                bend = noteCurves::fromUnit(expr::Curve::Pitch,
+                                            std::clamp(noteCurves::toUnit(expr::Curve::Pitch, bend) +
+                                                           curveEdits::shapeAt(live->shape, tick, unitRest),
+                                                       0.f, 1.f));
+            }
+            return float(pitch.bentPitchToY(n.pitch + double(bend)));
         };
         // The curve at the pitch it really plays, so a glide visibly lands on the row it heads for. Where it rests
         // on the note's own pitch the note body already says so, and a line there would cover the pitch label.
@@ -1430,7 +1444,7 @@ void NoteGrid::drawBends(NVGcontext* vg) {
         nvgStrokeColor(vg, n.muted ? nvgTransRGBAf(line, 0.4f) : line);
         nvgStrokeWidth(vg, 1.5f);
         nvgStroke(vg);
-        if (!bendMode && !selected.count(n.id))
+        if (shaped || (!bendMode && !selected.count(n.id)))
             continue;
         for (size_t i = 0; i + 1 < n.pitchExpr.size(); i++) {
             // A hollow handle in the middle of each glide: drag it to arch the glide.

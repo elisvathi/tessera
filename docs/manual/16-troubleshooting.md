@@ -131,9 +131,9 @@ Give each Roll its own **Instance name** (module menu). Output modules show the 
 | Automating a rack knob | **Add automation lane → Automate a knob: touch it in the rack** |
 | A sustain, mod wheel or other CC lane | **Add automation lane → MIDI control** |
 | An LFO (or Steps, Random, Curve, Ramp) moving a rack knob | **Add automation lane → Modulator**, then **Map a knob** in the lane's menu |
-| The clip tools (launch quantize, stop all, snap) while a lane is edited | **Clips** at the left of the curve toolbox, or **Esc** |
+| The clip tools (launch quantize, stop all, snap) while a lane is edited | In the song pane's corner, as always: the curve toolbox now sits on the lane itself |
 | Stamp a shape and Randomize on a lane | The curve toolbox's shapes: Wobble, Ramp, Swell, Steps, and Jitter for random |
-| Smooth, Invert, Copy shape and the other curve tools | Click a lane: the curve toolbox replaces the corner's tools |
+| Smooth, Invert, Copy shape and the other curve tools | Click a lane: the curve toolbox opens on top of it |
 | A curve inside each note, besides timbre and pressure | **Curves** (the wave) in the piano roll → **Add note curve**, or the lower lane's menu |
 | The timbre or pressure strip above the selected notes | Gone: **Curves** (the wave) draws the curve on every note, with the curve toolbox |
 | Bending notes by picking Pitch in the lower lane | **Curves** → **Pitch** (picking Pitch in the lower lane still does it); **Notes** or **Esc** to move notes again |

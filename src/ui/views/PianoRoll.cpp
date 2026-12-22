@@ -174,7 +174,7 @@ void PianoRollView::editNoteCurve(expr::Curve curve) {
     }
     pick.curve = curve;
     pick.editing = true;
-    automationFocus = false;
+    ctx.state().clipLaneFocus = false;
     // The lower pane, when it shows a curve, follows; it stays on a note value (Velocity, Chance...) otherwise.
     if (ctx.state().lowerLane == 0 && curveOf(ctx.state().noteLane)) {
         ctx.state().noteLane = laneOfCurve(curve);
@@ -429,12 +429,13 @@ PianoRollView::PianoRollView(EditorContext& ctx) : EditorPane(ctx, Pane::Detail)
     addChild(maximizeButton);
 
     CurveToolboxHost curve;
+    curve.hints = true;
     curve.backLabel = "Notes";
     curve.backTooltip = withShortcut("Back to the note tools: the lane stays as it is", Action::Close);
     curve.back = [this, c] {
         AutomationEditor::keepShape(*c);
         c->state().autoSelection = AutoSelection{};
-        automationFocus = false;
+        c->state().clipLaneFocus = false;
     };
     curve.change = [this, c](curveEdits::Change change) { AutomationEditor::change(*c, change, snapStep()); };
     curve.copy = [c] { AutomationEditor::copyShape(*c); };
@@ -449,6 +450,8 @@ PianoRollView::PianoRollView(EditorContext& ctx) : EditorPane(ctx, Pane::Detail)
 
     // The same toolbox for the curve on the notes (docs/design/CURVES.md step 4).
     CurveToolboxHost onNotes;
+    onNotes.hints = true;
+    onNotes.idleHint = "Drag across the notes to pick a part, or click a note to work on it alone";
     onNotes.backLabel = "Notes";
     onNotes.backTooltip = withShortcut("Back to the note tools: the curves stay on the notes", Action::Close);
     onNotes.back = [this, c] {
@@ -483,7 +486,7 @@ PianoRollView::PianoRollView(EditorContext& ctx) : EditorPane(ctx, Pane::Detail)
 
 bool PianoRollView::editingLaneCurve() {
     const Clip* shown = clip();
-    return automationFocus && clipLane->visible && shown && !audioMode() &&
+    return ctx.state().clipLaneFocus && clipLane->visible && shown && !audioMode() &&
            ctx.state().autoSelection.on(LaneOwner::ofClip(shown->id), clipLane->lane);
 }
 
@@ -710,7 +713,10 @@ void PianoRollView::step() {
             state.selectedTrack = song.tracks.front().id;
         // Leaving a clip lane or the notes' curve any way at all keeps its live shape (a zoomed hit keeps its own
         // when it is left).
-        if (state.liveShape && state.liveShape->owner.clip.valid() && !editingCurve() && !curveFocus().valid())
+        // Only the editor in use decides: the in-panel one runs behind the full editor.
+        bool drives = ctx.drivesView();
+        if (drives && state.liveShape && state.liveShape->owner.clip.valid() && !editingCurve() &&
+            !curveFocus().valid())
             AutomationEditor::keepShape(ctx);
         const Track* t = track();
         source.clip = t ? clipActions::shownClip(ctx, *t) : ClipId();
@@ -764,7 +770,7 @@ void PianoRollView::step() {
         curveView->visible = curveShown;
         // The lower pane's curve editors share one picked part: it goes when neither shows, and a shape still live
         // on a Curve modulator that is no longer shown is kept.
-        if (!curveShown && !focused) {
+        if (drives && !curveShown && !focused) {
             state.canvasPart = curveEdits::Part();
             if (state.liveShape && state.liveShape->modulator.valid())
                 AutomationEditor::keepShape(ctx);
@@ -794,7 +800,6 @@ void PianoRollView::step() {
         pitch.setViewHeight(grid->box.size.y);
         updateRows();
 
-        bool drives = ctx.drivesView();
         // The other editor's notes view may be taller: stay centred on the same rows.
         auto followOtherEditor = [&] {
             viewport.time.restore(state.detail);
@@ -1305,7 +1310,7 @@ bool PianoRollView::handleAction(Action action) {
         return true;
     if (curveFocus().valid() && expression->visible && expression->handleAction(action))
         return true;
-    if (automationFocus && clipLane->visible && clipLane->handleAction(action))
+    if (ctx.state().clipLaneFocus && clipLane->visible && clipLane->handleAction(action))
         return true;
     // While the curve on the notes is edited, the editing keys act on it: they never move, cut or delete notes.
     if (editingNoteCurve()) {

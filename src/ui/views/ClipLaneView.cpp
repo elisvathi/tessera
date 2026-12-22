@@ -34,7 +34,7 @@ bool ClipLaneView::handleAction(Action action) {
 }
 
 std::unique_ptr<DragGesture> ClipLaneView::startGesture(Vec pos, int button, Modifiers mods) {
-    owner.automationFocus = true;
+    ctx.state().clipLaneFocus = true;
     std::optional<LaneFrame> f = frame();
     if (f)
         AutomationEditor::editLane(ctx, f->owner, f->lane);
@@ -42,7 +42,7 @@ std::unique_ptr<DragGesture> ClipLaneView::startGesture(Vec pos, int button, Mod
 }
 
 void ClipLaneView::click(Vec pos, int button, Modifiers mods) {
-    owner.automationFocus = true;
+    ctx.state().clipLaneFocus = true;
     if (std::optional<LaneFrame> f = frame())
         editor.click(*f, pos, button, mods);
 }
