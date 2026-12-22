@@ -100,7 +100,7 @@ std::unique_ptr<DragGesture> dragPartEdge(ShapeDragHost host, bool from);
 struct BoxDragHost {
     ShapeDragHost base;
     curveEdits::Extent extent; // the lowest and highest value in the part, 0..1
-    float rest = 0;            // what Scale moves the values toward
+    float rest = 0;            // where the curve rests: what Scale moves the values toward
     std::string restText;      // the same in words: "0.00 V", "the note"
     bool stretches = true; // one curve, whose points can move in time; else a drag inside only moves them up or down
     std::function<float(float change)> snapValue;         // whole steps for a change of value; empty: free
@@ -109,7 +109,8 @@ struct BoxDragHost {
     std::function<void()> cancel;                                                  // puts the picked part back
 };
 
-/// The drag of the box: top or bottom makes the part taller or flatter from the other side (Alt: from the middle), a
+/// The drag of the box: top or bottom makes the part taller or flatter from the other side, or from its rest
+/// line when it swings both ways (Alt: from the middle), a
 /// side stretches it in time, a corner does both (Ctrl on a top corner tilts it), the inside moves it, and the Scale
 /// chip scales every curve toward its own rest. Shift: fine values. Alt: times off the grid.
 std::unique_ptr<DragGesture> dragBox(BoxDragHost host, rack::math::Vec press, ShapeHandles::Grip grip);

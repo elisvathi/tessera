@@ -96,7 +96,7 @@ A picked part has a box around its curve. Drag the box to change the part:
 
 | Drag | What it does |
 |---|---|
-| The **top** or **bottom** | Makes the part taller or flatter. The other side stays where it is. **Alt**: both sides move, around the middle. |
+| The **top** or **bottom** | Makes the part taller or flatter. The other side stays where it is. A curve that swings both above and below its rest (0 V, or the note) grows around that line instead, so a vibrato stays in tune. **Alt**: around the middle. |
 | A **side** | Stretches or squeezes the part in time. |
 | A **corner** | Both at once. |
 | **Ctrl + a top corner** | Tilts the part: one end gets taller or flatter, the other end stays. Use it to fade a movement in or out. |

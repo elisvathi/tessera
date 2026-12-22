@@ -67,6 +67,7 @@ class PickNotePart : public CurveGesture {
         Tick a = snapped(pressTick, mods.alt), b = snapped(tickAt(pos), mods.alt);
         part = curveEdits::Part{std::min(a, b), std::max(a, b)};
         ctx.state().noteCurve.part = part;
+        ctx.state().noteCurve.partNotes.clear();
     }
     void cancel() override { ctx.state().noteCurve.part = was; }
     std::string readout() const override { return part.empty() ? "" : beatsText(part.to - part.from); }
@@ -272,6 +273,7 @@ class PlaceNoteShape : public CurveGesture {
         Tick a = snapped(pressTick, mods.alt), b = snapped(tickAt(pos), mods.alt);
         part = curveEdits::Part{std::min(a, b), std::max(a, b)};
         ctx.state().noteCurve.part = part;
+        ctx.state().noteCurve.partNotes.clear();
     }
     void commit() override {
         ctx.state().armedShape.reset();

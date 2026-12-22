@@ -1267,3 +1267,5 @@ Do these in the full editor of a Tessera whose panel is wide enough to show the 
 - [ ] Wobble over a chord: one box no taller than its notes. The depth chip changes every note.
 - [ ] Zoom so the box touches the top of the pane: the chips go below it. On a low lane they go beside it. The fade dots
       are never cut off.
+- [ ] Click one note, Wobble, Keep: the blue box is there. Drag its top: the wobble grows both ways and stays centred on
+      the note. Click a longer note, Wobble: it covers that whole note.

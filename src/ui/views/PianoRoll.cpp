@@ -802,6 +802,10 @@ void PianoRollView::step() {
             pick.part = curveEdits::Part();
             pick.clip = source.clip;
         }
+        if (!pick.partNotes.empty() && pick.partNotes != noteCurveActions::reached(ctx)) {
+            pick.part = curveEdits::Part();
+            pick.partNotes.clear();
+        }
         pick.track = source.track;
         if (pick.curve)
             if (int slot = expr::slotOf(*pick.curve); slot >= 0 && !(t && findNoteCurve(*t, slot))) {

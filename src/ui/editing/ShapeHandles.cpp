@@ -21,6 +21,7 @@ constexpr float kFineFactor = 0.1f; // Shift: fine values
 constexpr float kRateStepPx = 16;   // px up or to the right per cycle, step or change
 constexpr float kScaleChipPx = 80;  // px up that double the part's height
 constexpr float kAxisSlopPx = 6;    // a move in time stays level until the mouse goes this far up or down
+constexpr float kSwings = 0.1f;     // a curve this much of its height past its rest, both ways, swings around it
 constexpr float kFlat = 1e-3f;      // a curve with less height than this has nothing to scale
 
 /// Drags a live shape's grip.
@@ -191,8 +192,9 @@ class DragBox : public DragGesture {
     CursorShape cursor() const override { return gripCursor(grip); }
 
   private:
-    /// Moves the top (or bottom) of the part by `change`, holding its other side; `middle` holds its middle. A flat
-    /// part has no height to scale, so it moves instead.
+    /// Moves the top (or bottom) of the part by `change`, holding its other side; `middle` holds its middle. A part
+    /// that swings both ways holds its rest line, so a vibrato stays centred on its note. A flat part has no height to
+    /// scale, so it moves instead.
     void scaleTo(bool top, bool middle, bool left) {
         float lo = host.extent.lo, hi = host.extent.hi, height = hi - lo;
         if (height < kFlat) {
@@ -200,9 +202,11 @@ class DragBox : public DragGesture {
             tilting = false;
             return;
         }
-        float by = (top ? change : -change) * (middle ? 2 : 1);
-        float factor = std::max(0.f, 1 + by / height);
         r.anchor = middle ? (lo + hi) / 2 : top ? lo : hi;
+        if (!middle && std::min(hi - host.rest, host.rest - lo) > height * kSwings)
+            r.anchor = host.rest;
+        float reach = top ? hi - r.anchor : r.anchor - lo; // from what is held to the side being dragged
+        float factor = std::max(0.f, 1 + (top ? change : -change) / reach);
         r.startFactor = tilting && !left ? 1 : factor;
         r.endFactor = tilting && left ? 1 : factor;
     }

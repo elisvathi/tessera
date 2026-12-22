@@ -188,8 +188,10 @@ void placeShape(EditorContext& ctx, curveEdits::ShapeKind kind) {
     }
     keepShape(ctx);
     curveEdits::Part part = ctx.state().noteCurve.part;
-    if (part.empty())
+    if (part.empty()) {
         part = selectedSpan(ctx);
+        ctx.state().noteCurve.partNotes = reached(ctx);
+    }
     if (!part.empty()) {
         startShape(ctx, kind, part);
         return;
@@ -216,6 +218,9 @@ void keepShape(EditorContext& ctx) {
     CommandPtr command = editNotes(m->song(), name, c->id, c->notes, after);
     if (command)
         m->perform(std::move(command), ctx.state().selection);
+    // A shape put on picked notes leaves its box around what it made, as one put on a dragged part does.
+    if (!ctx.state().noteCurve.partNotes.empty())
+        ctx.state().noteCurve.part = live->shape.part;
 }
 
 bool hasCurve(EditorContext& ctx) {

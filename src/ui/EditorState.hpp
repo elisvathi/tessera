@@ -104,6 +104,7 @@ struct NoteCurvePick {
     TrackId track; // the piano roll's track and clip, kept up to date by the piano roll
     ClipId clip;
     curveEdits::Part part; // a picked part of time across the clip
+    edits::IdSet partNotes; // not empty: the part is the span of a shape put on these picked notes, and goes with them
     Tool noteTool = Tool::Pointer; // the note tool to go back to: the curves have their own
 };
 

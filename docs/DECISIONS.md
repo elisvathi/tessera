@@ -4070,6 +4070,10 @@ it, Scale and Offset were two buttons to learn, and Keep, ✕ and the fade diamo
 - **Dragging the box does what a box does everywhere**: top and bottom, sides, corners, inside. It came from the lane's
   old transform box, which only showed for single points and never for a picked part. Tilt moved to Ctrl + a top corner,
   so that every corner first does what people expect. Offset is gone: the inside does it.
+- **A curve that swings around its rest is scaled around its rest**, not from the box's other side. Else making a vibrato
+  taller from the top puts it out of tune.
+- **A shape put on picked notes leaves its box too** when it is kept, though no part was dragged. That box goes with the
+  notes (`NoteCurvePick::partNotes`): pick another note and the next shape takes that note's whole length.
 - **Scale stays, as a chip.** The box scales from its other side; Scale goes toward the curve's rest, and it is the one
   way to scale many notes at once, each from its own line.
 - **A live shape is set with chips, not with the box's top.** A depth chip (up-down arrow and value) and a speed chip
