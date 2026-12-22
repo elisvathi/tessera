@@ -22,6 +22,8 @@ class PaneStack : public rack::widget::Widget {
               std::function<void()> onSplitterDoubleClick);
 
     void layout();
+    /// Where the folded pane's bar has its arrow that brings both panes back, in this widget's coordinates.
+    rack::math::Rect restoreRect() const;
     /// True while the pointer is on the splitter or dragging it (for the cursor).
     bool splitterActive() const;
 

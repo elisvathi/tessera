@@ -1287,3 +1287,5 @@ Do these in the full editor of a Tessera whose panel is wide enough to show the 
 - [ ] On those notes in the notes view, drag the dot on the joint wide, then narrow: the line follows, no jump.
 - [ ] Notes with a pitch curve, a glide and a Timbre curve: edit Timbre. The pitch shows thin and grey behind it, and
       nothing on it can be grabbed. Switch to Pitch, then to the notes view: it is back at full strength.
+- [ ] In-panel editor, notes, an audio clip and the mixer maximized: the header's tools reach the maximize button with no
+      empty room, and play, stop, record, loop and Full editor stand in line in the thin bar above.

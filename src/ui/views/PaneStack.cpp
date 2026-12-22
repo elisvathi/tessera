@@ -76,8 +76,14 @@ class FoldedBar : public rack::widget::OpaqueWidget {
             b->box = rack::math::Rect(x, 3, kWidth, h);
             x += kWidth + 2;
         }
-        restore->box = rack::math::Rect(box.size.x - h - 4, 3, h, h);
+        restore->box = restoreRect();
         OpaqueWidget::step();
+    }
+
+    /// Where the arrow that brings both panes back sits, at the bar's right end.
+    rack::math::Rect restoreRect() const {
+        float h = box.size.y - 6;
+        return rack::math::Rect(box.size.x - h - 4, 3, h, h);
     }
 
     void draw(const DrawArgs& args) override {
@@ -139,6 +145,12 @@ PaneStack::PaneStack(EditorContext& ctx, EditorPane* top, rack::widget::Widget* 
     bar = new FoldedBar(ctx);
     bar->visible = false;
     addChild(bar);
+}
+
+rack::math::Rect PaneStack::restoreRect() const {
+    rack::math::Rect r = bar->restoreRect();
+    r.pos = r.pos.plus(bar->box.pos);
+    return r;
 }
 
 bool PaneStack::splitterActive() const { return splitter->visible && splitter->active(); }

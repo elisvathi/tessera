@@ -503,7 +503,6 @@ void PianoRollView::layoutToolbar(float header) {
     float right = box.size.x - 6;
     maximizeButton->box.pos = rack::math::Vec(right - kMaximizeButton, (header - kMaximizeButton) / 2);
     right -= kMaximizeButton + 6;
-    right -= headerReserve;
     // The audio editor has no notes to draw, hear, transform or key: its header is the clip chip and the pane's own
     // buttons, the same as for notes.
     if (audioMode()) {

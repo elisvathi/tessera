@@ -19,8 +19,6 @@ class NoteTarget;
 class DetailPane : public EditorPane {
   public:
     explicit DetailPane(EditorContext& ctx);
-    /// Keeps `px` free at the right end of the notes header, for a button the host lays over it.
-    void reserveHeader(float px);
 
     bool handleAction(Action action) override;
     void layout() override;
@@ -61,7 +59,6 @@ class DetailPane : public EditorPane {
     ToolButton* foldedTab = nullptr; // the switch as one button, in a narrow pane
     /// Too short for devices and notes together: Devices takes the whole pane instead of sitting above the notes.
     bool shortPane = false;
-    float rightReserve = 0;
 };
 
 } // namespace tessera

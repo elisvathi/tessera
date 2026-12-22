@@ -42,8 +42,6 @@ class PianoRollView : public EditorPane, public NoteTarget {
   public:
     explicit PianoRollView(EditorContext& ctx);
 
-    /// Room the in-panel editor's "Full editor" button takes at the header's right end while this pane is on top.
-    float headerReserve = 0;
     /// Room kept free at the left end of the header, for the pane's Notes · Devices · Mixer switch.
     float headerLeft = 0;
 

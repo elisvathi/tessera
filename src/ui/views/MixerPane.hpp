@@ -30,12 +30,8 @@ class MixerPane : public InteractiveView {
     /// The height of the folded tab: 22 px, 16 in the in-panel editor (22 there too while maximised, so the
     /// panel's transport fits in it).
     float tabHeight() const;
-    /// Room the tab keeps free at its left and right ends for buttons the host lays over it (the panel editor's
-    /// transport and Full editor, while the mixer is maximised).
-    void reserveTab(float left, float right) {
-        tabLeft = left;
-        tabRight = right;
-    }
+    /// Room kept free at the header's left end, for the pane's Notes · Devices · Mixer switch.
+    void reserveTab(float left) { tabLeft = left; }
     /// Whether the song has anything for the mixer: with no sound, the pane stays folded and says nothing.
     bool hasSound() const;
 
@@ -190,7 +186,7 @@ class MixerPane : public InteractiveView {
     bool panel;
     std::vector<Strip> strips;
     int notesOnly = 0; // tracks without strips
-    float tabLeft = 0, tabRight = 0;
+    float tabLeft = 0;
     rack::math::Rect tab;
     ToolButton* maximizeButton;
     std::map<uint64_t, std::pair<float, float>> held; // drags in progress: volume dB, pan

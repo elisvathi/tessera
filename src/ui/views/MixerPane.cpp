@@ -1754,7 +1754,7 @@ void MixerPane::drawTab(NVGcontext* vg) {
     float cy = tab.size.y / 2;
     if (!m || !hasSound())
         return;
-    float right = maximizeButton->box.pos.x - 8 - tabRight;
+    float right = maximizeButton->box.pos.x - 8;
     draw::TextStyle small{theme::fonts::mono(), theme::metrics::kTextRuler, c.text1,
                           NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE};
     // The master's level lives on its strip (its meter and max light); the header keeps only the warning.

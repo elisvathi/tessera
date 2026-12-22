@@ -233,6 +233,7 @@ about 40 HP and it folds back to 30 HP. One undo restores the width and the neig
 - Play, stop, record and loop sit at the top left, then the song pane's tools and two icons: the timeline's grid
   and the song's key (see [The song pane's grid and key](06-timeline.md#the-song-panes-grid-and-key)). **Full editor** (a window with an arrow) and **maximize** sit at
   the top right.
+- With the notes maximized, play, stop, record, loop and **Full editor** sit at the right of the thin bar above them.
 - When the song pane is narrower than 600 px and the timeline plays, the clips fold into a **CLIPS** tab. Click it to
   open them.
 - Keys go to the panel editor while the mouse is over it. Delete never deletes the module there.

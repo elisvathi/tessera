@@ -78,11 +78,6 @@ bool DetailPane::audioTrack() const {
     return t && t->type == TrackType::Audio;
 }
 
-void DetailPane::reserveHeader(float px) {
-    roll->headerReserve = px;
-    rightReserve = px;
-}
-
 namespace {
 constexpr float kSwitchWidth = 34;
 constexpr float kFoldedWidth = 42;
@@ -224,7 +219,7 @@ void DetailPane::layout() {
     if (mixer) {
         bool show = showsMixer();
         mixer->visible = show;
-        mixer->reserveTab(switchRoom, rightReserve);
+        mixer->reserveTab(switchRoom);
         if (show) {
             roll->visible = strip->visible = popover->visible = false;
             mixer->box = rack::math::Rect(rack::math::Vec(), box.size);

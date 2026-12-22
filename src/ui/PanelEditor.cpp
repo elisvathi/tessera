@@ -197,28 +197,32 @@ void PanelEditor::step() {
         return;
     panes->box = rack::math::Rect(rack::math::Vec(), box.size);
     // Full editor sits left of the top pane's maximize button. The transport sits top-left, above the track names,
-    // where the eye starts. With the notes maximized both move into the notes header (which keeps the room free).
+    // where the eye starts. With the notes maximized both move to the right end of the bar the song pane folds to.
     bool notesOnTop = ctx.state().maximized == Pane::Detail;
     float transportWidth = float(transport.size()) * (kTransportButton + 2) - 2;
-    float groupWidth = kCornerButton + kCornerGroupGap + transportWidth;
-    detail->reserveHeader(notesOnTop ? groupWidth + 6 : 0);
     ArrangerView* song = top->arranger();
     song->cornerInset = notesOnTop ? 0 : transportWidth + 4;
     panes->layout();
     detail->layout();
-    float rulerHeight = Ruler::heightFor(song->source, ctx.surface);
-    float buttonY = notesOnTop ? (theme::metrics::kPaneHeader - kCornerButton) / 2 : (rulerHeight - kCornerButton) / 2;
-    float maximizeRoom = notesOnTop ? 6 + kMaximizeButton + 6 : 3 + kMaximizeButton + 4;
-    float x = box.size.x - maximizeRoom - kCornerButton;
-    fullEditor->box = rack::math::Rect(x, buttonY, kCornerButton, kCornerButton);
-    if (!notesOnTop && song->timelineFolded()) {
+    float x = 4, transportY = 0;
+    if (notesOnTop) {
+        rack::math::Rect restore = panes->restoreRect();
+        transportY = restore.getCenter().y - kTransportButton / 2;
+        x = restore.pos.x - 6 - kTransportButton;
+        fullEditor->box = rack::math::Rect(x, transportY, kTransportButton, kTransportButton);
+        x -= kCornerGroupGap + transportWidth;
+    } else if (song->timelineFolded()) {
         // The timeline is a narrow tab: the button goes under the pane's maximise, on the tab.
         rack::math::Rect max = song->maximizeRect();
         fullEditor->box = rack::math::Rect(max.getCenter().x - kCornerButton / 2, max.getBottom() + 4, kCornerButton,
                                            kCornerButton);
+    } else {
+        float rulerHeight = Ruler::heightFor(song->source, ctx.surface);
+        fullEditor->box = rack::math::Rect(box.size.x - 3 - kMaximizeButton - 4 - kCornerButton,
+                                           (rulerHeight - kCornerButton) / 2, kCornerButton, kCornerButton);
     }
-    x = notesOnTop ? x - kCornerGroupGap - transportWidth : 4;
-    float transportY = notesOnTop ? buttonY + 1 : song->cornerTopRow().getCenter().y - kTransportButton / 2;
+    if (!notesOnTop)
+        transportY = song->cornerTopRow().getCenter().y - kTransportButton / 2;
     for (ToolButton* b : transport) {
         b->box = rack::math::Rect(x, transportY, kTransportButton, kTransportButton);
         x += kTransportButton + 2;
