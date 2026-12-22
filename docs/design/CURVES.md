@@ -27,7 +27,8 @@ It follows issue #24 (note curves, DECISIONS §212) and the user's review of it 
 7. **Some curves have no limit.** Pitch is measured in semitones, in the roll's own rows. It has no Range control and
    no height grip.
 8. **The tool strip follows what you edit.** While you edit notes it shows the note tools. Pick a curve, or click its
-   line, and the same strip becomes the curve toolbox. Notes, or Esc, goes back. The shared keys mean the same in
+   line, and the same strip becomes the curve toolbox. Notes, or Esc, goes back. On the notes a switch and N do both,
+   and the notes step back while their curves are edited (DECISIONS §228). The shared keys mean the same in
    both: S or V selects, D or B draws, E erases, Q quantizes.
 9. **Shapes have no keys for now.** A shape is one click on its icon, and the right-click menu lists every action too.
 

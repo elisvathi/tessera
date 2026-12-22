@@ -68,6 +68,8 @@ class PianoRollView : public EditorPane, public NoteTarget {
     /// Shows `curve` on every note and switches the tool strip to its toolbox. If the lower pane shows a curve, it
     /// shows this one too.
     void editNoteCurve(expr::Curve curve);
+    /// N: from the notes to the curves on them (the last one edited, else Pitch), and back.
+    void toggleNoteCurves();
     /// The menu of curves to edit on the notes: Pitch, Timbre, Pressure, the track's note curves, and Add note curve;
     /// for a note curve, its name, range and channel too.
     void openNoteCurveMenu();
@@ -226,7 +228,9 @@ class PianoRollView : public EditorPane, public NoteTarget {
     ToolSwitch tools;
     CurveToolbox* curveTools;     // in place of the note tools while a clip lane or a curve on the notes is edited
     CurveToolbox* noteCurveTools; // the same, for the curve on the notes, with the curve's name to pick another
-    ToolButton* curvesButton;     // the note tools' way into the curves on the notes
+    // What the mouse works on: the notes, or the curves on them. In the same place in both modes.
+    std::pair<ToolButton*, ToolButton*> noteSwitch;
+    float statusLeft = 0;                 // where the header's grey text starts
     std::optional<NoteLane> lastNoteLane; // to see the lower pane pick a curve (none until the first frame)
     ToolButton* snapButton;
     ToolButton* keyButton; // the key, with its highlight, snap and fold switches under the picker

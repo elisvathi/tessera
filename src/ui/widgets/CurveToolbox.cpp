@@ -321,7 +321,11 @@ float CurveToolbox::fullWidth(float size) const {
 std::string CurveToolbox::hint() const {
     const EditorState& s = ctx.state();
     if (s.liveShape)
-        return "Drag the yellow handles, the edges or the shape itself. Click outside it to keep it, Esc to drop it";
+        return s.liveShape->noteCurve && !s.liveShape->notes.empty()
+                   ? "Drag the yellow handles, the edges or the shape. Click another note to keep it and go on, Esc to "
+                     "drop it"
+                   : "Drag the yellow handles, the edges or the shape itself. Click outside it to keep it, Esc to drop "
+                     "it";
     if (s.armedShape)
         return std::string("Drag across the curve to place the ") + curveEdits::shapeName(*s.armedShape);
     switch (s.tool) {

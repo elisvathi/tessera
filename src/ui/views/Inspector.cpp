@@ -287,7 +287,7 @@ void Inspector::layoutTabs() {
     static const struct {
         const char* icon;
         const char* name;
-    } tabs[] = {{icons::kNotes, "Note"}, {icons::kClips, "Clip"}, {icons::kLanes, "Track"}};
+    } tabs[] = {{icons::kNoteBlocks, "Note"}, {icons::kClips, "Clip"}, {icons::kLanes, "Track"}};
     float w = (box.size.x - 2 * 8 - 2 * 4) / 3;
     for (int i = 0; i < 3; i++) {
         Item t;

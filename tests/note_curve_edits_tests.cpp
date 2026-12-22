@@ -78,6 +78,16 @@ TEST_CASE("note curve edits: picked notes limit an edit, so one note of a chord 
     }
 }
 
+TEST_CASE("note curve edits: a picked part counts only where a picked note sounds") {
+    NoteList notes{note(1, 0, 480), note(2, 0, 480, 64), note(3, 960, 480)};
+    Part first{0, 480};
+    CHECK(anyUnder(notes, {NoteId(2)}, first));
+    CHECK_FALSE(anyUnder(notes, {NoteId(3)}, first)); // starts later
+    CHECK(anyUnder(notes, {NoteId(1), NoteId(3)}, first));
+    CHECK_FALSE(anyUnder(notes, {NoteId(1)}, Part{480, 960})); // only touches its end
+    CHECK_FALSE(anyUnder(notes, {}, first));
+}
+
 TEST_CASE("note curve edits: an edit starting at a note's start plays from that start") {
     NoteList one = {note(1, 960, 960)};
     NoteList out = editNotes(one, {}, kTimbre, 0, Part{}, [](const Points& p, Part s) {

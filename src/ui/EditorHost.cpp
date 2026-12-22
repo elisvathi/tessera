@@ -3,7 +3,9 @@
 #include "editing/BounceActions.hpp"
 #include "editing/ClipAutomationActions.hpp"
 #include "editing/ExportAudio.hpp"
+#include "editing/NoteCurveActions.hpp"
 #include "editing/Sources.hpp"
+#include "views/PianoRoll.hpp"
 
 #include "editing/AudioActions.hpp"
 
@@ -449,6 +451,10 @@ void EditorHost::runAction(Action action) {
         clipAutomation::show(ctx);
         return;
     }
+    case Action::ToggleNoteCurves:
+        if (PianoRollView* roll = pianoRoll())
+            roll->toggleNoteCurves();
+        return;
     case Action::ShowNotes:
         pressViewKey(EditorView::Notes);
         return;
@@ -601,7 +607,7 @@ void EditorHost::runAction(Action action) {
         } else if (state.noteCurve.editing && !state.noteCurve.part.empty()) {
             state.noteCurve.part = curveEdits::Part();
         } else if (state.noteCurve.editing) {
-            state.noteCurve.editing = false; // back to the note tools; the curve stays drawn on the notes
+            noteCurveActions::leave(ctx); // the curve stays drawn on the notes, faint
         } else if (!state.autoSelection.empty() || !state.autoSelection.part.empty()) {
             // Lets go of the picked points and part; the lane stays edited, with the curve toolbox.
             state.autoSelection.points.clear();

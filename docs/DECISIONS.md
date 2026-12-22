@@ -4040,3 +4040,22 @@ Ctrl/Cmd+P opens one search over clips, tracks, commands, devices, modulators an
 - Volume and Pan show there only on tracks with sound, where a lane for them does something.
 - There is no full-size button in the top bar: each pane has its own, and a second one would leave open which pane it
   means.
+
+## 228. Curves on the notes: the notes step back (22 Dec)
+
+Before, notes looked the same while their curves were edited, and Pitch with nothing drawn showed nothing at all. People
+tried to move notes there.
+
+- **The mode shows on the notes.** While curves are edited, notes are pale boxes without names, badges or tags. Every
+  note shows its curve over its whole length: a thin flat line when nothing is drawn, else a thick line with a fill.
+  Notes the edit doesn't reach are fainter, their points too. It fades over 0.14 s (`curveFocus`).
+- **One switch, one key.** Notes and Curves sit side by side after the clip's name, at the same place in both modes, and N
+  goes back and forth. The old Curves button opened a menu first. Its icon is note blocks, not the double note of the
+  Notes view button beside it. Curves opens the last curve, else Pitch.
+- **The note tool comes back.** Each side starts where it should: curves with Select, notes with the tool from before, so
+  a pencil picked for a curve never draws notes (`NoteCurvePick::noteTool`).
+- **A click on another note keeps a live shape and goes on with that note**, so shaping a chord is one click per note. A
+  drag still moves the shape. It only counts for shapes on picked notes.
+- **A picked note outside the picked part lets go of the part.** Else the next shape landed where the last one was, on
+  nothing.
+- The speed pill counts up both when dragged up, like Depth, and to the right.

@@ -3,6 +3,7 @@
 #include "../../model/NoteCurveEdits.hpp"
 #include "../../model/NoteCurves.hpp"
 #include "../../model/Swing.hpp"
+#include "../editing/NoteCurveActions.hpp"
 
 #include "../../model/Arrangement.hpp"
 #include "../../model/DeviceLookup.hpp"
@@ -153,6 +154,10 @@ void NoteGrid::zoomToFit() {
 }
 
 void NoteGrid::step() {
+    // The notes step back and the curves come forward, and the other way round.
+    float toCurves = owner.editingNoteCurve() ? 1.f : 0.f;
+    float reach = float(APP->window ? APP->window->getLastFrameDuration() : 1) / theme::metrics::kNoteCurveFade;
+    curveFocus = std::isfinite(reach) ? curveFocus + std::clamp(toCurves - curveFocus, -reach, reach) : toCurves;
     layer->setSize(box.size);
     updateMoved();
     updateMotionMoved(); // before the heads, which light the keys of the pitches notes are moved to
@@ -861,6 +866,7 @@ void NoteGrid::drawForeground(const DrawArgs& args) {
         drawSegmentEdges(vg);
         dimSilentLanes(vg);
         if (!owner.drumMode()) {
+            drawCurveLines(vg);
             drawBends(vg);
             drawTies(vg);
             drawNoteCurves(vg);
@@ -1268,6 +1274,8 @@ void NoteGrid::drawNotes(NVGcontext* vg) {
     std::optional<expr::Curve> onNotes = curveOnNotes(); // drawn on the notes, so not again inside them
     std::optional<fields::Field> hitValue = owner.drumValueField();
     SwingFeel feel = swingFeel();
+    float quiet = drum ? 0 : curveFocus; // while curves are edited, a note is only the place its curve sits
+    IdSet reached = quiet > 0 ? noteCurveActions::reached(ctx) : IdSet();
     // A sounding note glows for its whole length: a bright flash as it starts (150 ms), then a steady glow.
     TesseraModule* m = ctx.module();
     double playing = m && m->playing() ? playhead() : NAN;
@@ -1301,7 +1309,7 @@ void NoteGrid::drawNotes(NVGcontext* vg) {
         if (isSelected)
             amount = std::min(1.f, amount + 0.1f);
         NVGcolor fill = nvgLerpRGBA(c.bg0, full, amount);
-        if (n.id == hovered && !hasGesture())
+        if (n.id == hovered && !hasGesture() && quiet == 0)
             fill = nvgLerpRGBA(fill, c.text0, 0.06f);
         if (n.muted)
             fill = nvgTransRGBAf(fill, 0.35f);
@@ -1330,6 +1338,12 @@ void NoteGrid::drawNotes(NVGcontext* vg) {
             draw::roundedRect(vg, Rect(r.pos.minus(Vec(2, 2)), r.size.plus(Vec(4, 4))), radius + 2,
                               nvgTransRGBAf(halo, 0.45f * glow));
             fill = nvgLerpRGBA(fill, c.text0, 0.3f * glow);
+        }
+        bool worked = quiet > 0 && noteCurves::reaches(reached, n.id);
+        if (quiet > 0) {
+            using namespace theme::metrics;
+            float alpha = (worked ? kNoteCurveBed : kNoteCurveBedOut) * (n.muted ? 0.5f : 1.f) + 0.2f * glow;
+            fill = nvgLerpRGBA(fill, nvgTransRGBAf(full, alpha), quiet);
         }
         if (drum) {
             // A hit reads like a step: a faint cell, filled from the bottom as high as its velocity.
@@ -1362,7 +1376,7 @@ void NoteGrid::drawNotes(NVGcontext* vg) {
                 nvgMoveTo(vg, hx, r.getBottom());
                 nvgLineTo(vg, hx + r.size.y, r.pos.y);
             }
-            nvgStrokeColor(vg, nvgTransRGBAf(full, 0.5f));
+            nvgStrokeColor(vg, nvgTransRGBAf(full, 0.5f - 0.3f * quiet));
             nvgStrokeWidth(vg, 1);
             nvgStroke(vg);
             nvgRestore(vg);
@@ -1370,7 +1384,13 @@ void NoteGrid::drawNotes(NVGcontext* vg) {
         if (isSelected)
             draw::roundedRectStroke(vg, r, radius, c.select, 1.5f);
         else if (!ghost) // a moved note's outline is dashed, in drawMovedNotes
-            draw::roundedRectStroke(vg, r, radius, nvgLerpRGBA(fill, c.onTile, 0.4f), 1);
+            draw::roundedRectStroke(vg, r, radius,
+                                    nvgLerpRGBA(nvgLerpRGBA(fill, c.onTile, 0.4f),
+                                                nvgTransRGBAf(full, n.id == hovered && !hasGesture() ? 0.8f
+                                                                    : worked                         ? 0.35f
+                                                                                                     : 0.18f),
+                                                quiet),
+                                    1);
 
         float labelX = x0 + 4;
         if (flagOffKey && !key.inScale(n.pitch)) {
@@ -1387,11 +1407,17 @@ void NoteGrid::drawNotes(NVGcontext* vg) {
         }
         float labelRight = labelX;
         if (!drum && r.size.x >= kMinLabelWidth && row >= kMinLabelRow) {
-            draw::text(vg, label, labelX, y + row / 2, pitchName(n.pitch));
+            if (quiet < 1) {
+                draw::TextStyle fading = label;
+                fading.color = nvgTransRGBAf(label.color, label.color.a * (1 - quiet));
+                draw::text(vg, fading, labelX, y + row / 2, pitchName(n.pitch));
+            }
             labelRight = labelX + draw::textWidth(vg, label, pitchName(n.pitch));
         }
         if (curve && *curve != expr::Curve::Pitch && curve != onNotes)
             drawCurveInside(vg, n, r, *curve);
+        if (quiet > 0)
+            continue; // the rest is about the note
         if (feel.any())
             drawSwingMark(vg, n, r, feel);
         if (badges && row >= kMinBadgeRow)
@@ -1467,11 +1493,16 @@ void NoteGrid::drawBends(NVGcontext* vg) {
             px = x;
             py = y;
         });
-        nvgStrokeColor(vg, n.muted ? nvgTransRGBAf(line, 0.4f) : line);
-        nvgStrokeWidth(vg, 1.5f);
-        nvgStroke(vg);
+        if (!bendMode) { // else drawCurveLines drew it
+            nvgStrokeColor(vg, n.muted ? nvgTransRGBAf(line, 0.4f) : line);
+            nvgStrokeWidth(vg, 1.5f);
+            nvgStroke(vg);
+        }
         if (shaped || (!bendMode && !selected.count(n.id)))
             continue;
+        NVGcolor mark = bendMode && !noteCurves::reaches(selected, n.id)
+                            ? nvgTransRGBAf(line, theme::metrics::kNoteCurvePointsOut)
+                            : line;
         for (size_t i = 0; i + 1 < n.pitchExpr.size(); i++) {
             // A hollow handle in the middle of each glide: drag it to arch the glide.
             const ExprPoint& a = n.pitchExpr[i];
@@ -1483,17 +1514,20 @@ void NoteGrid::drawBends(NVGcontext* vg) {
             nvgCircle(vg, x0 + mid * width, yAt(mid), 2.5f);
             nvgFillColor(vg, c.bg0);
             nvgFill(vg);
-            nvgStrokeColor(vg, line);
+            nvgStrokeColor(vg, mark);
             nvgStrokeWidth(vg, 1.2f);
             nvgStroke(vg);
         }
         for (const ExprPoint& p : n.pitchExpr) {
-            if (p.pos == 0 && p.value == 0)
+            if (!bendMode && p.pos == 0 && p.value == 0)
                 continue; // the resting start point sits on the pitch label; it is still there to grab
             bool picked = owner.pointPicked(n.id, expr::Curve::Pitch, p);
             nvgBeginPath(vg);
-            nvgCircle(vg, x0 + p.pos * width, float(pitch.bentPitchToY(n.pitch + double(p.value))), picked ? 4 : 3);
-            nvgFillColor(vg, picked ? c.select : line);
+            nvgCircle(vg, x0 + p.pos * width, float(pitch.bentPitchToY(n.pitch + double(p.value))),
+                      picked     ? 4.5f
+                      : bendMode ? 3.5f
+                                 : 3.f);
+            nvgFillColor(vg, picked ? c.select : mark);
             nvgFill(vg);
             nvgStrokeColor(vg, c.bg0);
             nvgStrokeWidth(vg, 1);

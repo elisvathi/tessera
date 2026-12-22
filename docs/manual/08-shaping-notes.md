@@ -106,15 +106,18 @@ Each note can carry three curves that change while it sounds:
 Every curve is drawn and edited right on the notes, for the whole clip at once. You never open a note, edit it,
 close it and move to the next.
 
-1. Click the **Curves** button (the wave, next to the Select and Draw tools) and pick **Pitch**, **Timbre**,
-   **Pressure** or one of your note curves. Clicking a curve's name on the lower lane's bar does the same.
-2. The curve shows on every note, and the tool strip becomes the curve toolbox: the same icons as on automation
-   lanes (see [The curve toolbox](12-automation.md#the-curve-toolbox)). The button after the note icon names the curve;
-   click it to pick another one, add a note curve, or set a note curve's range.
-3. The note icon, or **Esc**, gives you the note tools back. The curve stays on the notes, faint. Click its line where it
-   leaves the notes to edit it again; that click only switches the tools, it changes nothing.
+1. Press **N**, or click the wave in the switch beside the clip's name. The notes step back to pale boxes, and every
+   note shows its curve over its whole length. A thin flat line means nothing is drawn on that note yet. You can't move
+   notes here, only shape their curves.
+2. The tool strip becomes the curve toolbox: the same icons as on automation lanes (see
+   [The curve toolbox](12-automation.md#the-curve-toolbox)). The first button names the curve. Click it to pick
+   **Pitch**, **Timbre**, **Pressure** or one of your note curves, to add a note curve, or to set a note curve's range.
+   Clicking a curve's name on the lower lane's bar takes you straight to it.
+3. Press **N** again, click the note blocks beside the wave, or press **Esc**: the notes are back, with the note tool you had. The curve
+   stays on the notes as a thin line. Click a timbre, pressure or note curve's line where it leaves the notes to edit it
+   again; that click only switches, it changes nothing.
 
-![Timbre on every note of a phrase: each curve rests on its note's row, and the hovered note shows its range box and height grip](images/note-curves-on-notes.png)
+![Timbre on every note of a phrase: the notes are pale boxes, each curve rests on its note's row, and the hovered note shows its range box and height grip](images/note-curves-on-notes.png)
 
 Each curve rests on its note's own row: the note line is where the curve sends 0 V (a note with nothing drawn sends
 that). Every note uses one scale, so the same height means the same value on every note. Hover a note to see its
@@ -127,19 +130,25 @@ While a curve is edited:
 |---|---|
 | **Draw** across the notes | Each note the stroke passes over gets it. Over a chord, only the note whose curve you draw on gets it: draw just above a note's row to draw on that note. Moving up or down onto another note of the chord carries on there. A fast stroke still reaches across the gaps between notes. Hold **Shift**, or use **Line**, for a straight line. |
 | **Select**, drag sideways across the notes | Picks a part of time. You can start on a note or beside it. Drag the edges of the part to change its length. **Scale**, **Offset**, the Change buttons and the shapes then work on that part of every curve under it, every note of a chord included. Click a note first to limit them to it. |
-| Click a note | Picks just that note: edits then change only it, even in a chord. **Shift**-click adds or takes away notes. **Ctrl**-drag picks notes with a box. |
+| Click a note | Picks just that note: edits then change only it, even in a chord. The other notes fade. **Shift**-click adds or takes away notes. **Ctrl**-drag picks notes with a box. |
 | Click empty space | Lets go of the part, then of the picked notes. |
 | Drag a curve's line up or down | Adds a point there and moves it. |
 | Drag a point | Moves it. Drag the hollow handle in the middle of a segment to bend it. Double-click a point to delete it. |
 | Right-click | The shapes, **Adjust ▸** and **Point type ▸**, where you are. With nothing picked, a shape goes on the note you clicked, and only on that one. |
 | **Erase** across the notes | Removes the points you sweep over, on the note under the pointer only. |
 | A shape (Wobble, Ramp…) | Lands on the part, or across the picked notes, with its handles. A shape across a phrase is one shape: each note takes the slice under it, so a slow wobble keeps going from note to note. **Keep** turns it into points, one undo step. |
+| Click another note while a shape on picked notes shows its handles | Keeps the shape and goes on with that note. |
 | **Paste shape** | Fits the copied shape into the part, or into each picked note's length. |
 | **Q** | Quantizes the curves' points to the grid. |
 | **Ctrl+C** / **Ctrl+V** | Copy and paste a shape. |
 | **Delete** | Clears the curve on the part, or on the picked notes. It never deletes notes. |
 
 When you change a note's length or start, its curve stays at the same beat.
+
+To shape a chord note by note, click its first note, click **Wobble** and drag its handles. Then click the next note:
+the first wobble is kept, and **Wobble** now goes on this one. Each note gets its own depth, speed and fades.
+
+![A chord of three notes: the A shows a wobble with its handles, and the C above it keeps its own, faint](images/note-curves-chord.png)
 
 ### Bending notes
 

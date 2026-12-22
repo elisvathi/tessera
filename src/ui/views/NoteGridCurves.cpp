@@ -423,6 +423,15 @@ const Note* NoteGrid::rangeBoxAt(Vec pos) {
     return best;
 }
 
+NoteId NoteGrid::nextNoteAt(Vec pos) {
+    const std::optional<LiveCurveShape>& live = ctx.state().liveShape;
+    // A shape on every note has no other note to go on to.
+    if (!live || !live->noteCurve || live->notes.empty())
+        return NoteId();
+    NoteHit note = hitAt(pos);
+    return note.any() && !live->notes.count(note.id) ? note.id : NoteId();
+}
+
 NoteGrid::CurveHandles NoteGrid::curveHandles() {
     using namespace theme::metrics;
     CurveHandles h;
@@ -468,17 +477,50 @@ std::unique_ptr<DragGesture> NoteGrid::noteCurveGesture(Vec pos, int button, Mod
     }
     handled = true;
     float span = curveSpanPx(curve);
+    NoteHit note = hitAt(pos);
+    EditorContext* c = &ctx;
+    PianoRollView* view = &owner;
+    auto pick = [c, view, note, mods] {
+        // A click picks notes, to limit edits to them (Shift adds or takes
+        // away); a click on nothing lets go of the part, then of the notes.
+        if (note.any()) {
+            IdSet next = mods.shift ? view->selectedIds() : IdSet{};
+            if (mods.shift && next.count(note.id))
+                next.erase(note.id);
+            else
+                next.insert(note.id);
+            view->select(next);
+            // A part kept from another note would put the next shape there, on nothing.
+            curveEdits::Part& part = c->state().noteCurve.part;
+            if (!next.empty() && !noteCurves::anyUnder(view->committedNotes(), next, part))
+                part = curveEdits::Part();
+        } else if (!c->state().noteCurve.part.empty()) {
+            c->state().noteCurve.part = curveEdits::Part();
+        } else {
+            view->select(IdSet{});
+        }
+    };
     CurveHandles h = curveHandles();
     using Grip = ShapeHandles::Grip;
     if (h.shape.live) {
         // Its handles, its edges and its body, which moves it; a press outside keeps the shape, and only that.
+        // On another note, a click keeps it too and goes on with that note, so a chord takes one click per note.
         Grip grip = h.shape.at(pos);
-        if (grip == Grip::Keep || grip == Grip::None)
+        bool next = nextNoteAt(pos).valid();
+        if (grip == Grip::Body && next)
+            return std::make_unique<ClickOrDrag>(dragLiveShape(ctx, curveDragHost(curve), pos, grip), pos, [c, pick] {
+                AutomationEditor::keepShape(*c);
+                pick();
+            });
+        if (grip == Grip::Keep || grip == Grip::None) {
             AutomationEditor::keepShape(ctx);
-        else if (grip == Grip::Cancel)
+            if (grip == Grip::None && next)
+                pick();
+        } else if (grip == Grip::Cancel) {
             state.liveShape.reset();
-        else
+        } else {
             return dragLiveShape(ctx, curveDragHost(curve), pos, grip);
+        }
         return nullptr;
     }
     if (state.armedShape) {
@@ -512,25 +554,6 @@ std::unique_ptr<DragGesture> NoteGrid::noteCurveGesture(Vec pos, int button, Mod
         return std::make_unique<StrokeNoteCurves>(owner, *this, curve, pos, state.lineTool, sampleAt);
     }
     // Select: a point, an arch handle or the line under the press; else a part, or a click that picks notes.
-    NoteHit note = hitAt(pos);
-    EditorContext* c = &ctx;
-    PianoRollView* view = &owner;
-    auto pick = [c, view, note, mods] {
-        // A click picks notes, to limit edits to them (Shift adds or takes
-        // away); a click on nothing lets go of the part, then of the notes.
-        if (note.any()) {
-            IdSet next = mods.shift ? view->selectedIds() : IdSet{};
-            if (mods.shift && next.count(note.id))
-                next.erase(note.id);
-            else
-                next.insert(note.id);
-            view->select(next);
-        } else if (!c->state().noteCurve.part.empty()) {
-            c->state().noteCurve.part = curveEdits::Part();
-        } else {
-            view->select(IdSet{});
-        }
-    };
     BendHit hit = noteCurveHit(pos);
     if (hit.any()) {
         // The line runs along the notes themselves, where a drag across the clip starts too: up or down shapes the
@@ -613,8 +636,11 @@ CursorShape NoteGrid::noteCurveCursor(Vec pos, Modifiers mods) {
     std::optional<expr::Curve> curve = curveOnNotes();
     CurveHandles h = curveHandles();
     const EditorState& state = ctx.state();
-    if (h.shape.live)
-        return gripCursor(h.shape.at(pos));
+    if (h.shape.live) {
+        ShapeHandles::Grip grip = h.shape.at(pos);
+        bool free = grip == ShapeHandles::Grip::Body || grip == ShapeHandles::Grip::None;
+        return free && nextNoteAt(pos).valid() ? CursorShape::Hand : gripCursor(grip);
+    }
     if (state.armedShape)
         return CursorShape::Crosshair;
     if (ShapeHandles::Grip pill = h.shape.pillAt(pos); pill != ShapeHandles::Grip::None)
@@ -667,10 +693,12 @@ void NoteGrid::drawNoteCurves(NVGcontext* vg) {
     double right = t.right();
     // Every note's line goes into one of two paths (playing and muted notes), and every point into one more, so a
     // clip full of curves costs a few strokes a frame, not a few per note (DESIGN §18).
-    enum Pass { Lines, MutedLines, Points, Picked };
-    for (Pass pass : {Lines, MutedLines, Points, Picked}) {
-        if (!editing && pass >= Points)
-            break;
+    enum Pass { Lines, MutedLines, PointsOut, Points, Picked };
+    IdSet reached = editing ? noteCurveActions::reached(ctx) : IdSet();
+    for (Pass pass : {Lines, MutedLines, PointsOut, Points, Picked}) {
+        // While it is edited, drawCurveLines draws the line; the points go on top.
+        if (editing != (pass >= PointsOut))
+            continue;
         nvgBeginPath(vg);
         bool any = false;
         for (const Note& n : owner.notes()) {
@@ -685,14 +713,15 @@ void NoteGrid::drawNoteCurves(NVGcontext* vg) {
                 continue;
             float x0 = float(t.tickToX(double(n.start))), x1 = float(t.tickToX(double(n.end())));
             float width = x1 - x0;
-            if (pass >= Points) {
-                if (width < theme::metrics::kNoteCurvePointMinWidth || shaped)
+            if (pass >= PointsOut) {
+                bool out = !noteCurves::reaches(reached, n.id);
+                if (out != (pass == PointsOut) || width < theme::metrics::kNoteCurvePointMinWidth || shaped)
                     continue;
                 for (const ExprPoint& p : points) {
                     bool picked = owner.pointPicked(n.id, curve, p);
-                    if (picked != (pass == Picked))
+                    if (!out && picked != (pass == Picked))
                         continue;
-                    nvgCircle(vg, x0 + p.pos * width, float(yOf(n, p.value)), picked ? 4 : 2.75f);
+                    nvgCircle(vg, x0 + p.pos * width, float(yOf(n, p.value)), picked ? 4.5f : 3.5f);
                     any = true;
                 }
                 continue;
@@ -733,12 +762,109 @@ void NoteGrid::drawNoteCurves(NVGcontext* vg) {
             nvgStrokeWidth(vg, editing ? 1.5f : 1.f);
             nvgStroke(vg);
         } else {
-            nvgFillColor(vg, pass == Picked ? c.select : line);
+            nvgFillColor(vg, pass == Picked      ? c.select
+                             : pass == PointsOut ? nvgTransRGBAf(line, theme::metrics::kNoteCurvePointsOut)
+                                                 : line);
             nvgFill(vg);
             nvgStrokeColor(vg, c.bg0);
             nvgStrokeWidth(vg, 1);
             nvgStroke(vg);
         }
+    }
+}
+
+void NoteGrid::drawCurveLines(NVGcontext* vg) {
+    std::optional<expr::Curve> curveOpt = curveOnNotes();
+    if (!curveOpt || curveFocus <= 0)
+        return;
+    using namespace theme::metrics;
+    expr::Curve curve = *curveOpt;
+    const theme::Palette& c = theme::colors();
+    TimeAxis& t = time();
+    const Track* track = owner.track();
+    NVGcolor color = theme::track(track ? track->color : 0x9AA1AB);
+    NVGcolor line = nvgLerpRGBA(color, c.text0, 0.6f);
+    CurveY yOf = noteCurveY(curve);
+    float restValue = curveRest(track, curve);
+    float restUnit = noteCurveActions::rest(ctx);
+    IdSet reached = noteCurveActions::reached(ctx);
+    const EditorState& state = ctx.state();
+    const LiveCurveShape* live = state.liveShape && state.liveShape->noteCurve == curve ? &*state.liveShape : nullptr;
+    double right = t.right();
+    // One path per kind of note, so a clip full of curves costs a few strokes a frame (DESIGN §18). Resting: nothing
+    // drawn on it yet, so a flat line shows where a curve would start from.
+    enum Kind { Out, Resting, Curved };
+    auto trace = [&](Kind kind, bool closed) {
+        nvgBeginPath(vg);
+        bool any = false;
+        for (const Note& n : owner.notes()) {
+            if (double(n.start) > right)
+                break;
+            if (double(n.end()) < t.left())
+                continue;
+            const std::vector<ExprPoint>& points = expr::points(n, curve);
+            bool shaped = live && noteCurves::reaches(live->notes, n.id) && n.end() > live->shape.part.from &&
+                          n.start < live->shape.part.to;
+            bool flat = points.empty() && !shaped;
+            bool out = n.muted || !noteCurves::reaches(reached, n.id);
+            if (kind != (out ? Out : flat ? Resting : Curved) || (closed && flat))
+                continue;
+            float x0 = float(t.tickToX(double(n.start))), x1 = float(t.tickToX(double(n.end())));
+            float width = x1 - x0;
+            float base = float(yOf(n, restValue));
+            any = true;
+            if (flat) {
+                nvgMoveTo(vg, std::max(x0, -2.f), base);
+                nvgLineTo(vg, std::min(x1 - 1, box.size.x + 2), base); // a note's body ends 1 px early too
+                continue;
+            }
+            float last = x0;
+            draw::sampleSpan(x0, x1, 0, box.size.x, 2, [&](float x, bool first) {
+                float pos = width > 0 ? (x - x0) / width : 0;
+                float value = expressionAt(points, pos, restValue);
+                if (shaped) {
+                    double tick = double(n.start) + double(pos) * double(n.length);
+                    float unit = noteCurves::toUnit(curve, value) + curveEdits::shapeAt(live->shape, tick, restUnit);
+                    value = noteCurves::fromUnit(curve, std::clamp(unit, 0.f, 1.f));
+                }
+                float y = float(yOf(n, value));
+                if (first && closed) {
+                    nvgMoveTo(vg, x, base);
+                    nvgLineTo(vg, x, y);
+                } else if (first) {
+                    nvgMoveTo(vg, x, y);
+                } else {
+                    nvgLineTo(vg, x, y);
+                }
+                last = x;
+            });
+            if (closed) {
+                nvgLineTo(vg, last, base);
+                nvgClosePath(vg);
+            }
+        }
+        return any;
+    };
+    for (Kind kind : {Out, Resting, Curved}) {
+        if (kind != Resting && trace(kind, true)) {
+            nvgFillColor(vg, nvgTransRGBAf(color, (kind == Curved ? 0.3f : 0.1f) * curveFocus));
+            nvgFill(vg);
+        }
+        if (!trace(kind, false))
+            continue;
+        nvgLineJoin(vg, NVG_ROUND);
+        nvgLineCap(vg, NVG_ROUND);
+        if (kind == Curved) {
+            // A dark edge keeps the line clear over grid lines and other notes.
+            nvgStrokeColor(vg, nvgTransRGBAf(c.bg0, 0.6f * curveFocus));
+            nvgStrokeWidth(vg, 4.5f);
+            nvgStroke(vg);
+        }
+        nvgStrokeColor(vg, nvgTransRGBAf(line, (kind == Curved ? 1.f : kind == Resting ? 0.75f : 0.3f) * curveFocus));
+        nvgStrokeWidth(vg, kind == Curved ? 2.25f : 1.5f);
+        nvgStroke(vg);
+        nvgLineJoin(vg, NVG_MITER);
+        nvgLineCap(vg, NVG_BUTT);
     }
 }
 

@@ -11,6 +11,11 @@
 /// when none is selected). Each is one undo step.
 namespace tessera::noteCurveActions {
 
+/// Goes to the curves on the notes, showing `curve`, with the Select tool; and back to the notes, with the note tool
+/// that was on before.
+void enter(EditorContext& ctx, expr::Curve curve);
+void leave(EditorContext& ctx);
+
 /// The clip and track being edited, or nullptr.
 const Clip* clip(EditorContext& ctx);
 const Track* track(EditorContext& ctx);

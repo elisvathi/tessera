@@ -1083,7 +1083,7 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 - [ ] Right-click the lane: the same actions under "Curve: the picked part" (or "the whole lane"), with Q and Ctrl+C
       / Ctrl+V shown.
 - [ ] Narrow the clips by dragging their right edge: groups fold into **⋯**, which lists them; nothing is clipped.
-- [ ] Piano roll: press A, the jack icon, click in the lane. The note tools give way to the toolbox with the note icon; the
+- [ ] Piano roll: press A, the jack icon, click in the lane. The note tools give way to the toolbox with the note blocks; the
       snap stays. Esc twice brings the note tools back.
 - [ ] Plaster and Sand schemes: icons, the band and the handles are clear.
 
@@ -1106,8 +1106,9 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 
 ## Curves on the notes, 22 Dec (docs/DECISIONS.md §216)
 
-- [ ] Demo song, Lead clip: the wave button sits after Snap. Click it → Timbre: the tool strip becomes the curve
-      toolbox with **Notes** and **Timbre ▾**. Esc twice (part, then toolbox) brings the note tools back.
+- [ ] Demo song, Lead clip: the switch with note blocks and a wave sits after the clip's name. Wave, then pick
+      Timbre: the tool strip becomes the curve toolbox with **Timbre ▾**. Esc twice (part, then toolbox) brings the notes
+      back.
 - [ ] Draw across bars 2 to 4: every note under the stroke gets it, resting on its own row. Hover a note: its range
       box and the grip on top; drag the grip: every curve gets taller or shorter, nothing to undo.
 - [ ] Click one note, draw across the phrase: only that note changes. Shift-click a second: both change.
@@ -1236,3 +1237,17 @@ Do these in the full editor of a Tessera whose panel is wide enough to show the 
 - [ ] Every icon in the top bar, the lower pane's bar, the folded bars and the rows under the tracks has a tooltip.
 - [ ] Narrow the window to 760 px: nothing in the top bar overlaps. Plaster: every icon is clear.
 - [ ] In the row under an audio track: Volume and Pan add their lane; the knob waits for a touch only when clicked.
+
+## Notes or curves, 22 Dec (docs/DECISIONS.md §228)
+
+- [ ] N over the notes: they fade to pale boxes with no names, and each shows a line over its whole length, also on Pitch
+      with nothing drawn. N again, the note blocks or Esc: the notes are back. The switch doesn't move.
+- [ ] Try to drag a note in curve mode: it never moves. Press the pencil, draw a curve, press N: the note tool from
+      before is on, not the pencil.
+- [ ] Verse chords, N, click one note of a chord: the others fade. Wobble, drag Depth, then click the next note of the
+      chord: the wobble is kept and that note is picked. Wobble again: its own handles; the first doesn't change.
+- [ ] Then click a note in another chord and Wobble: it lands on that note, not on the part from before.
+- [ ] While the handles show, drag from another note: the shape moves, nothing is picked.
+- [ ] Drag the cycles pill up, then to the right: both raise it.
+- [ ] A drum clip and an audio clip have no switch, and N does nothing there.
+- [ ] 760 px wide, the in-panel editor and Plaster: the switch shows, and lines and notes read clearly.

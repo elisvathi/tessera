@@ -44,6 +44,7 @@ std::vector<ActionInfo> buildTable() {
         {Ac::ToggleDevices, "Views", "Devices (again: go back)", {K(GLFW_KEY_F4)}},
         {Ac::ToggleMixer, "Views", "Mixer (again: go back)", {K(GLFW_KEY_F5)}},
         {Ac::ToggleClipAutomation, "Views", "Clip automation, or the note values", {C("a")}},
+        {Ac::ToggleNoteCurves, "Views", "Note curves (again: the notes)", {C("n")}, Sc::DetailPane},
         {Ac::ToggleInspector, "Views", "Inspector", {C("i")}},
         {Ac::SwitchPane, "Views", "Next pane", {K(GLFW_KEY_TAB)}},
         {Ac::MaximizePane, "Views", "Full size", {K(GLFW_KEY_TAB, S)}},

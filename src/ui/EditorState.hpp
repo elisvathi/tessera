@@ -104,6 +104,7 @@ struct NoteCurvePick {
     TrackId track; // the piano roll's track and clip, kept up to date by the piano roll
     ClipId clip;
     curveEdits::Part part; // a picked part of time across the clip
+    Tool noteTool = Tool::Pointer; // the note tool to go back to: the curves have their own
 };
 
 /// What Delete, Ctrl/Cmd+D and Ctrl/Cmd+A act on in the song pane: clips after a click in the lanes, tracks after a

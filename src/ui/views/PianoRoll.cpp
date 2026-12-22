@@ -54,6 +54,7 @@ constexpr float kAuditionSeconds = 0.25f;
 constexpr float kVelocityStep = 0.05f;
 constexpr float kVelocityFineStep = 0.01f;
 constexpr float kToolButton = 22;
+constexpr float kNoteSwitchWidth = 62;
 constexpr float kSnapMost = 120; // a longer value is cut
 constexpr float kKeyMost = 150;
 constexpr float kLaneHeightOverlay = 72;
@@ -143,7 +144,6 @@ NoteLane laneOfCurve(expr::Curve curve) {
 }
 
 /// A wave on a note line: the note tools' button into the curves on the notes.
-constexpr const char* kCurvesIcon = "M3 15L17 15|M3 12C6 3 8 3 10 9S14 14 17 6";
 
 std::string noteLaneName(const Track* track, NoteLane lane) {
     if (std::optional<expr::Curve> curve = curveOf(lane))
@@ -164,20 +164,21 @@ std::optional<expr::Curve> PianoRollView::notesCurve() {
 bool PianoRollView::editingNoteCurve() { return ctx.state().noteCurve.editing && notesCurve() && !drumMode(); }
 
 void PianoRollView::editNoteCurve(expr::Curve curve) {
-    NoteCurvePick& pick = ctx.state().noteCurve;
-    if (pick.curve != curve) {
-        AutomationEditor::keepShape(ctx);
-        pick.part = curveEdits::Part();
+    if (ctx.state().noteCurve.curve != curve)
         curvePoints.clear();
-    }
-    pick.curve = curve;
-    pick.editing = true;
-    ctx.state().clipLaneFocus = false;
+    noteCurveActions::enter(ctx, curve);
     // The lower pane, when it shows a curve, follows; it stays on a note value (Velocity, Chance...) otherwise.
     if (ctx.state().lowerLane == 0 && curveOf(ctx.state().noteLane)) {
         ctx.state().noteLane = laneOfCurve(curve);
         lastNoteLane = ctx.state().noteLane;
     }
+}
+
+void PianoRollView::toggleNoteCurves() {
+    if (editingNoteCurve())
+        noteCurveActions::leave(ctx);
+    else if (clip() && !audioMode() && !drumMode())
+        editNoteCurve(notesCurve().value_or(expr::Curve::Pitch));
 }
 
 void PianoRollView::openNoteCurveMenu() {
@@ -429,7 +430,7 @@ PianoRollView::PianoRollView(EditorContext& ctx) : EditorPane(ctx, Pane::Detail)
     CurveToolboxHost curve;
     curve.hints = true;
     curve.backLabel = "Notes";
-    curve.backPaths = icons::kNotes;
+    curve.backPaths = icons::kNoteBlocks;
     curve.backTooltip = withShortcut("Back to the note tools: the lane stays as it is", Action::Close);
     curve.back = [this, c] {
         AutomationEditor::keepShape(*c);
@@ -451,16 +452,7 @@ PianoRollView::PianoRollView(EditorContext& ctx) : EditorPane(ctx, Pane::Detail)
     CurveToolboxHost onNotes;
     onNotes.hints = true;
     onNotes.idleHint = "Drag across the notes to pick a part, or click a note to work on it alone";
-    onNotes.backLabel = "Notes";
     onNotes.whole = [c] { return noteCurveActions::reached(*c).empty() ? "All notes" : "Selected notes"; };
-    onNotes.backPaths = icons::kNotes;
-    onNotes.backTooltip = withShortcut("Back to the note tools: the curves stay on the notes", Action::Close);
-    onNotes.back = [this, c] {
-        AutomationEditor::keepShape(*c);
-        c->state().noteCurve.editing = false;
-        c->state().noteCurve.part = curveEdits::Part();
-        c->state().armedShape.reset();
-    };
     onNotes.change = [this, c](curveEdits::Change change) { noteCurveActions::change(*c, change, snapStep()); };
     onNotes.copy = [c] { noteCurveActions::copyShape(*c); };
     onNotes.paste = [c] { noteCurveActions::pasteShape(*c); };
@@ -477,12 +469,25 @@ PianoRollView::PianoRollView(EditorContext& ctx) : EditorPane(ctx, Pane::Detail)
     noteCurveTools->visible = false;
     addChild(noteCurveTools);
 
-    ToolButton::Options curves;
-    curves.paths = kCurvesIcon;
-    curves.tooltip = "Curves: draw and shape pitch, timbre, pressure or a note curve on every note";
-    curves.action = [this] { openNoteCurveMenu(); };
-    curvesButton = new ToolButton(curves);
-    addChild(curvesButton);
+    ToolButton::Options notesMode;
+    notesMode.paths = icons::kNoteBlocks;
+    notesMode.tooltip = withShortcut("Notes: draw, move and select them", Action::ToggleNoteCurves);
+    notesMode.action = [c] { noteCurveActions::leave(*c); };
+    notesMode.active = [this] { return !editingNoteCurve(); };
+    notesMode.filled = true;
+    ToolButton::Options curvesMode;
+    curvesMode.paths = icons::kNoteCurve;
+    curvesMode.tooltip = withShortcut("Note curves: pitch, timbre, pressure or a curve of your own on every note",
+                                      Action::ToggleNoteCurves);
+    curvesMode.action = [this] {
+        if (!editingNoteCurve())
+            toggleNoteCurves();
+    };
+    curvesMode.active = [this] { return editingNoteCurve(); };
+    curvesMode.filled = true;
+    noteSwitch = {new ToolButton(notesMode), new ToolButton(curvesMode)};
+    addChild(noteSwitch.first);
+    addChild(noteSwitch.second);
 }
 
 bool PianoRollView::editingLaneCurve() {
@@ -508,13 +513,22 @@ void PianoRollView::layoutToolbar(float header) {
               (rack::widget::Widget*)keyButton, (rack::widget::Widget*)snapButton, (rack::widget::Widget*)tools.more,
               (rack::widget::Widget*)tools.draw, (rack::widget::Widget*)tools.select,
               (rack::widget::Widget*)drumSwitch.first, (rack::widget::Widget*)drumSwitch.second,
-              (rack::widget::Widget*)curvesButton, (rack::widget::Widget*)curveTools,
-              (rack::widget::Widget*)noteCurveTools})
+              (rack::widget::Widget*)noteSwitch.first, (rack::widget::Widget*)noteSwitch.second,
+              (rack::widget::Widget*)curveTools, (rack::widget::Widget*)noteCurveTools})
             w->visible = false;
         toolbarLeft = audioHeader->layout(clipChip->box.getRight() + 8, right, y, kToolButton);
         return;
     }
     audioHeader->hide();
+    // Notes or the curves on them: right after the clip, and it stays put when it is clicked.
+    float start = clipChip->box.getRight() + 8;
+    bool switchShown = !drumMode() && !editingLaneCurve() && clip();
+    noteSwitch.first->visible = noteSwitch.second->visible = switchShown;
+    if (switchShown) {
+        placeDrumViewSwitch(noteSwitch, rack::math::Rect(start, y, kNoteSwitchWidth, kToolButton));
+        start += kNoteSwitchWidth + 8;
+    }
+    statusLeft = start;
     // While a clip lane or the curve on the notes is edited, the curve toolbox takes the note tools' place; the snap
     // stays, for its grid.
     bool laneCurve = editingLaneCurve();
@@ -527,13 +541,13 @@ void PianoRollView::layoutToolbar(float header) {
               (rack::widget::Widget*)viewButton, (rack::widget::Widget*)notesButton, (rack::widget::Widget*)kitButton,
               (rack::widget::Widget*)keyButton, (rack::widget::Widget*)tools.more, (rack::widget::Widget*)tools.draw,
               (rack::widget::Widget*)tools.select, (rack::widget::Widget*)drumSwitch.first,
-              (rack::widget::Widget*)drumSwitch.second, (rack::widget::Widget*)curvesButton})
+              (rack::widget::Widget*)drumSwitch.second})
             w->visible = false;
         snapButton->visible = true;
         snapButton->setText(snapLabel(ctx.state().snap));
         float snapWidth = snapButton->wantedWidth(kSnapMost);
         snapButton->box = rack::math::Rect(right - snapWidth, y, snapWidth, kToolButton);
-        float left = clipChip->box.getRight() + 8;
+        float left = start;
         active->box.pos = rack::math::Vec(left, y);
         active->layout(std::max(kToolButton, snapButton->box.pos.x - 8 - left), kToolButton);
         toolbarLeft = left;
@@ -546,7 +560,7 @@ void PianoRollView::layoutToolbar(float header) {
         w->visible = true;
     const Track* t = track();
     bool drum = t && t->type == TrackType::Drum;
-    float limit = clipChip->box.getRight() + 6;
+    float limit = start - 2;
     float caret = toolSwitchCaretWidth(tools, kToolButton);
 
     snapButton->setText(snapLabel(ctx.state().snap));
@@ -573,9 +587,7 @@ void PianoRollView::layoutToolbar(float header) {
             items.push_back({keyButton, keyButton->wantedWidth(kKeyMost), 2, 5});
         }
         items.push_back({snapButton, snapButton->wantedWidth(kSnapMost), 8, 7});
-        if (!drum)
-            items.push_back({curvesButton, kToolButton, 6, 8});
-        items.push_back({tools.more, caret, 1, 9});
+        items.push_back({tools.more, caret, drum ? 1.f : 6.f, 9});
         items.push_back({tools.draw, kToolButton, 1, 10});
         items.push_back({tools.select, kToolButton, drum ? 6.f : 0.f, 10});
         if (drum)
@@ -591,7 +603,6 @@ void PianoRollView::layoutToolbar(float header) {
     keyButton->visible = !drum;
     kitButton->visible = drum;
     drumSwitch.first->visible = drumSwitch.second->visible = false;
-    curvesButton->visible = !drum;
     toolbarLeft =
         fitToolbar(build(narrow), right, limit, y, kToolButton, [this](rack::widget::Widget* w, rack::math::Rect r) {
             if (w == drumSwitch.first) {
@@ -950,7 +961,7 @@ void PianoRollView::drawHeader(NVGcontext* vg) {
     size_t selected = selectedIds().size();
     if (selected > 0)
         text += (text.empty() ? "" : "  ·  ") + countNotes(selected) + " selected";
-    float x = clipChip->box.getRight() + 8;
+    float x = statusLeft;
     draw::TextStyle status{theme::fonts::ui(), theme::metrics::kTextUi, c.text2, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
     if (!text.empty() && toolbarLeft - x - 8 >= 40)
         draw::text(vg, status, x, h / 2, draw::ellipsize(vg, status, text, toolbarLeft - x - 8));

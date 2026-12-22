@@ -16,7 +16,7 @@ namespace {
 
 using Grip = ShapeHandles::Grip;
 constexpr float kFineFactor = 0.1f; // Shift: fine values
-constexpr float kRateStepPx = 16;   // sideways px per cycle, step or change
+constexpr float kRateStepPx = 16;   // px up or to the right per cycle, step or change
 
 /// Drags a live shape's grip.
 class DragLive : public DragGesture {
@@ -43,7 +43,8 @@ class DragLive : public DragGesture {
         }
         case Grip::Rate: {
             int least = s.kind == curveEdits::ShapeKind::Steps ? 2 : 1;
-            s.rate = std::clamp(start.rate + int(std::lround((pos.x - press.x) / kRateStepPx)), least, 64);
+            s.rate =
+                std::clamp(start.rate + int(std::lround((pos.x - press.x + press.y - pos.y) / kRateStepPx)), least, 64);
             break;
         }
         case Grip::From:
@@ -163,7 +164,6 @@ CursorShape gripCursor(ShapeHandles::Grip grip) {
     case Grip::Offset:
     case Grip::Depth:
         return CursorShape::ResizeV;
-    case Grip::Rate:
     case Grip::FadeIn:
     case Grip::FadeOut:
     case Grip::From:
@@ -173,6 +173,7 @@ CursorShape gripCursor(ShapeHandles::Grip grip) {
     case Grip::Cancel:
         return CursorShape::Hand;
     case Grip::Body:
+    case Grip::Rate:
         return CursorShape::Move;
     default:
         return CursorShape::Arrow;

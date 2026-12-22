@@ -79,6 +79,12 @@ void fromCurve(Note& note, expr::Curve curve, const Points& points, float rest) 
 
 bool reaches(const IdSet& picked, NoteId note) { return picked.empty() || picked.count(note) > 0; }
 
+bool anyUnder(const NoteList& notes, const IdSet& picked, const Part& part) {
+    return std::any_of(notes.begin(), notes.end(), [&](const Note& n) {
+        return picked.count(n.id) > 0 && n.end() > part.from && n.start < part.to;
+    });
+}
+
 Part slice(const Note& note, Part part) {
     if (part.empty())
         return Part{note.start, note.end()};

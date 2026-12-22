@@ -30,6 +30,8 @@ float fromUnit(expr::Curve curve, float unit);
 
 /// Whether an edit reaches `note`: every note when none is picked, else only the picked ones.
 bool reaches(const IdSet& picked, NoteId note);
+/// Whether some of the `picked` notes sound under `part`.
+bool anyUnder(const NoteList& notes, const IdSet& picked, const Part& part);
 /// The part of `part` that crosses the note, or the whole note when `part` is empty. Empty when they don't meet.
 Part slice(const Note& note, Part part);
 

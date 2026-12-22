@@ -32,6 +32,7 @@ Press a view's key again to go back to where you were.
 | F4 | Devices: above the notes, or in their place in a short pane |
 | F5 | Mixer, once a track makes sound |
 | A | Clip automation, or the note values |
+| N | The curves on the notes, or the notes (*notes pane*) |
 | I | Inspector |
 | Tab | Next pane |
 | Shift+Tab | Full size, or restore the panes |
@@ -103,7 +104,7 @@ In the *clips panel*:
 | Ctrl+C / Ctrl+V | Copy a shape / paste it into the part or the picked notes (*a curve's toolbox*) |
 | Delete | Clear the curve on the part or the picked notes; notes stay (*a curve on the notes*) |
 | Delete | Clear the picked part, or the picked points (*a Curve modulator, a zoomed drum hit*) |
-| Esc | Let go of the part, then back to the note tools (*a curve on the notes*) |
+| Esc | Let go of the part, then back to the notes (*a curve on the notes*) |
 | Esc | Drop a live shape, let go of the part, then back to the stems (*a zoomed drum hit*) |
 
 ## View

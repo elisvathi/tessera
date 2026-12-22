@@ -200,6 +200,8 @@ class NoteGrid : public TimelineView {
         rack::math::Rect grip;
     };
     CurveHandles curveHandles();
+    /// The note at `pos` that a click goes on to while a shape on picked notes shows its handles; else none.
+    NoteId nextNoteAt(rack::math::Vec pos);
     /// What dragging one of the shape's handles needs to know of the notes' curve.
     ShapeDragHost curveDragHost(expr::Curve curve);
     /// A press while the curve is edited (or on a faint curve line, which switches to it). Sets `handled` when the
@@ -210,6 +212,10 @@ class NoteGrid : public TimelineView {
     CursorShape noteCurveCursor(rack::math::Vec pos, Modifiers mods);
     /// The curve on every note: bold with its points while edited, faint otherwise.
     void drawNoteCurves(NVGcontext* vg);
+    /// The edited curve while the curves have the mouse: a strong line over the whole length of every note, filled
+    /// down to where it rests. Fades in and out with `curveFocus`.
+    void drawCurveLines(NVGcontext* vg);
+    float curveFocus = 0; // 0: the notes stand out, 1: the curves do
     /// The picked part, a live shape's handles and the height grip.
     void drawCurveHandles(NVGcontext* vg);
     /// Notes being recorded into this clip right now.

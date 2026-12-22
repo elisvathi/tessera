@@ -100,6 +100,7 @@ enum class Action {
     ShowTimeline,
     ShowNotes,
     ToggleClipAutomation,
+    ToggleNoteCurves,
     ToggleDevices,
     ToggleMixer, // shows the mixer (F5); the name is kept for saved key maps
     ToggleDrumView,

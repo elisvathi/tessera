@@ -226,16 +226,19 @@ Per-note expression curves (Pitch, Timbre, Pressure):
 - Shown as small envelopes **inside each note** in the grid when the lane is active, and as editable curves in the lane.
 - Click to add points, drag to move, drag segment midpoints to curve, double-click a point to delete. The curve spans the note's duration and moves with the note.
 - Pitch curves snap to semitones with Shift (and to scale degrees when scale snap is on).
-- **On the notes** (docs/DECISIONS.md §216, docs/design/CURVES.md step 4): the **Curves** button in the note tools
-  (or picking a curve in the lower pane) draws Pitch, Timbre, Pressure or a note curve on every note and turns the
-  tool strip into the curve toolbox; **Notes** or Esc goes back, and the curve stays drawn, faint. A curve rests on
+- **On the notes** (docs/DECISIONS.md §216, docs/design/CURVES.md step 4): a switch beside the
+  clip's name, Notes or Curves (N, DECISIONS §228), says what the mouse works on. In Curves the notes fade to pale boxes
+  without names, every note shows its curve over its whole length (flat when nothing is drawn), and the tool strip is the
+  curve toolbox. Notes the edit doesn't reach are fainter still. N, Notes or Esc goes back to the note tool that was on,
+  and the curve stays drawn, thin. Picking a curve in the lower pane goes there too. A curve rests on
   its note's row (the row is 0 V); every note shares one scale, set by the grip on the hovered note's range box.
   Pitch is drawn at the pitch it plays, in rows, with no range box. Select drags a part of time across the clip;
   a click on a note picks it (also on its flat curve line), and picked notes limit every edit, so one note of a
   chord can be shaped alone. Draw, Line and Erase work on the note under the pointer: over a chord, only the note
   whose curve they pass over (docs/DECISIONS.md §219). Shapes, Scale, Offset, Change, the point kinds and
   Copy / Paste shape work as on lanes; a shape across a phrase is one shape, each note taking its slice. Delete
-  clears curves and never deletes notes. The old strips above the selection are gone.
+  clears curves and never deletes notes. While a shape on picked notes shows its handles, a click on another note keeps
+  it and picks that note. The old strips above the selection are gone.
 - **On a track lane** the toolbox is a strip on top of the lane being edited (docs/DECISIONS.md §220); the corner's
   tools stay. Every curve editor shares one set of handles (`ShapeHandles`): Scale and Offset on a picked part; Depth,
   speed, fades, Keep and ✕ on a live shape; the edges stretch, a live shape's body moves it. A drag on a curve's line
@@ -510,6 +513,7 @@ Shortcuts are active only while the editor overlay is focused. They are defined 
 | | Maximize focused pane | Shift+Tab or double-click splitter |
 | Views | Clips / Timeline / Notes / Devices / Mixer; the same key again goes back to where the user was (DECISIONS §224) | F2 / F6 / F3 / F4 / F5 |
 | | Find: clips, tracks, commands, devices, automation (DECISIONS §226) | Ctrl/Cmd+P |
+| | Notes pane: the notes, or the curves on them (DECISIONS §228) | N |
 | Clips panel | Move from clip to clip | Arrows |
 | | Launch the selected clip; stop the track on an empty slot | Enter |
 | | Delete / duplicate the slot's clip | Delete, Ctrl/Cmd+D |

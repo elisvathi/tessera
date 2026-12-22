@@ -63,7 +63,7 @@ While its track is armed, a mark beside the lane says what the next take does to
 
 Click a lane, or its name, to edit it. The **curve toolbox** opens on top of that lane: one row of icons, the same on
 every curve. A low lane grows while you edit it, so there is room for the curve. **Done** at the left (or **Esc**)
-closes the toolbox. After the icons, a short line says what to do next, when there is room for it. In the piano roll, a clip lane's toolbox takes the note tools' place, and the note icon brings them back. The same toolbox edits the
+closes the toolbox. After the icons, a short line says what to do next, when there is room for it. In the piano roll, a clip lane's toolbox takes the note tools' place, and the note blocks at its left bring them back. The same toolbox edits the
 curves on notes (see [Curves on the notes](08-shaping-notes.md#curves-on-the-notes)), a Curve modulator's drawing
 (see [Curves](13-devices.md#playheads), in its own header) and a drum hit's curve zoomed in the lower lane (see
 [Shaping a hit's curve](09-drums.md#shaping-a-hits-curve)). Everything below works the same in all of them.
@@ -129,7 +129,7 @@ chorus, a few random wanders.
 
 - **Depth** (drag up or down; **Shift** for fine steps) is how far the shape moves, in volts. Below zero it goes the
   other way.
-- The speed pill (**cycles**, **steps** or **changes**) changes as you drag it sideways.
+- The speed pill (**cycles**, **steps** or **changes**) goes up as you drag it up or to the right.
 - Drag the left or right **edge** of the shape to stretch it. Drag the **shape itself** sideways to move it in time.
 - The two yellow diamonds low on the part (**Fade in** and **Fade out**) are the fades: drag the left one in to fade the shape in, the right one to
   fade it out. They snap to the grid; **Alt** is free.
@@ -265,7 +265,7 @@ filter, the next keeps it closed. Curves loop with the clip, in the clips panel 
    where each one is now. A dot after the name means this clip moves it.
 3. Click a name, then draw. The dashed line shows where the knob is now. Until you draw, the clip leaves it alone.
 
-The curve toolbox takes the note tools' place, as on every curve. The note icon at its left brings them back. Press
+The curve toolbox takes the note tools' place, as on every curve. The note blocks at its left bring them back. Press
 **A** again to see the note values. When you open another clip, the lane stays on the same knob.
 
 To move something that is not in the list yet, use the icons after the names:

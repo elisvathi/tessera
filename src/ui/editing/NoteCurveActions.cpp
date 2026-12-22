@@ -4,6 +4,7 @@
 #include "../../model/NoteCurveEdits.hpp"
 #include "../../model/NoteCurves.hpp"
 #include "../../module/TesseraModule.hpp"
+#include "../views/AutomationEditor.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -19,6 +20,36 @@ namespace {
 expr::Curve curveOf(EditorContext& ctx) { return ctx.state().noteCurve.curve.value_or(expr::Curve::Pitch); }
 
 } // namespace
+
+void enter(EditorContext& ctx, expr::Curve curve) {
+    EditorState& state = ctx.state();
+    NoteCurvePick& pick = state.noteCurve;
+    if (pick.curve != curve) {
+        AutomationEditor::keepShape(ctx);
+        pick.part = curveEdits::Part();
+    }
+    pick.curve = curve;
+    if (!pick.editing) {
+        pick.editing = true;
+        pick.noteTool = state.tool;
+        state.tool = Tool::Pointer;
+        state.lineTool = false;
+    }
+    state.clipLaneFocus = false;
+}
+
+void leave(EditorContext& ctx) {
+    EditorState& state = ctx.state();
+    if (!state.noteCurve.editing)
+        return;
+    AutomationEditor::keepShape(ctx);
+    state.noteCurve.editing = false;
+    state.noteCurve.part = curveEdits::Part();
+    state.armedShape.reset();
+    // The pencil picked for a curve would draw notes there.
+    state.tool = state.noteCurve.noteTool;
+    state.lineTool = false;
+}
 
 const Clip* clip(EditorContext& ctx) {
     TesseraModule* m = ctx.module();

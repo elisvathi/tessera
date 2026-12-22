@@ -114,6 +114,8 @@ const char* iconOf(const ActionInfo& info) {
         return icons::kDevices;
     case Action::ToggleMixer:
         return icons::kMixer;
+    case Action::ToggleNoteCurves:
+        return icons::kNoteCurve;
     case Action::ToggleClipAutomation:
         return icons::kAutomation;
     case Action::ToggleInspector:

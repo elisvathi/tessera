@@ -11,12 +11,12 @@ From left to right:
 
 - **The clip chip** ("Hook ▾"): the clip's colour and name. Its menu renames the clip, turns its loop on or off, chooses its **Devices**, sets
   its length, and switches tracks. See [Clips and scenes](05-clips-and-scenes.md#clip-length-and-loop).
+- **Notes / Curves** (the two note blocks and the wave): what the mouse works on, the notes or the curves on them. **N** switches
+  too. See [Curves on the notes](08-shaping-notes.md#curves-on-the-notes).
 - In grey beside it: the track, the clip's length, "own devices" when the clip plays through devices of its own, and
   how many notes are selected.
 - **Select**, **Draw** and **▾** (more tools, see below).
 - **Snap** (the magnet, with its value): the grid notes snap to.
-- **Curves** (the wave): draw and shape pitch, timbre, pressure or a note curve on every note. See
-  [Curves on the notes](08-shaping-notes.md#curves-on-the-notes).
 - **The key** (♯, "A Minor"): the key, and the highlight, snap and fold switches. See
   [Keys, scales and chords](10-scales-and-chords.md).
   A drum track shows the kit (a drum) here instead (see [Drums](09-drums.md)).

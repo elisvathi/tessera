@@ -2,6 +2,7 @@
 
 #include "../../module/TesseraModule.hpp"
 #include "../views/AutomationEditor.hpp"
+#include "NoteCurveActions.hpp"
 
 #include <algorithm>
 
@@ -36,7 +37,7 @@ std::vector<ClipControl> controls(EditorContext& ctx, TrackId track, ClipId clip
 void show(EditorContext& ctx) {
     ctx.state().lowerLane = kClipAutomationLane;
     ctx.state().clipLaneFocus = true;
-    ctx.state().noteCurve.editing = false;
+    noteCurveActions::leave(ctx);
 }
 
 void showControl(EditorContext& ctx, const ClipControl& control) {
