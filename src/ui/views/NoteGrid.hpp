@@ -220,13 +220,20 @@ class NoteGrid : public TimelineView {
                              expr::Curve curve);
     /// The curve point, arch handle or line under pos, on any note.
     BendHit noteCurveHit(rack::math::Vec pos);
-    /// The note whose range box (its curve's bottom to top) is under pos, nearest by row; for the height grip.
-    const Note* rangeBoxAt(rack::math::Vec pos);
+    /// The box around the curve of the note under pos (nearest by row), with the grip that sets the curve's height.
+    /// While drawing it shows the curve's whole range instead, so it is clear how high a stroke can go.
+    struct RangeBox {
+        rack::math::Rect rect; // empty without one
+        float reach = 0;       // from the note's line to the side with the grip, as a share of the range; up is above 0
+        bool whole = false;
+    };
+    RangeBox rangeBoxAt(rack::math::Vec pos);
     /// The handles while the curve is edited: the box around the part, a live shape's box with its chips, and the
     /// height grip on the hovered note.
     struct CurveHandles {
         ShapeHandles shape;
         rack::math::Rect grip;
+        float reach = 0; // see RangeBox
     };
     CurveHandles curveHandles();
     /// The note at `pos` that a click goes on to while a shape on picked notes shows its handles; else none.

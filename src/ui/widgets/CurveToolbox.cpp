@@ -327,7 +327,7 @@ std::string CurveToolbox::hint() const {
                    ? "Click another note to keep it and go on, Esc to discard it"
                    : "Click outside to keep it, Esc to discard it. The dots set the fades";
     if (s.armedShape)
-        return std::string("Drag across the curve to place the ") + curveEdits::shapeName(*s.armedShape);
+        return host.dragOver + " to place the " + curveEdits::shapeName(*s.armedShape);
     switch (s.tool) {
     case Tool::Draw:
     case Tool::Paint:
@@ -339,7 +339,7 @@ std::string CurveToolbox::hint() const {
     }
     if (host.hasPart && host.hasPart())
         return "Drag the box or Scale, or choose a shape or a change";
-    return host.idleHint.empty() ? "Drag across the curve to pick a part, or click to add a point" : host.idleHint;
+    return host.idleHint.empty() ? host.dragOver + " to pick a part, or click to add a point" : host.idleHint;
 }
 
 void CurveToolbox::openMore() {

@@ -4190,3 +4190,6 @@ like 0 V.
 - **Wobble and Jitter look at the curve, not at the lane's rest, to know which way they can swing** (changes "One way on
   end-resting ranges"). A lane of 0 to 10 V rests at 0 V, so a wobble on a line at 5 V only went up. Now they swing both ways,
   and turn over smoothly to one way as the curve nears an end of the range.
+- **The box on a hovered note goes around its curve**, not the curve's whole range: with a curve that uses a tenth of its
+  range, the full box stood far above everything with nothing to say why. With Draw and Line it is the whole range, with the
+  values at its top and bottom, since that is when it helps to know how high a stroke can go.

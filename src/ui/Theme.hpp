@@ -349,6 +349,7 @@ constexpr float kCurveFar = 70;               // and beyond which there are only
 constexpr float kCurveBend = 2.5f;            // the hollow handle that bends a segment, shown near the pointer
 constexpr float kNoteCurveGrip = 14;          // width of the grip bar
 constexpr float kNoteCurveGripHit = 6;        // px around it that grab it
+constexpr float kNoteCurveGripRoom = 12;      // between the curve and the grip, so both can be grabbed
 constexpr float kNoteCurvePointMinWidth = 10; // a narrower note hides its points (the line still shows)
 } // namespace metrics
 

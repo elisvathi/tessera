@@ -118,13 +118,14 @@ close it and move to the next.
    shows a curve, that curve stays on the notes as a thin line. Click a timbre, pressure or note curve's line where it
    leaves the notes to edit it again; that click only switches, it changes nothing.
 
-![Timbre on every note of a phrase: the notes are pale boxes, each curve rests on its note's row, and the hovered note shows its range box and height grip](images/note-curves-on-notes.png)
+![Timbre on every note of a phrase: the notes are pale boxes, each curve rests on its note's row, and the hovered note shows a box around its curve, with the height grip](images/note-curves-on-notes.png)
 
 Each curve rests on its note's own row: the note line is where the curve sends 0 V (a note with nothing drawn sends
-that). Every note uses one scale, so the same height means the same value on every note. Hover a note to see its
-range box: the bottom and top of the curve's range. Drag the small grip on top of the box to make that curve
-taller or shorter on every note. Each curve of a track has its own height, saved with the patch. It only changes the
-view.
+that). Every note uses one scale, so the same height means the same value on every note.
+
+Hover a note with a curve to see a box around it. Drag the small grip on the box to make that curve taller or shorter on
+every note. This only changes the view. Each curve of a track has its own height, saved with the patch. With **Draw** or
+**Line** the box shows the curve's whole range instead, with its highest value (and its lowest, when it goes below 0 V).
 
 While a curve is edited:
 
@@ -166,7 +167,7 @@ depth, speed and fades.
 Pitch works the same way, with four differences:
 
 - The bend is drawn at the pitch it really plays, in the roll's own rows, so you see which note it lands on. It has
-  no range box and no height grip: up to ±48 semitones.
+  no box to set its height: up to ±48 semitones.
 - Dragging a bend point snaps to whole semitones (to key steps when snapping to a key). Hold **Alt** for any value.
   With several notes picked, they all bend together, by the same amount, so a chord glides to another chord.
 - Dragging inside the box moves the part by whole semitones; hold **Alt** for any value.
@@ -179,7 +180,7 @@ curve on its bar, then click near a curve to add a point, drag points, double-cl
 
 ### Timbre and pressure
 
-**Timbre** and **Pressure** go from 0% on the note's row to 100% at the top of the range box.
+**Timbre** and **Pressure** go from 0% on the note's row to 100%.
 
 ### Note curves
 

@@ -231,9 +231,10 @@ Per-note expression curves (Pitch, Timbre, Pressure):
   without names, every note shows its curve over its whole length (flat when nothing is drawn), and the tool strip is the
   curve toolbox. Notes the edit doesn't reach are fainter still. N, Notes or Esc goes back to the note tool that was on,
   and the curve stays drawn, thin. Picking a curve in the lower pane goes there too. A curve rests on
-  its note's row (the row is 0 V); every note shares one scale, set by the grip on the hovered note's range box.
-  Pitch is drawn at the pitch it plays, in rows, with no range box. Select drags a part of time across the clip;
-  a click on a note picks it (also on its flat curve line), and picked notes limit every edit, so one note of a
+  its note's row (the row is 0 V); every note shares one scale, kept per curve and set by the grip on the
+  box around the hovered note's curve (with Draw and Line: its whole range). Pitch is drawn at the pitch it plays, in
+  rows, with no such box. Select drags a box over the notes, which picks the notes it touches and the time it covers; a
+  click on a curve's line adds a point, a click on the note beside the line picks it, and picked notes limit every edit, so one note of a
   chord can be shaped alone. Draw, Line and Erase work on the note under the pointer: over a chord, only the note
   whose curve they pass over (docs/DECISIONS.md §219). The box, Scale, shapes, Change, the point kinds and
   Copy / Paste shape work as on lanes; a shape across a phrase is one shape, each note taking its slice. Delete

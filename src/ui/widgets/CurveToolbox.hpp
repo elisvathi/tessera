@@ -37,6 +37,7 @@ struct CurveToolboxHost {
     std::function<void()> pickTitle;                  // that button: pick another curve
     bool hints = false;                               // says what to do next, in the room after the icons
     std::function<std::string()> whole;               // what a change reaches with no part picked; none: "Whole curve"
+    std::string dragOver = "Drag across the curve";   // how a part is picked here, as the help says it
     std::string idleHint; // that text while nothing is picked; empty: the one for a single curve
 };
 

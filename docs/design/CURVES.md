@@ -23,7 +23,7 @@ It follows issue #24 (note curves, DECISIONS §212) and the user's review of it 
    "Rests in the middle" goes away, because a −5 to 5 V lane already rests in the middle.
 5. **Nothing is predefined.** A new note curve is "Curve 1", 0 to 10 V. You name it and set its Range.
 6. **On notes, the note line is 0 V, and every note shares one scale.** The same height means the same volts on every
-   note. How tall the curves draw is a grip on the hovered note's range box (and Alt + scroll), not a setting.
+   note. How tall the curves draw is a grip on the box around the hovered note's curve (and Alt + scroll), not a setting.
 7. **Some curves have no limit.** Pitch is measured in semitones, in the roll's own rows. It has no Range control and
    no height grip.
 8. **The tool strip follows what you edit.** While you edit notes it shows the note tools. Pick a curve, or click its

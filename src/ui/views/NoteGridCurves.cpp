@@ -345,14 +345,15 @@ class PlaceNoteShape : public PickNotePart {
 /// The height grip: how tall this curve draws on every note of the track. A view setting, not an edit, so no undo step.
 class CurveHeight : public DragGesture {
   public:
-    CurveHeight(PianoRollView& view, expr::Curve curve, Vec press, float rest)
+    /// `reach`: how far the box's grip is from the note's line, as a share of the range; below 0 it is under it.
+    CurveHeight(PianoRollView& view, expr::Curve curve, Vec press, float reach)
         : view(view), track(view.track() ? view.track()->id : TrackId()), curve(curve), pressY(press.y),
-          start(view.context().state().curveRowsOf(track, curve)), rest(rest) {}
+          start(view.context().state().curveRowsOf(track, curve)), reach(reach) {}
     void update(Vec pos, Modifiers mods) override {
         float row = float(std::max(1.0, view.pitch.rowHeight()));
-        // The grip sits on the range's top: moving it up by dy makes the part above the rest dy taller.
-        float above = std::max(0.05f, 1 - rest);
-        float rows = start + (pressY - pos.y) / row / above;
+        // The curve's top (or bottom) follows the grip.
+        float share = std::copysign(std::max(0.05f, std::fabs(reach)), reach);
+        float rows = start + (pressY - pos.y) / row / share;
         view.context().state().setCurveRows(track, curve, rows);
     }
     void cancel() override { view.context().state().setCurveRows(track, curve, start); }
@@ -368,7 +369,7 @@ class CurveHeight : public DragGesture {
     PianoRollView& view;
     TrackId track;
     expr::Curve curve;
-    float pressY, start, rest;
+    float pressY, start, reach;
 };
 
 } // namespace
@@ -454,29 +455,52 @@ bool NoteGrid::curveNear(Vec pos) {
                         .any();
 }
 
-const Note* NoteGrid::rangeBoxAt(Vec pos) {
+NoteGrid::RangeBox NoteGrid::rangeBoxAt(Vec pos) {
+    using namespace theme::metrics;
+    RangeBox best;
     std::optional<expr::Curve> curve = curveOnNotes();
     if (!curve || *curve == expr::Curve::Pitch)
-        return nullptr;
-    float span = curveSpanPx(*curve);
-    float rest = noteCurveActions::rest(ctx);
+        return best;
+    float span = curveSpanPx(*curve), half = float(owner.pitch.rowHeight()) / 2;
+    float rest = noteCurveActions::rest(ctx), restValue = curveRest(owner.track(), *curve);
+    // While drawing, how high the range goes matters; otherwise the box only goes around what is there.
+    Tool tool = ctx.state().tool;
+    bool whole = tool == Tool::Draw || tool == Tool::Paint;
     double tick = time().xToTick(pos.x);
-    const Note* best = nullptr;
     double bestDy = 0;
     for (const Note& n : owner.committedNotes()) {
         if (double(n.start) > tick)
             break;
         if (double(n.end()) < tick)
             continue;
-        double base = owner.pitch.bentPitchToY(n.pitch);
-        double top = base - (1 - rest) * span, bottom = base + rest * span;
-        if (pos.y < top - theme::metrics::kNoteCurveGripHit || pos.y > bottom)
+        curveEdits::Extent e;
+        e.add(rest);
+        if (whole) {
+            e.add(0);
+            e.add(1);
+        } else if (!expr::points(n, *curve).empty()) {
+            curveEdits::Extent own = extentOn(n, *curve, restValue, curveEdits::Part{n.start, n.end()});
+            e.add(own.lo);
+            e.add(own.hi);
+        }
+        if (e.hi - e.lo < 0.01f)
+            continue; // a flat line has no height to set
+        bool up = e.hi - rest >= rest - e.lo;
+        float base = float(owner.pitch.bentPitchToY(n.pitch));
+        float top = base - (e.hi - rest) * span, bottom = base + (rest - e.lo) * span;
+        if (!whole) {
+            // Clear of the curve's own points, on the side the grip is.
+            top = std::min(top, base - half) - (up ? kNoteCurveGripRoom : 0);
+            bottom = std::max(bottom, base + half) + (up ? 0 : kNoteCurveGripRoom);
+        }
+        if (pos.y < top - kNoteCurveGripHit || pos.y > bottom + kNoteCurveGripHit)
             continue;
         double dy = std::fabs(base - pos.y);
-        if (!best || dy < bestDy) {
-            best = &n;
-            bestDy = dy;
-        }
+        if (best.rect.size.x > 0 && dy >= bestDy)
+            continue;
+        float x0 = float(time().tickToX(double(n.start))), x1 = float(time().tickToX(double(n.end())));
+        best = {Rect(x0, top, x1 - x0, bottom - top), up ? e.hi - rest : e.lo - rest, whole};
+        bestDy = dy;
     }
     return best;
 }
@@ -536,14 +560,13 @@ NoteGrid::CurveHandles NoteGrid::curveHandles() {
                 Rect(0, 0, box.size.x, box.size.y), [&](double tick) { return float(t.tickToX(tick)); }, target);
     }
     if (hovering && !hasGesture())
-        if (const Note* n = rangeBoxAt(hoverPos)) {
-            float span = curveSpanPx(*curve);
-            float rest = noteCurveActions::rest(ctx);
-            float top = float(owner.pitch.bentPitchToY(n->pitch) - (1 - rest) * span);
-            float x0 = float(t.tickToX(double(n->start))), x1 = float(t.tickToX(double(n->end())));
+        if (RangeBox b = rangeBoxAt(hoverPos); b.rect.size.x > 0) {
+            float x0 = b.rect.pos.x, x1 = b.rect.getRight();
             float cx = std::clamp(hoverPos.x, x0 + kNoteCurveGrip / 2,
                                   std::max(x0 + kNoteCurveGrip / 2, x1 - kNoteCurveGrip / 2));
-            h.grip = Rect(cx - kNoteCurveGrip / 2, top - 1.5f, kNoteCurveGrip, 3);
+            float y = b.reach > 0 ? b.rect.pos.y : b.rect.getBottom();
+            h.grip = Rect(cx - kNoteCurveGrip / 2, y - 1.5f, kNoteCurveGrip, 3);
+            h.reach = b.reach;
         }
     return h;
 }
@@ -628,7 +651,7 @@ std::unique_ptr<DragGesture> NoteGrid::noteCurveGesture(Vec pos, int button, Mod
     if (h.shape.chipAt(pos) == Grip::Scale)
         return dragBox(curveBoxHost(curve), pos, Grip::Scale);
     if (h.grip.size.x > 0 && h.grip.grow(Vec(2, kNoteCurveGripHit)).contains(pos))
-        return std::make_unique<CurveHeight>(owner, curve, pos, noteCurveActions::rest(ctx));
+        return std::make_unique<CurveHeight>(owner, curve, pos, h.reach);
 
     Tool tool = state.tool;
     if (tool == Tool::Erase) {
@@ -1035,21 +1058,26 @@ void NoteGrid::drawCurveHandles(NVGcontext* vg) {
     const theme::Palette& c = theme::colors();
     const EditorState& state = ctx.state();
     CurveHandles h = curveHandles();
-    // The hovered note's range box: where the curve's bottom and top are, and the grip that sets the height.
-    if (h.grip.size.x > 0)
-        if (const Note* n = rangeBoxAt(hoverPos)) {
-            float span = curveSpanPx(*curve);
-            float rest = noteCurveActions::rest(ctx);
-            float base = float(owner.pitch.bentPitchToY(n->pitch));
-            float x0 = float(time().tickToX(double(n->start))), x1 = float(time().tickToX(double(n->end())));
-            Rect r(x0, base - (1 - rest) * span, x1 - x0, span);
-            nvgBeginPath(vg);
-            nvgRect(vg, r.pos.x + 0.5f, r.pos.y + 0.5f, r.size.x - 1, r.size.y - 1);
-            nvgStrokeColor(vg, nvgTransRGBAf(c.text1, 0.35f));
-            nvgStrokeWidth(vg, 1);
-            nvgStroke(vg);
-            draw::roundedRect(vg, h.grip, 1.5f, c.text1);
+    // The box around the hovered note's curve, or its whole range while drawing, and the grip that sets the height.
+    if (h.grip.size.x > 0) {
+        RangeBox b = rangeBoxAt(hoverPos);
+        draw::roundedRectStroke(vg, b.rect, 0, nvgTransRGBAf(c.text1, 0.35f), 1);
+        draw::roundedRect(vg, h.grip, 1.5f, c.text1);
+        if (b.whole) {
+            const expr::Info& range = expr::info(*curve);
+            // The strip above already names the curve, so only the value shows.
+            size_t name = curveName(owner.track(), *curve).size() + 1;
+            draw::TextStyle style{theme::fonts::mono(), kTextRuler, c.text1, NVG_ALIGN_LEFT | NVG_ALIGN_TOP};
+            draw::text(vg, style, b.rect.pos.x + 4, b.rect.pos.y + 3,
+                       curveValueText(owner.track(), *curve, range.max).substr(name));
+            // A range that starts at the note's line needs no value there: it would sit on the note.
+            if (noteCurveActions::rest(ctx) > 0.02f) {
+                style.align = NVG_ALIGN_LEFT | NVG_ALIGN_BOTTOM;
+                draw::text(vg, style, b.rect.pos.x + 4, b.rect.getBottom() - 2,
+                           curveValueText(owner.track(), *curve, range.min).substr(name));
+            }
         }
+    }
     const LiveCurveShape* live = h.shape.live ? &*state.liveShape : nullptr;
     drawPartBand(vg, h.shape);
     if (hovering && !hasGesture() && !live && *curve != expr::Curve::Pitch) // drawBends shows Pitch's

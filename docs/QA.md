@@ -1317,3 +1317,5 @@ Do these in the full editor of a Tessera whose panel is wide enough to show the 
 - [ ] Drag the height grip of Curve 2 on the notes: Curve 1, Timbre and other tracks keep theirs. Save, reopen: still there.
 - [ ] Wobble and Jitter on a 0 to 10 V lane: on a line at 5 V they go above and below it, on a line at 0 V only up, at 10 V only
       down, and across a ramp from 0 V nothing is cut flat. The same on Timbre.
+- [ ] Hover a note with a low Timbre curve: the box fits the curve, and dragging its grip makes the curve's top follow the
+      mouse. A curve of −5 to 5 V that only dips has the grip below. With Draw: the whole range, with its values.
