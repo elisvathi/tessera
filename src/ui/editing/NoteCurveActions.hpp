@@ -20,6 +20,9 @@ float rest(EditorContext& ctx);
 edits::IdSet reached(EditorContext& ctx);
 /// "timbre", "Cutoff", "bend": the curve's name inside a sentence, for undo names.
 std::string what(EditorContext& ctx);
+/// A change of `unit` (0..1 of the curve's span) as the curve counts it: "+2.0 st", "+1.50 V", "+20%". Every
+/// editor of note curves reads changes this way.
+std::string unitText(const Track* track, expr::Curve curve, float unit);
 
 /// Records `before` -> `after` on the clip's notes as one undo step, keeping the note selection.
 void commit(EditorContext& ctx, const std::string& name, const edits::NoteList& before, const edits::NoteList& after);

@@ -81,7 +81,7 @@ CurveToolbox::CurveToolbox(EditorContext& ctx, CurveToolboxHost h) : ctx(ctx), h
 
     Group tools;
     add(tools, kSelect, "Select",
-        withShortcut("Select: drag across the lane to pick a part of the curve; click points to pick them",
+        withShortcut("Select: drag across the curve to pick a part of it; click points to pick them",
                      Action::ToolPointer),
         tool(Tool::Pointer, false), isTool(Tool::Pointer, false));
     add(tools, kDraw, "Draw",

@@ -59,7 +59,9 @@ While its track is armed, a mark beside the lane says what the next take does to
 Click a lane, or its name, to edit it. The tools in the song pane's top-left corner become the **curve toolbox**: one
 row of icons, the same on every curve. **Clips** at its left (or **Esc**) brings the clip tools back. In the piano
 roll, a clip lane's toolbox takes the note tools' place, and **Notes** brings them back. The same toolbox edits the
-curves on notes: see [Curves on the notes](08-shaping-notes.md#curves-on-the-notes).
+curves on notes (see [Curves on the notes](08-shaping-notes.md#curves-on-the-notes)), a Curve modulator's drawing
+(see [Curves](13-devices.md#playheads), in its own header) and a drum hit's curve zoomed in the lower lane (see
+[Shaping a hit's curve](09-drums.md#shaping-a-hits-curve)). Everything below works the same in all of them.
 
 ![The curve toolbox in the song pane's corner, and a part of the Cutoff lane picked, with its Scale and Offset handles](images/curve-toolbox.png)
 
@@ -129,7 +131,7 @@ chorus, a few random wanders.
 | Delete a point | Double-click it. |
 | Bend a segment | Drag the handle in the middle of the segment up or down. |
 | Move a segment | **Ctrl+drag** the segment: both its points move. |
-| Change the curve type | Right-click a point: **Hold**, **Linear**, **Exponential** or **S-curve**. The same menu sets an exact value (in volts) and deletes. |
+| Change the curve type | Right-click a point: **Hold**, **Straight**, **Slow, then fast** or **Curved**. The same menu sets an exact value (in volts) and deletes. |
 | Draw freehand | **Draw** tool: drag. The line is turned into a few points when you let go. **Shift** (or **Alt**) draws a straight line. |
 | Draw steps | **Paint** tool (**P**): held steps on the grid. |
 | Erase points | **Erase** tool: drag across them. |

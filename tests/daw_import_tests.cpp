@@ -13,11 +13,11 @@ using namespace tessera;
 
 namespace {
 
-/// A project in the shape Bitwig Studio writes: a group holding a note track, an audio track with a warped loop, an
-/// effect track the note track sends to, the master; clips on the timeline and in two scenes; lanes.
+/// A project in the shape a desktop music program writes: a group holding a note track, an audio track with a warped
+/// loop, an effect track the note track sends to, the master; clips on the timeline and in two scenes; lanes.
 const char* const kProject = R"(<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Project version="1.0">
-  <Application name="Bitwig Studio" version="5.1.6"/>
+  <Application name="Studio" version="5.1.6"/>
   <Transport>
     <Tempo max="666.0" min="20.0" unit="bpm" value="150.0" id="id0" name="Tempo"/>
     <TimeSignature denominator="4" numerator="3" id="id1"/>

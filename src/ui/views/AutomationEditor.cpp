@@ -1148,7 +1148,8 @@ void AutomationEditor::openPointMenu(const LaneFrame& f, size_t point) {
     Selection s = selection(f);
     menu->addChild(rack::createMenuLabel(s.size() == 1 ? "Point" : std::to_string(s.size()) + " points"));
     menu->addChild(rack::createMenuLabel("Curve to the next point"));
-    static const char* const curves[] = {"Hold", "Linear", "Exponential", "S-curve"};
+    // The toolbox's names (Hold, Straight, Curved), plus the one kind it has no button for.
+    static const char* const curves[] = {"Hold", "Straight", "Slow, then fast", "Curved"};
     const Points& p = points(f);
     CurveType current = point < p.size() ? p[point].curve : CurveType::Linear;
     LaneFrame frame = f;

@@ -6,6 +6,7 @@
 #include "../../model/NoteOperators.hpp"
 #include "../Theme.hpp"
 #include "../editing/CurveCanvas.hpp"
+#include "../editing/NoteCurveActions.hpp"
 #include "../editing/NoteGestures.hpp"
 #include "../interaction/Navigation.hpp"
 #include "../widgets/CurveToolbox.hpp"
@@ -164,14 +165,9 @@ class ExpressionLane::Canvas : public CurveCanvas {
         return n ? curveEdits::Part{n->start, n->end()} : curveEdits::Part{};
     }
     std::string deltaText(float delta) override {
-        char text[32];
-        if (lane.curve == expr::Curve::Pitch)
-            snprintf(text, sizeof(text), "%+.2f st",
-                     double(noteCurves::fromUnit(lane.curve, delta) - noteCurves::fromUnit(lane.curve, 0)));
-        else
-            snprintf(text, sizeof(text), "%+.0f%%", double(delta) * 100);
-        return text;
+        return noteCurveActions::unitText(lane.owner.track(), lane.curve, delta);
     }
+    std::string restText() override { return "the note"; }
     std::string noun() override {
         return lane.curve == expr::Curve::Pitch ? "bend" : curveName(lane.owner.track(), lane.curve, true);
     }

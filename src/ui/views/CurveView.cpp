@@ -239,6 +239,7 @@ class CurveView::Canvas : public CurveCanvas {
     curveEdits::Part bounds() override { return {0, kMaxCurveLength}; }
     std::string deltaText(float delta) override { return view.deltaText(delta); }
     std::string noun() override { return "curve"; }
+    std::string restText() override { return "the knob as set"; }
     bool stepped() override { return view.stepped(); }
     float startDepth() override { return std::max(0.02f, (view.high - view.low) / 4); }
     LiveCurveShape tag(const curveEdits::LiveShape& shape) override {

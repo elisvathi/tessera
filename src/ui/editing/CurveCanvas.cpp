@@ -288,8 +288,8 @@ class ScalePart : public CanvasGesture {
     std::string readout() const override {
         char text[64];
         if (scaling) {
-            snprintf(text, sizeof(text), "Scale %.0f%% toward the middle", double(factor) * 100);
-            return text;
+            snprintf(text, sizeof(text), "Scale %.0f%% toward ", double(factor) * 100);
+            return text + canvas.restText();
         }
         return "Offset " + canvas.deltaText(amount);
     }

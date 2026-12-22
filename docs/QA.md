@@ -904,7 +904,8 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 - [ ] Export MIDI with a tie: the first note ends a 1/128 after the second starts. Expressions MPE and Ties as **One
       note with bend**: one note, its glide as bend. Import that overlapping file again: the notes come back tied.
 - [ ] DAWproject: a note with a drawn bend, timbre and pressure, a tie with a glide, and a recorded bend-wheel lane.
-      Export (Automation As CC) and open it in Bitwig Studio: the note shows its pitch, timbre and pressure
+      Export (Automation As CC) and open it in a program that reads DAWproject files with note expressions: the
+      note shows its pitch, timbre and pressure
       expressions where they were, the tie plays legato with its glide, and the track has the pitch bend lane.
       MIDI export of the same: the bend wheel moves, and a synth set to ±2 bends as Tessera did.
 
@@ -1145,4 +1146,10 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 - [ ] Zoomed on a Pitch hit: Offset reads semitones; a shape starts a quarter of the window shown.
 - [ ] Place a shape on a zoomed hit, then press Esc: the shape goes, the zoom stays.
 - [ ] Light schemes: the toolbox in both headers reads clearly.
+
+## Curve words, 22 Dec (docs/DECISIONS.md §218)
+
+- [ ] Right-click a lane point: Hold, Straight, Slow then fast, Curved. Each sets that kind.
+- [ ] Scale on a lane part, on a part of the notes, on a Curve modulator part and on a zoomed hit: each readout says
+      "Scale N% toward" and where that curve rests.
 

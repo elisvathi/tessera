@@ -45,6 +45,8 @@ class CurveCanvas {
     virtual std::string deltaText(float delta) = 0;
     /// What the curve is called in undo step names: "curve", "timbre".
     virtual std::string noun() = 0;
+    /// Where the curve rests, in words, for Scale's readout: "the knob as set", "the note".
+    virtual std::string restText() = 0;
     /// Whether new points hold until the next one (a setting with steps).
     virtual bool stepped() { return false; }
     /// How far a new shape moves at first, in 0..1: a quarter of what the editor shows.

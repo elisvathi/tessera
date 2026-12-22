@@ -1,6 +1,7 @@
 #include "NoteCurveActions.hpp"
 
 #include "../../model/Commands.hpp"
+#include "../../model/NoteCurveEdits.hpp"
 #include "../../model/NoteCurves.hpp"
 #include "../../module/TesseraModule.hpp"
 
@@ -42,6 +43,20 @@ IdSet reached(EditorContext& ctx) {
 std::string what(EditorContext& ctx) {
     expr::Curve c = curveOf(ctx);
     return c == expr::Curve::Pitch ? "bend" : curveName(track(ctx), c, true);
+}
+
+std::string unitText(const Track* track, expr::Curve curve, float unit) {
+    char text[32];
+    if (curve == expr::Curve::Pitch) {
+        snprintf(text, sizeof(text), "%+.1f st",
+                 double(noteCurves::fromUnit(curve, unit) - noteCurves::fromUnit(curve, 0)));
+    } else if (const NoteCurveDef* d =
+                   track && expr::slotOf(curve) >= 0 ? findNoteCurve(*track, expr::slotOf(curve)) : nullptr) {
+        snprintf(text, sizeof(text), "%+.2f V", double(unit * (d->rangeMax - d->rangeMin)));
+    } else {
+        snprintf(text, sizeof(text), "%+.0f%%", double(unit) * 100);
+    }
+    return text;
 }
 
 void commit(EditorContext& ctx, const std::string& name, const NoteList& before, const NoteList& after) {

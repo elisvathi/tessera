@@ -113,8 +113,8 @@ class Xml {
 };
 
 /// One of a note's curves as a per-note expression timeline: its times in beats from the note's start (the curve
-/// spans `span` ticks), pitch as "transpose" in semitones, timbre and pressure from 0 to 1 in the "linear" unit
-/// Bitwig Studio writes them in. A bent segment is written as several straight ones.
+/// spans `span` ticks), pitch as "transpose" in semitones, timbre and pressure from 0 to 1 in the "linear" unit that
+/// real project files use for them. A bent segment is written as several straight ones.
 void notePoints(Xml& x, const char* expression, const char* unit, const std::vector<ExprPoint>& curve, double span) {
     x.open("Points", {{"id", x.id()}, {"unit", unit}});
     x.leaf("Target", {{"expression", expression}});

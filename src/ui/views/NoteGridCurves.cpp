@@ -39,20 +39,6 @@ std::string beatsLength(Tick ticks) {
     return text;
 }
 
-/// A change of `unit` (0..1 of the curve's span) as the curve counts it: "+2 st", "+1.5 V", "+20%".
-std::string unitText(const Track* track, expr::Curve curve, float unit) {
-    char text[32];
-    if (curve == expr::Curve::Pitch) {
-        snprintf(text, sizeof(text), "%+.1f st", double(unit * kSemitones));
-    } else if (const NoteCurveDef* d =
-                   track && expr::slotOf(curve) >= 0 ? findNoteCurve(*track, expr::slotOf(curve)) : nullptr) {
-        snprintf(text, sizeof(text), "%+.2f V", double(unit * (d->rangeMax - d->rangeMin)));
-    } else {
-        snprintf(text, sizeof(text), "%+.0f%%", double(unit) * 100);
-    }
-    return text;
-}
-
 /// Base for the grid's curve gestures: the curve, its rest, the notes it reaches and the notes as they were.
 class CurveGesture : public DragGesture {
   public:
@@ -140,7 +126,9 @@ class StrokeNoteCurves : public CurveGesture {
         finish(noteCurves::strokeNotes(before, reach, curve, rest, s), "Draw " + noteCurveActions::what(ctx));
     }
     std::string readout() const override {
-        return shown.empty() ? "" : unitText(noteCurveActions::track(ctx), curve, shown.back().value - rest);
+        return shown.empty()
+                   ? ""
+                   : noteCurveActions::unitText(noteCurveActions::track(ctx), curve, shown.back().value - rest);
     }
     CursorShape cursor() const override { return CursorShape::Crosshair; }
     bool autoScrollX() const override { return true; }
@@ -230,10 +218,10 @@ class ScaleNoteCurves : public CurveGesture {
     std::string readout() const override {
         if (scaling) {
             char text[32];
-            snprintf(text, sizeof(text), "Scale ×%.2f", double(factor));
+            snprintf(text, sizeof(text), "Scale %.0f%% toward the note", double(factor) * 100);
             return text;
         }
-        return "Offset " + unitText(noteCurveActions::track(ctx), curve, amount);
+        return "Offset " + noteCurveActions::unitText(noteCurveActions::track(ctx), curve, amount);
     }
     CursorShape cursor() const override { return CursorShape::ResizeV; }
 
@@ -320,7 +308,7 @@ class AdjustNoteShape : public CurveGesture {
         case Handle::FadeOut:
             return "Fade out " + beatsLength(s.fadeOut);
         case Handle::Depth:
-            return "Depth " + unitText(noteCurveActions::track(ctx), curve, s.depth);
+            return "Depth " + noteCurveActions::unitText(noteCurveActions::track(ctx), curve, s.depth);
         case Handle::Rate:
             return curveEdits::rateText(s.kind, s.rate);
         }
@@ -842,7 +830,7 @@ void NoteGrid::drawCurveHandles(NVGcontext* vg) {
                 nvgFill(vg);
             }
         }
-        pill(h.depth, c.queue, ink, "Depth " + unitText(owner.track(), *curve, s.depth));
+        pill(h.depth, c.queue, ink, "Depth " + noteCurveActions::unitText(owner.track(), *curve, s.depth));
         pill(h.rate, c.queue, ink, curveEdits::rateText(s.kind, s.rate));
         pill(h.keep, c.accent, ink, "Keep");
         pill(h.cancel, c.line1, plain, "");

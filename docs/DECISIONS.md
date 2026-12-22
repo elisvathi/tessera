@@ -3060,15 +3060,16 @@ Design: docs/design/TIES_VOICES.md, agreed with the user on the canvas boards "T
   receiving synth bends as far as Tessera did. A pressure lane is channel pressure. With MPE both go on the master
   channel; with note channels on each channel the notes use. They follow the Automation choice, like CC lanes.
 - **DAWproject per-note curves**: the reference names the expressions but gives no units, ranges or time base. We
-  followed what the tools that meet real Bitwig files agree on: an importer tested on Bitwig 6 projects (point times
-  in beats from the note's start, pressure written by Bitwig as "linear" 0..1, timbre 0..1, one curve as the note's
-  direct child and several in a Lanes), DawVert's writer (per-note pitch is "transpose" in "semitones") and the
-  official schema (a note holds one timeline child). Our files validate against the official Project.xsd.
+  followed what the tools that meet real project files agree on: an open-source importer tested on real projects
+  (point times in beats from the note's start, pressure written as "linear" 0..1, timbre 0..1, one curve as the
+  note's direct child and several in a Lanes), an open-source format converter's writer (per-note pitch is
+  "transpose" in "semitones") and the official schema (a note holds one timeline child). Our files validate against the official Project.xsd.
 - **DAWproject bend and pressure lanes**: "pitchBend" and "channelPressure" Points on the track, "normalized", the
-  raw 0..1 value (0.5 = no bend), as the same importer reads Bitwig's. The bend range has nowhere to go in the format.
+  raw 0..1 value (0.5 = no bend), as the same importer reads real files. The bend range has nowhere to go in the format.
 - **Ties in DAWproject**: the overlap stays, and each glide is written into the two notes' "transpose" curves (the
   untie-keep math, `ties::addGlide`), so a legato instrument elsewhere plays the glide too.
-- Still untested in Bitwig itself: we found no Bitwig file with note expressions to compare against. QA step below.
+- Still untested in another program itself: we found no real file with note expressions to compare against. QA step
+  below.
 
 ## 178. DAWproject import (17 Nov)
 
@@ -3080,12 +3081,12 @@ Design: docs/design/TIES_VOICES.md, agreed with the user on the canvas boards "T
   small XML reader (`xml::parse`, numbers read in the C locale). Unpacking runs as a file job on a worker; the files
   go into the patch on the UI thread (AudioStore::importFile, as dropped files), from a folder each so the patch keeps
   their names.
-- **Mapping** (`dawImport::readProject`, pure and unit tested against projects in the shapes Bitwig 5 writes, and a
+- **Mapping** (`dawImport::readProject`, pure and unit tested against projects in the shapes a desktop music program writes, and a
   round trip through our export): note tracks → instrument, audio and effect tracks → audio tracks (an effect track
   keeps the sends to it), a group track → a group with its level and pan (deeper groups flatten), the master's
   channel → the master. Volume "linear" is gain (1 = 0 dB), pan "normalized" 0..1. A send at -inf that no lane moves
   is left out: some programs list one from every track to every effect track. Timeline clips keep place, length,
-  playStart (the instance's offset), loop and fades; nested clips (audio sits one level down in Bitwig's files) are
+  playStart (the instance's offset), loop and fades; nested clips (audio sits one level down in some programs' files) are
   read through. Times in seconds count at the project tempo.
 - **Audio**: warps that are a straight line give the clip tempo (48 beats over 19.2 s = 150) and its start; bent
   ones become warp markers. The project's sample rate counts the frames; the file's own rate wins when it differs.
@@ -3098,7 +3099,7 @@ Design: docs/design/TIES_VOICES.md, agreed with the user on the canvas boards "T
 - **The report** lists what had no place: plugins by track (the sound is rebuilt in Rack), plugin and mute lanes,
   gain/pan/formant note curves, tempo and time signature changes (Roll has one of each), and what passed a limit.
   Plays switches to Timeline when the project has timeline clips.
-- Checked in the hidden Rack with real Bitwig 5 projects found online (a Canon arrangement with a warped guitar,
+- Checked in the hidden Rack with real projects found online (a Canon arrangement with a warped guitar,
   the reference mixer demo), through a stand-in for the dialog tool (zenity draws nothing on the hidden display).
 
 ## 179. Clip control: launching clips from a MIDI controller (17 Nov)
@@ -3875,4 +3876,23 @@ Step 5 of [docs/design/CURVES.md](design/CURVES.md).
   points), Q quantizes, Ctrl+C / Ctrl+V copy and paste a shape; Cut and Duplicate never touch the zoomed hit.
 - **Checked**: a test keeps a wobble on a Curve's drawing and reads it back within 1% of the shape at every 1/64; a
   curved point eases; a hit's curve goes to points and back unchanged, kinds and tension included.
+
+## 218. The curve work with fresh eyes (22 Dec)
+
+Step 6 of [docs/design/CURVES.md](design/CURVES.md).
+
+- **One set of words**: a lane point's right-click menu now names the kinds as the toolbox does: **Hold**,
+  **Straight**, **Curved**, plus **Slow, then fast** (the exponential kind, which has no button). It said Linear,
+  Exponential and S-curve. The Select tooltip says "the curve", not "the lane", since the toolbox now edits notes,
+  Curve modulators and drum hits too.
+- **One way to read a change**: Scale reads "Scale 120% toward …" everywhere, ending with where that curve rests:
+  "0 V" on a lane, "the note" on notes and drum hits, "the knob as set" on a Curve modulator (the notes said
+  "Scale ×1.20"). Depth and Offset on a drum hit read like the notes' (`noteCurveActions::unitText`): semitones,
+  volts for a note curve, else percent.
+- **No other programs named**: the project export's comment, its import test data and their DECISIONS and QA
+  entries now describe the files instead of naming the program that wrote them.
+- **Checked**: the audio-thread audit (the LD_PRELOAD shim) ran while notes with curves played for half a minute:
+  no allocation or lock on the audio thread. The full test suite ran once.
+- **Still open**: the outside review the plan asks for (a person who has not seen the work, with a release build and
+  the three walkthroughs). That needs a person; it is left for before the release.
 
