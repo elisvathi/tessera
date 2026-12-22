@@ -146,6 +146,7 @@ class StrokeNoteCurves : public CurveGesture {
         NoteId owner;
         auto flush = [&] {
             if (run.size() >= 2) {
+                reachEdges(run, owner);
                 if (clean && run.size() > 2)
                     run = autoEdits::fitCurves(run, 0.004f);
                 result = noteCurves::strokeNotes(result, IdSet{owner}, curve, rest, run);
@@ -163,6 +164,25 @@ class StrokeNoteCurves : public CurveGesture {
         }
         flush();
         return result;
+    }
+
+    /// A stroke that ends a few pixels short of its note's edge goes on to the edge: else the curve would drop back
+    /// to the note just before it ends, which clicks.
+    void reachEdges(curveEdits::Points& run, NoteId owner) const {
+        Tick slack = Tick(theme::metrics::kEdgeHit * 1.5 / std::max(1e-9, view.viewport.time.pxPerTick()));
+        for (const Note& n : before) {
+            if (n.id != owner)
+                continue;
+            AutoPoint first = run.front(), last = run.back();
+            if (first.t > n.start && first.t - n.start <= std::min(slack, n.length / 4)) {
+                first.t = n.start;
+                run.insert(run.begin(), first);
+            }
+            if (last.t < n.end() && n.end() - last.t <= std::min(slack, n.length / 4)) {
+                last.t = n.end();
+                run.push_back(last);
+            }
+        }
     }
 
     bool straight;

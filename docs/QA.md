@@ -1281,6 +1281,7 @@ Do these in the full editor of a Tessera whose panel is wide enough to show the 
 - [ ] Keep a wobble: one point on each peak and dip. Rest on the line between two: one hollow handle; drag it.
 - [ ] A lane and a note curve at 0 to 10 V with points at 0 V and 3 V: pick −5 to 5 V. The volts read the same.
 - [ ] Notes view: a note with a curve has a line over its whole length, and its name can still be read.
+- [ ] Draw or Line across a note, letting go a few pixels before its end: the curve holds to the end, with no drop.
 - [ ] Two tied notes with a glide: one line over both. **N**: the same line, with points. Press **N** again without a
       change: the glide's handles are back. Wobble the second note, Keep: still one line, still tied, one attack.
 - [ ] On those notes in the notes view, drag the dot on the joint wide, then narrow: the line follows, no jump.

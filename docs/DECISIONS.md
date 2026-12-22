@@ -4107,6 +4107,8 @@ like 0 V.
   a segment's bend already does that job with one handle in place of two.
 - **Points are small beads on the line** in every curve editor, smaller where they stand close, larger under the
   pointer or picked. The hollow bend handle shows only on the segment under the pointer.
+- **A stroke that ends a few pixels short of a note's edge goes on to it.** The curve used to drop back to the note
+  just before its end, which clicked.
 - **The faint line runs over the note's whole length** in the notes view, for every note with a curve. Leaving out the
   resting part looked like a broken line. The note's name is drawn over the line.
 - **One line moves the pitch of tied notes** (changes §176, where a note's own curve played on top of the glide and two
