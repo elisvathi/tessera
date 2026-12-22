@@ -3896,3 +3896,19 @@ Step 6 of [docs/design/CURVES.md](design/CURVES.md).
 - **Still open**: the outside review the plan asks for (a person who has not seen the work, with a release build and
   the three walkthroughs). That needs a person; it is left for before the release.
 
+## 219. One note of a chord at a time (22 Dec)
+
+Changes §216 after the user's test: a stroke over a chord wrote on every note of it.
+
+- **Draw, Line and Erase work on the note under the pointer.** At each moment of the stroke, the note is the
+  nearest row at or below the pointer (a curve rises from its row; within half a row, so the note's own body
+  counts), Pitch the nearest row (`NoteGrid::noteForCurve`). The stroke is written run by run: each stretch spent on
+  one note goes on that note alone, so moving up onto another note of the chord carries on there. A Line is sampled
+  along its length for the same reason. To draw high values on a lower chord note, click it first: picked notes
+  limit the stroke.
+- **A click on a flat curve picks the note.** A curve with nothing drawn lies along its note's middle, so a click on
+  a note's body hit the line and never picked the note. A plain click on a line or arch handle now picks the note;
+  only a drag shapes the line.
+- **Parts stay whole-time.** Select across the notes, and shapes placed across them, still reach every note under
+  the part, chords included: a part is a stretch of time across the clip. Clicking a note limits them.
+

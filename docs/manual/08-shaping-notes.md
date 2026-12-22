@@ -116,12 +116,12 @@ While a curve is edited:
 
 | You do | What happens |
 |---|---|
-| **Draw** across the notes | Each note under the stroke gets the stroke. Over a chord, every note of the chord gets it. A fast stroke still reaches across the gaps between notes. Hold **Shift**, or use **Line**, for a straight line. |
-| **Select**, drag across the notes | Picks a part of time. **Scale**, **Offset**, the Change buttons and the shapes then work on that part of every curve under it. |
+| **Draw** across the notes | Each note the stroke passes over gets it. Over a chord, only the note whose curve you draw on gets it: draw just above a note's row to draw on that note. Moving up or down onto another note of the chord carries on there. A fast stroke still reaches across the gaps between notes. Hold **Shift**, or use **Line**, for a straight line. |
+| **Select**, drag across the notes | Picks a part of time. **Scale**, **Offset**, the Change buttons and the shapes then work on that part of every curve under it, every note of a chord included. Click a note first to limit them to it. |
 | Click a note | Picks just that note: edits then change only it, even in a chord. **Shift**-click adds or takes away notes. **Ctrl**-drag picks notes with a box. |
 | Click empty space | Lets go of the part, then of the picked notes. |
 | Drag a point | Moves it. Drag the hollow handle in the middle of a segment to bend it. Right-click a point to delete it. |
-| **Erase** across the notes | Removes the points you sweep over. |
+| **Erase** across the notes | Removes the points you sweep over, on the note under the pointer only. |
 | A shape (Wobble, Ramp…) | Lands on the part, or across the picked notes, with its handles. A shape across a phrase is one shape: each note takes the slice under it, so a slow wobble keeps going from note to note. **Keep** turns it into points, one undo step. |
 | **Paste shape** | Fits the copied shape into the part, or into each picked note's length. |
 | **Q** | Quantizes the curves' points to the grid. |

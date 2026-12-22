@@ -1153,3 +1153,10 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 - [ ] Scale on a lane part, on a part of the notes, on a Curve modulator part and on a zoomed hit: each readout says
       "Scale N% toward" and where that curve rests.
 
+## One note of a chord, 22 Dec (docs/DECISIONS.md §219)
+
+- [ ] Make a three-note chord, edit Timbre on the notes. Draw just above the middle note: only it gets the curve.
+- [ ] Erase across the top note's curve: only its points go; the others keep theirs.
+- [ ] Click the bottom note's body (its curve flat): the note is picked. Wobble: only that note gets it.
+- [ ] Drag a flat line on a note: it still shapes the line.
+

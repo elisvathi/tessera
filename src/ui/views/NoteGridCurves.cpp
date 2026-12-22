@@ -86,23 +86,33 @@ class PickNotePart : public CurveGesture {
     curveEdits::Part was, part;
 };
 
-/// Draw (a freehand stroke) or Line (a straight one) across the notes: each reached note under it gets the stroke
-/// between its edges. The value at each moment is read from the note sounding there whose row is nearest the
-/// pointer, so a stroke over a chord writes the same curve on every note of it.
+/// The note under the pointer at (tick, y), and the curve's value there on it; an invalid id when no note is reached.
+struct CurveSample {
+    NoteId id;
+    float unit = 0;
+};
+
+/// Draw (a freehand stroke) or Line (a straight one) across the notes. At each moment the stroke writes only on the
+/// note whose curve is under the pointer, so over a chord it draws on the one note it passes over; moving up or
+/// down onto another note of the chord carries on there.
 class StrokeNoteCurves : public CurveGesture {
   public:
     StrokeNoteCurves(PianoRollView& view, NoteGrid& grid, expr::Curve curve, Vec press, bool straight,
-                     std::function<float(double tick, double y)> unitAt)
-        : CurveGesture(view, curve), straight(straight), unitAt(std::move(unitAt)), press(press),
+                     std::function<CurveSample(double tick, double y)> sampleAt)
+        : CurveGesture(view, curve), straight(straight), sampleAt(std::move(sampleAt)), press(press),
           pressTick(tickAt(press)), last(pressTick) {
         add(pressTick, press.y);
     }
     void update(Vec pos, Modifiers mods) override {
         double tick = tickAt(pos);
         if (straight || mods.shift) {
+            // Sampled along its length, so a line that crosses from one note of a chord to another changes note.
             samples.clear();
-            add(pressTick, press.y);
-            add(tick, pos.y);
+            constexpr int kSteps = 48;
+            for (int i = 0; i <= kSteps; i++) {
+                double f = double(i) / kSteps;
+                add(pressTick + (tick - pressTick) * f, press.y + (pos.y - press.y) * f);
+            }
         } else {
             // Drawing back over the stroke redraws it there.
             Tick from = Tick(std::llround(std::min(last, tick))), to = Tick(std::llround(std::max(last, tick)));
@@ -111,62 +121,81 @@ class StrokeNoteCurves : public CurveGesture {
             add(tick, pos.y);
         }
         last = tick;
-        shown = stroke();
-        view.setPreview(noteCurves::strokeNotes(before, reach, curve, rest, shown));
+        if (!samples.empty())
+            shownUnit = samples.rbegin()->second.unit;
+        view.setPreview(apply(false));
     }
     void commit() override {
-        curveEdits::Points s = stroke();
-        if (s.size() < 2) {
+        NoteList result = apply(true);
+        if (result == before) {
             view.clearPreview();
             return;
         }
-        // Freehand becomes a few clean points, as on a lane.
-        if (!straight && s.size() > 2)
-            s = autoEdits::fitCurves(s, 0.004f);
-        finish(noteCurves::strokeNotes(before, reach, curve, rest, s), "Draw " + noteCurveActions::what(ctx));
+        finish(result, "Draw " + noteCurveActions::what(ctx));
     }
     std::string readout() const override {
-        return shown.empty()
-                   ? ""
-                   : noteCurveActions::unitText(noteCurveActions::track(ctx), curve, shown.back().value - rest);
+        return samples.empty() ? "" : noteCurveActions::unitText(noteCurveActions::track(ctx), curve, shownUnit - rest);
     }
     CursorShape cursor() const override { return CursorShape::Crosshair; }
     bool autoScrollX() const override { return true; }
 
   private:
     void add(double tick, double y) {
-        float u = unitAt(tick, y);
-        if (u >= 0)
-            samples[Tick(std::llround(tick))] = u;
+        CurveSample s = sampleAt(tick, y);
+        if (s.id.valid())
+            samples[Tick(std::llround(tick))] = s;
     }
-    curveEdits::Points stroke() const {
-        curveEdits::Points out;
-        for (const auto& [t, v] : samples) {
+    /// The stroke written run by run: each stretch the pointer spent on one note goes on that note alone. `clean`
+    /// turns each run into a few clean points, as on a lane.
+    NoteList apply(bool clean) const {
+        NoteList result = before;
+        curveEdits::Points run;
+        NoteId owner;
+        auto flush = [&] {
+            if (run.size() >= 2) {
+                if (clean && run.size() > 2)
+                    run = autoEdits::fitCurves(run, 0.004f);
+                result = noteCurves::strokeNotes(result, IdSet{owner}, curve, rest, run);
+            }
+            run.clear();
+        };
+        for (const auto& [t, s] : samples) {
+            if (!(s.id == owner))
+                flush();
+            owner = s.id;
             AutoPoint p;
             p.t = t;
-            p.value = v;
-            out.push_back(p);
+            p.value = s.unit;
+            run.push_back(p);
         }
-        return out;
+        flush();
+        return result;
     }
 
     bool straight;
-    std::function<float(double, double)> unitAt;
+    std::function<CurveSample(double, double)> sampleAt;
     Vec press;
     double pressTick, last = 0;
-    std::map<Tick, float> samples;
-    curveEdits::Points shown;
+    std::map<Tick, CurveSample> samples;
+    float shownUnit = 0;
 };
 
 /// Erase: sweeps across the notes, removing the reached notes' points it passes.
 class EraseNoteCurves : public CurveGesture {
   public:
-    EraseNoteCurves(PianoRollView& view, expr::Curve curve, Vec press)
-        : CurveGesture(view, curve), pressTick(tickAt(press)) {}
+    EraseNoteCurves(PianoRollView& view, expr::Curve curve, Vec press, std::function<NoteId(double, double)> noteAt)
+        : CurveGesture(view, curve), noteAt(std::move(noteAt)), lastTick(tickAt(press)) {
+        sweep(lastTick, press.y);
+    }
     void update(Vec pos, Modifiers mods) override {
         double t = tickAt(pos);
-        Tick from = Tick(std::floor(std::min(pressTick, t))), to = Tick(std::ceil(std::max(pressTick, t)));
-        result = noteCurves::erasePoints(before, reach, curve, rest, from, to);
+        // Every step of the sweep erases on the note under the pointer only, so over a chord it clears one note.
+        constexpr int kSteps = 8;
+        for (int i = 1; i <= kSteps; i++)
+            sweep(lastTick + (t - lastTick) * i / kSteps, lastY + (pos.y - lastY) * i / kSteps);
+        result = before;
+        for (const auto& [id, range] : swept)
+            result = noteCurves::erasePoints(result, IdSet{id}, curve, rest, range.first, range.second);
         view.setPreview(result);
     }
     void commit() override {
@@ -179,7 +208,24 @@ class EraseNoteCurves : public CurveGesture {
     bool autoScrollX() const override { return true; }
 
   private:
-    double pressTick;
+    /// Widens the swept time of the note under (tick, y) to take in tick.
+    void sweep(double tick, double y) {
+        Tick from = Tick(std::floor(std::min(lastTick, tick))), to = Tick(std::ceil(std::max(lastTick, tick)));
+        lastTick = tick;
+        lastY = y;
+        NoteId id = noteAt(tick, y);
+        if (!id.valid())
+            return;
+        auto it = swept.find(id);
+        if (it == swept.end())
+            swept[id] = {from, to};
+        else
+            it->second = {std::min(it->second.first, from), std::max(it->second.second, to)};
+    }
+
+    std::function<NoteId(double, double)> noteAt;
+    double lastTick, lastY = 0;
+    std::map<NoteId, std::pair<Tick, Tick>> swept;
     NoteList result;
 };
 
@@ -386,16 +432,23 @@ float NoteGrid::unitAt(const Note& n, expr::Curve curve, double y) {
     return std::clamp(float(rest + (base - y) / curveSpanPx(curve)), 0.f, 1.f);
 }
 
-const Note* NoteGrid::noteForCurve(const NoteList& notes, double tick, double y, const IdSet& reach) {
+const Note* NoteGrid::noteForCurve(const NoteList& notes, double tick, double y, const IdSet& reach,
+                                   expr::Curve curve) {
     // Sounding notes first, by row; in a gap between notes, the nearest in time, so a fast stroke that skips the gap
-    // still reaches across it.
+    // still reaches across it. Over a chord, a curve rises from its note's row, so the pointer belongs to the
+    // nearest row at or below it (within half a row, so the note's own body counts); a row above the pointer only
+    // wins when no row is below.
     const Note* best = nullptr;
     double bestGap = 0, bestDy = 0;
+    double half = std::max(1.0, owner.pitch.rowHeight()) / 2;
     for (const Note& n : notes) {
         if (!noteCurves::reaches(reach, n.id))
             continue;
         double gap = std::max({0.0, double(n.start) - tick, tick - double(n.end())});
-        double dy = std::fabs(owner.pitch.bentPitchToY(n.pitch) - y);
+        double below = owner.pitch.bentPitchToY(n.pitch) - y; // > 0: the row is under the pointer
+        double dy = std::fabs(below);
+        if (curve != expr::Curve::Pitch && below < -half)
+            dy += 1e6;
         if (!best || gap < bestGap || (gap == bestGap && dy < bestDy)) {
             best = &n;
             bestGap = gap;
@@ -552,49 +605,29 @@ std::unique_ptr<DragGesture> NoteGrid::noteCurveGesture(Vec pos, int button, Mod
         return std::make_unique<CurveHeight>(owner, pos, noteCurveActions::rest(ctx));
 
     Tool tool = state.tool;
-    if (tool == Tool::Erase)
-        return std::make_unique<EraseNoteCurves>(owner, curve, pos);
+    if (tool == Tool::Erase) {
+        IdSet reach = noteCurveActions::reached(ctx);
+        PianoRollView* view = &owner;
+        auto noteAt = [this, view, curve, reach](double tick, double y) {
+            const Note* n = noteForCurve(view->committedNotes(), tick, y, reach, curve);
+            return n ? n->id : NoteId();
+        };
+        return std::make_unique<EraseNoteCurves>(owner, curve, pos, noteAt);
+    }
     if (tool == Tool::Draw || tool == Tool::Paint) {
         IdSet reach = noteCurveActions::reached(ctx);
         PianoRollView* view = &owner;
-        auto unitOf = [this, view, curve, reach](double tick, double y) -> float {
-            const Note* n = noteForCurve(view->committedNotes(), tick, y, reach);
-            return n ? unitAt(*n, curve, y) : -1.f;
+        auto sampleAt = [this, view, curve, reach](double tick, double y) -> CurveSample {
+            const Note* n = noteForCurve(view->committedNotes(), tick, y, reach, curve);
+            return n ? CurveSample{n->id, unitAt(*n, curve, y)} : CurveSample{};
         };
-        return std::make_unique<StrokeNoteCurves>(owner, *this, curve, pos, state.lineTool, unitOf);
+        return std::make_unique<StrokeNoteCurves>(owner, *this, curve, pos, state.lineTool, sampleAt);
     }
     // Select: a point, an arch handle or the line under the press; else a part, or a click that picks notes.
-    BendHit hit = noteCurveHit(pos);
-    if (hit.any()) {
-        if (curve == expr::Curve::Pitch)
-            return pitchCurveGesture(hit, pos, mods);
-        if (hit.segment || (mods.alt && hit.point < 0)) {
-            if (!hit.segment)
-                if (const Note* n = owner.clip()->findNote(hit.id)) {
-                    const std::vector<ExprPoint>& points = expr::points(*n, curve);
-                    hit.point = segmentAt(points, hit.pos);
-                    hit.segment = hit.point >= 0;
-                }
-            if (hit.segment)
-                return noteGestures::arch(owner, pos, hit, curve);
-        }
-        const Note* n = owner.clip()->findNote(hit.id);
-        if (n) {
-            Note note = *n;
-            float rest = noteCurveActions::rest(ctx);
-            float spanPx = span;
-            PitchAxis* axis = &owner.pitch;
-            auto valueAt = [note, rest, spanPx, axis, curve](double y) {
-                double base = axis->bentPitchToY(note.pitch);
-                return double(noteCurves::fromUnit(curve, std::clamp(float(rest + (base - y) / spanPx), 0.f, 1.f)));
-            };
-            return noteGestures::shapeCurve(owner, pos, hit, curve, valueAt);
-        }
-    }
     NoteHit note = hitAt(pos);
     EditorContext* c = &ctx;
     PianoRollView* view = &owner;
-    return std::make_unique<ClickOrDrag>(std::make_unique<PickNotePart>(owner, curve, pos), pos, [c, view, note, mods] {
+    auto pick = [c, view, note, mods] {
         // A click picks notes, to limit edits to them (Shift adds or takes
         // away); a click on nothing lets go of the part, then of the notes.
         if (note.any()) {
@@ -609,7 +642,41 @@ std::unique_ptr<DragGesture> NoteGrid::noteCurveGesture(Vec pos, int button, Mod
         } else {
             view->select(IdSet{});
         }
-    });
+    };
+    BendHit hit = noteCurveHit(pos);
+    if (hit.any()) {
+        if (curve == expr::Curve::Pitch)
+            return pitchCurveGesture(hit, pos, mods);
+        // A curve with nothing drawn lies along its note's middle, so a click there must still pick the note:
+        // only a drag shapes the line.
+        auto orPick = [&](std::unique_ptr<DragGesture> drag) -> std::unique_ptr<DragGesture> {
+            return note.any() ? std::make_unique<ClickOrDrag>(std::move(drag), pos, pick) : std::move(drag);
+        };
+        if (hit.segment || (mods.alt && hit.point < 0)) {
+            if (!hit.segment)
+                if (const Note* n = owner.clip()->findNote(hit.id)) {
+                    const std::vector<ExprPoint>& points = expr::points(*n, curve);
+                    hit.point = segmentAt(points, hit.pos);
+                    hit.segment = hit.point >= 0;
+                }
+            if (hit.segment)
+                return orPick(noteGestures::arch(owner, pos, hit, curve));
+        }
+        const Note* n = owner.clip()->findNote(hit.id);
+        if (n) {
+            Note note = *n;
+            float rest = noteCurveActions::rest(ctx);
+            float spanPx = span;
+            PitchAxis* axis = &owner.pitch;
+            auto valueAt = [note, rest, spanPx, axis, curve](double y) {
+                double base = axis->bentPitchToY(note.pitch);
+                return double(noteCurves::fromUnit(curve, std::clamp(float(rest + (base - y) / spanPx), 0.f, 1.f)));
+            };
+            std::unique_ptr<DragGesture> drag = noteGestures::shapeCurve(owner, pos, hit, curve, valueAt);
+            return hit.point < 0 ? orPick(std::move(drag)) : std::move(drag);
+        }
+    }
+    return std::make_unique<ClickOrDrag>(std::make_unique<PickNotePart>(owner, curve, pos), pos, pick);
 }
 
 bool NoteGrid::noteCurveClick(Vec pos, int button, Modifiers mods) {

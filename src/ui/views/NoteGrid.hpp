@@ -181,9 +181,11 @@ class NoteGrid : public TimelineView {
     CurveY noteCurveY(expr::Curve curve);
     /// The value, 0..1 of the curve's span, at height y on note `n`.
     float unitAt(const Note& n, expr::Curve curve, double y);
-    /// The note an edit at (tick, y) reads its value from: of the notes `reach` allows that sound at tick, the one
-    /// whose row is nearest y; between notes, the nearest in time. Null when `reach` allows no note.
-    const Note* noteForCurve(const edits::NoteList& notes, double tick, double y, const edits::IdSet& reach);
+    /// The note a stroke or an erase at (tick, y) works on: of the notes `reach` allows that sound at tick, the one
+    /// whose curve is under the pointer (the nearest row at or below it, since a curve rises from its row; Pitch:
+    /// the nearest row); between notes, the nearest in time. Null when `reach` allows no note.
+    const Note* noteForCurve(const edits::NoteList& notes, double tick, double y, const edits::IdSet& reach,
+                             expr::Curve curve);
     /// The curve point, arch handle or line under pos, on any note.
     BendHit noteCurveHit(rack::math::Vec pos);
     /// The note whose range box (its curve's bottom to top) is under pos, nearest by row; for the height grip.
