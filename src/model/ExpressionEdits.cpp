@@ -116,7 +116,7 @@ void keepCurveInTime(std::vector<ExprPoint>& curve, float rest, double oldStart,
         } else if (pos > 1) {
             cutTail = true;
         } else {
-            kept.push_back({pos, p.value, p.tension});
+            kept.push_back({pos, p.value, p.tension, p.curve});
         }
     }
     if (cutHead && (kept.empty() || kept.front().pos > 0))

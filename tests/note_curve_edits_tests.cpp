@@ -1,0 +1,207 @@
+#include "doctest.h"
+
+#include "../src/model/NoteCurveEdits.hpp"
+#include "../src/model/NoteOperators.hpp"
+#include "../src/model/Serialize.hpp"
+
+#include <chrono>
+#include <cmath>
+
+using namespace tessera;
+using namespace tessera::noteCurves;
+
+namespace {
+
+Note note(uint64_t id, Tick start, Tick length, int pitch = 60) {
+    Note n;
+    n.id = NoteId(id);
+    n.start = start;
+    n.length = length;
+    n.pitch = pitch;
+    return n;
+}
+
+AutoPoint at(Tick t, float v) {
+    AutoPoint p;
+    p.t = t;
+    p.value = v;
+    return p;
+}
+
+/// The note's timbre at a clip tick, 0..1.
+float timbreAt(const Note& n, Tick t) {
+    float pos = float(double(t - n.start) / double(n.length));
+    return expressionAt(n.timbreExpr, pos, 0);
+}
+
+const Note& byId(const NoteList& notes, uint64_t id) {
+    for (const Note& n : notes)
+        if (n.id == NoteId(id))
+            return n;
+    FAIL("no note");
+    return notes.front();
+}
+
+constexpr expr::Curve kTimbre = expr::Curve::Timbre;
+
+} // namespace
+
+TEST_CASE("note curve edits: a stroke over a chord writes every note under it") {
+    NoteList chord = {note(1, 0, 1920, 60), note(2, 0, 1920, 64), note(3, 0, 1920, 67), note(4, 3840, 960)};
+    Points stroke = {at(0, 0.1f), at(960, 0.9f), at(1920, 0.3f)};
+    NoteList out = strokeNotes(chord, {}, kTimbre, 0, stroke);
+    for (uint64_t id : {1, 2, 3}) {
+        CAPTURE(id);
+        const Note& n = byId(out, id);
+        CHECK(timbreAt(n, 0) == doctest::Approx(0.1f));
+        CHECK(timbreAt(n, 960) == doctest::Approx(0.9f));
+        CHECK(timbreAt(n, 1920) == doctest::Approx(0.3f));
+    }
+    CHECK(byId(out, 4).timbreExpr.empty()); // not under the stroke
+}
+
+TEST_CASE("note curve edits: picked notes limit an edit, so one note of a chord changes alone") {
+    NoteList chord = {note(1, 0, 1920, 60), note(2, 0, 1920, 64)};
+    NoteList out = editNotes(chord, {NoteId(2)}, kTimbre, 0, Part{}, [](const Points& p, Part s) {
+        return curveEdits::apply(p, s, curveEdits::Change::Invert, 0, 240);
+    });
+    CHECK(byId(out, 1).timbreExpr.empty());
+    CHECK(timbreAt(byId(out, 2), 0) == doctest::Approx(1));
+    CHECK(timbreAt(byId(out, 2), 1920) == doctest::Approx(1));
+    // A part limits it in time too: only the slice of each note it crosses.
+    NoteList sliced = editNotes(chord, {}, kTimbre, 0, Part{960, 5000}, [](const Points& p, Part s) {
+        return curveEdits::apply(p, s, curveEdits::Change::Invert, 0, 240);
+    });
+    for (uint64_t id : {1, 2}) {
+        CHECK(timbreAt(byId(sliced, id), 480) == doctest::Approx(0));
+        CHECK(timbreAt(byId(sliced, id), 1500) == doctest::Approx(1));
+    }
+}
+
+TEST_CASE("note curve edits: an edit starting at a note's start plays from that start") {
+    NoteList one = {note(1, 960, 960)};
+    NoteList out = editNotes(one, {}, kTimbre, 0, Part{}, [](const Points& p, Part s) {
+        return curveEdits::apply(p, s, curveEdits::Change::Invert, 0, 240);
+    });
+    const Note& n = out.front();
+    REQUIRE(!n.timbreExpr.empty());
+    CHECK(expressionAt(n.timbreExpr, 0, 0) == doctest::Approx(1)); // the engine reads pos 0 at the note's start
+    CHECK(n.timbreExpr.front().pos == 0);
+}
+
+TEST_CASE("note curve edits: paste shape fits each picked note's length") {
+    curveEdits::CurveShape rise;
+    rise.points = {{0, 0, CurveType::Linear, 0}, {1, 1, CurveType::Linear, 0}};
+    NoteList notes = {note(1, 0, 480), note(2, 960, 1920), note(3, 3840, 960)};
+    NoteList out = pasteShape(notes, {NoteId(1), NoteId(2)}, kTimbre, 0, Part{}, rise);
+    CHECK(timbreAt(byId(out, 1), 240) == doctest::Approx(0.5f).epsilon(0.01));
+    CHECK(timbreAt(byId(out, 2), 1920) == doctest::Approx(0.5f).epsilon(0.01));
+    CHECK(timbreAt(byId(out, 2), 2880) == doctest::Approx(1));
+    CHECK(byId(out, 3).timbreExpr.empty());
+}
+
+TEST_CASE("note curve edits: a shape across a phrase gives each note its slice, in phase") {
+    NoteList phrase = {note(1, 0, 960), note(2, 960, 960), note(3, 1920, 960)};
+    curveEdits::LiveShape ramp = curveEdits::placeShape(curveEdits::ShapeKind::Ramp, Part{0, 2880}, 1);
+    ramp.depth = 0.9f;
+    NoteList out = bakeShape(phrase, {}, kTimbre, 0, ramp);
+    // One rise across the three notes, not three rises.
+    CHECK(timbreAt(byId(out, 1), 480) == doctest::Approx(0.15f).epsilon(0.02));
+    CHECK(timbreAt(byId(out, 2), 1440) == doctest::Approx(0.45f).epsilon(0.02));
+    CHECK(timbreAt(byId(out, 3), 2400) == doctest::Approx(0.75f).epsilon(0.02));
+}
+
+TEST_CASE("note curve edits: erase removes points in the sweep, and a resting curve is dropped") {
+    Note n = note(1, 0, 960);
+    n.timbreExpr = {{0, 0, 0}, {0.5f, 0.8f, 0}, {1, 0, 0}};
+    NoteList out = erasePoints({n}, {}, kTimbre, 0, 400, 600);
+    CHECK(out.front().timbreExpr.empty()); // only resting points were left
+}
+
+TEST_CASE("note curve edits: pitch works in semitones, and points keep their kind through a save") {
+    Note n = note(1, 0, 960);
+    NoteList out =
+        editNotes({n}, {}, expr::Curve::Pitch, restOf(expr::Curve::Pitch, 0), Part{}, [](const Points& p, Part s) {
+            return curveEdits::offset(p, s, 0.5f, 2.f / 96.f); // two semitones up
+        });
+    CHECK(expressionAt(out.front().pitchExpr, 0.5f, 0) == doctest::Approx(2).epsilon(0.001));
+
+    Note held = note(2, 0, 960);
+    held.timbreExpr = {{0, 0.2f, 0, CurveType::Hold}, {0.5f, 0.8f, 0, CurveType::SCurve}, {1, 0.4f, 0}};
+    CHECK(expressionAt(held.timbreExpr, 0.25f, 0) == doctest::Approx(0.2f)); // held until the next point
+    json_t* j = json_object();
+    Song song;
+    Clip clip;
+    clip.id = song.newId<ClipId>();
+    clip.length = clip.loopEnd = 4 * kPpq;
+    clip.notes.push_back(held);
+    song.clips.emplace(clip.id, clip);
+    json_decref(j);
+    json_t* saved = songToJson(song);
+    Song back = songFromJson(saved, Song::kSchemaVersion);
+    json_decref(saved);
+    REQUIRE(back.clips.size() == 1);
+    CHECK(back.clips.begin()->second.notes.front().timbreExpr == held.timbreExpr);
+}
+
+TEST_CASE("note curve edits: a moved or resized note keeps its curve in time") {
+    Note n = note(1, 960, 960);
+    n.timbreExpr = {{0, 0.2f, 0}, {0.5f, 0.9f, 0}, {1, 0.4f, 0}};
+    Note moved = n;
+    moved.start = 2880;
+    CHECK(toCurve(moved, kTimbre)[1].t == 2880 + 480);
+    Note longer = n;
+    Tick oldStart = longer.start, oldLength = longer.length;
+    longer.length = 1920;
+    expr::keepInTime(longer, oldStart, oldLength);
+    CHECK(timbreAt(longer, 960 + 480) == doctest::Approx(0.9f));
+}
+
+TEST_CASE("performance: curve edits on 400 notes with curves fit inside a frame") {
+    // A 4-bar clip with a six-note chord on every 16th (384 notes, plus a few), each with a five-point curve.
+    NoteList notes;
+    uint64_t id = 1;
+    for (int step = 0; step < 67; step++)
+        for (int k = 0; k < 6; k++) {
+            Note n = note(id++, Tick(step) * 240, 240, 60 + 3 * k);
+            n.timbreExpr = {{0, 0.1f, 0}, {0.3f, 0.6f, 0}, {0.5f, 0.4f, 0, CurveType::SCurve}, {0.7f, 0.5f, 0},
+                            {1, 0.1f, 0}};
+            notes.push_back(n);
+        }
+    auto msOf = [](auto run) {
+        auto start = std::chrono::steady_clock::now();
+        run();
+        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    };
+    double worst = 0;
+    for (curveEdits::Change change : {curveEdits::Change::Smooth, curveEdits::Change::Simplify,
+                                      curveEdits::Change::Quantize, curveEdits::Change::Invert}) {
+        double ms = msOf([&] {
+            (void)editNotes(notes, {}, kTimbre, 0, Part{}, [change](const Points& p, Part s) {
+                return curveEdits::apply(p, s, change, 0, 60);
+            });
+        });
+        CAPTURE(curveEdits::changeName(change));
+        worst = std::max(worst, ms);
+    }
+    // A stroke's preview and a Scale drag run on every mouse move.
+    Points stroke;
+    for (int i = 0; i <= 200; i++)
+        stroke.push_back(at(Tick(i) * 80, 0.5f + 0.3f * float(std::sin(i * 0.2))));
+    double move = msOf([&] { (void)strokeNotes(notes, {}, kTimbre, 0, stroke); });
+    double scaling = msOf([&] {
+        (void)editNotes(notes, {}, kTimbre, 0, Part{0, 16000},
+                        [](const Points& p, Part s) { return curveEdits::scale(p, s, 0, 1.3f); });
+    });
+    curveEdits::LiveShape wobble = curveEdits::placeShape(curveEdits::ShapeKind::Wobble, Part{0, 16000}, 7);
+    double keep = msOf([&] { (void)bakeShape(notes, {}, kTimbre, 0, wobble); });
+    MESSAGE("worst edit " << worst << " ms, stroke " << move << " ms, scale " << scaling << " ms, keep " << keep
+                          << " ms");
+    // The test build runs with address checks and little optimisation, about ten times slower than the plugin. Built
+    // like the plugin (-O3), on 22 Dec: Smooth 1 ms, Simplify 11 to 18 ms, Quantize and Invert under 1 ms, a stroke or
+    // Scale step 1 ms, keeping a wobble 4 ms. The limits keep the same order, with room for a busy machine.
+    CHECK(worst < 300);
+    CHECK(move < 40);
+    CHECK(scaling < 40);
+    CHECK(keep < 120);
+}

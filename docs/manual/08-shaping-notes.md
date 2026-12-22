@@ -92,34 +92,62 @@ Each note can carry three curves that change while it sounds:
 - **Timbre**: 0 to 100%, sent on the Track Out's **TIMB** jack.
 - **Pressure**: 0 to 100%, sent on the **PRESS** jack.
 
+### Curves on the notes
+
+Every curve is drawn and edited right on the notes, for the whole clip at once. You never open a note, edit it,
+close it and move to the next.
+
+1. Click the **Curves** button (the wave, next to the Select and Draw tools) and pick **Pitch**, **Timbre**,
+   **Pressure** or one of your note curves. Picking a curve in the lower lane's menu does the same.
+2. The curve shows on every note, and the tool strip becomes the curve toolbox: the same icons as on automation
+   lanes (see [The curve toolbox](12-automation.md#the-curve-toolbox)). The button after **Notes** names the curve;
+   click it to pick another one, add a note curve, or set a note curve's range.
+3. **Notes**, or **Esc**, gives you the note tools back. The curve stays on the notes, faint. Click its line where it
+   leaves the notes to edit it again; that click only switches the tools, it changes nothing.
+
+![Timbre on every note of a phrase: each curve rests on its note's row, and the hovered note shows its range box and height grip](images/note-curves-on-notes.png)
+
+Each curve rests on its note's own row: the note line is where the curve sends 0 V (a note with nothing drawn sends
+that). Every note uses one scale, so the same height means the same value on every note. Hover a note to see its
+range box: the bottom and top of the curve's range. Drag the small grip on top of the box to make every curve
+taller or shorter. That only changes the view.
+
+While a curve is edited:
+
+| You do | What happens |
+|---|---|
+| **Draw** across the notes | Each note under the stroke gets the stroke. Over a chord, every note of the chord gets it. A fast stroke still reaches across the gaps between notes. Hold **Shift**, or use **Line**, for a straight line. |
+| **Select**, drag across the notes | Picks a part of time. **Scale**, **Offset**, the Change buttons and the shapes then work on that part of every curve under it. |
+| Click a note | Picks just that note: edits then change only it, even in a chord. **Shift**-click adds or takes away notes. **Ctrl**-drag picks notes with a box. |
+| Click empty space | Lets go of the part, then of the picked notes. |
+| Drag a point | Moves it. Drag the hollow handle in the middle of a segment to bend it. Right-click a point to delete it. |
+| **Erase** across the notes | Removes the points you sweep over. |
+| A shape (Wobble, Ramp…) | Lands on the part, or across the picked notes, with its handles. A shape across a phrase is one shape: each note takes the slice under it, so a slow wobble keeps going from note to note. **Keep** turns it into points, one undo step. |
+| **Paste shape** | Fits the copied shape into the part, or into each picked note's length. |
+| **Q** | Quantizes the curves' points to the grid. |
+| **Ctrl+C** / **Ctrl+V** | Copy and paste a shape. |
+| **Delete** | Clears the curve on the part, or on the picked notes. It never deletes notes. |
+
+When you change a note's length or start, its curve stays at the same beat.
+
 ### Bending notes
 
-Choose **Pitch** in the lower lane's menu. Now a press on a note in the grid bends it instead of moving it:
+Pitch works the same way, with three differences:
 
-1. Press on a note where the bend should start, and drag up or down. A bend point follows the mouse. It snaps to whole
-   semitones (to key steps when snapping to a key). Hold **Alt** for any value.
-2. A click without a drag adds a point that holds the pitch. So "hold, then glide" is a click and then a drag.
-3. Drag the hollow handle in the middle of a glide to make it curve (a slow or fast start).
-4. Right-click a point to delete it.
+- The bend is drawn at the pitch it really plays, in the roll's own rows, so you see which note it lands on. It has
+  no range box and no height grip: up to ±48 semitones.
+- Dragging a bend point snaps to whole semitones (to key steps when snapping to a key). Hold **Alt** for any value.
+  With several notes picked, they all bend together, by the same amount, so a chord glides to another chord.
+- **Offset** moves the part by whole semitones; hold **Alt** for any value.
 
 ![A bend drawn on a note: the line heads for the row it lands on](images/pitch-bend.png)
 
-The bend is drawn at the pitch it really plays, so you see which note it lands on. If several notes are selected,
-they all bend together, by the same amount (or the same number of key steps). Drag a box from empty space to pick
-bend points; drag a picked point to move them all; **Delete** deletes picked points.
-
-Pick another lane (such as Velocity) to move notes with the mouse again. The lower lane itself also edits the curves:
-click near a curve to add a point, drag points, double-click a point to delete it. While no note has a curve drawn
-yet, the lane says "Drag from a note's line to draw its curve".
-
-When you change a note's length or start, its bend stays at the same beat.
+The lower lane also edits the curves, one note value at a time: pick **Pitch**, **Timbre**, **Pressure** or a note
+curve in its menu, then click near a curve to add a point, drag points, double-click a point to delete it.
 
 ### Timbre and pressure
 
-Choose **Timbre** or **Pressure** in the lower lane's menu, and select some notes. A small strip appears just above
-them, four rows tall: 0% at the bottom, 100% at the top. Press near a curve to add a point, drag points and arch
-handles the same way as bends. With several notes selected, each gets its point at the same beat, so they swell
-together.
+**Timbre** and **Pressure** go from 0% on the note's row to 100% at the top of the range box.
 
 ### Note curves
 
@@ -130,11 +158,12 @@ of a chord, a second envelope's depth, a wavefolder's amount.
 
 1. In the lower lane's menu, choose **Add note curve**. A track holds up to eight. Each is named **Curve 1**,
    **Curve 2** and so on, and takes a free AUTO channel.
-2. The lower lane now shows it. Draw it the same way as timbre: select notes, then press near the line in the strip
-   above them to add points. A new curve goes from 0 V at the bottom to 10 V at the top. A note you don't draw on
-   sends 0 V. Dragging shows the volts.
-3. To change the range, use **Voltage range** in the same menu, as for an automation lane. For panning, pick
-   **−5 to 5 V**: a note you don't draw on then sits in the middle, at 0 V.
+2. It shows on every note, with the curve toolbox. Draw it as described in [Curves on the notes](#curves-on-the-notes).
+   A new curve goes from 0 V at the bottom to 10 V at the top. A note you don't draw on sends 0 V. Dragging shows
+   the volts.
+3. To change the range, use **Voltage range** in the same menu, or in the menu of the curve's name in the toolbox, as
+   for an automation lane. For panning, pick **−5 to 5 V**: the note's row is then the middle, 0 V, and the curve
+   goes above and below it.
 4. Patch the Auto Out jack of that channel to the module you want to move. It is a poly cable with one channel per
    voice, so in a chord each note moves its own voice. Patched into an input that takes one channel, it gives voice
    1 only, as any poly cable in Rack does. The poly **AUTO** jack on Track Out sends the value of the note that

@@ -15,6 +15,8 @@ From left to right:
 - How many notes are selected.
 - **Select**, **Draw** and **▾** (more tools, see below).
 - **Snap ▾**: the grid notes snap to.
+- **Curves** (the wave): draw and shape pitch, timbre, pressure or a note curve on every note. See
+  [Curves on the notes](08-shaping-notes.md#curves-on-the-notes).
 - **The key chip** ("A Minor ▾"): the key, and the highlight, snap and fold switches. See
   [Keys, scales and chords](10-scales-and-chords.md).
   A drum track shows **Kit** here instead (see [Drums](09-drums.md)).

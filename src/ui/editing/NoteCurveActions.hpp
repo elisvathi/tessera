@@ -1,0 +1,45 @@
+#pragma once
+
+#include "../../model/NoteCurveEdits.hpp"
+#include "../EditorContext.hpp"
+
+#include <functional>
+#include <string>
+
+/// The curve toolbox's actions on the piano roll's notes (docs/design/CURVES.md step 4). They work on the curve in
+/// EditorState::noteCurve, over its picked part (or the whole of each note), on the selected notes (or every note
+/// when none is selected). Each is one undo step.
+namespace tessera::noteCurveActions {
+
+/// The clip and track being edited, or nullptr.
+const Clip* clip(EditorContext& ctx);
+const Track* track(EditorContext& ctx);
+/// Where the edited curve rests, 0..1 of its span.
+float rest(EditorContext& ctx);
+/// The notes an edit reaches: the selected notes of the clip, or none (meaning every note).
+edits::IdSet reached(EditorContext& ctx);
+/// "timbre", "Cutoff", "bend": the curve's name inside a sentence, for undo names.
+std::string what(EditorContext& ctx);
+
+/// Records `before` -> `after` on the clip's notes as one undo step, keeping the note selection.
+void commit(EditorContext& ctx, const std::string& name, const edits::NoteList& before, const edits::NoteList& after);
+/// Runs `edit` on each reached note over its slice of the part (with no part, over each whole note).
+void edit(EditorContext& ctx, const std::string& name, const noteCurves::Edit& edit);
+
+/// Smooth, Simplify, Quantize, Reverse, Invert, the point kinds and Clear.
+void change(EditorContext& ctx, curveEdits::Change change, double grid);
+void copyShape(EditorContext& ctx);
+void pasteShape(EditorContext& ctx);
+/// A Shape button: on the picked part, or across the selected notes, else armed for a drag.
+void placeShape(EditorContext& ctx, curveEdits::ShapeKind kind);
+/// Places a live shape on `part`; its handles show until Keep.
+void startShape(EditorContext& ctx, curveEdits::ShapeKind kind, curveEdits::Part part);
+/// Turns the live shape on notes into points, one undo step (AutomationEditor::keepShape calls this for a shape on
+/// notes).
+void keepShape(EditorContext& ctx);
+/// Whether there is something for Change to work on: a part, or a reached note with a curve.
+bool hasCurve(EditorContext& ctx);
+/// The span of the selected notes, for a shape placed with no part picked; empty with no selection.
+curveEdits::Part selectedSpan(EditorContext& ctx);
+
+} // namespace tessera::noteCurveActions

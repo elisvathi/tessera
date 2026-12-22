@@ -134,7 +134,9 @@ Give each Roll its own **Instance name** (module menu). Output modules show the 
 | The clip tools (launch quantize, stop all, snap) while a lane is edited | **Clips** at the left of the curve toolbox, or **Esc** |
 | Stamp a shape and Randomize on a lane | The curve toolbox's shapes: Wobble, Ramp, Swell, Steps, and Jitter for random |
 | Smooth, Invert, Copy shape and the other curve tools | Click a lane: the curve toolbox replaces the corner's tools |
-| A curve inside each note, besides timbre and pressure | The lower lane's menu → **Add note curve** |
+| A curve inside each note, besides timbre and pressure | **Curves** (the wave) in the piano roll → **Add note curve**, or the lower lane's menu |
+| The timbre or pressure strip above the selected notes | Gone: **Curves** (the wave) draws the curve on every note, with the curve toolbox |
+| Bending notes by picking Pitch in the lower lane | **Curves** → **Pitch** (picking Pitch in the lower lane still does it); **Notes** or **Esc** to move notes again |
 | A lane's modulator settings | Click its chip (**~ LFO**) in the lane header |
 | A playhead coming in and dropping out | A chip's right-click menu → **On** → **Modulate, automate…** (a Curve modulator) |
 | A curve, a modulation or a lane on a device setting | Click its tag: **Modulate, automate…** in its panel |

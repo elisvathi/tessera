@@ -7,6 +7,7 @@
 #include "../../module/TesseraModule.hpp"
 #include "../Theme.hpp"
 #include "../editing/DeviceActions.hpp"
+#include "../editing/NoteCurveActions.hpp"
 #include "../editing/TrackActions.hpp"
 #include "../interaction/ClickOrDrag.hpp"
 #include "../interaction/Snap.hpp"
@@ -485,7 +486,7 @@ class ShapePart : public LaneGesture {
             result = curveEdits::scale(before, part, rest, factor);
         } else {
             amount = dy / std::max(1.f, frame.rect.size.y - 2 * AutomationEditor::kPad);
-            result = curveEdits::offset(before, part, amount);
+            result = curveEdits::offset(before, part, rest, amount);
         }
         editor.setPreview(frame, result);
     }
@@ -845,6 +846,10 @@ void AutomationEditor::placeShape(EditorContext& ctx, curveEdits::ShapeKind kind
 }
 
 void AutomationEditor::keepShape(EditorContext& ctx) {
+    if (ctx.state().liveShape && ctx.state().liveShape->noteCurve) {
+        noteCurveActions::keepShape(ctx);
+        return;
+    }
     std::optional<LiveCurveShape> live = ctx.state().liveShape;
     ctx.state().liveShape.reset();
     TesseraModule* m = ctx.module();

@@ -32,6 +32,7 @@ constexpr const char* kClear = "M5 5L15 15|M15 5L5 15";
 
 constexpr float kGroupGap = 9; // room for the divider between groups
 constexpr float kBackWidth = 46;
+constexpr float kTitleWidth = 82;
 
 } // namespace
 
@@ -46,6 +47,18 @@ CurveToolbox::CurveToolbox(EditorContext& ctx, CurveToolboxHost h) : ctx(ctx), h
     };
     backButton = new ToolButton(back);
     addChild(backButton);
+    if (host.title) {
+        ToolButton::Options title;
+        title.tooltip = "The curve you edit: click to pick another, set its range or add a note curve";
+        title.caret = true;
+        title.leftAligned = true;
+        title.action = [this] {
+            if (host.pickTitle)
+                host.pickTitle();
+        };
+        titleButton = new ToolButton(title);
+        addChild(titleButton);
+    }
 
     auto tool = [this, c](Tool t, bool line) {
         return [this, c, t, line] {
@@ -174,7 +187,12 @@ CurveToolbox::Item CurveToolbox::add(Group& group, const char* paths, const std:
 void CurveToolbox::layout(float width, float size) {
     box.size = rack::math::Vec(width, size);
     float backWidth = kBackWidth;
-    backButton->box = rack::math::Rect(0, 0, backWidth, size);
+    backButton->box = rack::math::Rect(0, 0, kBackWidth, size);
+    if (titleButton) {
+        titleButton->setText(host.title());
+        titleButton->box = rack::math::Rect(kBackWidth + 2, 0, kTitleWidth, size);
+        backWidth += 2 + kTitleWidth;
+    }
     float x = backWidth + kGroupGap;
     // Which groups fit, keeping room for the "more" button when some don't. The tools always show.
     float needed = x;
@@ -227,6 +245,8 @@ void CurveToolbox::openMore() {
 
 void CurveToolbox::draw(const DrawArgs& args) {
     const theme::Palette& c = theme::colors();
+    if (titleButton)
+        titleButton->setText(host.title());
     for (float x : dividers) {
         nvgBeginPath(args.vg);
         nvgRect(args.vg, x, 3, 1, box.size.y - 6);

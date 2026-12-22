@@ -50,7 +50,7 @@ TEST_CASE("curve edits: no edit moves the curve outside its part") {
         for (Tick t : {0, 300, 690, 2510, 3000, 3840})
             CHECK(at(after, double(t)) == doctest::Approx(at(before, double(t))).epsilon(1e-4));
     }
-    Points moved = offset(before, part, 0.1f);
+    Points moved = offset(before, part, 0, 0.1f);
     for (Tick t : {0, 300, 690, 2510, 3000, 3840})
         CHECK(at(moved, double(t)) == doctest::Approx(at(before, double(t))).epsilon(1e-4));
 }
@@ -64,10 +64,10 @@ TEST_CASE("curve edits: invert, scale and offset change the part itself") {
     // Scale moves toward the rest: here 0.5, the middle of a -5..5 V lane.
     Points scaled = scale(line, part, 0.5f, 0.5f);
     CHECK(at(scaled, 500) == doctest::Approx(0.5f + (0.4f - 0.5f) * 0.5f));
-    Points up = offset(line, part, 0.25f);
+    Points up = offset(line, part, 0, 0.25f);
     CHECK(at(up, 500) == doctest::Approx(0.65f));
     // Values stay in the range.
-    CHECK(at(offset(line, part, 2.f), 500) == doctest::Approx(1));
+    CHECK(at(offset(line, part, 0, 2.f), 500) == doctest::Approx(1));
     CHECK(at(scale(line, part, 0, 10.f), 500) == doctest::Approx(1));
 }
 
@@ -207,7 +207,7 @@ TEST_CASE("performance: every curve edit on a 2,000-point lane fits well inside 
     double drag = msOf([&] {
                       for (int k = 0; k < 10; k++) {
                           (void)scale(lane, wholeCurve(lane), 0.5f, 1.2f);
-                          (void)offset(lane, wholeCurve(lane), 0.05f);
+                          (void)offset(lane, wholeCurve(lane), 0, 0.05f);
                       }
                   }) /
                   10;

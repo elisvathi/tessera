@@ -39,12 +39,7 @@ using rack::math::Vec;
 namespace {
 
 constexpr float kOffscreenArrowZone = 18;
-constexpr float kMinArchSpan = 14;    // px: narrower glides hide their arch handle (as hitTestCurves does)
-constexpr float kStripMinHeight = 44; // the timbre / pressure strip: four rows, within these bounds
-constexpr float kStripMaxHeight = 96;
-constexpr float kStripGap = 2; // between the strip and its notes
-constexpr float kStripPad = 4; // keeps 0% and 100% off the strip's edges
-constexpr float kStripMinWidth = 8;
+constexpr float kMinArchSpan = 14;   // px: narrower glides hide their arch handle (as hitTestCurves does)
 constexpr float kMinLabelWidth = 28; // note labels appear from this width (EDITOR_UX §8)
 constexpr float kMinLabelRow = 12;
 constexpr int kEmptyLow = 48; // C3..C5 when a clip has no notes
@@ -217,115 +212,6 @@ void NoteGrid::removeCurvePoint(const BendHit& hit, expr::Curve curve) {
     owner.commit("Remove " + what + " point", before, after);
 }
 
-std::vector<NoteGrid::CurveStrip> NoteGrid::curveStrips(const NoteList& notes) {
-    std::vector<CurveStrip> strips;
-    if (!owner.stripCurve())
-        return strips;
-    IdSet selected = owner.selectedIds();
-    PitchAxis& pitch = owner.pitch;
-    float row = float(pitch.rowHeight());
-    float height = std::clamp(4 * row, kStripMinHeight, kStripMaxHeight);
-    // Notes are sorted by start: notes that overlap in time share one strip, above the highest of them.
-    CurveStrip* open = nullptr;
-    Tick openEnd = 0;
-    int low = 0, high = 0;
-    auto place = [&](CurveStrip& s) {
-        float top = float(pitch.pitchToY(high)) - height - kStripGap;
-        if (top < 0)
-            top = float(pitch.pitchToY(low)) + row + kStripGap; // no room above: below the lowest note
-        float x0 = float(time().tickToX(double(s.start))), x1 = float(time().tickToX(double(s.end)));
-        s.r = Rect(x0, top, std::max(x1 - x0, kStripMinWidth), height);
-    };
-    for (const Note& n : notes) {
-        if (!selected.count(n.id))
-            continue;
-        if (!open || n.start >= openEnd) {
-            if (open)
-                place(*open);
-            strips.push_back({Rect(), {}, n.id, n.start, n.end()});
-            open = &strips.back();
-            openEnd = n.end();
-            low = high = n.pitch;
-        }
-        open->notes.push_back(n.id);
-        open->end = std::max(open->end, n.end());
-        openEnd = open->end;
-        if (n.pitch > high) {
-            high = n.pitch;
-            open->lead = n.id;
-        }
-        low = std::min(low, int(n.pitch));
-    }
-    if (open)
-        place(*open);
-    return strips;
-}
-
-const NoteGrid::CurveStrip* NoteGrid::stripAt(Vec pos) {
-    strips = curveStrips(owner.committedNotes());
-    for (const CurveStrip& s : strips)
-        if (s.r.contains(pos))
-            return &s;
-    return nullptr;
-}
-
-float NoteGrid::stripValueAt(const CurveStrip& s, double y) const {
-    float inner = s.r.size.y - 2 * kStripPad;
-    return std::clamp(float((s.r.getBottom() - kStripPad - y) / inner), 0.f, 1.f);
-}
-
-double NoteGrid::stripY(const CurveStrip& s, float value) const {
-    return s.r.getBottom() - kStripPad - double(value) * (s.r.size.y - 2 * kStripPad);
-}
-
-BendHit NoteGrid::stripHit(const CurveStrip& s, Vec pos) {
-    std::optional<expr::Curve> curve = owner.stripCurve();
-    if (!curve)
-        return BendHit();
-    CurveStrip strip = s;
-    CurveY yOf = [this, strip](const Note&, float v) { return stripY(strip, v); };
-    auto inStrip = [&strip](const Note& n) {
-        return std::find(strip.notes.begin(), strip.notes.end(), n.id) != strip.notes.end();
-    };
-    return hitTestCurves(owner.committedNotes(), time(), *curve, curveRest(owner.track(), *curve), yOf, pos.x, pos.y,
-                         theme::metrics::kEdgeHit, theme::metrics::kEdgeHit, inStrip);
-}
-
-std::unique_ptr<DragGesture> NoteGrid::stripGesture(const CurveStrip& s, Vec pos, Modifiers mods) {
-    expr::Curve curve = *owner.stripCurve();
-    BendHit hit = stripHit(s, pos);
-    if (!hit.any()) {
-        // Away from the curves, a drag picks points to move together.
-        CurveStrip strip = s;
-        CurveY yOf = [this, strip](const Note&, float v) { return stripY(strip, v); };
-        auto inStrip = [strip](const Note& n) {
-            return std::find(strip.notes.begin(), strip.notes.end(), n.id) != strip.notes.end();
-        };
-        return noteGestures::pickPoints(owner, pos, curve, yOf, inStrip, false, mods);
-    }
-    const Note* n = owner.clip()->findNote(hit.id);
-    if (!n)
-        return nullptr;
-    const std::vector<ExprPoint>& points = expr::points(*n, curve);
-    if (mods.alt && hit.point < 0) {
-        int segment = segmentAt(points, hit.pos);
-        if (segment >= 0 && points[size_t(segment)].value != points[size_t(segment) + 1].value) {
-            hit.point = segment;
-            hit.segment = true;
-        }
-    }
-    if (hit.segment)
-        return noteGestures::arch(owner, pos, hit, curve);
-    if (hit.point < 0 && !mods.alt && n->length > 0) {
-        double at = double(n->start) + double(hit.pos) * double(n->length);
-        Tick snapped = snapPosition(at, owner.snapStep());
-        hit.pos = std::clamp(float(double(snapped - n->start) / double(n->length)), 0.f, 1.f);
-    }
-    CurveStrip strip = s;
-    return noteGestures::shapeCurve(owner, pos, hit, curve,
-                                    [this, strip](double y) { return double(stripValueAt(strip, y)); });
-}
-
 Rect NoteGrid::transformFrame() {
     EditorState& state = ctx.state();
     IdSet selected = owner.selectedIds();
@@ -409,10 +295,14 @@ std::unique_ptr<DragGesture> NoteGrid::startGesture(Vec pos, int button, Modifie
                 return nullptr;
             }
     }
-    if (const CurveStrip* strip = stripAt(pos)) {
-        if (button != GLFW_MOUSE_BUTTON_LEFT)
-            return nullptr; // a right-click deletes a point when released (click)
-        return stripGesture(*strip, pos, mods);
+    // The curve on the notes, while it is edited (or a press on its faint line, which switches to it).
+    if (!(button == GLFW_MOUSE_BUTTON_LEFT && mods.ctrl)) {
+        bool handled = false;
+        std::unique_ptr<DragGesture> g = noteCurveGesture(pos, button, mods, handled);
+        if (g || handled)
+            return g;
+        if (owner.editingNoteCurve())
+            return nullptr; // other buttons: a right-click removes a point or opens a menu when released
     }
     // Alt+Shift+click on a ghost note opens its clip.
     if (button == GLFW_MOUSE_BUTTON_LEFT && mods.alt && mods.shift && !mods.ctrl)
@@ -567,13 +457,8 @@ void NoteGrid::click(Vec pos, int button, Modifiers mods) {
             return;
         }
     }
-    if (button == GLFW_MOUSE_BUTTON_RIGHT && owner.clip())
-        if (const CurveStrip* strip = stripAt(pos)) {
-            BendHit hit = stripHit(*strip, pos);
-            if (hit.point >= 0 && !hit.segment)
-                removeCurvePoint(hit, *owner.stripCurve());
-            return;
-        }
+    if (owner.clip() && noteCurveClick(pos, button, mods))
+        return;
     if (button == GLFW_MOUSE_BUTTON_RIGHT && owner.clip()) {
         BendHit bend = owner.bendMode() ? bendAt(pos) : selectedBendAt(pos);
         if (bend.point >= 0 && !bend.segment) {
@@ -602,7 +487,7 @@ void NoteGrid::doubleClick(Vec pos, Modifiers mods) {
         owner.createClip();
         return;
     }
-    if (hitAt(pos).any())
+    if (hitAt(pos).any() || owner.editingNoteCurve())
         return;
     // Double-clicking empty space creates a note with any tool (EDITOR_UX §4.2). On a drum track Draw's own clicks
     // already toggle hits, so its double-click would add a hit twice.
@@ -623,15 +508,10 @@ CursorShape NoteGrid::hoverCursor(Vec pos, Modifiers mods) {
         hovered = NoteId();
         return CursorShape::Arrow;
     }
-    if (const CurveStrip* strip = stripAt(pos)) {
-        hovered = NoteId();
-        BendHit h = stripHit(*strip, pos);
-        if (!h.any())
-            return CursorShape::Arrow;
-        return h.segment ? CursorShape::ResizeV : h.point >= 0 ? CursorShape::Move : CursorShape::AddPoint;
-    }
     NoteHit hit = hitAt(pos);
     hovered = hit.id;
+    if (owner.editingNoteCurve())
+        return noteCurveCursor(pos, mods);
     Tool tool = ctx.state().tool;
     if (!owner.drumMode() && (tool == Tool::Pointer || tool == Tool::Draw))
         if (auto tie = tieAt(pos))
@@ -956,10 +836,12 @@ void NoteGrid::drawForeground(const DrawArgs& args) {
         if (!owner.drumMode()) {
             drawBends(vg);
             drawTies(vg);
+            drawNoteCurves(vg);
         }
-        drawStrips(vg);
         drawTakeNotes(vg);
-        drawTransformFrame(vg);
+        if (!owner.editingNoteCurve())
+            drawTransformFrame(vg);
+        drawCurveHandles(vg);
         drawLivePlay(vg);
         drawLayerStrip(vg);
     }
@@ -1356,6 +1238,7 @@ void NoteGrid::drawNotes(NVGcontext* vg) {
     Scale key = owner.scale();
     bool badges = ctx.state().noteBadges;
     std::optional<expr::Curve> curve = owner.shownCurve();
+    std::optional<expr::Curve> onNotes = curveOnNotes(); // drawn on the notes, so not again inside them
     std::optional<fields::Field> hitValue = owner.drumValueField();
     SwingFeel feel = swingFeel();
     // A sounding note glows for its whole length: a bright flash as it starts (150 ms), then a steady glow.
@@ -1480,7 +1363,7 @@ void NoteGrid::drawNotes(NVGcontext* vg) {
             draw::text(vg, label, labelX, y + row / 2, pitchName(n.pitch));
             labelRight = labelX + draw::textWidth(vg, label, pitchName(n.pitch));
         }
-        if (curve && *curve != expr::Curve::Pitch)
+        if (curve && *curve != expr::Curve::Pitch && curve != onNotes)
             drawCurveInside(vg, n, r, *curve);
         if (feel.any())
             drawSwingMark(vg, n, r, feel);
@@ -1744,94 +1627,6 @@ void NoteGrid::openTieMenu(NoteId tied) {
     }
     menu->addChild(new rack::ui::MenuSeparator);
     menu->addChild(rack::createMenuLabel("Drag the dot sideways for a glide"));
-}
-
-void NoteGrid::drawStrips(NVGcontext* vg) {
-    std::optional<expr::Curve> curve = owner.stripCurve();
-    if (!curve)
-        return;
-    const theme::Palette& c = theme::colors();
-    const Track* track = owner.track();
-    NVGcolor full = theme::track(track ? track->color : 0x9AA1AB);
-    NVGcolor line = nvgLerpRGBA(full, c.text0, 0.55f);
-    float rest = curveRest(track, *curve);
-    const NoteList& notes = owner.notes();
-    auto find = [&notes](NoteId id) -> const Note* {
-        for (const Note& n : notes)
-            if (n.id == id)
-                return &n;
-        return nullptr;
-    };
-    for (const CurveStrip& s : curveStrips(notes)) {
-        if (s.r.getRight() < 0 || s.r.pos.x > box.size.x)
-            continue;
-        draw::roundedRect(vg, s.r, theme::metrics::kRadiusItem, nvgTransRGBAf(c.bg1, 0.95f));
-        draw::roundedRectStroke(vg, s.r, theme::metrics::kRadiusItem, nvgTransRGBAf(full, 0.6f), 1);
-        nvgBeginPath(vg);
-        for (float v : {0.25f, 0.5f, 0.75f}) {
-            float y = std::round(float(stripY(s, v))) + 0.5f;
-            nvgMoveTo(vg, s.r.pos.x + 1, y);
-            nvgLineTo(vg, s.r.getRight() - 1, y);
-        }
-        nvgStrokeColor(vg, nvgTransRGBAf(c.line1, 0.6f));
-        nvgStrokeWidth(vg, 1);
-        nvgStroke(vg);
-        if (s.r.size.x >= 60) {
-            draw::TextStyle style{theme::fonts::ui(), theme::metrics::kTextRuler, c.text2,
-                                  NVG_ALIGN_LEFT | NVG_ALIGN_TOP};
-            draw::text(vg, style, s.r.pos.x + 4, s.r.pos.y + 2, curveName(owner.track(), *curve));
-        }
-        nvgSave(vg);
-        nvgIntersectScissor(vg, s.r.pos.x, s.r.pos.y, s.r.size.x, s.r.size.y);
-        // The other notes of the strip faintly, the lead note (the highest) on top.
-        std::vector<NoteId> order = s.notes;
-        std::stable_partition(order.begin(), order.end(), [&s](NoteId id) { return id != s.lead; });
-        for (NoteId id : order) {
-            const Note* n = find(id);
-            if (!n)
-                continue;
-            const std::vector<ExprPoint>& points = expr::points(*n, *curve);
-            bool lead = id == s.lead;
-            float x0 = float(time().tickToX(double(n->start))), x1 = float(time().tickToX(double(n->end())));
-            float width = std::max(1.f, x1 - x0);
-            nvgBeginPath(vg);
-            draw::sampleSpan(x0, x1, s.r.pos.x, s.r.getRight(), 3, [&](float x, bool first) {
-                float y = float(stripY(s, expressionAt(points, (x - x0) / width, rest)));
-                if (first)
-                    nvgMoveTo(vg, x, y);
-                else
-                    nvgLineTo(vg, x, y);
-            });
-            nvgStrokeColor(vg, lead ? line : nvgTransRGBAf(line, 0.45f));
-            nvgStrokeWidth(vg, lead ? 1.5f : 1);
-            nvgStroke(vg);
-            for (size_t i = 0; i + 1 < points.size(); i++) {
-                const ExprPoint& a = points[i];
-                const ExprPoint& b = points[i + 1];
-                if (a.value == b.value || (b.pos - a.pos) * width < kMinArchSpan)
-                    continue;
-                float mid = (a.pos + b.pos) / 2;
-                nvgBeginPath(vg);
-                nvgCircle(vg, x0 + mid * width, float(stripY(s, expressionAt(points, mid, rest))), 2.5f);
-                nvgFillColor(vg, c.bg0);
-                nvgFill(vg);
-                nvgStrokeColor(vg, line);
-                nvgStrokeWidth(vg, 1.2f);
-                nvgStroke(vg);
-            }
-            for (const ExprPoint& p : points) {
-                bool picked = owner.pointPicked(n->id, *curve, p);
-                nvgBeginPath(vg);
-                nvgCircle(vg, x0 + p.pos * width, float(stripY(s, p.value)), picked ? 4 : 3);
-                nvgFillColor(vg, picked ? c.select : lead ? line : nvgTransRGBAf(line, 0.6f));
-                nvgFill(vg);
-                nvgStrokeColor(vg, c.bg0);
-                nvgStrokeWidth(vg, 1);
-                nvgStroke(vg);
-            }
-        }
-        nvgRestore(vg);
-    }
 }
 
 void NoteGrid::drawBadges(NVGcontext* vg, const Note& n, Rect r, float labelRight) {

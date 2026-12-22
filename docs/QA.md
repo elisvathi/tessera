@@ -1102,3 +1102,28 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 - [ ] Clip lane in the piano roll: the same shapes and handles; Notes keeps a live shape.
 - [ ] Lane menu → Shape → Wobble does what the button does. No Stamp a shape, no Randomize.
 - [ ] Light schemes: the amber pills and their dark writing read clearly.
+
+## Curves on the notes, 22 Dec (docs/DECISIONS.md §216)
+
+- [ ] Demo song, Lead clip: the wave button sits after Snap. Click it → Timbre: the tool strip becomes the curve
+      toolbox with **Notes** and **Timbre ▾**. Esc twice (part, then toolbox) brings the note tools back.
+- [ ] Draw across bars 2 to 4: every note under the stroke gets it, resting on its own row. Hover a note: its range
+      box and the grip on top; drag the grip: every curve gets taller or shorter, nothing to undo.
+- [ ] Click one note, draw across the phrase: only that note changes. Shift-click a second: both change.
+- [ ] Chords clip, Timbre: draw across a chord: every note of it gets the same curve. Click one chord note, Wobble on
+      the picked note: only it wobbles.
+- [ ] Select across bars 3 to 4, Wobble, Keep: one shape across the notes, each a slice; one undo step.
+- [ ] Scale and Offset on the part; Invert, Smooth, Hold. Ctrl+C on a note, click two others, Ctrl+V: the shape fits
+      each one's length.
+- [ ] Delete with a part picked clears the curves there; the notes stay.
+- [ ] Curves → Pitch: Offset moves bends by whole semitones (Alt free). Dragging a bend point still snaps to rows.
+- [ ] Back on the note tools, the timbre curves show faint. Press on a curve line above a note: the toolbox comes
+      back, nothing changed (Ctrl+Z undoes the earlier edit, not a new one).
+- [ ] Curves → Add note curve: a new curve, edited right away; its name's menu has Voltage range. At −5 to 5 V the
+      note's row is the middle and the curve goes above and below.
+- [ ] Play: each note's timbre moves the TIMB jack per voice; a note curve moves its Auto Out channel per voice; a
+      Note modulator following the curve moves with it. Stop: no gate stays high.
+- [ ] Export a project (DAWproject): a held timbre point stays flat until the next point.
+- [ ] `dense-curves.vcv` (384 notes with curves): scroll and zoom stay smooth with Timbre shown; drag the pane
+      divider: no stall (the GPU-memory guard, §168).
+- [ ] Light schemes: the faint curves and the range box read clearly.

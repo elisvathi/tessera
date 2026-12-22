@@ -5,7 +5,8 @@ Run it with an output folder: `demo_patch.py build/manual-rack`. It writes demo.
 modules), panel.vcv (the same song in an 80 HP panel editor), modules.vcv (the modules zoomed in), first.vcv
 (Roll, a Track Out and a simple voice from Fundamental, to patch by hand), fresh.vcv (a new Roll alone) and
 polymeter.vcv (the demo with the Drums track open and its closed hat on a 3-step loop of its own), playheads.vcv
-(Lead read by three playheads), ties.vcv (the Bass track on one voice, its verse a tied line with a glide), devices.vcv (the Chords track open with an Arpeggiator and an Echo, and a track LFO
+(Lead read by three playheads), notecurves.vcv (the Lead hook's notes with timbre curves), dense-curves.vcv (384
+notes with timbre curves, to measure drawing), ties.vcv (the Bass track on one voice, its verse a tied line with a glide), devices.vcv (the Chords track open with an Arpeggiator and an Echo, and a track LFO
 that moves the arpeggio's Gate), curve.vcv (the Bass track open, a 16-bar Curve on its Transpose's key steps that
 plays bars 5 to 8), hitvalues.vcv (the Drums track open on its Pitch lane: the snares tuned up step by step, the
 second a shaped curve, the hats with timbre) and audio.vcv (the demo with an audio track, "Loop", playing a
@@ -221,6 +222,21 @@ def hit_values_song():
         if st:
             n.append({"pitch": [[0.0, float(st), 0.0]]})
     return song, verse
+
+
+def curves_song(dense=False):
+    """The demo song with timbre curves on the Lead hook's notes: each note swells and settles. With `dense`, the
+    hook is 384 notes instead (a six-note chord on every 16th, each with a timbre curve), to measure drawing.
+    Returns the song and the hook."""
+    song, hook = make_song()
+    if dense:
+        hook["notes"] = sorted([note(step * BEAT // 4, BEAT // 4, 60 + 3 * k) for step in range(64) for k in range(6)],
+                               key=lambda n: (n[0], n[2]))
+        song["nextId"] = ids.next + 10
+    for i, n in enumerate(hook["notes"]):
+        peak = round(0.35 + 0.1 * (i % 5), 2)
+        n.append({"timbre": [[0.0, 0.1, 0.0], [0.3, peak, 0.0], [0.7, round(peak * 0.6, 2), 0.0], [1.0, 0.15, 0.0]]})
+    return song, hook
 
 
 def ties_song():
@@ -439,6 +455,10 @@ def main():
     values, beat = hit_values_song()
     (out / "hitvalues.vcv").write_text(json.dumps(patch([tessera_module(values, beat, hp, False, "Drums", "pitch")] +
                                                          outputs(hp))))
+    shaped, hook = curves_song()
+    (out / "notecurves.vcv").write_text(json.dumps(patch([tessera_module(shaped, hook, hp, True)] + outputs(hp))))
+    dense, many = curves_song(dense=True)
+    (out / "dense-curves.vcv").write_text(json.dumps(patch([tessera_module(dense, many, hp, True)] + outputs(hp))))
     tied, line = ties_song()
     (out / "ties.vcv").write_text(json.dumps(patch([tessera_module(tied, line, hp, False, "Bass")] + outputs(hp))))
     (out / "playheads.vcv").write_text(json.dumps(patch([playheads_module()] + outputs(hp))))

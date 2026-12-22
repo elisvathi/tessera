@@ -58,7 +58,8 @@ While its track is armed, a mark beside the lane says what the next take does to
 
 Click a lane, or its name, to edit it. The tools in the song pane's top-left corner become the **curve toolbox**: one
 row of icons, the same on every curve. **Clips** at its left (or **Esc**) brings the clip tools back. In the piano
-roll, a clip lane's toolbox takes the note tools' place, and **Notes** brings them back.
+roll, a clip lane's toolbox takes the note tools' place, and **Notes** brings them back. The same toolbox edits the
+curves on notes: see [Curves on the notes](08-shaping-notes.md#curves-on-the-notes).
 
 ![The curve toolbox in the song pane's corner, and a part of the Cutoff lane picked, with its Scale and Offset handles](images/curve-toolbox.png)
 

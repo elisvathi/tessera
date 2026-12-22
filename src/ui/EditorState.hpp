@@ -5,6 +5,7 @@
 #include "../model/AutomationEdits.hpp"
 #include "../model/Chord.hpp"
 #include "../model/CurveEdits.hpp"
+#include "../model/ExpressionEdits.hpp"
 #include "../model/NoteEdits.hpp"
 #include "../model/Render.hpp"
 #include "../model/ScaleRef.hpp"
@@ -87,6 +88,19 @@ struct LiveCurveShape {
     LaneOwner owner;
     AutomationId lane;
     curveEdits::LiveShape shape;
+    std::optional<expr::Curve> noteCurve; // set: the shape goes on this curve of the clip's notes, not on a lane
+    edits::IdSet notes;                   // with noteCurve: the notes it reaches (none: every note under it)
+};
+
+/// The curve edited on the notes in the piano roll (docs/design/CURVES.md step 4). It is drawn on every note, and
+/// while `editing` the tool strip is its toolbox. The notes an edit reaches are the selected notes, or every note
+/// when none is selected.
+struct NoteCurvePick {
+    std::optional<expr::Curve> curve;
+    bool editing = false;
+    TrackId track; // the piano roll's track and clip, kept up to date by the piano roll
+    ClipId clip;
+    curveEdits::Part part; // a picked part of time across the clip
 };
 
 /// A time range across tracks in the arranger (EDITOR_UX §6.4).
@@ -259,6 +273,7 @@ struct EditorState {
     AutoSelection autoSelection;                     // session only
     std::optional<curveEdits::ShapeKind> armedShape; // the next drag across a lane places this shape
     std::optional<LiveCurveShape> liveShape;         // a shape with handles, until Keep; session only
+    NoteCurvePick noteCurve;                         // the curve on the piano roll's notes; session only
     bool lineTool = false;                           // the curve toolbox's Line: Draw makes straight lines
     curveEdits::CurveShape copiedShape;              // the curve toolbox's Copy shape, for any curve; session only
     ArrangerRange range;                             // the arranger's time selection, session only

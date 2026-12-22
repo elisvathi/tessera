@@ -260,15 +260,22 @@ std::vector<AutomationEnvelope> automationListFromJson(const json_t* arr) {
 
 json_t* exprToJson(const std::vector<ExprPoint>& points) {
     json_t* arr = json_array();
+    // [pos, value, tension], and the point's kind as a fourth number only when it isn't Straight, so a file without
+    // held or curved points reads the same in older builds.
     for (const ExprPoint& p : points)
-        json_array_append_new(arr, json_pack("[fff]", double(p.pos), double(p.value), double(p.tension)));
+        json_array_append_new(
+            arr, p.curve == CurveType::Linear
+                     ? json_pack("[fff]", double(p.pos), double(p.value), double(p.tension))
+                     : json_pack("[fffi]", double(p.pos), double(p.value), double(p.tension), int(p.curve)));
     return arr;
 }
 
 std::vector<ExprPoint> exprFromJson(const json_t* arr) {
     std::vector<ExprPoint> out;
     forEach(arr, [&](const json_t* p) {
-        out.push_back({float(numberAt(p, 0, 0)), float(numberAt(p, 1, 0)), float(numberAt(p, 2, 0))});
+        int kind = int(numberAt(p, 3, int(CurveType::Linear)));
+        CurveType curve = kind >= 0 && kind <= int(CurveType::SCurve) ? CurveType(kind) : CurveType::Linear;
+        out.push_back({float(numberAt(p, 0, 0)), float(numberAt(p, 1, 0)), float(numberAt(p, 2, 0)), curve});
     });
     return out;
 }

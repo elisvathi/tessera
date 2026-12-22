@@ -35,8 +35,11 @@ struct ExprPoint {
     float pos; // 0..1 across the note
     float value;
     float tension;
+    CurveType curve = CurveType::Linear; // how it goes on to the next point: Hold, Straight (Linear) or Curved (SCurve)
 
-    bool operator==(const ExprPoint& o) const { return pos == o.pos && value == o.value && tension == o.tension; }
+    bool operator==(const ExprPoint& o) const {
+        return pos == o.pos && value == o.value && tension == o.tension && curve == o.curve;
+    }
 };
 
 /// How many note curves a track can have (Track::noteCurves): one per AUTO channel at most.

@@ -124,7 +124,10 @@ void notePoints(Xml& x, const char* expression, const char* unit, const std::vec
     for (size_t i = 0; i < curve.size(); i++) {
         const ExprPoint& p = curve[i];
         point(p.pos, p.value);
-        if (i + 1 < curve.size() && p.tension != 0) {
+        if (i + 1 < curve.size() && p.curve == CurveType::Hold) {
+            // Held to the next point, which the format can only show as a jump at the very end.
+            point(std::max(double(p.pos), double(curve[i + 1].pos) - 1e-4), p.value);
+        } else if (i + 1 < curve.size() && (p.tension != 0 || p.curve != CurveType::Linear)) {
             constexpr int kSteps = 8;
             for (int k = 1; k < kSteps; k++) {
                 float pos = p.pos + (curve[i + 1].pos - p.pos) * float(k) / kSteps;

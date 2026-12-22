@@ -1,0 +1,57 @@
+#pragma once
+
+#include "CurveEdits.hpp"
+#include "ExpressionEdits.hpp"
+#include "NoteEdits.hpp"
+
+#include <functional>
+
+/// The curve toolbox on notes (docs/design/CURVES.md step 4): every edit of `curveEdits` run on each note's curve, in
+/// the clip's time, so a part picked across a phrase changes every note under it at once. Picked notes limit an
+/// edit to them: with notes picked, only those change, so one note of a chord can be shaped alone. Values are 0..1
+/// of the curve's span (expr::info: Pitch's −48..48 semitones, else 0..1).
+namespace tessera::noteCurves {
+
+using curveEdits::Part;
+using curveEdits::Points;
+using edits::IdSet;
+using edits::NoteList;
+
+/// A note's curve as clip-time points, values 0..1 of the curve's span.
+Points toCurve(const Note& note, expr::Curve curve);
+/// Puts clip-time points back into the note, across its length. A curve left resting all along is dropped, so the
+/// note plays straight again.
+void fromCurve(Note& note, expr::Curve curve, const Points& points, float rest);
+/// Where the curve rests, 0..1 of its span: `restValue` (curveRest, in the curve's units) scaled.
+float restOf(expr::Curve curve, float restValue);
+/// A value in the curve's units (semitones for Pitch) as 0..1 of its span, and back.
+float toUnit(expr::Curve curve, float value);
+float fromUnit(expr::Curve curve, float unit);
+
+/// Whether an edit reaches `note`: every note when none is picked, else only the picked ones.
+bool reaches(const IdSet& picked, NoteId note);
+/// The part of `part` that crosses the note, or the whole note when `part` is empty. Empty when they don't meet.
+Part slice(const Note& note, Part part);
+
+/// An edit on one note's curve over a slice of it.
+using Edit = std::function<Points(const Points& points, Part slice)>;
+/// Runs `edit` on each reached note's curve over its slice of `part` (the whole note with no part).
+NoteList editNotes(const NoteList& notes, const IdSet& picked, expr::Curve curve, float rest, Part part,
+                   const Edit& edit);
+
+/// A drawn stroke, as clip-time points: each reached note under it gets the stroke between its edges, in place of
+/// what was there. A stroke over a chord writes every note of it.
+NoteList strokeNotes(const NoteList& notes, const IdSet& picked, expr::Curve curve, float rest, const Points& stroke);
+/// Removes the points of reached notes between `from` and `to`, keeping a note's first point (its start).
+NoteList erasePoints(const NoteList& notes, const IdSet& picked, expr::Curve curve, float rest, Tick from, Tick to);
+
+/// Copies the shape of the first reached note under `part` (the first reached note with no part).
+curveEdits::CurveShape copyShape(const NoteList& notes, const IdSet& picked, expr::Curve curve, float rest, Part part);
+/// Fits the shape into each reached note's slice of `part`, or across each reached note's length with no part.
+NoteList pasteShape(const NoteList& notes, const IdSet& picked, expr::Curve curve, float rest, Part part,
+                    const curveEdits::CurveShape& shape);
+/// Keeps a live shape on each reached note under its part, each note taking the slice that crosses it.
+NoteList bakeShape(const NoteList& notes, const IdSet& picked, expr::Curve curve, float rest,
+                   const curveEdits::LiveShape& shape);
+
+} // namespace tessera::noteCurves

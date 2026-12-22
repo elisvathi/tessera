@@ -62,7 +62,8 @@ struct Song {
     // 7 was taken twice, on two branches: the Playheads device and audio. 8: more playhead rates and lengths.
     // 9: more Arpeggiator patterns. 18: the Note modulator's Follows lists the note curves. 19: lanes rest at 0 V
     // and note curves have a range (§213); lanes no longer save "bipolar", so an older build reads them wrongly.
-    static constexpr int kSchemaVersion = 19;
+    // 20: notes' curve points have a kind (Hold, Straight, Curved; §216), which an older build plays straight.
+    static constexpr int kSchemaVersion = 20;
 
     TimeSig timeSig;                       // from the song start; clips count their bars in it
     std::vector<MeterChange> meterChanges; // later time signatures on the timeline, sorted

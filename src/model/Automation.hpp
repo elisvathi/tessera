@@ -9,9 +9,6 @@
 
 namespace tessera {
 
-/// Shape of the segment that starts at a point.
-enum class CurveType : uint8_t { Hold, Linear, Exponential, SCurve };
-
 struct AutoPoint {
     Tick t = 0;
     float value = 0; // normalized 0..1

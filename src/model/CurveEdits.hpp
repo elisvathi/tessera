@@ -37,7 +37,7 @@ Points apply(const Points& points, Part part, Change change, float rest, Tick gr
 /// Moves the part's values toward `rest` (factor below 1) or away from it (above 1).
 Points scale(const Points& points, Part part, float rest, float factor);
 /// Moves the part's values up (`amount` > 0) or down, in 0..1 of the range.
-Points offset(const Points& points, Part part, float amount);
+Points offset(const Points& points, Part part, float rest, float amount);
 
 /// A copied shape: its points, with times as 0..1 of the part they came from, so it fits any part it is pasted on.
 struct CurveShape {
@@ -95,6 +95,9 @@ LiveShape changeShape(const LiveShape& shape, ShapeKind kind);
 float shapeAt(const LiveShape& shape, double t, float rest);
 /// The curve with the shape added, as points: what Keep makes. Within 1% of the curve plus shapeAt.
 Points bakeShape(const Points& points, const LiveShape& shape, float rest);
+/// The same, kept only over `within` (inside the shape's part): a note under a part takes the slice of the shape
+/// that crosses it, with the shape's phase and fades as they are across the whole part.
+Points bakeShapeIn(const Points& points, const LiveShape& shape, float rest, Part within);
 
 /// The points of `points` inside the part, by index: what a part selects.
 autoEdits::Selection pointsIn(const Points& points, Part part);

@@ -635,7 +635,7 @@ class VelocityGesture : public NoteGesture {
 class BendGesture : public NoteGesture {
   public:
     /// `valueAt` turns a y into the curve's units: a pitch for the Pitch curve (so a drag moves by rows), else
-    /// the value at that height of the strip the curve is drawn in.
+    /// the value at that height on the note the curve is drawn on.
     BendGesture(PianoRollView& view, Vec press, const BendHit& hit, expr::Curve curve,
                 std::function<double(double)> valueAt)
         : NoteGesture(view, press), curve(curve), valueAt(std::move(valueAt)), pressValue(this->valueAt(press.y)),
@@ -799,7 +799,7 @@ class BendGesture : public NoteGesture {
         view.pointsCurve = originalCurve;
     }
     CursorShape cursor() const override { return CursorShape::Move; }
-    // A strip sits on its notes, so scrolling would only carry the points away from the pointer.
+    // A curve sits on its notes, so scrolling would only carry the points away from the pointer.
     bool autoScrollX() const override { return curve == expr::Curve::Pitch; }
     bool autoScrollY() const override { return curve == expr::Curve::Pitch; }
 
@@ -1100,7 +1100,7 @@ class PickPointsGesture : public NoteGesture {
         nvgStroke(vg);
     }
     std::string readout() const override { return count == 1 ? "1 point" : std::to_string(count) + " points"; }
-    // A strip sits on its notes: scrolling would move it under the rectangle.
+    // A curve sits on its notes: scrolling would move it under the rectangle.
     bool autoScrollX() const override { return selectNotes; }
     bool autoScrollY() const override { return selectNotes; }
 

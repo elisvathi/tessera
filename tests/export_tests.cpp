@@ -1038,6 +1038,20 @@ TEST_CASE("dawproject: each note's curves go inside it, and a tie's glide is in 
     CHECK(xml.find("value=\"-1.5\"") != std::string::npos);
 }
 
+TEST_CASE("dawproject: a held note point stays until the next point, and a curved one is written as steps") {
+    Song song;
+    TrackId lead = addTrack(song);
+    Note a = makeNote(song, 0, kBeat, 60);
+    a.timbreExpr = {{0, 0.25f, 0, CurveType::Hold}, {0.5f, 0.75f, 0, CurveType::SCurve}, {1, 0.5f, 0}};
+    Clip& clip = addClip(song, kBar, {a});
+    place(song, lead, clip.id, 0, kBar);
+    std::string xml = dawproject::projectXml(song, Options(), Context{120, "t"}, "2.0.0");
+    // Held: 0.25 again just before the next point, so no straight ramp from 0.25 to 0.75.
+    CHECK(count(xml, "value=\"0.25\"") == 2);
+    // Curved: steps between 0.75 and 0.5 (the point itself, seven steps, the end).
+    CHECK(count(xml, "<RealPoint ") >= 11);
+}
+
 TEST_CASE("dawproject: pitch bend and pressure lanes go across as pitchBend and channelPressure") {
     Song song;
     TrackId lead = addTrack(song);

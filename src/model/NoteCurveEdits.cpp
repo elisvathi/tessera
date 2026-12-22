@@ -1,0 +1,157 @@
+#include "NoteCurveEdits.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+namespace tessera::noteCurves {
+
+namespace {
+
+constexpr float kSame = 1e-5f;
+
+/// The note's curve with one slice changed by `edit`; the note unchanged when the edit changes nothing.
+void editNote(Note& note, expr::Curve curve, float rest, Part part, const Edit& edit) {
+    Part s = slice(note, part);
+    if (s.empty())
+        return;
+    Points before = toCurve(note, curve);
+    Points after = edit(before, s);
+    if (after == before)
+        return;
+    fromCurve(note, curve, after, rest);
+}
+
+} // namespace
+
+float toUnit(expr::Curve curve, float value) {
+    const expr::Info& i = expr::info(curve);
+    return i.max > i.min ? (value - i.min) / (i.max - i.min) : 0.f;
+}
+
+float fromUnit(expr::Curve curve, float unit) {
+    const expr::Info& i = expr::info(curve);
+    return i.min + unit * (i.max - i.min);
+}
+
+float restOf(expr::Curve curve, float restValue) { return std::clamp(toUnit(curve, restValue), 0.f, 1.f); }
+
+Points toCurve(const Note& note, expr::Curve curve) {
+    Points out;
+    double length = double(std::max<Tick>(1, note.length));
+    for (const ExprPoint& p : expr::points(note, curve)) {
+        AutoPoint a;
+        a.t = note.start + Tick(std::llround(double(p.pos) * length));
+        a.value = std::clamp(toUnit(curve, p.value), 0.f, 1.f);
+        a.curve = p.curve;
+        a.tension = p.tension;
+        out.push_back(a);
+    }
+    return out;
+}
+
+void fromCurve(Note& note, expr::Curve curve, const Points& points, float rest) {
+    std::vector<ExprPoint>& out = expr::points(note, curve);
+    out.clear();
+    double length = double(std::max<Tick>(1, note.length));
+    bool resting = true;
+    for (const AutoPoint& a : points) {
+        if (a.t < note.start || a.t > note.end())
+            continue;
+        ExprPoint p;
+        p.pos = float(std::clamp(double(a.t - note.start) / length, 0.0, 1.0));
+        p.value = fromUnit(curve, std::clamp(a.value, 0.f, 1.f));
+        p.tension = a.tension;
+        p.curve = a.curve;
+        out.push_back(p);
+        resting &= std::fabs(a.value - rest) < kSame;
+    }
+    // An edit's edge copy at the note's start or end is outside the note's own time: keep the point inside, so the
+    // note starts and ends on the edited value.
+    while (out.size() > 1 && out[0].pos == 0 && out[1].pos == 0)
+        out.erase(out.begin());
+    while (out.size() > 1 && out[out.size() - 1].pos == 1 && out[out.size() - 2].pos == 1)
+        out.pop_back();
+    if (resting)
+        out.clear();
+}
+
+bool reaches(const IdSet& picked, NoteId note) { return picked.empty() || picked.count(note) > 0; }
+
+Part slice(const Note& note, Part part) {
+    if (part.empty())
+        return Part{note.start, note.end()};
+    return Part{std::max(note.start, part.from), std::min(note.end(), part.to)};
+}
+
+NoteList editNotes(const NoteList& notes, const IdSet& picked, expr::Curve curve, float rest, Part part,
+                   const Edit& edit) {
+    NoteList out = notes;
+    for (Note& n : out)
+        if (reaches(picked, n.id))
+            editNote(n, curve, rest, part, edit);
+    return out;
+}
+
+NoteList strokeNotes(const NoteList& notes, const IdSet& picked, expr::Curve curve, float rest, const Points& stroke) {
+    if (stroke.size() < 2 || stroke.back().t <= stroke.front().t)
+        return notes;
+    Part span{stroke.front().t, stroke.back().t};
+    return editNotes(notes, picked, curve, rest, span, [&](const Points& points, Part s) {
+        // The stroke between the slice's edges, as a shape that fills it.
+        curveEdits::CurveShape shape;
+        size_t cursor = 0;
+        double width = double(s.to - s.from);
+        auto add = [&](Tick t, float v, CurveType kind, float tension) {
+            shape.points.push_back({double(t - s.from) / width, v, kind, tension});
+        };
+        add(s.from, evaluateAt(stroke, double(s.from), cursor, rest), CurveType::Linear, 0);
+        for (const AutoPoint& p : stroke)
+            if (p.t > s.from && p.t < s.to)
+                add(p.t, p.value, p.curve, p.tension);
+        cursor = 0;
+        add(s.to, evaluateAt(stroke, double(s.to), cursor, rest), CurveType::Linear, 0);
+        return curveEdits::pasteShape(points, s, rest, shape);
+    });
+}
+
+NoteList erasePoints(const NoteList& notes, const IdSet& picked, expr::Curve curve, float rest, Tick from, Tick to) {
+    NoteList out = notes;
+    for (Note& n : out) {
+        if (!reaches(picked, n.id) || n.end() < from || n.start > to)
+            continue;
+        Points p = toCurve(n, curve);
+        Points kept;
+        for (const AutoPoint& a : p)
+            if (a.t < from || a.t > to)
+                kept.push_back(a);
+        if (kept.size() != p.size())
+            fromCurve(n, curve, kept, rest);
+    }
+    return out;
+}
+
+curveEdits::CurveShape copyShape(const NoteList& notes, const IdSet& picked, expr::Curve curve, float rest, Part part) {
+    const Note* first = nullptr;
+    for (const Note& n : notes)
+        if (reaches(picked, n.id) && !slice(n, part).empty() && (!first || n.start < first->start))
+            first = &n;
+    if (!first)
+        return {};
+    return curveEdits::copyShape(toCurve(*first, curve), slice(*first, part), rest);
+}
+
+NoteList pasteShape(const NoteList& notes, const IdSet& picked, expr::Curve curve, float rest, Part part,
+                    const curveEdits::CurveShape& shape) {
+    if (shape.empty())
+        return notes;
+    return editNotes(notes, picked, curve, rest, part,
+                     [&](const Points& points, Part s) { return curveEdits::pasteShape(points, s, rest, shape); });
+}
+
+NoteList bakeShape(const NoteList& notes, const IdSet& picked, expr::Curve curve, float rest,
+                   const curveEdits::LiveShape& shape) {
+    return editNotes(notes, picked, curve, rest, shape.part,
+                     [&](const Points& points, Part s) { return curveEdits::bakeShapeIn(points, shape, rest, s); });
+}
+
+} // namespace tessera::noteCurves

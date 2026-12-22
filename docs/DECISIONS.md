@@ -3799,3 +3799,43 @@ Step 3 of [docs/design/CURVES.md](design/CURVES.md).
   with and without fades, across a point). Keeping a 64-cycle wobble over a 2,000-point lane takes 5 to 9 ms, once.
 - **Picking only some**: a live shape changes only what was picked. On lanes that is the part; on notes (step 4) it
   will be the picked notes, so one note of many can take a shape alone.
+
+## 216. Curves on the notes (22 Dec)
+
+Step 4 of [docs/design/CURVES.md](design/CURVES.md). The piano roll edits note curves on the notes, for the whole
+clip at once, with the same toolbox as lanes.
+
+- **Way in**: a **Curves** button (a wave) after Snap in the note tools opens "Edit on every note": Pitch, Timbre,
+  Pressure, the track's note curves, Add note curve. Picking a curve in the lower pane does the same, so the old way
+  in still works. The toolbox shows the curve's name after **Notes**; its menu picks another curve and holds a note
+  curve's Rename, Output, Voltage range and Delete. **Notes** or Esc goes back. The curve stays drawn, faint; a press
+  on its line where it leaves the notes only switches back to the toolbox, so a stray click changes nothing.
+- **State**: `EditorState::noteCurve` (`NoteCurvePick`: the curve, `editing`, the clip and its picked part), session
+  only. A live shape on notes is a `LiveCurveShape` with `noteCurve` and the notes it reaches set, so every place
+  that keeps a lane's live shape (tools, keys, Esc, another lane, leaving) keeps it too.
+- **Picked notes limit an edit**: the reached notes are the note selection, or every note when none is selected.
+  A click on a note picks it alone (Shift adds or takes away); Ctrl-drag still box-selects. The part limits in time,
+  the selection by note, and both together intersect. This answers "with several notes I might want only one".
+- **Drawing**: a curve rests on its note's row; one scale for every note (`PianoRollView::curveRows`, 3 rows by
+  default, 1 to 24), changed by a grip on the hovered note's range box. Alt + scroll was planned for it but already
+  zooms the roll vertically, so it stays that and the grip is the only control. Pitch keeps its rows (`drawBends`),
+  no box, no grip; Offset on Pitch moves by whole semitones (Alt free).
+- **Draw** writes each reached note under the stroke between its edges (`noteCurves::strokeNotes`). The value at
+  each moment comes from the reached note sounding there whose row is nearest the pointer, so over a chord every note
+  gets the same curve; between notes, from the nearest in time, so a fast stroke still reaches across a gap.
+- **Shapes across notes**: one shape over the part; each note takes the slice that crosses it
+  (`curveEdits::bakeShapeIn`), so a slow wobble carries on from note to note. With notes picked and no part, a shape
+  goes across the picked notes. Paste shape fits each picked note's length with no part.
+- **Point kinds on notes**: `ExprPoint` gains a kind (Hold, Straight, Curved), saved as a fourth number only when it
+  isn't Straight; `expressionAt` plays it, the project export writes a held point as a jump and a curved one as steps.
+  Schema 20; an older build plays such points straight. `CurveType` moved to `Types.hpp` for this.
+- **Offset rests where the curve rests**: `curveEdits::offset` takes the rest value, as Scale does. Before, an
+  Offset on a part of a −5..5 V lane cut the curve as if it rested at the bottom.
+- **Keys while editing**: Q quantizes, Ctrl+C / Ctrl+V copy and paste a shape, Delete clears the part or the picked
+  notes' curves; Cut, Duplicate and Delete never touch notes there. Double-click doesn't add notes.
+- **Removed**: the timbre and pressure strips above the selection (§63–66), and pressing notes to bend them merely
+  because the lower pane shows Pitch: bending is now part of editing Pitch on the notes.
+- **Cost**, on 384 notes with curves (a six-note chord on every 16th for four bars): drawing every curve and point
+  0.34 ms a frame in the hidden Rack (1.5 ms before the lines and points were batched into four paths); at -O3,
+  Smooth 1 ms, Simplify 11 to 18 ms, a stroke or Scale step 1 ms, keeping a wobble 4 ms (33 ms before a note's slice
+  took only its share of the samples).

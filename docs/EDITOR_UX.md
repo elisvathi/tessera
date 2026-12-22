@@ -224,10 +224,15 @@ Per-note expression curves (Pitch, Timbre, Pressure):
 - Shown as small envelopes **inside each note** in the grid when the lane is active, and as editable curves in the lane.
 - Click to add points, drag to move, drag segment midpoints to curve, double-click a point to delete. The curve spans the note's duration and moves with the note.
 - Pitch curves snap to semitones with Shift (and to scale degrees when scale snap is on).
-- **On the notes:** pitch curves are also drawn in the note grid at the pitch they really play, so a glide visibly
-  lands on the row it heads for. While the lower pane shows Pitch, pressing a note in the grid bends it (Select and
-  Draw alike); timbre and pressure are shaped in a strip above the selected notes while the lower pane shows them
-  (docs/DECISIONS.md §63–66).
+- **On the notes** (docs/DECISIONS.md §216, docs/design/CURVES.md step 4): the **Curves** button in the note tools
+  (or picking a curve in the lower pane) draws Pitch, Timbre, Pressure or a note curve on every note and turns the
+  tool strip into the curve toolbox; **Notes** or Esc goes back, and the curve stays drawn, faint. A curve rests on
+  its note's row (the row is 0 V); every note shares one scale, set by the grip on the hovered note's range box.
+  Pitch is drawn at the pitch it plays, in rows, with no range box. Select drags a part of time across the clip;
+  a click on a note picks it, and picked notes limit every edit, so one note of a chord can be shaped alone. Draw
+  writes every note under the stroke (every note of a chord). Shapes, Scale, Offset, Change, the point kinds and
+  Copy / Paste shape work as on lanes; a shape across a phrase is one shape, each note taking its slice. Delete
+  clears curves and never deletes notes. The old strips above the selection are gone.
 - Output: per voice, the Pitch curve is added to the V/OCT output; Timbre and Pressure go to Track Out's **TIMBRE** and **PRESS** poly outputs (see DESIGN.md §6).
 - **Ties and glides** (docs/design/TIES_VOICES.md, DECISIONS §176): a tie is a dot on the joint with the jump or
   glide line, an arc for the same pitch, an open dot when nothing is there to continue. Drag the dot sideways to

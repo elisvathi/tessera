@@ -470,8 +470,9 @@ void EditorHost::runAction(Action action) {
         return;
     case Action::Close:
         // First Esc cancels a drag, then leaves a hit's zoomed curve, then step input or keyboard play, then drops
-        // a live shape or disarms one, then lets go of a lane's picked points, then clears the selections (notes,
-        // clips, range) and leaves the curve toolbox; after that the surface decides (the overlay closes).
+        // a live shape or disarms one, then lets go of the part picked on the notes' curve and leaves its toolbox, then
+        // lets go of a lane's picked points, then clears the selections (notes, clips, range) and leaves the curve
+        // toolbox; after that the surface decides (the overlay closes).
         if (ctx.dragging)
             ctx.dragging->cancelGesture();
         else if (state.curveFocusNote.valid()) {
@@ -493,6 +494,10 @@ void EditorHost::runAction(Action action) {
             state.liveShape.reset(); // Esc drops a live shape, as its ✕ does; Keep is the way to keep it
         } else if (state.armedShape) {
             state.armedShape.reset();
+        } else if (state.noteCurve.editing && !state.noteCurve.part.empty()) {
+            state.noteCurve.part = curveEdits::Part();
+        } else if (state.noteCurve.editing) {
+            state.noteCurve.editing = false; // back to the note tools; the curve stays drawn on the notes
         } else if (!state.autoSelection.empty() || !state.autoSelection.part.empty()) {
             // Lets go of the picked points and part; the lane stays edited, with the curve toolbox.
             state.autoSelection.points.clear();

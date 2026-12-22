@@ -299,6 +299,14 @@ constexpr float kCancelPill = 16;
 constexpr float kFadeGrip = 4;
 constexpr float kFadeGripHit = 7;
 constexpr float kFadeRise = 9;
+// Curves on the notes in the piano roll (docs/design/CURVES.md step 4): how tall a curve's whole range draws, in rows
+// of the roll, and the grip on the hovered note's range box that changes it.
+constexpr float kNoteCurveRows = 3;
+constexpr float kNoteCurveMinRows = 1;
+constexpr float kNoteCurveMaxRows = 24;
+constexpr float kNoteCurveGrip = 14;          // width of the grip bar
+constexpr float kNoteCurveGripHit = 6;        // px around it that grab it
+constexpr float kNoteCurvePointMinWidth = 10; // a narrower note hides its points (the line still shows)
 } // namespace metrics
 
 } // namespace tessera::theme

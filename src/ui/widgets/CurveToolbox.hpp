@@ -21,6 +21,8 @@ struct CurveToolboxHost {
     std::function<void()> settle;                     // before another tool: a live shape becomes points
     std::function<bool()> hasPart;                    // a part of the curve is picked
     std::function<bool()> hasPoints;                  // the curve has points to change
+    std::function<std::string()> title;               // optional: the edited curve's name, on a button after back
+    std::function<void()> pickTitle;                  // that button: pick another curve
 };
 
 /// The curve toolbox (docs/design/CURVES.md): one strip of icons, the same in every curve editor. While a curve is
@@ -61,6 +63,7 @@ class CurveToolbox : public rack::widget::Widget {
     EditorContext& ctx;
     CurveToolboxHost host;
     ToolButton* backButton;
+    ToolButton* titleButton = nullptr; // with host.title: the curve's name, which picks another
     ToolButton* moreButton;
     std::vector<Group> groups;
     std::vector<float> dividers; // x of the line before each group shown after the first

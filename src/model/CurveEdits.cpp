@@ -244,8 +244,8 @@ Points scale(const Points& points, Part part, float rest, float factor) {
     });
 }
 
-Points offset(const Points& points, Part part, float amount) {
-    return onPart(points, part, 0, [&](Points& in) {
+Points offset(const Points& points, Part part, float rest, float amount) {
+    return onPart(points, part, rest, [&](Points& in) {
         for (AutoPoint& p : in)
             p.value = clamp01(p.value + amount);
     });
@@ -396,8 +396,12 @@ float shapeAt(const LiveShape& s, double t, float rest) {
     return float(env * s.depth * w);
 }
 
-Points bakeShape(const Points& points, const LiveShape& s, float rest) {
-    Part part = s.part;
+Points bakeShape(const Points& points, const LiveShape& s, float rest) { return bakeShapeIn(points, s, rest, s.part); }
+
+Points bakeShapeIn(const Points& points, const LiveShape& s, float rest, Part within) {
+    Part part{std::max(within.from, s.part.from), std::min(within.to, s.part.to)};
+    if (part.empty())
+        return points;
     return onPart(points, part, rest, [&](Points& in) {
         Points base = in;
         size_t cursor = 0;
@@ -411,19 +415,27 @@ Points bakeShape(const Points& points, const LiveShape& s, float rest) {
                                                   : 192;
         std::vector<Tick> times;
         double span = double(part.to - part.from);
+        double whole = double(s.part.to - s.part.from);
+        // A slice (one note under a shape across a phrase) takes its share of the samples, so as dense as the whole.
+        count = std::max(16, int(std::ceil(count * span / std::max(1.0, whole))));
         for (int k = 0; k <= count; k++)
             times.push_back(part.from + Tick(std::llround(span * k / count)));
+        // The shape's own corners are where they fall across its whole part; the slice keeps those inside it.
+        auto inside = [&](Tick t) { return t >= part.from && t <= part.to; };
         if (s.kind == ShapeKind::Jitter)
             for (int k = 0; k <= rate; k++)
-                times.push_back(part.from + Tick(std::llround(span * k / rate)));
+                if (Tick t = s.part.from + Tick(std::llround(whole * k / rate)); inside(t))
+                    times.push_back(t);
         if (s.kind == ShapeKind::Steps)
             for (int k = 1; k < rate; k++) {
                 // Each step jumps up where it starts: a sample just before and at the jump.
-                Tick jump = part.from + Tick(std::ceil(span * k / rate));
-                times.push_back(jump - 1);
-                times.push_back(jump);
+                Tick jump = s.part.from + Tick(std::ceil(whole * k / rate));
+                if (inside(jump - 1) && inside(jump)) {
+                    times.push_back(jump - 1);
+                    times.push_back(jump);
+                }
             }
-        for (Tick fade : {part.from + s.fadeIn, part.to - s.fadeOut})
+        for (Tick fade : {s.part.from + s.fadeIn, s.part.to - s.fadeOut})
             times.push_back(fade);
         for (const AutoPoint& p : base) {
             times.push_back(p.t);

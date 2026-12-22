@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../Theme.hpp"
 #include "../widgets/EditTools.hpp"
 
 #include "../../model/ExpressionEdits.hpp"
@@ -58,13 +59,27 @@ class PianoRollView : public EditorPane, public NoteTarget {
     ClipSource source;
     /// The last click was in the automation lane, so editing keys act on its points rather than on notes.
     bool automationFocus = false;
-    /// One of the clip's lanes is being edited: the header's tools become the curve toolbox.
+    /// One of the clip's lanes, or a curve on the notes, is being edited: the header's tools become the curve toolbox.
     bool editingCurve();
+    /// One of the clip's lanes is being edited (not a curve on the notes).
+    bool editingLaneCurve();
+    /// The curve drawn on every note (docs/design/CURVES.md step 4), or none.
+    std::optional<expr::Curve> notesCurve();
+    /// That curve is being edited: the tool strip is its toolbox, and the grid's tools draw and pick on it.
+    bool editingNoteCurve();
+    /// Shows `curve` on every note and switches the tool strip to its toolbox. If the lower pane shows a curve, it
+    /// shows this one too.
+    void editNoteCurve(expr::Curve curve);
+    /// The menu of curves to edit on the notes: Pitch, Timbre, Pressure, the track's note curves, and Add note curve;
+    /// for a note curve, its name, range and channel too.
+    void openNoteCurveMenu();
+    /// How tall a curve's whole range draws on the notes, in rows (the height grip). Session only.
+    float curveRows = theme::metrics::kNoteCurveRows;
     /// The last press was in the Curve modulator's pane.
     bool curvePaneFocus = false;
     /// Notes whose velocity tag stays visible: the ones a velocity drag is changing.
     edits::IdSet velocityShown;
-    /// Curve points picked in the grid (Bend tool, or a timbre / pressure strip): dragging one moves them all,
+    /// Curve points picked in the grid (while Pitch is edited on the notes): dragging one moves them all,
     /// Delete deletes them. They belong to `pointsCurve`. Not saved.
     expr::Curve pointsCurve = expr::Curve::Pitch;
     /// The last press was in the lower curve lane, so Delete acts on points picked there.
@@ -150,13 +165,8 @@ class PianoRollView : public EditorPane, public NoteTarget {
 
     /// The expression curve the lower pane edits, if it shows one (the grid then draws it inside each note).
     std::optional<expr::Curve> shownCurve();
-    /// The curve the grid shows in a strip above the selected notes, to edit there: timbre or pressure, while the
-    /// lower pane shows it.
-    std::optional<expr::Curve> stripCurve();
-    /// The lower pane shows Pitch: a press on a note in the grid adds and drags bend points instead of moving it.
+    /// Pitch is being edited on the notes: a press on a bend line adds and drags bend points instead of moving notes.
     bool bendMode();
-    /// The curve whose points the grid edits now: the strip's, else Pitch.
-    std::optional<expr::Curve> editableCurve();
     /// Drum lanes with the lower pane on Pitch, Timbre or Pressure: hits take one value each, shown as stems (and
     /// in the cells), so this is the field they edit. Nothing otherwise.
     std::optional<fields::Field> drumValueField();
@@ -209,7 +219,10 @@ class PianoRollView : public EditorPane, public NoteTarget {
     ToolButton* lowerButton; // the lower lane's label, which picks what it shows: a note value, a curve, automation
     ToolButton* clipChip;    // "BASS · Verse · 8 bars ▾": the clip's menu (rename, length, loop, files)
     ToolSwitch tools;
-    CurveToolbox* curveTools; // in place of the note tools while a clip lane is edited
+    CurveToolbox* curveTools;     // in place of the note tools while a clip lane or a curve on the notes is edited
+    CurveToolbox* noteCurveTools; // the same, for the curve on the notes, with the curve's name to pick another
+    ToolButton* curvesButton;     // the note tools' way into the curves on the notes
+    std::optional<NoteLane> lastNoteLane; // to see the lower pane pick a curve (none until the first frame)
     ToolButton* snapButton;
     ToolButton* keyButton; // the key, with its highlight, snap and fold switches under the picker
     ToolButton* kitButton; // drum tracks, where the key button is: kit presets and lanes

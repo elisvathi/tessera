@@ -7,6 +7,10 @@ namespace tessera {
 
 using Tick = int64_t;
 
+/// Shape of the segment that starts at a point, on automation lanes and in notes' curves. Saved as its index: only
+/// ever append.
+enum class CurveType : uint8_t { Hold, Linear, Exponential, SCurve };
+
 constexpr Tick kPpq = 960;
 constexpr int kMaxTracks = 64;
 constexpr int kMaxVoices = 16;
