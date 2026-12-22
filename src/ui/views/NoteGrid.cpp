@@ -488,7 +488,12 @@ void NoteGrid::doubleClick(Vec pos, Modifiers mods) {
         owner.createClip();
         return;
     }
-    if (hitAt(pos).any() || owner.editingNoteCurve())
+    if (std::optional<expr::Curve> curve = curveOnNotes(); curve && owner.editingNoteCurve()) {
+        if (BendHit hit = noteCurveHit(pos); hit.point >= 0 && !hit.segment)
+            removeCurvePoint(hit, *curve);
+        return;
+    }
+    if (hitAt(pos).any())
         return;
     // Double-clicking empty space creates a note with any tool (EDITOR_UX §4.2). On a drum track Draw's own clicks
     // already toggle hits, so its double-click would add a hit twice.

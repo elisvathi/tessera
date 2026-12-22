@@ -8,7 +8,7 @@ Roll sends each curve as a voltage, and it can also turn knobs on other modules 
 - **Track lanes** follow the song position. They open under their track in the song pane. Use them for changes over
   the whole song.
 - **Clip lanes** belong to a clip and loop with it. They open in the piano roll's lower lane. Use them for a movement
-  that repeats with a pattern.
+  that repeats with a pattern. See [Clip automation](#clip-automation).
 
 Each lane uses an **AUTO channel** from 1 to 8. AUTO channel 3 comes out of:
 
@@ -58,7 +58,7 @@ While its track is armed, a mark beside the lane says what the next take does to
 
 Click a lane, or its name, to edit it. The **curve toolbox** opens on top of that lane: one row of icons, the same on
 every curve. A low lane grows while you edit it, so there is room for the curve. **Done** at the left (or **Esc**)
-closes the toolbox. After the icons, a short line says what to do next, when there is room for it. In the piano roll, a clip lane's toolbox takes the note tools' place, and **Notes** brings them back. The same toolbox edits the
+closes the toolbox. After the icons, a short line says what to do next, when there is room for it. In the piano roll, a clip lane's toolbox takes the note tools' place, and the note icon brings them back. The same toolbox edits the
 curves on notes (see [Curves on the notes](08-shaping-notes.md#curves-on-the-notes)), a Curve modulator's drawing
 (see [Curves](13-devices.md#playheads), in its own header) and a drum hit's curve zoomed in the lower lane (see
 [Shaping a hit's curve](09-drums.md#shaping-a-hits-curve)). Everything below works the same in all of them.
@@ -91,7 +91,13 @@ A picked part has two handles at its top left. Drag **Scale** up to make the par
 rests, or down to flatten it. Drag **Offset** up or down to move the whole part. **Shift** gives fine steps. Each
 button and each drag is one undo step. **Esc** lets go of the part.
 
-When the lane is narrow, the groups that don't fit go into a **⋯** menu.
+When the lane is narrow, the groups that don't fit go into a **⋯** menu, as the same icons.
+
+**Right-click** any curve for the same icons, right where you are. Rest on an icon to read its name. With no part
+picked, a shape goes on the bar you clicked (on notes: on the note you clicked; on a Curve modulator or a drum hit:
+across all of it).
+
+![The curve tools in a lane's right-click menu](images/curve-menu.png)
 
 ## Shapes
 
@@ -241,12 +247,39 @@ A modulator you made in the device strip can move a lane too: **CV out** in its 
 
 ## Clip automation
 
-To add a lane to a clip, open the piano roll's lower lane menu ("Velocity ▾") and choose **Add clip lane**: an empty
-lane or a MIDI control, as for track lanes. Pick a
-clip lane from the same menu to show it.
+A clip can move knobs, the volume and the pan while it plays. Each clip has its own curves: one clip opens the
+filter, the next keeps it closed. Curves loop with the clip, in the clips panel and on the timeline.
 
-Clip lanes are edited the same way. They play while their clip plays, in the clips panel or on the timeline, and loop
-with it.
+![A Lead clip's automation: chips for Cutoff frequency, Volume and Pan, the three add icons, the Record dot, and a curve drawn on the cutoff](images/clip-automation.png)
+
+1. Open a clip and press **A**, or click the curve icon at the left of the lower lane's bar.
+2. The bar lists everything the track can move. It is the same list for every clip of the track. The small ring shows
+   where each one is now. A dot after the name means this clip moves it.
+3. Click a name, then draw. The dashed line shows where the knob is now. Until you draw, the clip leaves it alone.
+
+The curve toolbox takes the note tools' place, as on every curve. The note icon at its left brings them back. Press
+**A** again to see the note values. When you open another clip, the lane stays on the same knob.
+
+To move something that is not in the list yet, use the icons after the names:
+
+| Icon | What it adds |
+|---|---|
+| Knob | Steps aside so you can touch a knob in the rack. The knob joins the list, with no cable. Click the message at the top to cancel. |
+| MIDI plug | A MIDI control, such as the mod wheel or a CC number. |
+| Jack | A free AUTO channel, for a cable from Auto Out. |
+
+**Volume** and **Pan** are in the list when the track makes sound in Roll (its audio inputs are patched).
+
+A knob is only turned while a curve for it plays. When no playing clip or lane moves it, it stays where it was and
+you can turn it by hand.
+
+**Recording knob moves.** Open a clip from the clips panel and click the **Record** dot at the right of the bar. It
+arms the track, plays the clip and records. Turn a knob, or move the track's volume or pan: the move becomes the clip's
+curve. Click the dot again to stop. The track stays armed.
+
+A clip in the clips panel that has a curve shows it as a thin line.
+
+Right-click a name for the curve tools and the lane's settings: its range, its output, muting and deleting it.
 
 When a clip lane and a track lane use the same AUTO channel, the lane menu decides how they mix:
 

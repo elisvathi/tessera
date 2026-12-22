@@ -55,6 +55,8 @@ class ExpressionLane : public InteractiveView {
   protected:
     std::unique_ptr<DragGesture> startGesture(rack::math::Vec pos, int button, Modifiers mods) override;
     void doubleClick(rack::math::Vec pos, Modifiers mods) override;
+    /// The right-click menu: the curve tools, and Delete point on a point.
+    void openTools(rack::math::Vec pos, Modifiers mods);
     void wheel(rack::math::Vec pos, rack::math::Vec delta, Modifiers mods) override;
     CursorShape hoverCursor(rack::math::Vec pos, Modifiers mods) override;
     void drawView(const DrawArgs& args) override;

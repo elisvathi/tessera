@@ -26,6 +26,7 @@ namespace {
 
 constexpr float kTextPad = 5;
 constexpr float kPreviewAlpha = 0.45f;
+constexpr float kCurveUnderName = 6; // height of a clip's automation curve under its name
 constexpr float kMinPreviewWidth = 16;
 constexpr size_t kMaxPreviewNotes = 256;
 constexpr double kBlinkHz = 2;
@@ -357,6 +358,26 @@ void drawPlayheadPaths(NVGcontext* vg, const Song& song, const Track& track, con
     nvgRestore(vg);
 }
 
+/// The clip's first automation curve as a thin line over the notes, so a clip that moves something shows it.
+void drawAutomationPreview(NVGcontext* vg, const Clip& clip, const ClipSpan& span, Rect area, NVGcolor color) {
+    for (const AutomationEnvelope& lane : clip.automation) {
+        if (lane.points.empty() || lane.mute || area.size.x <= 0 || span.length() <= 0)
+            continue;
+        float rest = restValue(lane);
+        size_t cursor = 0;
+        nvgBeginPath(vg);
+        draw::sampleSpan(area.pos.x, area.getRight(), area.pos.x, area.getRight(), 2, [&](float x, bool first) {
+            double t = double(span.start) + double(x - area.pos.x) / double(area.size.x) * double(span.length());
+            float y = area.getBottom() - evaluateAt(lane.points, span.patternTime(t), cursor, rest) * area.size.y;
+            first ? nvgMoveTo(vg, x, y) : nvgLineTo(vg, x, y);
+        });
+        nvgStrokeColor(vg, color);
+        nvgStrokeWidth(vg, 1.2f);
+        nvgStroke(vg);
+        return;
+    }
+}
+
 void drawSlot(NVGcontext* vg, EditorContext& ctx, Rect cell, TrackId trackId, int scene, const LauncherStatus& st,
               bool hovered, bool hotLaunch) {
     const LauncherStatus* status = &st;
@@ -523,6 +544,11 @@ void drawSlot(NVGcontext* vg, EditorContext& ctx, Rect cell, TrackId trackId, in
     } else if (previewRoom >= kMinPreviewWidth) {
         drawNotePreview(vg, *clip, lanes, preview, nvgTransRGBAf(c.onTile, kPreviewAlpha));
     }
+    // With no room beside the name, the curve runs under it.
+    if (preview.size.x < kMinPreviewWidth)
+        preview = Rect(body.pos.x + 3, body.getBottom() - kCurveUnderName - 2, body.size.x - 6, kCurveUnderName);
+    if (preview.size.x >= kMinPreviewWidth)
+        drawAutomationPreview(vg, *clip, clipSpan(*clip, lanes), preview, nvgTransRGBAf(c.onTile, 0.75f));
     nvgRestore(vg);
     drawPlayheadMark(vg, activePlayheads(*track, clip), Vec(body.getRight() - 4, body.pos.y + 4), body.size.y - 8);
 

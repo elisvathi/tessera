@@ -17,6 +17,8 @@ class ClipLaneView : public InteractiveView {
     AutomationId lane;
 
     bool handleAction(Action action);
+    /// Forgets what was under the pointer on the lane shown before.
+    void leaveLane() { editor.leave(); }
 
   protected:
     std::unique_ptr<DragGesture> startGesture(rack::math::Vec pos, int button, Modifiers mods) override;

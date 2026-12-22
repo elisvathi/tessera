@@ -5,6 +5,7 @@
 #include "../editing/ShapeHandles.hpp"
 #include "../interaction/Axes.hpp"
 #include "../interaction/Shortcuts.hpp"
+#include "../widgets/CurveToolbox.hpp"
 
 #include "../interaction/Snap.hpp"
 #include <cmath>
@@ -56,8 +57,18 @@ class AutomationEditor {
                                      const AutomationEnvelope& lane, const LaneEdit& edit);
     /// The lane's right-click menu: its range and output, recording, the curve toolbox's actions (Quantize on
     /// `grid`, in ticks) and its modulators.
+    /// `at` is the lane tick right-clicked, when it was opened on the curve: a shape goes on that bar.
     static void appendLaneMenu(rack::ui::Menu* menu, EditorContext& ctx, LaneOwner owner, AutomationId lane,
-                               double grid);
+                               double grid, std::optional<double> at = std::nullopt);
+    /// The curve tools acting on one lane, whichever lane is being edited when they are used.
+    static CurveToolboxHost toolHost(EditorContext& ctx, LaneOwner owner, AutomationId lane, double grid);
+
+    /// A lane of the song, or the clip lane that is only added when something is drawn (EditorState::pendingLane).
+    static const AutomationEnvelope* laneAt(EditorContext& ctx, LaneOwner owner, AutomationId id);
+    /// Keeps `next` as one undo step named `name`, adding the lane when the song doesn't have it yet.
+    static void storeLane(EditorContext& ctx, LaneOwner owner, const AutomationEnvelope& next, const std::string& name);
+    /// Where a lane rests with nothing drawn: 0 V, or for the clip automation view, where the control is now.
+    static float restOf(EditorContext& ctx, LaneOwner owner, const AutomationEnvelope& lane);
 
     // For gestures
 

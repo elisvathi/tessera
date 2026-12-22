@@ -98,11 +98,11 @@ Every curve is drawn and edited right on the notes, for the whole clip at once. 
 close it and move to the next.
 
 1. Click the **Curves** button (the wave, next to the Select and Draw tools) and pick **Pitch**, **Timbre**,
-   **Pressure** or one of your note curves. Picking a curve in the lower lane's menu does the same.
+   **Pressure** or one of your note curves. Clicking a curve's name on the lower lane's bar does the same.
 2. The curve shows on every note, and the tool strip becomes the curve toolbox: the same icons as on automation
-   lanes (see [The curve toolbox](12-automation.md#the-curve-toolbox)). The button after **Notes** names the curve;
+   lanes (see [The curve toolbox](12-automation.md#the-curve-toolbox)). The button after the note icon names the curve;
    click it to pick another one, add a note curve, or set a note curve's range.
-3. **Notes**, or **Esc**, gives you the note tools back. The curve stays on the notes, faint. Click its line where it
+3. The note icon, or **Esc**, gives you the note tools back. The curve stays on the notes, faint. Click its line where it
    leaves the notes to edit it again; that click only switches the tools, it changes nothing.
 
 ![Timbre on every note of a phrase: each curve rests on its note's row, and the hovered note shows its range box and height grip](images/note-curves-on-notes.png)
@@ -121,7 +121,8 @@ While a curve is edited:
 | Click a note | Picks just that note: edits then change only it, even in a chord. **Shift**-click adds or takes away notes. **Ctrl**-drag picks notes with a box. |
 | Click empty space | Lets go of the part, then of the picked notes. |
 | Drag a curve's line up or down | Adds a point there and moves it. |
-| Drag a point | Moves it. Drag the hollow handle in the middle of a segment to bend it. Right-click a point to delete it. |
+| Drag a point | Moves it. Drag the hollow handle in the middle of a segment to bend it. Double-click a point to delete it. |
+| Right-click | The curve tools as icons, where you are. With nothing picked, a shape goes on the note you clicked, and only on that one. |
 | **Erase** across the notes | Removes the points you sweep over, on the note under the pointer only. |
 | A shape (Wobble, Ramp…) | Lands on the part, or across the picked notes, with its handles. A shape across a phrase is one shape: each note takes the slice under it, so a slow wobble keeps going from note to note. **Keep** turns it into points, one undo step. |
 | **Paste shape** | Fits the copied shape into the part, or into each picked note's length. |
@@ -145,7 +146,7 @@ Pitch works the same way, with four differences:
 ![A bend drawn on a note: the line heads for the row it lands on](images/pitch-bend.png)
 
 The lower lane also edits the curves, one note value at a time: pick **Pitch**, **Timbre**, **Pressure** or a note
-curve in its menu, then click near a curve to add a point, drag points, double-click a point to delete it.
+curve on its bar, then click near a curve to add a point, drag points, double-click a point to delete it.
 
 ### Timbre and pressure
 
@@ -156,9 +157,9 @@ curve in its menu, then click near a curve to add a point, drag points, double-c
 Timbre and pressure are two curves inside each note. When you need more, add your own: a filter sweep for each note
 of a chord, a second envelope's depth, a wavefolder's amount.
 
-![The lower lane menu with a note curve called Cutoff, and its own items below it, Voltage range among them](images/note-curves-menu.png)
+![The lower lane's ⋯ menu with a note curve called Curve 1, and its own items below it, Voltage range among them](images/note-curves-menu.png)
 
-1. In the lower lane's menu, choose **Add note curve**. A track holds up to eight. Each is named **Curve 1**,
+1. In the lower lane's **⋯** menu, choose **Add note curve**. A track holds up to eight. Each is named **Curve 1**,
    **Curve 2** and so on, and takes a free AUTO channel.
 2. It shows on every note, with the curve toolbox. Draw it as described in [Curves on the notes](#curves-on-the-notes).
    A new curve goes from 0 V at the bottom to 10 V at the top. A note you don't draw on sends 0 V. Dragging shows
@@ -171,7 +172,7 @@ of a chord, a second envelope's depth, a wavefolder's amount.
    1 only, as any poly cable in Rack does. The poly **AUTO** jack on Track Out sends the value of the note that
    started last.
 
-While a note curve is shown, the lower lane's menu also has:
+While a note curve is shown, the **⋯** menu also has:
 
 | Item | What it does |
 |---|---|

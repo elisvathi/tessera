@@ -139,6 +139,7 @@ void linePaths(NVGcontext* vg, const char* paths, rack::math::Rect r, NVGcolor c
     float x = 0, y = 0, startX = 0, startY = 0, ctrlX = 0, ctrlY = 0;
     char last = 0, previous = 0; // `last` repeats for more numbers; `previous` is the command that ran before
     std::vector<rack::math::Vec> dots;
+    std::vector<float> dotRadii;
     nvgBeginPath(vg);
     while (*s) {
         skip();
@@ -215,7 +216,7 @@ void linePaths(NVGcontext* vg, const char* paths, rack::math::Rect r, NVGcolor c
         case 'O': {
             float cx = number(), cy = number();
             dots.push_back(rack::math::Vec(cx, cy));
-            number();
+            dotRadii.push_back(number());
             break;
         }
         default:
@@ -234,8 +235,8 @@ void linePaths(NVGcontext* vg, const char* paths, rack::math::Rect r, NVGcolor c
     nvgStroke(vg);
     if (!dots.empty()) {
         nvgBeginPath(vg);
-        for (rack::math::Vec d : dots)
-            nvgCircle(vg, X(d.x), Y(d.y), 1.9f * scale);
+        for (size_t i = 0; i < dots.size(); i++)
+            nvgCircle(vg, X(dots[i].x), Y(dots[i].y), dotRadii[i] * scale);
         nvgFillColor(vg, color);
         nvgFill(vg);
     }

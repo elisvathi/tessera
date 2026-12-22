@@ -2833,6 +2833,7 @@ void Engine::advanceAutomation(const TrackPlayback& tp, TrackState& state) {
                 state.autoChanges++;
             }
         state.mixAutomated = {};
+        state.autoPlays = 0;
         return;
     }
     // A track silenced by mute or a solo contributes no lanes, exactly as its muted lanes would: channels with
@@ -2884,9 +2885,11 @@ void Engine::advanceAutomation(const TrackPlayback& tp, TrackState& state) {
             modulated[o] = true;
         }
     // Channels with nothing playing hold their last value.
+    state.autoPlays = 0;
     for (size_t o = 0; o < size_t(state.autoChannels); o++) {
         if (!have[o] && !modulated[o])
             continue;
+        state.autoPlays = uint8_t(state.autoPlays | 1u << o);
         if (have[o])
             state.autoValue[o] += (target[o] - state.autoValue[o]) * state.slewAlpha[o];
         state.autoOut[o] = std::clamp(state.autoValue[o] + added[o], 0.f, 1.f);

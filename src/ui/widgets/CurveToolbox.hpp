@@ -3,6 +3,7 @@
 #include "../../model/CurveEdits.hpp"
 #include "../EditorContext.hpp"
 #include "ToolButton.hpp"
+#include "ToolGrid.hpp"
 
 #include <functional>
 #include <string>
@@ -13,6 +14,7 @@ namespace tessera {
 /// What the curve toolbox does in the editor it sits in.
 struct CurveToolboxHost {
     std::string backLabel; // the editor's own tools, which the first button goes back to: "Clips", "Notes"; empty: none
+    const char* backPaths = nullptr; // an icon in place of those words
     std::string backTooltip; // what going back means there
     std::function<void()> back;
     std::function<void(curveEdits::Change)> change;
@@ -24,8 +26,24 @@ struct CurveToolboxHost {
     std::function<std::string()> title;               // optional: the edited curve's name, on a button after back
     std::function<void()> pickTitle;                  // that button: pick another curve
     bool hints = false;                               // says what to do next, in the room after the icons
+    std::function<std::string()> whole;               // what a change reaches with no part picked; none: "Whole curve"
     std::string idleHint; // that text while nothing is picked; empty: the one for a single curve
 };
+
+/// The curve tools a host offers, in groups: the tools, the shapes, the changes, the point kinds, and copy, paste and
+/// clear. The toolbox and every curve's right-click menu are made from this one list.
+std::vector<std::vector<CurveTool>> curveTools(EditorContext& ctx, const CurveToolboxHost& host);
+
+/// Where a shape goes when nothing is picked: `pick` picks it, `name` says it ("this bar").
+struct ShapeSpot {
+    std::string name;
+    std::function<void()> pick;
+};
+
+/// The same tools as rows of icons at the top of a curve's right-click menu, under a line saying what they act on. With
+/// no part picked, a shape goes on `spot` (the bar or note under the pointer), so it lands where you clicked and the
+/// next drag keeps its usual meaning.
+void appendCurveTools(rack::ui::Menu* menu, EditorContext& ctx, const CurveToolboxHost& host, ShapeSpot spot = {});
 
 /// The curve toolbox (docs/design/CURVES.md): one strip of icons, the same in every curve editor. While a curve is
 /// being edited it takes the place of the editor's own tool strip. Groups that don't fit fold into a "more" menu,
@@ -34,6 +52,8 @@ class CurveToolbox : public rack::widget::Widget {
   public:
     CurveToolbox(EditorContext& ctx, CurveToolboxHost host);
 
+    /// What its buttons do, for the same tools in a right-click menu.
+    const CurveToolboxHost& actions() const { return host; }
     /// Places the buttons from the left, each `size` square, folding the groups that don't fit in `width`.
     void layout(float width, float size);
     /// How wide the toolbox is as laid out.
@@ -44,12 +64,10 @@ class CurveToolbox : public rack::widget::Widget {
     void draw(const DrawArgs& args) override;
 
   private:
-    /// One icon: its button, and its name and action for the "more" menu.
+    /// One icon: its button, and what it is, for the "more" menu.
     struct Item {
         ToolButton* button;
-        std::string name;
-        std::function<void()> action;
-        std::function<bool()> enabled;
+        CurveTool tool;
     };
     /// Icons that fold into the "more" menu together.
     struct Group {
@@ -57,13 +75,9 @@ class CurveToolbox : public rack::widget::Widget {
         bool folded = false;
     };
 
-    /// A button with a line icon and its menu twin, for the "more" menu.
-    Item add(Group& group, const char* paths, const std::string& name, const std::string& tooltip,
-             std::function<void()> action, std::function<bool()> active = nullptr,
-             std::function<bool()> enabled = nullptr);
     /// What to do next, for the tool in use: pick a part, choose a shape, drag its handles.
     std::string hint() const;
-    /// The "more" menu: the folded groups' actions, by name.
+    /// The "more" menu: the folded groups, as the same icons.
     void openMore();
 
     EditorContext& ctx;

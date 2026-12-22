@@ -371,8 +371,8 @@ std::unique_ptr<DragGesture> ExpressionLane::startGesture(Vec pos, int button, M
         owner.openPitchWindowMenu();
         return nullptr;
     }
-    if (focus.valid() && button == GLFW_MOUSE_BUTTON_RIGHT) {
-        doubleClick(pos, mods); // deletes the point under the pointer, if any
+    if (button == GLFW_MOUSE_BUTTON_RIGHT) {
+        openTools(pos, mods);
         return nullptr;
     }
     if (button != GLFW_MOUSE_BUTTON_LEFT)
@@ -460,6 +460,27 @@ std::unique_ptr<DragGesture> ExpressionLane::startGesture(Vec pos, int button, M
                                           hit.kind == Hit::Kind::Bend ? CurveGesture::Mode::Bend
                                                                       : CurveGesture::Mode::Move,
                                           pos, false, std::move(notes));
+}
+
+void ExpressionLane::openTools(Vec pos, Modifiers mods) {
+    Hit hit = hitTest(pos);
+    std::function<void()> deletePoint;
+    if (hit.kind == Hit::Kind::Point)
+        deletePoint = [this, pos, mods] { doubleClick(pos, mods); };
+    if (!focus.valid()) {
+        // The lane and the notes show one curve, so the tools are the ones the notes' curve has.
+        if (owner.notesCurve() != curve || !owner.editingNoteCurve())
+            owner.editNoteCurve(curve);
+        owner.openCurveTools(hit.note, Tick(std::max(0.0, axis().xToTick(pos.x))), deletePoint);
+        return;
+    }
+    Canvas* cv = canvas.get();
+    rack::ui::Menu* menu = rack::createMenu();
+    appendCurveTools(menu, ctx, tools->actions(), {"whole curve", [cv] { cv->part() = cv->bounds(); }});
+    if (deletePoint) {
+        menu->addChild(new rack::ui::MenuSeparator);
+        menu->addChild(rack::createMenuItem("Delete point", "double-click", deletePoint));
+    }
 }
 
 void ExpressionLane::doubleClick(Vec pos, Modifiers mods) {

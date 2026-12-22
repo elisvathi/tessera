@@ -29,7 +29,7 @@ class TimeMapView;
 class CurveView;
 class ToolButton;
 class CurveToolbox;
-class LaneTabs;
+class LaneBar;
 class AudioEditor;
 class AudioHeader;
 
@@ -71,6 +71,13 @@ class PianoRollView : public EditorPane, public NoteTarget {
     /// The menu of curves to edit on the notes: Pitch, Timbre, Pressure, the track's note curves, and Add note curve;
     /// for a note curve, its name, range and channel too.
     void openNoteCurveMenu();
+    /// The right-click menu of a curve on the notes: the curve tools, then `deletePoint` when there is a point under
+    /// the pointer. `under` is the note there, or an invalid ID; `at` the clip tick.
+    void openCurveTools(NoteId under, Tick at, std::function<void()> deletePoint = nullptr);
+    /// What the lower lane can show of the notes, in order: values, expression, then the track's note curves.
+    std::vector<NoteLane> lowerNoteLanes();
+    /// "Velocity", "Timbre", or a note curve's own name.
+    std::string lowerLaneName(NoteLane lane);
     /// How tall a curve's whole range draws on the notes, in rows (the height grip). Session only.
     float curveRows = theme::metrics::kNoteCurveRows;
     /// The last press was in the Curve modulator's pane.
@@ -189,7 +196,6 @@ class PianoRollView : public EditorPane, public NoteTarget {
     bool anyNoteInView();
     /// What the lower lane shows; `withNoteLanes` false lists only the clip's automation lanes (the last tab).
     void openLowerMenu(bool withNoteLanes = true);
-    void openAutomationMenu() { openLowerMenu(false); }
     /// Folds the pitch axis to the key's rows when fold is on; a drum track always shows its lanes.
     void updateRows();
     void drawHeader(NVGcontext* vg);
@@ -214,6 +220,7 @@ class PianoRollView : public EditorPane, public NoteTarget {
     ClipLaneView* clipLane;
     TimeMapView* timeMap;
     CurveView* curveView;
+    LaneBar* laneBar;        // above the lower lane: what it shows
     ToolButton* lowerButton; // the lower lane's label, which picks what it shows: a note value, a curve, automation
     ToolButton* clipChip;    // "BASS · Verse · 8 bars ▾": the clip's menu (rename, length, loop, files)
     ToolSwitch tools;

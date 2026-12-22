@@ -291,6 +291,24 @@ void addMidiLane(EditorContext& ctx, TrackId track, LaneOwner owner, MidiControl
     show(lane.id);
 }
 
+void appendMidiLaneItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId track, LaneOwner owner) {
+    EditorContext* c = &ctx;
+    menu->addChild(rack::createMenuLabel("Records it when the track records"));
+    for (MidiControl control : commonMidiControls())
+        menu->addChild(rack::createMenuItem(midiControlMenuName(control), "",
+                                            [c, track, owner, control] { addMidiLane(*c, track, owner, control); }));
+    menu->addChild(new rack::ui::MenuSeparator);
+    menu->addChild(rack::createMenuLabel("Other CC: type its number, then Enter"));
+    menu->addChild(new MenuTextField("", [c, track, owner](const std::string& text) {
+        char* end = nullptr;
+        long n = std::strtol(text.c_str(), &end, 10);
+        if (end != text.c_str() && n >= 0 && n <= 127)
+            addMidiLane(*c, track, owner, {MidiControl::Kind::Cc, uint8_t(n)});
+        else
+            c->toast("A CC number is 0 to 127");
+    }));
+}
+
 void appendAddLaneItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId track, LaneOwner owner) {
     EditorContext* c = &ctx;
     menu->addChild(rack::createMenuItem("Empty lane (draw it)", "", [c, track, owner] {
@@ -322,22 +340,8 @@ void appendAddLaneItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId track,
         menu->addChild(rack::createMenuItem("Volume (the fader)", "", [c, track] { automateMix(*c, track, false); }));
         menu->addChild(rack::createMenuItem("Pan", "", [c, track] { automateMix(*c, track, true); }));
     }
-    menu->addChild(rack::createSubmenuItem("MIDI control", "", [c, track, owner](rack::ui::Menu* sub) {
-        sub->addChild(rack::createMenuLabel("Records it when the track records"));
-        for (MidiControl control : commonMidiControls())
-            sub->addChild(rack::createMenuItem(midiControlMenuName(control), "",
-                                               [c, track, owner, control] { addMidiLane(*c, track, owner, control); }));
-        sub->addChild(new rack::ui::MenuSeparator);
-        sub->addChild(rack::createMenuLabel("Other CC: type its number, then Enter"));
-        sub->addChild(new MenuTextField("", [c, track, owner](const std::string& text) {
-            char* end = nullptr;
-            long n = std::strtol(text.c_str(), &end, 10);
-            if (end != text.c_str() && n >= 0 && n <= 127)
-                addMidiLane(*c, track, owner, {MidiControl::Kind::Cc, uint8_t(n)});
-            else
-                c->toast("A CC number is 0 to 127");
-        }));
-    }));
+    menu->addChild(rack::createSubmenuItem(
+        "MIDI control", "", [c, track, owner](rack::ui::Menu* sub) { appendMidiLaneItems(sub, *c, track, owner); }));
 }
 
 void automateMix(EditorContext& ctx, TrackId track, bool pan, SendFrom part) {

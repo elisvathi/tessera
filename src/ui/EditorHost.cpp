@@ -1,6 +1,7 @@
 #include "EditorHost.hpp"
 #include "../module/OutputModuleBase.hpp"
 #include "editing/BounceActions.hpp"
+#include "editing/ClipAutomationActions.hpp"
 #include "editing/ExportAudio.hpp"
 #include "editing/Sources.hpp"
 
@@ -333,6 +334,18 @@ void EditorHost::runAction(Action action) {
     case Action::ToggleInspector:
         ctx.state().inspectorOpen = !ctx.state().inspectorOpen;
         return;
+    case Action::ToggleClipAutomation: {
+        if (state.lowerLane == kClipAutomationLane && state.focus == Pane::Detail && !state.mixerOpen &&
+            state.maximized != Pane::Top) {
+            AutomationEditor::keepShape(ctx);
+            state.lowerLane = 0;
+            state.clipLaneFocus = false;
+            return;
+        }
+        runAction(Action::ShowNotes);
+        clipAutomation::show(ctx);
+        return;
+    }
     case Action::ShowNotes:
         // A view key always shows its view: a folded lower pane comes back first (docs/DECISIONS.md §190).
         if (ctx.state().maximized == Pane::Top)

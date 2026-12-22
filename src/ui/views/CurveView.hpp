@@ -6,6 +6,7 @@
 #include "../interaction/Axes.hpp"
 #include "../interaction/InteractiveView.hpp"
 #include "../interaction/Shortcuts.hpp"
+#include "../widgets/CurveToolbox.hpp"
 
 #include <algorithm>
 #include <optional>
@@ -129,6 +130,8 @@ class CurveView : public InteractiveView {
     void openMenu();
     /// A point's right-click menu: Hold, Straight, Curved or delete.
     void openPointMenu(int index);
+    /// A shape from a right-click menu with no part picked goes across the whole drawing.
+    ShapeSpot wholeSpot();
     /// The Length field's list of lengths, 1 to 256 bars.
     void openLengthMenu();
     /// What the curve moves, from the header's Moves button: each setting (the one it is drawn in, others with

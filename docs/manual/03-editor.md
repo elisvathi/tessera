@@ -51,7 +51,7 @@ There is also a smaller editor inside the panel itself. See [The editor inside t
    **Notes ▾** and **View ▾** menus, the speaker (hear notes while editing) and the maximize button.
 9. **Piano roll.** The notes of the selected clip. On a drum track it is the drum editor, with lanes instead of
    keys. See [The piano roll](07-piano-roll.md) and [Drums](09-drums.md).
-10. **Lower lane.** Velocity by default. Click its name ("Velocity ▾") to show another value or curve.
+10. **Lower lane.** Velocity by default. The bar on top of it picks another value or curve, or the clip's automation (**A**).
 11. **Inspector.** Settings of the selected notes, track and clip. Press **I** to show or hide it.
 
 The top half is the **song pane**. The bottom half is the **notes pane**. Drag the line between them to give one

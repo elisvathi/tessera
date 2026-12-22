@@ -203,7 +203,7 @@ class NoteGrid : public TimelineView {
     /// A press while the curve is edited (or on a faint curve line, which switches to it). Sets `handled` when the
     /// press belongs to the curve, even with no drag.
     std::unique_ptr<DragGesture> noteCurveGesture(rack::math::Vec pos, int button, Modifiers mods, bool& handled);
-    /// A right-click on a curve point removes it. True when it did.
+    /// A right-click while a curve is edited: the curve tools, for the note under the pointer. True when it was that.
     bool noteCurveClick(rack::math::Vec pos, int button, Modifiers mods);
     CursorShape noteCurveCursor(rack::math::Vec pos, Modifiers mods);
     /// The curve on every note: bold with its points while edited, faint otherwise.

@@ -596,9 +596,15 @@ bool NoteGrid::noteCurveClick(Vec pos, int button, Modifiers mods) {
     if (!curve || !owner.editingNoteCurve() || button != GLFW_MOUSE_BUTTON_RIGHT)
         return false;
     BendHit hit = noteCurveHit(pos);
-    if (hit.point < 0 || hit.segment)
-        return false;
-    removeCurvePoint(hit, *curve);
+    NoteId under = hit.id;
+    if (!under.valid())
+        under = hitAt(pos).id;
+    std::function<void()> deletePoint;
+    if (hit.point >= 0 && !hit.segment) {
+        expr::Curve on = *curve;
+        deletePoint = [this, hit, on] { removeCurvePoint(hit, on); };
+    }
+    owner.openCurveTools(under, Tick(std::max(0.0, time().xToTick(pos.x))), deletePoint);
     return true;
 }
 

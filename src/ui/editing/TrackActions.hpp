@@ -59,6 +59,8 @@ std::string midiControlMenuName(MidiControl control);
 /// A new lane on `owner` (a track or one of `track`'s clips) that records `control`: pitch bend and pressure play
 /// into the voices, a CC on the next free AUTO channel. If the owner already has one, that lane is shown instead.
 void addMidiLane(EditorContext& ctx, TrackId track, LaneOwner owner, MidiControl control);
+/// The MIDI controls a lane can record and send, by name or CC number; picking one adds its lane and shows it.
+void appendMidiLaneItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId track, LaneOwner owner);
 /// The "add a lane" items: an empty lane to draw, a lane a modulator moves and a knob to automate (track lanes), and
 /// a MIDI control by name or CC number.
 void appendAddLaneItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId track, LaneOwner owner);

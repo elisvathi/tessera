@@ -441,7 +441,7 @@ orders in the Direction panel, such as Outside in, stay as you pick them.) A Cur
   **Moves ▾** with what the curve moves (click it to take a
   setting off the curve, map it to more knobs, or send it out as CV), **Delete modulator** (the whole Curve, with
   what it moves) and a close button that puts the note lane back. To start the drawing again, right-click it:
-  **Clear the drawing**. Drag the pane's top edge to make it taller or shorter; it keeps the height you set. Double-click the edge to
+  the ✕ icon (**Clear**). Drag the pane's top edge to make it taller or shorter; it keeps the height you set. Double-click the edge to
   go back to the default height.
 - **The segment says what plays.** On the curve's ruler, a bar drawn like a playhead's segment marks the part that
   plays, such as "plays 4 bars". Drag its grips to resize it, or the bar to move it; dragging past the drawing's
@@ -454,7 +454,7 @@ Drag points, double-click to delete one. A tag that a curve moves has a dot in t
 bar under it showing how far the curve takes it. While the song
 plays, a playhead line crosses the curve where it reads now.
 
-![A curve on the Bass track's Key steps: 16 bars drawn, bars 5 to 8 play, and a wobble placed on a part with its Depth, cycles, Keep and ✕ handles](images/curve-pane.png)
+![A curve on the Bass track's Key steps: 16 bars drawn, bars 5 to 8 play, and a selected part with its Scale and Offset handles](images/curve-pane.png)
 
 **Moved notes.** When the shown playhead plays notes at another pitch (its Invert, or a Transpose in its own chain,
 and the curves on them), the piano roll shows where they go: each moved note appears again at the pitch it plays, in the playhead's

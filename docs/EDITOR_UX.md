@@ -403,7 +403,7 @@ instead of pitch rows (DESIGN.md §9). Differences:
 
 ### 6.6 Automation editor (shared by arranger lanes and clip lanes)
 
-The same automation editing component is used in three places: track lanes in the arranger (arranger time), clip automation lanes in the piano roll's lower pane (clip time, loops with the clip), and a **maximized automation view** (double-click a lane name, or `A` with a lane selected) that fills the detail pane for precise work. DESIGN.md §12 defines the data and outputs; this section defines the editing.
+The same automation editing component is used in three places: track lanes in the arranger (arranger time), clip automation lanes in the piano roll's lower pane (clip time, loops with the clip), and a **maximized automation view** (double-click a lane name) that fills the detail pane for precise work. DESIGN.md §12 defines the data and outputs; this section defines the editing.
 
 **Lane display**
 - The curve is drawn with its lane color, the area under it filled at 12% (from the lane's zero point: bottom for unipolar, center for bipolar).
@@ -420,7 +420,7 @@ The same automation editing component is used in three places: track lanes in th
 | Drag point | Move in time and value (time snaps; Alt bypasses snap; Shift constrains axis then fine-adjusts value) |
 | Drag segment midpoint (the small handle shown on hover) | Bend the curve (tension), live preview |
 | Alt + click a segment | Insert a point exactly on the existing curve (does not change the shape) |
-| Right-click point | Curve type for the following segment (Hold, Linear, Exponential, S-curve), set value exactly, delete |
+| Right-click anywhere on a curve | The curve tools as icons, then the point's items (kind, exact value, delete) or the lane's. With no part picked, a shape goes on the bar, note or drawing under the pointer |
 | Drag a whole segment vertically (Ctrl/Cmd+drag on the line between points) | Move both its points' values together |
 
 **Drawing**
@@ -440,7 +440,7 @@ The same automation editing component is used in three places: track lanes in th
 - Lane header: name, color, value readout, output (AUTO channel, V/OCT or PRESS), source, voltage range, bipolar flag, mute, record mark, mapped targets, lane menu.
 - `+` at the bottom of a track's lanes adds a lane; drag lane headers to reorder (changes nothing in output routing — the output channel is a separate setting).
 - Show only lanes that have data: "Show used lanes" toggle per track (`Shift+A`).
-- Clip vs track automation: a small "clip / track" toggle in the clip's lower-pane lane header, and "Move clip automation to track" / "Move track automation into clip" in the lane menu.
+- Clip automation is a view of the piano roll's lower lane (DECISIONS §221): a bar on top of the lane switches note values and automation (`A`) and lists everything the track can move, the same for every clip. Drawing makes the clip's lane. Also "Move clip automation to track" / "Move track automation into clip" in the lane menu.
 
 **Recording automation** (writes into the lane being edited)
 - Arm the track; each lane with a source records (MIDI control, mapped knob or AUTO REC channel; Learn picks one), with Latch / Touch / Write for knobs and CV. While recording, the curve draws live in red ahead of the existing curve. Recorded data is thinned on commit, one undoable command per pass.

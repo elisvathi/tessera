@@ -345,7 +345,7 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
       steps, Erase. Box-select 2+ points: scale, stretch and tilt with the box handles. Every edit undoes in one step.
 - [ ] Lane menu: range presets change the header's volts; slew smooths a square; thin, quantize, invert, reverse,
       randomize, clear; stamp a sine across two bars.
-- [ ] Piano roll lower pane: pick "Add clip lane", draw on it; it loops with the clip and overrides (or modulates)
+- [ ] Piano roll lower pane: press A, pick a name, draw on it; it loops with the clip and overrides (or modulates)
       the track lane on the same channel.
 - [ ] Map a knob: the banner appears, touch a VCO's FREQ, the editor comes back, the header says "→ VCO ·
       Frequency"; playing turns the knob. A knob mapped by MIDI-Map asks before being taken over. Reload the patch:
@@ -1083,7 +1083,7 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 - [ ] Right-click the lane: the same actions under "Curve: the picked part" (or "the whole lane"), with Q and Ctrl+C
       / Ctrl+V shown.
 - [ ] Narrow the clips by dragging their right edge: groups fold into **⋯**, which lists them; nothing is clipped.
-- [ ] Piano roll: Add clip lane → Empty lane, click in it. The note tools give way to the toolbox with **Notes**; the
+- [ ] Piano roll: press A, the jack icon, click in the lane. The note tools give way to the toolbox with the note icon; the
       snap stays. Esc twice brings the note tools back.
 - [ ] Plaster and Sand schemes: icons, the band and the handles are clear.
 
@@ -1175,3 +1175,21 @@ Do these in the full editor of a Tessera whose panel is wide enough to show the 
       point. Click a note: it is picked.
 - [ ] Pitch on notes: Wobble starts at 1 semitone and shows on every note before Keep.
 - [ ] The same handles on a Curve modulator and a zoomed drum hit.
+
+## Clip automation and curve tools on right-click, 22 Dec (docs/DECISIONS.md §221)
+
+- [ ] Open a clip from the clips panel and press A: the lower lane shows its automation. A again: the note values.
+- [ ] A track with a cable in its Track Out IN: Volume and Pan are listed, and the dashed line is at the fader. Draw on
+      Volume: the name gets a dot. One undo removes the curve and the dot.
+- [ ] Knob icon, then touch a knob on another module: its name joins the list and the editor is back. Open another clip
+      of the track: the same name is there, with no dot. Cancel from the banner makes nothing.
+- [ ] Draw on the knob in one clip only. Launch that clip: the knob moves. Launch the other: the knob stays put and
+      turns by hand.
+- [ ] Record dot: the clip plays, recording is on. Move the track's fader, then the mapped knob: both become curves in
+      the clip. The dot again stops. On a clip that is only on the timeline the dot is grey and says why.
+- [ ] A clip with a curve shows a thin line in its slot, under the name when the slot is narrow.
+- [ ] Right-click a track lane, a clip lane, a note while Timbre is edited, the lower Timbre lane, a Curve modulator
+      and a zoomed drum hit: the same icons, with the name under them. Wobble lands on the bar, the note or the whole
+      drawing, with handles. The next drag does what it always does.
+- [ ] Right-click one note of a chord, Wobble: only that note.
+- [ ] In-panel editor, short: the lane's name is the picker and lists the same. Maximize the notes: the bar shows.

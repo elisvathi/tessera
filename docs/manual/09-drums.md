@@ -77,7 +77,7 @@ inputs.
 
 ![Hits with pitch values: the stems under the grid, and +2, -2 and +7~ on the cells](images/drum-hit-values.png)
 
-- Choose **Pitch**, **Timbre** or **Pressure** in the lower lane's menu. Each hit gets a stem, as in the velocity
+- Choose **Pitch**, **Timbre** or **Pressure** on the lower lane's bar. Each hit gets a stem, as in the velocity
   lane. Drag a stem up or down to give that hit a value. Pitch moves in whole semitones; hold **Shift** for tenths.
 - With hits selected, dragging one stem moves them all.
 - **Shift+drag** (or the Draw tool) draws values across the stems. **Alt+drag** draws a straight ramp, for a tom

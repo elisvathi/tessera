@@ -342,6 +342,54 @@ TEST_CASE("engine: track lanes also play in launcher mode, along the song") {
     CHECK(rig.engine.automationValue(0, 0) == doctest::Approx(1));
 }
 
+TEST_CASE("engine: a clip lane with nothing drawn leaves the track's lane alone") {
+    Song song = autoSong();
+    AutomationEnvelope track = makeLane(song.newId<AutomationId>(), 0, 0);
+    track.points = {pt(0, 0.6f)};
+    song.tracks[0].automation.push_back(track);
+    Clip clip;
+    clip.id = song.newId<ClipId>();
+    clip.length = clip.loopEnd = 4 * kPpq;
+    clip.automation.push_back(makeLane(song.newId<AutomationId>(), 0, 0));
+    song.clips[clip.id] = clip;
+    song.tracks[0].slots[0].clip = clip.id;
+    AutoRig rig(song);
+    rig.engine.setPlayMode(PlayMode::Arranger);
+    rig.engine.play();
+    rig.run(10);
+    rig.engine.launch({LaunchEvent::Kind::Slot, song.tracks[0].id.value, 0, true});
+    rig.run(10);
+    CHECK(rig.frame().automation[0] == doctest::Approx(6)); // not pulled down to 0 V
+}
+
+TEST_CASE("engine: a mapped knob is only written while a curve plays on its channel") {
+    Song song = autoSong();
+    AutomationEnvelope mapped = makeLane(song.newId<AutomationId>(), 0, 0);
+    ParamTarget knob;
+    knob.moduleId = 5;
+    mapped.targets.push_back(knob);
+    song.tracks[0].automation.push_back(mapped);
+    Clip clip;
+    clip.id = song.newId<ClipId>();
+    clip.length = clip.loopEnd = 4 * kPpq;
+    AutomationEnvelope drawn = makeLane(song.newId<AutomationId>(), 0, 0);
+    drawn.points = {pt(0, 0.7f)};
+    clip.automation.push_back(drawn);
+    song.clips[clip.id] = clip;
+    song.tracks[0].slots[0].clip = clip.id;
+    AutoRig rig(song);
+    int slot = rig.slots.slotOf(song.tracks[0].id);
+    rig.engine.play();
+    rig.run(10);
+    CHECK(rig.engine.automationValueOfSlot(slot, 0) < 0); // the clip isn't playing: the knob is the user's
+    rig.engine.launch({LaunchEvent::Kind::Slot, song.tracks[0].id.value, 0, true});
+    rig.run(10);
+    CHECK(rig.engine.automationValueOfSlot(slot, 0) == doctest::Approx(0.7f));
+    rig.engine.launch({LaunchEvent::Kind::StopTrack, song.tracks[0].id.value, 0, true});
+    rig.run(10);
+    CHECK(rig.engine.automationValueOfSlot(slot, 0) < 0); // the clip stopped: hands off again
+}
+
 TEST_CASE("engine: a launcher clip's lane overrides or modulates the track lane") {
     for (CombineMode mode : {CombineMode::Override, CombineMode::Modulate}) {
         Song song = autoSong();

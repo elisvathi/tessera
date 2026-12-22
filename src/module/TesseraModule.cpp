@@ -5,6 +5,7 @@
 #include <patch.hpp>
 
 #include "../engine/ClockDivisions.hpp"
+#include "../model/ClipAutomation.hpp"
 #include "../model/DeviceCommands.hpp"
 #include "../model/DeviceLookup.hpp"
 #include "../model/Json.hpp"
@@ -834,8 +835,38 @@ TesseraModule::~TesseraModule() {
 
 // ---- Parameter mapping ----------------------------------------------------------------------------------------
 
+void TesseraModule::startLearnForClip(TrackId track) {
+    learnLane = AutomationId();
+    learnModulator = ModulatorId();
+    learnTrack = track;
+    if (APP->scene && APP->scene->rack)
+        APP->scene->rack->touchedParam = nullptr;
+}
+
+CommandPtr TesseraModule::learnTrackCommand(const ParamTarget& target) {
+    const Track* track = songData.findTrack(learnTrack);
+    learnTrack = TrackId();
+    if (!track || target.moduleId == id)
+        return nullptr;
+    if (const AutomationEnvelope* lane = laneTurning(*track, target)) {
+        editor().showClipControl(*lane);
+        return nullptr;
+    }
+    int output = freeClipOutput(songData, track->id);
+    if (output < 0) {
+        fileMessage = "All 8 AUTO channels are in use on this track";
+        return nullptr;
+    }
+    AutomationEnvelope lane = makeLane(newId<AutomationId>(), output, 0);
+    lane.name = targetName(target);
+    lane.targets.push_back(target);
+    editor().showClipControl(lane);
+    return addLane(songData, LaneOwner::ofTrack(track->id), lane);
+}
+
 void TesseraModule::startLearn(ModulatorId modulator) {
     learnLane = AutomationId();
+    learnTrack = TrackId();
     learnModulator = modulator;
     if (APP->scene && APP->scene->rack)
         APP->scene->rack->touchedParam = nullptr;
@@ -843,6 +874,7 @@ void TesseraModule::startLearn(ModulatorId modulator) {
 
 void TesseraModule::startLearn(LaneOwner owner, AutomationId lane) {
     learnModulator = ModulatorId();
+    learnTrack = TrackId();
     learnOwner = owner;
     learnLane = lane;
     learnMidiMoves = midiMoves.load(std::memory_order_relaxed);
@@ -887,6 +919,8 @@ void TesseraModule::learnTouchedParam() {
         route.knob = target;
         route.amount = 1;
         command = addRoute(songData, modulator, route);
+    } else if (learnTrack.valid()) {
+        command = learnTrackCommand(target);
     } else {
         command = learnLaneCommand(target);
     }
@@ -985,10 +1019,15 @@ bool TesseraModule::readAutomationSource(const AutomationEnvelope& lane, float& 
         // The track's own fader or pan, only while the mouse drags it: let go, and the lane plays again.
         bool pan = lane.drive == LaneDrive::Pan;
         TrackId track;
-        for (const Track& t : songData.tracks)
+        for (const Track& t : songData.tracks) {
             for (const AutomationEnvelope& l : t.automation)
                 if (l.id == lane.id)
                     track = t.id;
+            if (const Clip* c = playingClip(t))
+                for (const AutomationEnvelope& l : c->automation)
+                    if (l.id == lane.id)
+                        track = t.id;
+        }
         float held;
         if (!track.valid())
             return false;
@@ -1035,22 +1074,33 @@ bool TesseraModule::readAutomationSource(const AutomationEnvelope& lane, float& 
     return true;
 }
 
+const Clip* TesseraModule::playingClip(const Track& t) const {
+    int playing = launcherStatus(t.id).playing;
+    if (playing < 0 || playing >= int(t.slots.size()) || !t.slots[size_t(playing)].clip)
+        return nullptr;
+    return songData.findClip(*t.slots[size_t(playing)].clip);
+}
+
 std::vector<const AutomationEnvelope*> TesseraModule::recordableLanes(const Track& t) const {
     std::vector<const AutomationEnvelope*> out;
     if (!t.armed)
         return out;
     // MIDI lanes record what the engine hears; these are read here, each UI frame.
     auto recordable = [](const AutomationEnvelope& l) { return !l.noRecord && !l.midi.valid(); };
+    // The playing clip's device knob, fader and pan lanes record too (they move things only that clip moves).
+    auto ofClip = [](const AutomationEnvelope& l) {
+        return l.paramTarget.valid() || ((l.drive == LaneDrive::Volume || l.drive == LaneDrive::Pan) && l.part == 0);
+    };
+    if (const Clip* c = playingClip(t))
+        for (const AutomationEnvelope& l : c->automation)
+            if (recordable(l) && ofClip(l))
+                out.push_back(&l);
+    // The clip's own lane takes the move: the track's lane for the same thing would write it twice.
+    size_t clipLanes = out.size();
     for (const AutomationEnvelope& l : t.automation)
-        if (recordable(l))
+        if (recordable(l) && std::none_of(out.begin(), out.begin() + std::ptrdiff_t(clipLanes),
+                                          [&](const AutomationEnvelope* o) { return sameTarget(*o, l); }))
             out.push_back(&l);
-    // The playing clip's device knob lanes record too (they turn knobs only that clip turns).
-    int playing = launcherStatus(t.id).playing;
-    if (playing >= 0 && playing < int(t.slots.size()) && t.slots[size_t(playing)].clip)
-        if (const Clip* c = songData.findClip(*t.slots[size_t(playing)].clip))
-            for (const AutomationEnvelope& l : c->automation)
-                if (recordable(l) && l.paramTarget.valid())
-                    out.push_back(&l);
     return out;
 }
 
@@ -1242,8 +1292,11 @@ void TesseraModule::writeMappings() {
             v = engine.automationValueOfSlot(slot.busSlot.load(std::memory_order_relaxed),
                                              slot.output.load(std::memory_order_relaxed));
         }
-        if (v < 0)
+        if (v < 0) {
+            // Nothing plays on the lane: the knob is yours, and the next curve writes it afresh.
+            slot.written = NAN;
             continue;
+        }
         float lo = slot.min.load(std::memory_order_relaxed), hi = slot.max.load(std::memory_order_relaxed);
         float value = lo + v * (hi - lo);
         // Only on change, so a knob the lane holds still can still be turned by hand.

@@ -147,15 +147,19 @@ the song.
 
 ## The lower lane
 
-Under the grid is one lane of values. Click its name ("Velocity ▾") to choose what it shows.
+Under the grid is one lane of values. The bar on top of it says what it shows, and changes it with one click.
 
-![The lower lane's menu](images/lane-picker.png)
+![The lower lane's bar on the note values, with Velocity shown](images/lane-picker.png)
+
+The first icon shows **note values**, the second the **clip's automation** (**A** switches between them). The names
+after them are what that view can show. **⋯** opens everything as a menu, with **Add note curve**, Curve modulators
+and the time map. In a short pane the bar gives its room to the notes: click the lane's name ("Velocity ▾") instead.
 
 - **Note values**: **Velocity**, **Release** (release velocity), **Chance**, **Repeats**, **Micro-timing**. Each note
   has a stem.
 - **Note expression**: **Pitch**, **Timbre**, **Pressure**. Curves inside each note. See
   [Shaping notes](08-shaping-notes.md#bends-timbre-and-pressure).
-- **Clip automation**: the clip's own automation lanes, and **Add clip lane**. See [Automation](12-automation.md#clip-automation).
+- **Clip automation**: knobs, volume and pan that move with this clip. See [Automation](12-automation.md#clip-automation).
 
 Editing stems:
 

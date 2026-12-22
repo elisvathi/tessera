@@ -10,6 +10,7 @@
 #include "../../module/TesseraModule.hpp"
 #include "../Theme.hpp"
 #include "../editing/ClipActions.hpp"
+#include "../editing/ClipAutomationActions.hpp"
 #include "../editing/DeviceActions.hpp"
 #include "../editing/DrumActions.hpp"
 #include "../editing/ExportMidi.hpp"
@@ -22,13 +23,14 @@
 #include "../widgets/Draw.hpp"
 #include "../widgets/EditTools.hpp"
 #include "../widgets/IconButton.hpp"
+#include "../widgets/Icons.hpp"
 #include "../widgets/ToolButton.hpp"
 #include "AutomationEditor.hpp"
 #include "ClipLaneView.hpp"
 #include "CurveView.hpp"
 #include "DrumLaneHeaders.hpp"
 #include "ExpressionLane.hpp"
-#include "LaneTabs.hpp"
+#include "LaneBar.hpp"
 #include "NoteGrid.hpp"
 #include "NoteValueLane.hpp"
 #include "PianoKeyboard.hpp"
@@ -309,6 +311,9 @@ PianoRollView::PianoRollView(EditorContext& ctx) : EditorPane(ctx, Pane::Detail)
     lowerButton = new ToolButton(lower);
     addChild(lowerButton);
 
+    laneBar = new LaneBar(ctx, *this, [this] { openLowerMenu(); });
+    addChild(laneBar);
+
     clipChip = makeClipChip(ctx, [this] { return source.track; }, [this] { return source.clip; });
     addChild(clipChip);
 
@@ -431,6 +436,7 @@ PianoRollView::PianoRollView(EditorContext& ctx) : EditorPane(ctx, Pane::Detail)
     CurveToolboxHost curve;
     curve.hints = true;
     curve.backLabel = "Notes";
+    curve.backPaths = icons::kNotes;
     curve.backTooltip = withShortcut("Back to the note tools: the lane stays as it is", Action::Close);
     curve.back = [this, c] {
         AutomationEditor::keepShape(*c);
@@ -453,6 +459,8 @@ PianoRollView::PianoRollView(EditorContext& ctx) : EditorPane(ctx, Pane::Detail)
     onNotes.hints = true;
     onNotes.idleHint = "Drag across the notes to pick a part, or click a note to work on it alone";
     onNotes.backLabel = "Notes";
+    onNotes.whole = [c] { return noteCurveActions::reached(*c).empty() ? "All notes" : "Selected notes"; };
+    onNotes.backPaths = icons::kNotes;
     onNotes.backTooltip = withShortcut("Back to the note tools: the curves stay on the notes", Action::Close);
     onNotes.back = [this, c] {
         AutomationEditor::keepShape(*c);
@@ -614,14 +622,18 @@ void PianoRollView::layout() {
         lane = ctx.view().curveHeight > 0      ? float(ctx.view().curveHeight)
                : ctx.surface == Surface::Panel ? kCurveLaneHeightPanel
                                                : kCurveLaneHeightOverlay;
-    float tabs = 0; // the lane's own label picks what it shows; no row of tabs
     constexpr float kMinGrid = 48, kMinLane = 28;
+    // The bar that picks what the lane shows, where there is room for it above a full lane; else the lane's own label
+    // is the picker.
+    float tabs = rest - lane - kLaneBar >= kMinGridUnderBar ? kLaneBar : 0;
     if (rest - lane - tabs < kMinGrid)
         lane = std::max(0.f, rest - tabs - kMinGrid);
     bool lowerRoom = lane >= kMinLane;
     if (!lowerRoom)
         lane = tabs = 0;
-    lowerButton->visible = lowerRoom;
+    laneBar->visible = tabs > 0;
+    laneBar->box = rack::math::Rect(0, header + rulerHeight + std::max(0.f, rest - lane - tabs), box.size.x, tabs);
+    lowerButton->visible = lowerRoom && tabs == 0;
     if (!lowerRoom)
         values->visible = expression->visible = clipLane->visible = timeMap->visible = curveView->visible = false;
     float body = header + rulerHeight;
@@ -650,7 +662,7 @@ void PianoRollView::layout() {
     audioEditor->visible = audio;
     if (audio) {
         keys->visible = lanes->visible = ruler->visible = grid->visible = false;
-        values->visible = expression->visible = clipLane->visible = lowerButton->visible = false;
+        values->visible = expression->visible = clipLane->visible = lowerButton->visible = laneBar->visible = false;
         timeMap->visible = curveView->visible = false; // a playhead's lower pane belongs to the notes
         audioEditor->box = rack::math::Rect(0, header, box.size.x, std::max(0.f, box.size.y - header));
         audioEditor->clip = source.clip;
@@ -722,10 +734,21 @@ void PianoRollView::step() {
         source.clip = t ? clipActions::shownClip(ctx, *t) : ClipId();
         source.track = t ? t->id : TrackId();
         const Clip* shown = clip();
-        const AutomationEnvelope* lowerLane =
-            shown ? findLane(song, LaneOwner::ofClip(shown->id), AutomationId(ctx.state().lowerLane)) : nullptr;
-        clipLane->lane = lowerLane ? lowerLane->id : AutomationId();
-        clipLane->visible = lowerLane != nullptr;
+        // A clip lane asked for by its ID (a new one, a device knob's) is shown as what it moves, so the view stays
+        // on that when another clip opens.
+        if (shown)
+            if (const AutomationEnvelope* asked =
+                    findLane(song, LaneOwner::ofClip(shown->id), AutomationId(state.lowerLane)))
+                state.showClipControl(*asked);
+        clipLane->visible = shown && !shown->audio && state.lowerLane == kClipAutomationLane;
+        AutomationId laneShown =
+            clipLane->visible ? clipAutomation::prepareLane(ctx, source.track, shown->id) : AutomationId();
+        if (clipLane->visible && laneShown != clipLane->lane)
+            clipLane->leaveLane();
+        clipLane->lane = laneShown;
+        // With the lane in use, its toolbox stays up from one clip or control to the next.
+        if (drives && laneShown.valid() && state.clipLaneFocus)
+            AutomationEditor::editLane(ctx, LaneOwner::ofClip(shown->id), laneShown);
         bool curveShown = ctx.state().lowerLane == kCurveLane && curveView->hasCurve();
         bool mapShown = curveShown || (ctx.state().lowerLane == kTimeMapLane && timeMap->device());
         if (source.clip != pointsClip || state.tool != pointsTool) {
@@ -778,10 +801,11 @@ void PianoRollView::step() {
         if (curve)
             expression->curve = *curve;
         values->field = drumValues ? *drumValues : fieldOf(noteLane);
-        lowerButton->setText(curveShown  ? curveView->title()
-                             : mapShown  ? "Time map"
-                             : lowerLane ? lowerLane->name
-                                         : noteLaneName(t, noteLane));
+        lowerButton->setText(curveShown          ? curveView->title()
+                             : mapShown          ? "Time map"
+                             : clipLane->visible ? (state.pendingLane ? shortLaneName(state.pendingLane->lane.name)
+                                                                      : std::string("Automation"))
+                                                 : noteLaneName(t, noteLane));
 
         bool stepOn = state.stepInput && shown;
         if (stepOn && !stepWasOn)
@@ -1177,17 +1201,63 @@ void PianoRollView::openLowerMenu(bool withNoteLanes) {
     ClipId clipId = shown->id;
     if (withNoteLanes)
         menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuLabel("Clip automation (loops with the clip)"));
-    for (const AutomationEnvelope& l : shown->automation) {
-        uint64_t id = l.id.value;
-        menu->addChild(rack::createCheckMenuItem(
-            l.name, laneOutputLabel(l), [c, id] { return c->state().lowerLane == id; },
-            [c, id] { c->state().lowerLane = id; }));
-    }
+    menu->addChild(rack::createMenuLabel("Clip automation"));
     TrackId trackId = source.track;
-    menu->addChild(rack::createSubmenuItem("Add clip lane", "", [c, trackId, clipId](rack::ui::Menu* sub) {
-        trackActions::appendAddLaneItems(sub, *c, trackId, LaneOwner::ofClip(clipId));
+    std::vector<ClipControl> controls = clipAutomation::controls(ctx, trackId, clipId);
+    for (const ClipControl& control : controls) {
+        AutomationEnvelope like = control.like;
+        menu->addChild(rack::createCheckMenuItem(
+            like.name, control.curved ? "automated" : "",
+            [c, like] {
+                const EditorState& now = c->state();
+                return now.lowerLane == kClipAutomationLane && now.pendingLane &&
+                       sameTarget(now.pendingLane->lane, like);
+            },
+            [c, control] { clipAutomation::showControl(*c, control); }));
+    }
+    if (!controls.empty())
+        menu->addChild(new rack::ui::MenuSeparator);
+    menu->addChild(rack::createMenuItem("Map a knob: touch it in the rack", "", [c, trackId] {
+        if (TesseraModule* m = c->module())
+            m->startLearnForClip(trackId);
     }));
+    menu->addChild(rack::createSubmenuItem("Add MIDI control", "", [c, trackId, clipId](rack::ui::Menu* sub) {
+        trackActions::appendMidiLaneItems(sub, *c, trackId, LaneOwner::ofClip(clipId));
+    }));
+}
+
+std::vector<NoteLane> PianoRollView::lowerNoteLanes() {
+    std::vector<NoteLane> out = {NoteLane::Velocity, NoteLane::Release, NoteLane::Chance, NoteLane::Repeats,
+                                 NoteLane::Micro,    NoteLane::Pitch,   NoteLane::Timbre, NoteLane::Pressure};
+    if (const Track* t = track())
+        for (const NoteCurveDef& curve : t->noteCurves)
+            out.push_back(curveLane(curve.slot));
+    return out;
+}
+
+std::string PianoRollView::lowerLaneName(NoteLane lane) { return noteLaneName(track(), lane); }
+
+void PianoRollView::openCurveTools(NoteId under, Tick at, std::function<void()> deletePoint) {
+    EditorContext* c = &ctx;
+    rack::ui::Menu* menu = rack::createMenu();
+    Tick bar = ticksPerBar(timeSig());
+    // A shape with nothing picked goes on the note under the pointer alone (never the rest of its chord), or on the
+    // bar there.
+    ShapeSpot spot;
+    spot.name = !noteCurveActions::reached(ctx).empty() ? "selected notes" : under.valid() ? "this note" : "this bar";
+    spot.pick = [this, c, under, at, bar] {
+        if (!noteCurveActions::reached(*c).empty())
+            return;
+        if (under.valid())
+            select({under});
+        else
+            c->state().noteCurve.part = curveEdits::Part{at / bar * bar, at / bar * bar + bar};
+    };
+    appendCurveTools(menu, ctx, noteCurveTools->actions(), spot);
+    if (!deletePoint)
+        return;
+    menu->addChild(new rack::ui::MenuSeparator);
+    menu->addChild(rack::createMenuItem("Delete point", "double-click", deletePoint));
 }
 
 // ---- Key and scale tools -----------------------------------------------------------------------------------

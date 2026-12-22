@@ -3937,3 +3937,31 @@ lane turned into points at once with no handles, and a part could no longer be p
   rest at two. The live shape is drawn on the notes (it was missing). Keep and Simplify work to a finer tolerance on
   Pitch (`noteCurves::detailOf`), since 1% of its range is a whole semitone.
 
+## 221. Clip automation is a view, and curve tools are one right-click away (22 Dec)
+
+Replaces "Add clip lane" (§12, EDITOR_UX §6.6). Before, a clip's automation was a lane made from a menu, one clip at a
+time, and the user could not find it.
+
+- **A bar on the lower lane** (`LaneBar`): two icons switch note values and clip automation (key **A**), then one name
+  per thing that view can show. `EditorState::clipControl` keeps what is shown by what it moves, not by lane ID, so
+  opening another clip shows the same knob there.
+- **The list is the track's, not the clip's** (`clipControls`): the track's lanes, what only its other clips move, this
+  clip's own, then Volume and Pan when the track has sound. Every clip shows it in the same order.
+- **The lane is made by the first curve.** Until then it is `EditorState::pendingLane`, outside the song.
+  `AutomationEditor::laneAt` and `storeLane` hide the difference, and the lane and its curve are one undo step.
+- **Nothing drawn means hands off.** A clip lane with no points, and a track lane that only maps a knob, no longer play
+  their 0 V rest (`leavesAlone` in Snapshot.cpp). Before, adding an empty lane to a clip dropped the value to 0. A
+  mapped track lane with a modulator on its channel still plays its rest, for the modulator to move around.
+- **A mapped knob is written only while something plays on its channel** (`TrackState::autoPlays`). A clip that stops
+  leaves the knob where it was; it is not pulled to a stale value.
+- **Knob learn for clips** (`startLearnForClip`) makes nothing until a knob is touched. It then maps the knob to a lane
+  on the track with no points, on a channel no clip uses, since mapped knobs belong to track lanes.
+- **Recording**: a clip's Volume and Pan lanes now record, as its device knob lanes did. When both the clip and the
+  track have a lane for the same thing, only the clip's records. The Record dot arms the track, launches the clip and
+  toggles recording. It leaves the track armed: arming is the user's to undo.
+- **Curve tools in every right-click menu** (`appendCurveTools`), from the one list the toolbox uses (`curveTools`), as
+  icons with the name under them (`ToolGrid`). A shape chosen there with nothing picked lands on what was clicked
+  (`ShapeSpot`) instead of waiting for the next drag. On notes, and on a drum hit's curve, right-click used to delete a point: double-click does
+  that on every curve now, and the menu has **Delete point**.
+- **One icon set** (`Icons.hpp`): a note icon in place of the word Notes in the toolbox.
+- **Left out**: a lane with its own loop length; clip automation on audio clips (their editor has no lower lane).

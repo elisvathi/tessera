@@ -826,6 +826,10 @@ void CurveView::openLengthMenu() {
     menu->addChild(rack::createMenuLabel("The segment on the ruler says which part plays"));
 }
 
+ShapeSpot CurveView::wholeSpot() {
+    return {"whole curve", [this] { ctx.state().canvasPart = curveEdits::Part{0, shown().length}; }};
+}
+
 void CurveView::openPointMenu(int index) {
     CurveView* view = this;
     CurveDrawing d = shown();
@@ -837,6 +841,8 @@ void CurveView::openPointMenu(int index) {
         picked = {size_t(index)};
     auto setKind = [view](CurveType kind) { view->setPickedKind(kind); };
     rack::ui::Menu* menu = rack::createMenu();
+    appendCurveTools(menu, ctx, tools->actions(), wholeSpot());
+    menu->addChild(new rack::ui::MenuSeparator);
     menu->addChild(rack::createMenuLabel(format(d.points[size_t(index)].value)));
     menu->addChild(rack::createCheckMenuItem(
         "Hold", "until the next point", [kind] { return kind == CurveType::Hold; },
@@ -917,16 +923,15 @@ void CurveView::openMenu() {
     EditorContext* c = &ctx;
     CurveView* view = this;
     rack::ui::Menu* menu = rack::createMenu();
+    if (modulator()) {
+        appendCurveTools(menu, ctx, tools->actions(), wholeSpot());
+        menu->addChild(new rack::ui::MenuSeparator);
+    }
     menu->addChild(rack::createMenuLabel(title()));
     menu->addChild(rack::createMenuItem("Show the whole drawing", "", [view] { view->fitAll(); }));
     menu->addChild(rack::createMenuItem("Line up under the notes", "", [view] { view->fit(); }));
     if (const Modulator* mod = modulator()) {
         ModulatorId id = mod->id;
-        menu->addChild(rack::createMenuItem("Clear the drawing", "", [view] {
-            CurveDrawing d = view->shown();
-            d.points.clear();
-            view->commit(d);
-        }));
         menu->addChild(rack::createMenuItem("Delete this modulator", "", [c, id] {
             if (TesseraModule* m = c->module())
                 m->perform(removeModulator(m->song(), id));

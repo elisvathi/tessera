@@ -1,5 +1,6 @@
 #include "Snapshot.hpp"
 
+#include "../model/LaneModulators.hpp"
 #include "../model/TempoMap.hpp"
 
 #include "../model/Arrangement.hpp"
@@ -13,6 +14,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <functional>
 #include <limits>
 #include <map>
 
@@ -62,11 +64,22 @@ NoteEvent noteEvent(const Note& note, const Track& track, Tick end, bool continu
     return e;
 }
 
-std::vector<LanePlayback> flattenLanes(const std::vector<AutomationEnvelope>& lanes) {
+/// Whether a lane with no points stays out of the way: a clip's lane, and a track lane that only maps a knob, leave
+/// what they move alone until something is drawn (docs/DECISIONS.md §221). Other empty track lanes send their rest.
+bool leavesAlone(const AutomationEnvelope& lane, bool ofClip) {
+    return lane.points.empty() && (ofClip || !lane.targets.empty());
+}
+
+/// The lanes that play, ready for the engine. `modulated` says whether a modulator adds onto an AUTO channel: a
+/// mapped lane without points still plays its rest then, for the modulator to move around.
+std::vector<LanePlayback> flattenLanes(const std::vector<AutomationEnvelope>& lanes, bool ofClip,
+                                       const std::function<bool(int)>& modulated = nullptr) {
     std::vector<LanePlayback> out;
     for (const AutomationEnvelope& l : lanes) {
         // Send lanes, and the levels and pans of a track's parts, play in the audio player beside what they move.
         if (l.mute || l.paramTarget.valid() || l.drive == LaneDrive::Send || l.part != 0)
+            continue;
+        if (leavesAlone(l, ofClip) && !(modulated && drivesOutput(l) && modulated(l.outputIndex)))
             continue;
         LanePlayback p;
         p.output = l.drive == LaneDrive::Pitch      ? kPitchLaneSlot
@@ -175,10 +188,10 @@ void sortEvents(std::vector<NoteEvent>& events) {
                      [](const NoteEvent& a, const NoteEvent& b) { return a.start < b.start; });
 }
 
-std::vector<KnobLanePlayback> flattenKnobLanes(const std::vector<AutomationEnvelope>& lanes) {
+std::vector<KnobLanePlayback> flattenKnobLanes(const std::vector<AutomationEnvelope>& lanes, bool ofClip) {
     std::vector<KnobLanePlayback> out;
     for (const AutomationEnvelope& l : lanes) {
-        if (l.mute || !l.paramTarget.valid() || int(out.size()) >= kMaxKnobLanes)
+        if (l.mute || !l.paramTarget.valid() || int(out.size()) >= kMaxKnobLanes || leavesAlone(l, ofClip))
             continue;
         KnobLanePlayback p;
         p.target = l.paramTarget;
@@ -274,8 +287,8 @@ ClipPlayback flattenClip(const Clip& clip, const Track& track, float swing, Tick
     if (!out.looping && !out.laneLoops.empty())
         out.loopEnd = std::max(out.loopEnd, laneLoopsEnd(clip));
 
-    out.lanes = flattenLanes(clip.automation);
-    out.knobLanes = flattenKnobLanes(clip.automation);
+    out.lanes = flattenLanes(clip.automation, true);
+    out.knobLanes = flattenKnobLanes(clip.automation, true);
     // Playheads read the piano roll as a canvas: every note where it is written, the loop's edges don't cut it.
     // The clip plays through the playheads then, so its own loop never reads this list.
     bool canvas = activePlayheads(track) != nullptr;
@@ -437,8 +450,9 @@ std::shared_ptr<const TrackPlayback> buildTrack(const Song& song, const Track& t
         tp->slots.push_back(playback);
     }
 
-    tp->lanes = flattenLanes(track.automation);
-    tp->knobLanes = flattenKnobLanes(track.automation);
+    tp->lanes =
+        flattenLanes(track.automation, false, [&](int channel) { return channelModulated(song, track.id, channel); });
+    tp->knobLanes = flattenKnobLanes(track.automation, false);
     tp->autoChannels = channelsOf(tp->lanes);
     tp->voiceLanes = playsIntoVoices(tp->lanes);
     tp->noteCurveCount = 0;

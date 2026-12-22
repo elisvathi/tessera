@@ -123,6 +123,19 @@ struct ArrangerRange {
 constexpr uint64_t kTimeMapLane = ~uint64_t(0);
 /// EditorState's lowerLane value for a Curve modulator's shape (EditorState::curveModulator).
 constexpr uint64_t kCurveLane = ~uint64_t(0) - 1;
+/// EditorState's lowerLane value for the clip's automation: what EditorState::clipControl picks, whether or not the
+/// shown clip has a lane for it yet (docs/DECISIONS.md §221).
+constexpr uint64_t kClipAutomationLane = ~uint64_t(0) - 2;
+
+/// The lane the clip automation view edits while the song has none for it: the first edit adds it. `lane` keeps its ID,
+/// so undoing that edit goes on editing the same curve. Session only.
+struct PendingLane {
+    LaneOwner owner;
+    AutomationEnvelope lane;
+    float now = 0; // where what it moves is now, 0..1: an empty lane rests there, not at 0 V
+
+    bool is(LaneOwner o, AutomationId id) const { return owner == o && lane.id == id; }
+};
 
 struct ViewState {
     float headerWidth = 190;        // track header column, px at 100% scale
@@ -170,6 +183,15 @@ struct EditorState {
     bool drumLanes = true;   // drum tracks show lanes and step cells (G switches to the keys)
     bool mixerOpen = false;  // the notes pane shows the mixer
     uint64_t lowerLane = 0;  // the piano roll's lower pane: 0 = a note lane, else a clip lane
+    /// What the clip automation view shows, by what it moves: opening another clip shows the same thing there. Only
+    /// what it plays, its name and its settings matter. Session only.
+    std::optional<AutomationEnvelope> clipControl;
+    std::optional<PendingLane> pendingLane;
+    /// Shows `like` (a lane of the track or of any clip) in the clip automation view.
+    void showClipControl(const AutomationEnvelope& like) {
+        clipControl = like;
+        lowerLane = kClipAutomationLane;
+    }
     NoteLane noteLane = NoteLane::Velocity;
     // The panes.
     float topFraction = 0.45f; // share of the height above the splitter

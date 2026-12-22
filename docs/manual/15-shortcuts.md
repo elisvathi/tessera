@@ -99,6 +99,7 @@ Keys act on the pane under the mouse. Keys marked *song pane* or *notes pane* on
 | Shift+Tab | Maximize the pane, or restore the panes |
 | F2 | Widen / narrow the clips beside the timeline |
 | F3 | Show the notes in the lower pane |
+| A | Switch the lower lane between note values and clip automation |
 | F4 | Devices: above the notes, or in their place in a short pane |
 | F5 | Show the mixer in the lower pane |
 | Ctrl+B | Bounce the selected track to a new track |

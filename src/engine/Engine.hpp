@@ -307,7 +307,9 @@ class Engine {
     /// The same by output-bus slot (stable for a track's lifetime); -1 when no track has that slot.
     float automationValueOfSlot(int slot, int output) const {
         int i = slot >= 0 && slot < kMaxTracks ? indexOfSlot[size_t(slot)] : -1;
-        return i >= 0 ? tracks[size_t(i)].autoOut[size_t(output) & 7] : -1.f;
+        if (i < 0 || !(tracks[size_t(i)].autoPlays >> (output & 7) & 1))
+            return -1.f;
+        return tracks[size_t(i)].autoOut[size_t(output) & 7];
     }
 
     // Devices and modulators (docs/DEVICES.md §5)
@@ -415,6 +417,7 @@ class Engine {
         std::array<float, kMaxPlayedLanes> autoValue{};
         std::array<float, kMaxPlayedLanes> autoOut{}; // with modulators added
         int autoChannels = 0;                         // the lanes' channels and the modulated ones
+        uint8_t autoPlays = 0;                        // bit per AUTO channel: a lane or a modulator plays on it now
         std::array<float, kMaxPlayedLanes> autoVolts{};
         std::array<bool, 2> mixAutomated{}; // a fader lane, a pan lane plays now (their values are in autoValue)
         std::array<float, kMaxPlayedLanes> autoLow{}, autoHigh{};

@@ -2,6 +2,7 @@
 
 #include "../../module/TesseraModule.hpp"
 #include "../Theme.hpp"
+#include "../widgets/Draw.hpp"
 #include "PianoRoll.hpp"
 
 namespace tessera {
@@ -12,9 +13,10 @@ std::optional<LaneFrame> ClipLaneView::frame() {
     TesseraModule* m = ctx.module();
     const Clip* clip = owner.clip();
     const Track* track = owner.track();
-    if (!m || !clip || !track || !findLane(m->song(), LaneOwner::ofClip(clip->id), lane))
+    const AutomationEnvelope* l =
+        m && clip && track ? AutomationEditor::laneAt(ctx, LaneOwner::ofClip(clip->id), lane) : nullptr;
+    if (!l)
         return std::nullopt;
-    const AutomationEnvelope* l = findLane(m->song(), LaneOwner::ofClip(clip->id), lane);
     LaneFrame f;
     f.owner = LaneOwner::ofClip(clip->id);
     f.lane = lane;
@@ -86,6 +88,10 @@ void ClipLaneView::drawView(const DrawArgs& args) {
     nvgFill(vg);
     if (std::optional<LaneFrame> f = frame())
         editor.draw(vg, *f);
+    else
+        draw::text(vg, {theme::fonts::ui(), theme::metrics::kTextUi, c.text2, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE},
+                   box.size.x / 2, box.size.y / 2,
+                   "No automation targets. Map a knob, or add a MIDI control or an output");
 }
 
 } // namespace tessera
