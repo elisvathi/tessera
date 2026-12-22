@@ -259,3 +259,23 @@ TEST_CASE("note curve edits: a one-semitone vibrato survives Keep and Simplify o
         CHECK(std::fabs(expressionAt(simple.front().pitchExpr, pos, 0) - exact) < 0.1f);
     }
 }
+
+TEST_CASE("note curve edits: a point is added to one note of a chord, off the curve or on it") {
+    constexpr expr::Curve kTimbre = expr::Curve::Timbre;
+    NoteList chord{note(1, 480, 960), note(2, 480, 960, 64)};
+    NoteList up = addPoint(chord, NoteId(1), kTimbre, 0, 960, 0.8f);
+    CHECK(byId(up, 2) == byId(chord, 2));
+    CHECK(byId(up, 1).timbreExpr.size() == 2); // its start stays at rest
+    CHECK(timbreAt(byId(up, 1), 480) == doctest::Approx(0));
+    CHECK(timbreAt(byId(up, 1), 960) == doctest::Approx(0.8f));
+
+    // On the curve nothing it plays changes, and there is one more point to drag.
+    NoteList on = addPoint(up, NoteId(1), kTimbre, 0, 720, std::nullopt);
+    CHECK(byId(on, 1).timbreExpr.size() == 3);
+    for (Tick t = 480; t <= 1440; t += 60)
+        CHECK(timbreAt(byId(on, 1), t) == doctest::Approx(timbreAt(byId(up, 1), t)).epsilon(1e-3));
+
+    // Outside the note, nothing.
+    CHECK(addPoint(up, NoteId(1), kTimbre, 0, 1500, 0.5f) == up);
+    CHECK(addPoint(up, NoteId(1), kTimbre, 0, 100, 0.5f) == up);
+}

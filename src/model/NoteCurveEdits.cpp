@@ -100,6 +100,22 @@ NoteList editNotes(const NoteList& notes, const IdSet& picked, expr::Curve curve
     return out;
 }
 
+NoteList addPoint(const NoteList& notes, NoteId id, expr::Curve curve, float rest, Tick t, std::optional<float> unit) {
+    const auto note = std::find_if(notes.begin(), notes.end(), [&](const Note& n) { return n.id == id; });
+    if (note == notes.end() || t < note->start || t > note->end())
+        return notes;
+    return editNotes(notes, IdSet{id}, curve, rest, Part{}, [&](const Points& points, Part whole) {
+        Points out = points;
+        if (out.empty() && t > whole.from)
+            autoEdits::addPoint(out, whole.from, rest);
+        if (unit)
+            autoEdits::addPoint(out, t, *unit);
+        else
+            autoEdits::insertOnCurve(out, t, rest);
+        return out;
+    });
+}
+
 NoteList strokeNotes(const NoteList& notes, const IdSet& picked, expr::Curve curve, float rest, const Points& stroke) {
     if (stroke.size() < 2 || stroke.back().t <= stroke.front().t)
         return notes;

@@ -399,6 +399,12 @@ TEST_CASE("shapes: steps jump at each step, the speed handle counts, and a new k
     CHECK(at(baked, 3800) == doctest::Approx(0.8f));
     CHECK(rateText(ShapeKind::Steps, 4) == "4 steps");
     CHECK(rateText(ShapeKind::Wobble, 1) == "1 cycle");
+    CHECK(rateText(ShapeKind::Wobble, 4.3) == "4.3 cycles");
+    CHECK(snapRate(ShapeKind::Wobble, 4.31, true) == doctest::Approx(4.3));
+    CHECK(snapRate(ShapeKind::Wobble, 4.31, false) == 4);
+    CHECK(snapRate(ShapeKind::Steps, 4.31, true) == 4);
+    CHECK(snapRate(ShapeKind::Steps, 0, false) == 2);
+    CHECK(snapRate(ShapeKind::Wobble, 900, true) == 64);
     LiveShape wobble = placeShape(ShapeKind::Wobble, Part{0, 3840}, 1);
     wobble.depth = -0.3f;
     wobble.fadeOut = 500;
@@ -502,4 +508,68 @@ TEST_CASE("curve shapes: a kept wobble has about two points a cycle, on its peak
             CHECK(worst <= std::max(0.1f * depth, 0.0045f * detail));
         }
     }
+}
+
+TEST_CASE("curve shapes: a wobble of 4.3 cycles stops part of the way through a cycle, live and kept") {
+    LiveShape s = placeShape(ShapeKind::Wobble, Part{0, 3840}, 1);
+    s.rate = 4.3;
+    s.fadeIn = 0;
+    s.depth = 0.3f;
+    CHECK(shapeAt(s, 3840, 0.5f) == doctest::Approx(0.3 * std::sin(2 * M_PI * 0.3)).epsilon(1e-3));
+    CHECK(bakeError({}, s, 0.5f) < 0.125f * s.depth);
+}
+
+TEST_CASE("curve shapes: a fade scales what is there toward its rest at both ends, and keeps a wobble's few points") {
+    LiveShape wobble = placeShape(ShapeKind::Wobble, Part{0, 7680}, 1);
+    wobble.rate = 16;
+    wobble.fadeIn = 0;
+    wobble.depth = 0.4f;
+    Points waves = bakeShape({}, wobble, 0.5f);
+    LiveShape fade = placeShape(ShapeKind::Fade, Part{0, 7680}, 1);
+    CHECK(fade.fadeIn == 1920);
+    CHECK(fade.fadeOut == 1920);
+    Points faded = bakeShape(waves, fade, 0.5f);
+    CHECK(at(faded, 0, 0.5f) == doctest::Approx(0.5f));
+    CHECK(at(faded, 7680, 0.5f) == doctest::Approx(0.5f));
+    CHECK(faded.size() <= waves.size() + 6);
+    float worst = 0;
+    for (Tick t = 0; t <= 7680; t += 7)
+        worst =
+            std::max(worst, std::fabs(at(faded, double(t)) - withShape(fade, double(t), at(waves, double(t)), 0.5f)));
+    CHECK(worst < 0.06f);
+
+    // On a level at 5 V of 0 to 10 V: straight up from 0 V, level, and back. Outside the part nothing moves.
+    Points level{pt(0, 0.5f)};
+    LiveShape part = placeShape(ShapeKind::Fade, Part{960, 4800}, 1);
+    Points out = bakeShape(level, part, 0);
+    CHECK(at(out, 900, 0) == doctest::Approx(0.5f));
+    CHECK(at(out, 961, 0) == doctest::Approx(0).epsilon(0.01));
+    CHECK(at(out, 960 + 480, 0) == doctest::Approx(0.25f).epsilon(0.02));
+    CHECK(at(out, 2880, 0) == doctest::Approx(0.5f).epsilon(0.02));
+    CHECK(at(out, 4900, 0) == doctest::Approx(0.5f));
+
+    CHECK(swapsShape(ShapeKind::Wobble, ShapeKind::Jitter));
+    CHECK_FALSE(swapsShape(ShapeKind::Wobble, ShapeKind::Fade));
+    CHECK_FALSE(swapsShape(ShapeKind::Fade, ShapeKind::Ramp));
+}
+
+TEST_CASE("curve edits: a fade's box reaches down to rest, a wobble's stays within the range") {
+    curveEdits::Extent e;
+    e.add(0.6f);
+    e.add(0.9f);
+    curveEdits::LiveShape fade;
+    fade.kind = curveEdits::ShapeKind::Fade;
+    fade.part = {0, 960};
+    fade.fadeIn = 240;
+    fade.fadeOut = 0;
+    CHECK(curveEdits::withSwing(e, fade, 0).lo == doctest::Approx(0));
+    CHECK(curveEdits::withSwing(e, fade, 0).hi == doctest::Approx(0.9f));
+    fade.fadeIn = 0;
+    CHECK(curveEdits::withSwing(e, fade, 0).lo == doctest::Approx(0.6f));
+    curveEdits::LiveShape wobble;
+    wobble.kind = curveEdits::ShapeKind::Wobble;
+    wobble.part = {0, 960};
+    wobble.depth = 0.25f;
+    CHECK(curveEdits::withSwing(e, wobble, 0.5f).lo == doctest::Approx(0.35f));
+    CHECK(curveEdits::withSwing(e, wobble, 0.5f).hi == doctest::Approx(1));
 }

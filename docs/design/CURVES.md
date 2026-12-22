@@ -37,7 +37,7 @@ It follows issue #24 (note curves, DECISIONS §212) and the user's review of it 
 | Group | Icons |
 |---|---|
 | Tools | Select, Draw (Shift: a straight line), Line, Erase |
-| Shapes | Wobble, Ramp, Swell, Steps, Jitter |
+| Shapes | Wobble, Ramp, Swell, Steps, Jitter (and Fade, beside Smooth, with the same handles) |
 | Change | Smooth, Simplify, Quantize, Reverse, Invert; a box around the picked part scales, stretches, tilts and moves it, with a Scale chip (DECISIONS §229) |
 | Points | Hold, Straight, Curved (how each picked point goes to the next one; the bend handle stays) |
 | Shape | Copy shape, Paste shape (fitted to the part, or to each picked note's length), Clear |

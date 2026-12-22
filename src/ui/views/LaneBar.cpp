@@ -4,6 +4,7 @@
 #include "../../module/TesseraModule.hpp"
 #include "../Theme.hpp"
 #include "../editing/ClipAutomationActions.hpp"
+#include "../editing/NoteCurveActions.hpp"
 #include "../editing/TrackActions.hpp"
 #include "../widgets/Draw.hpp"
 #include "../widgets/Icons.hpp"
@@ -240,8 +241,7 @@ void LaneBar::pick(const Chip& chip) {
         return;
     }
     AutomationEditor::keepShape(ctx);
-    ctx.state().lowerLane = 0;
-    ctx.state().noteLane = chip.lane;
+    noteCurveActions::showLane(ctx, chip.lane);
 }
 
 void LaneBar::openChipMenu(const Chip& chip) {

@@ -75,6 +75,11 @@ class CurveCanvas {
     /// A Shape button: on the part, with live handles; with no part, armed for the next drag. On a live shape, it
     /// changes its kind.
     void placeShape(curveEdits::ShapeKind kind);
+    /// Whether a double-click at `pos` may add or delete a point: not on a handle, on a live or armed shape, or with
+    /// Erase or Paint.
+    bool takesPoint(rack::math::Vec pos);
+    /// Makes `shape` the live one, with the settings its kind was last given.
+    void startShape(const curveEdits::LiveShape& shape);
     /// Whether the Change buttons have anything to act on.
     bool hasCurve();
     /// The live shape on this curve, or null.

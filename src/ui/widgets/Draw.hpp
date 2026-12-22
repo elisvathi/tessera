@@ -1,6 +1,8 @@
 #pragma once
 
+#include <optional>
 #include <rack.hpp>
+#include <vector>
 
 #include <algorithm>
 #include <cmath>
@@ -34,9 +36,37 @@ void roundedRect(NVGcontext* vg, rack::math::Rect r, float radius, NVGcolor fill
 /// Draws a line icon drawn on a 20 x 20 grid, scaled into `r`. `paths` is SVG path data (M L H V C Q T Z, and h v
 /// relative), several paths split by '|', plus "O x y r" for a filled dot. The curve toolbox's icons use it.
 void linePaths(NVGcontext* vg, const char* paths, rack::math::Rect r, NVGcolor color);
-/// How large to draw the point at `x` of a curve whose neighbours stand at `before` and `after` (screen px), so
-/// close points read as beads on the line and don't cover it.
-float curvePointRadius(float x, float before, float after);
+/// The points of a curve, the same in every editor: beads on the line that open into rings near the pointer. Add them
+/// all, then draw; the beads of one colour cost one fill.
+class CurvePoints {
+  public:
+    enum class Look { Plain, Picked, Hot };
+
+    /// `mouse`: where the pointer is, or nothing when it is elsewhere. `inside` fills the rings.
+    CurvePoints(NVGcontext* vg, std::optional<rack::math::Vec> mouse, NVGcolor inside);
+    /// A point whose nearest neighbour is `room` px away along the line. `square`: it holds its value.
+    void add(rack::math::Vec at, float room, NVGcolor color, Look look = Look::Plain, bool square = false);
+    void draw();
+
+  private:
+    struct Point {
+        rack::math::Vec at;
+        float room, near; // near: 0 far from the pointer, 1 beside it
+        NVGcolor color;
+        Look look;
+        bool square;
+    };
+
+    /// Adds the point's outline, `radius` px wide, to the current path.
+    void outline(const Point& p, float radius);
+
+    NVGcontext* vg;
+    std::optional<rack::math::Vec> mouse;
+    NVGcolor inside;
+    std::vector<Point> points;
+};
+/// The px from the point at `x` to the nearer of its neighbours at `before` and `after`.
+inline float roomFor(float x, float before, float after) { return std::min(x - before, after - x); }
 /// The point under the pointer: larger, with a dark edge.
 void hotCurvePoint(NVGcontext* vg, rack::math::Vec at, NVGcolor color, NVGcolor edge);
 /// The hollow handle that bends a curve's segment.

@@ -80,8 +80,6 @@ bool isBlackKey(int pitch) {
 
 std::string pitchName(int pitch) { return std::string(pitchClassName(pitch)) + std::to_string(pitch / 12 - 1); }
 
-namespace {
-
 std::optional<expr::Curve> curveOf(NoteLane lane) {
     if (int slot = curveSlotOf(lane); slot >= 0)
         return expr::noteCurve(slot);
@@ -96,6 +94,8 @@ std::optional<expr::Curve> curveOf(NoteLane lane) {
         return std::nullopt;
     }
 }
+
+namespace {
 
 fields::Field fieldOf(NoteLane lane) {
     switch (lane) {
@@ -451,7 +451,7 @@ PianoRollView::PianoRollView(EditorContext& ctx) : EditorPane(ctx, Pane::Detail)
     // The same toolbox for the curve on the notes (docs/design/CURVES.md step 4).
     CurveToolboxHost onNotes;
     onNotes.hints = true;
-    onNotes.idleHint = "Drag across the notes to pick a part, or click a note to work on it alone";
+    onNotes.idleHint = "Double-click a line to add a point. Drag across the notes to pick a part";
     onNotes.whole = [c] { return noteCurveActions::reached(*c).empty() ? "All notes" : "Selected notes"; };
     onNotes.change = [this, c](curveEdits::Change change) { noteCurveActions::change(*c, change, snapStep()); };
     onNotes.copy = [c] { noteCurveActions::copyShape(*c); };
@@ -1219,10 +1219,7 @@ void PianoRollView::openLowerMenu(bool withNoteLanes) {
     auto noteLaneItem = [&](NoteLane lane) {
         menu->addChild(menus::check(
             noteLaneName(t, lane), "", [c, lane] { return c->state().lowerLane == 0 && c->state().noteLane == lane; },
-            [c, lane] {
-                c->state().lowerLane = 0;
-                c->state().noteLane = lane;
-            }));
+            [c, lane] { noteCurveActions::showLane(*c, lane); }));
     };
     if (withNoteLanes) {
         menu->addChild(menus::label("Note values"));
@@ -1315,7 +1312,8 @@ std::vector<NoteLane> PianoRollView::lowerNoteLanes() {
 
 std::string PianoRollView::lowerLaneName(NoteLane lane) { return noteLaneName(track(), lane); }
 
-void PianoRollView::openCurveTools(NoteId under, Tick at, std::function<void()> deletePoint) {
+void PianoRollView::openCurveTools(NoteId under, Tick at, std::function<void()> deletePoint,
+                                   std::function<void()> addPoint) {
     EditorContext* c = &ctx;
     rack::ui::Menu* menu = menus::open();
     Tick bar = ticksPerBar(timeSig());
@@ -1340,6 +1338,8 @@ void PianoRollView::openCurveTools(NoteId under, Tick at, std::function<void()> 
     appendCurveTools(menu, ctx, noteCurveTools->actions(), about);
     if (deletePoint)
         menu->addChild(menus::item(icons::kDelete, "Delete point", "double-click", deletePoint));
+    if (addPoint)
+        menu->addChild(menus::item(icons::kAdd, "Add point", "double-click", addPoint));
 }
 
 // ---- Key and scale tools -----------------------------------------------------------------------------------

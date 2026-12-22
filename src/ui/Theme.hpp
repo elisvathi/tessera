@@ -337,12 +337,18 @@ constexpr float kNoteCurveFade = 0.14f;       // seconds from notes to curves
 constexpr float kNoteCurveBed = 0.2f;         // how strong a note is under its curve
 constexpr float kNoteCurveBedOut = 0.09f;     // and a note the edit doesn't reach
 constexpr float kNoteCurveOther = 0.35f;      // the pitch line while another curve is edited
-constexpr float kNoteCurvePointsOut = 0.3f;   // its points
-// Points on every curve: small beads on the line, smaller where they stand close, larger under the pointer or picked.
-constexpr float kCurvePoint = 2.75f;
-constexpr float kCurvePointCrowded = 1.25f;
+// Points on every curve. At rest they are beads hardly wider than the line, in its colour, so a curve reads as one
+// clean line; near the pointer they open into rings to grab. The one under the pointer and the picked ones are filled.
+constexpr float kCurveLine = 1.75f; // the edited curve
+constexpr float kCurveBead = 2;
+constexpr float kCurveBeadCrowded = 1.1f;
+constexpr float kCurveRing = 3.25f;
 constexpr float kCurvePointHot = 4;
-constexpr float kCurvePointRoom = 0.22f;      // of the gap to the nearest point, between those two sizes
+constexpr float kCurvePointPicked = 3.5f;
+constexpr float kCurveBeadRoom = 0.2f;        // a bead's most, of the gap to the nearest point
+constexpr float kCurveRingRoom = 0.36f;       // and a ring's
+constexpr float kCurveNear = 20;              // px from the pointer within which the rings are open
+constexpr float kCurveFar = 70;               // and beyond which there are only beads
 constexpr float kCurveBend = 2.5f;            // the hollow handle that bends a segment, shown near the pointer
 constexpr float kNoteCurveGrip = 14;          // width of the grip bar
 constexpr float kNoteCurveGripHit = 6;        // px around it that grab it

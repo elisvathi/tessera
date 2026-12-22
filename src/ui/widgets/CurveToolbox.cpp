@@ -96,6 +96,8 @@ std::vector<std::vector<CurveTool>> curveTools(EditorContext& ctx, const CurveTo
 
     using Ch = curveEdits::Change;
     std::vector<CurveTool> changes;
+    add(changes, kFade, "Fade", "Fade: fades what is in the part in and out; drag the two dots to set how long",
+        placeShape(Sk::Fade), isShape(Sk::Fade), points);
     add(changes, kSmooth, "Smooth", "Smooth: softens sharp corners in the part (or the whole curve)",
         change(Ch::Smooth), nullptr, points);
     add(changes, kSimplify, "Simplify", "Simplify: fewer points, same shape", change(Ch::Simplify), nullptr, points);
@@ -104,7 +106,7 @@ std::vector<std::vector<CurveTool>> curveTools(EditorContext& ctx, const CurveTo
     add(changes, kReverse, "Reverse", "Reverse: plays the part backwards", change(Ch::Reverse), nullptr, points);
     add(changes, kInvert, "Invert", "Invert: turns the part upside down within its range", change(Ch::Invert), nullptr,
         points);
-    changes[2].right = shortcutLabel(Action::Quantize);
+    changes[3].right = shortcutLabel(Action::Quantize);
     out.push_back(std::move(changes));
 
     std::vector<CurveTool> kinds;

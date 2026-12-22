@@ -1293,3 +1293,18 @@ Do these in the full editor of a Tessera whose panel is wide enough to show the 
       Each shows its view, and Rack's CPU meters and zoom don't change. Move the mouse off it: F3 shows the meters.
 - [ ] Lower lane's bar: double-click a note curve's name and type a new one; right-click it for its menu. Velocity and the
       other built-in values have neither.
+- [ ] Set a Wobble's depth, speed and both fades, then place another on a part twice as long, on the same lane: same
+      depth and fades, twice the cycles. A Wobble on notes is untouched by it, and remembers its own. Restart Rack: still so. Jitter and the others keep their own settings.
+- [ ] Hold Ctrl while dragging each chip, dot and side of a shape, on a lane, on notes and in the Curve modulator: it moves
+      a tenth as far, and Speed shows tenths. Let go of Ctrl, then of the mouse: the value stays. No note gets selected.
+- [ ] Double-click to add a point, and again on the point to delete it: on the notes (on a line, above it, inside a box, one
+      note of a chord, on Pitch), on a track lane, a clip lane, the Curve modulator and a hit's curve. Then a Draw click.
+- [ ] Points on every curve: with the mouse away the curve is one clean line with small beads; near the mouse they open into
+      rings, the one under it is filled, picked ones are in the accent colour. Crowded points don't cover each other.
+- [ ] While a curve is edited on the notes, click **Velocity** in the lower lane's bar: the notes are back and the curve is
+      gone. Click **Timbre**: its curve is edited on the notes again.
+- [ ] Drums, nothing selected: drag a velocity stem, then a faded one of another lane (its lane comes forward). Click a lane
+      without hits: every stem can still be dragged. Select two hits: only they change.
+- [ ] Jitter: click the dice a few times. The movement changes, its depth and speed don't, and Keep keeps the one shown.
+- [ ] Fade on a part with points, on a kept Wobble and on a live one (which is kept first), on a lane, on notes, on Pitch and
+      in the Curve modulator: it starts and ends at rest, the dots set the lengths, one undo step.

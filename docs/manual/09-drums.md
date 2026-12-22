@@ -15,6 +15,7 @@ lanes on the left instead of the keys.
 - The lane header shows the lane's name, its output ("→1"), and **M** (mute) and **S** (solo). Muted lanes are dimmed.
 - **Click a lane's name** to hear it. **Ctrl+click** it to select all its hits.
 - Under the grid, the velocity lane shows the hits of the lane you clicked last. The other lanes' hits are faded.
+  Drag a faded stem to go to its lane. If the lane has no hits, all hits can be changed.
 - **+ Add lane** under the last lane adds a lane.
 
 It zooms and scrolls like the piano roll. **Ctrl+wheel** zooms in time, **=** and **-** zoom in and out, and **F**
@@ -60,7 +61,8 @@ editing**. Each drag is one undo step.
 
 - **Alt+drag** a hit up or down to change its velocity (Shift for fine steps). If the hit is selected, the whole
   selection changes.
-- Or drag across the **velocity lane** under the grid.
+- Or drag a stem, or across several, in the **velocity lane** under the grid. You don't need to select hits first. When
+  some are selected, only they change.
 
 ### Hit menu
 

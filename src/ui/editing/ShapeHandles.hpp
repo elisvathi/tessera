@@ -31,11 +31,12 @@ struct ShapeHandles {
         Rate,
         FadeIn,
         FadeOut,
+        Dice,
         Keep,
         Cancel
     };
 
-    rack::math::Rect area, band, scale, depth, rate, keep, cancel; // empty when not shown
+    rack::math::Rect area, band, scale, depth, rate, dice, keep, cancel; // empty when not shown
     rack::math::Vec fadeIn, fadeOut;
     float fadeFoot = 0; // the height the fade lines grow from
     bool fades = false;
@@ -53,6 +54,12 @@ struct ShapeHandles {
     bool sidesHaveSquares() const;
     bool topHasSquares() const;
 };
+
+/// Says that a click has just added a point to a curve, in any view.
+void markPointAdded();
+/// Whether a click added one a moment ago. A double-click whose first click did must not add another, nor delete that
+/// one.
+bool pointJustAdded();
 
 /// The cursor over a grip.
 CursorShape gripCursor(ShapeHandles::Grip grip);
@@ -89,8 +96,10 @@ struct ShapeDragHost {
     float span = 1;                                        // px from the bottom of the range to its top
 };
 
-/// The drag of a live shape's grip: Depth (up and down, Shift fine), the speed, a fade, an edge of its part, or its
+/// The drag of a live shape's grip: Depth (up and down), the speed, a fade, an edge of its part, or its
 /// body, which moves it in time. The shape stays out of the song, so a drag is no undo step; Keep makes the one step.
+/// On the dice it rolls new random values at once and there is no drag (null).
+/// Ctrl or Shift: a tenth of the way, off the grid, and a Wobble's speed in tenths of a cycle.
 std::unique_ptr<DragGesture> dragLiveShape(EditorContext& ctx, ShapeDragHost host, rack::math::Vec press,
                                            ShapeHandles::Grip grip);
 /// The drag of a picked part's edge.
@@ -112,7 +121,8 @@ struct BoxDragHost {
 /// The drag of the box: top or bottom makes the part taller or flatter from the other side, or from its rest
 /// line when it swings both ways (Alt: from the middle), a
 /// side stretches it in time, a corner does both (Ctrl on a top corner tilts it), the inside moves it, and the Scale
-/// chip scales every curve toward its own rest. Shift: fine values. Alt: times off the grid.
+/// chip scales every curve toward its own rest. Ctrl (but on a top corner) or Shift: fine values. Alt: times off the
+/// grid.
 std::unique_ptr<DragGesture> dragBox(BoxDragHost host, rack::math::Vec press, ShapeHandles::Grip grip);
 
 /// "1.5 beats": a length for a readout.

@@ -13,6 +13,7 @@ inline constexpr const char* kWobble = "M2 10Q4.25 4 6.5 10T11 10T15.5 10T18 8";
 inline constexpr const char* kRamp = "M3 15L7 15L13 5L17 5";
 inline constexpr const char* kSwell = "M2 15C7 15 7 4.5 10 4.5C13 4.5 13 15 18 15";
 inline constexpr const char* kSteps = "M3 15L6.5 15L6.5 11.5L10 11.5L10 8L13.5 8L13.5 4.5L17 4.5";
+inline constexpr const char* kFade = "M2 15L7 5L13 5L18 15M2 15L18 15";
 inline constexpr const char* kJitter = "M2 11L4.5 7L7 13L9.5 5.5L12 12.5L14.5 8L18 10";
 inline constexpr const char* kSmooth = "M2 13L5 7L8 13L11 7|M11 10C13 10 14 10 18 10";
 inline constexpr const char* kSimplify = "M3 14L10 6L17 14|O3 14 1.9|O10 6 1.9|O17 14 1.9";

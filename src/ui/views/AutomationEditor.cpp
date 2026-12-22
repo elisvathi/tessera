@@ -2,6 +2,7 @@
 
 #include "../../model/LaneModulators.hpp"
 #include "../../model/Render.hpp"
+#include "../../model/ShapeMemory.hpp"
 #include "../../model/TempoMap.hpp"
 
 #include "../../module/TesseraModule.hpp"
@@ -266,6 +267,8 @@ class DrawCurve : public LaneGesture {
         editor.clearPreview();
         if (!result.empty() || !before.empty())
             editor.commit(frame, result, line ? "Draw automation line" : "Draw automation", {});
+        if (samples.size() == 1)
+            markPointAdded();
     }
     CursorShape cursor() const override { return CursorShape::Crosshair; }
 
@@ -504,9 +507,7 @@ ShapeHandles AutomationEditor::handles(const LaneFrame& f) const {
     curveEdits::Extent e = live || partOf(f) ? curveEdits::extentOf(points(f), part, target.rest)
                                              : curveEdits::extentOf(points(f), selection(f));
     if (live) {
-        curveEdits::Extent swing = curveEdits::swingOf(live->shape, target.rest);
-        e.lo = std::max(0.f, e.lo + swing.lo);
-        e.hi = std::min(1.f, e.hi + swing.hi);
+        e = curveEdits::withSwing(e, live->shape, target.rest);
         target.live = &live->shape;
     }
     target.part = &part;
@@ -654,16 +655,18 @@ void AutomationEditor::startShape(EditorContext& ctx, const LaneOwner& owner, Au
                                   curveEdits::ShapeKind kind, curveEdits::Part part) {
     if (part.empty())
         return;
-    uint32_t seed = uint32_t(part.from * 31 + part.to) | 1;
-    ctx.state().liveShape = LiveCurveShape{owner, lane, curveEdits::placeShape(kind, part, seed)};
+    LiveCurveShape live{owner, lane, curveEdits::placeShape(kind, part, deviceActions::freshRoll())};
+    shapeMemory().apply(live);
+    ctx.state().liveShape = live;
     ctx.state().armedShape.reset();
 }
 
 void AutomationEditor::placeShape(EditorContext& ctx, curveEdits::ShapeKind kind) {
     std::optional<LiveCurveShape>& live = ctx.state().liveShape;
     const AutoSelection& sel = ctx.state().autoSelection;
-    if (live && live->owner == sel.owner && live->lane == sel.lane) {
+    if (live && live->owner == sel.owner && live->lane == sel.lane && curveEdits::swapsShape(live->shape.kind, kind)) {
         live->shape = curveEdits::changeShape(live->shape, kind);
+        shapeMemory().applyRate(*live);
         return;
     }
     keepShape(ctx);
@@ -825,6 +828,7 @@ AutomationEditor::Hover AutomationEditor::hitTest(const LaneFrame& f, Vec pos) c
 
 CursorShape AutomationEditor::hover(const LaneFrame& f, Vec pos, Modifiers mods) {
     hovered = hitTest(f, pos);
+    hoverPos = pos;
     ShapeHandles handles = this->handles(f);
     if (handles.live)
         return gripCursor(handles.at(pos));
@@ -940,12 +944,7 @@ std::unique_ptr<DragGesture> AutomationEditor::startGesture(const LaneFrame& f, 
             select(frame, {});
             return;
         }
-        Points p = l->points;
-        Tick t = snapped(tickAt(frame, pos.x), frame, alt);
-        CurveType curve = stepped(frame) ? CurveType::Hold : CurveType::Linear;
-        size_t i = alt ? autoEdits::insertOnCurve(p, t, restOf(ctx, frame.owner, *l))
-                       : autoEdits::addPoint(p, t, valueAt(frame, pos.y), curve);
-        commit(frame, p, "Add automation point", {i});
+        addPointAt(frame, pos, alt);
     };
     std::unique_ptr<DragGesture> drag;
     if (mods.shift)
@@ -955,10 +954,32 @@ std::unique_ptr<DragGesture> AutomationEditor::startGesture(const LaneFrame& f, 
     return std::make_unique<ClickOrDrag>(std::move(drag), pos, onClick);
 }
 
-void AutomationEditor::doubleClick(const LaneFrame& f, Vec pos, Modifiers mods) {
-    Hover h = hitTest(f, pos);
-    if (h.point < 0)
+void AutomationEditor::addPointAt(const LaneFrame& f, Vec pos, bool onCurve) {
+    const AutomationEnvelope* l = lane(f);
+    if (!l)
         return;
+    Points p = l->points;
+    Tick t = snapped(tickAt(f, pos.x), f, onCurve);
+    CurveType curve = stepped(f) ? CurveType::Hold : CurveType::Linear;
+    size_t i = onCurve ? autoEdits::insertOnCurve(p, t, restOf(ctx, f.owner, *l))
+                       : autoEdits::addPoint(p, t, valueAt(f, pos.y), curve);
+    commit(f, p, "Add automation point", {i});
+    markPointAdded();
+}
+
+void AutomationEditor::doubleClick(const LaneFrame& f, Vec pos, Modifiers mods) {
+    using Grip = ShapeHandles::Grip;
+    ShapeHandles box = handles(f);
+    Tool tool = ctx.state().tool;
+    if (pointJustAdded() || box.live || ctx.state().armedShape || box.chipAt(pos) != Grip::None ||
+        box.frameAt(pos) != Grip::None || tool == Tool::Erase || tool == Tool::Paint)
+        return;
+    Hover h = hitTest(f, pos);
+    if (h.point < 0) {
+        // The first click only let go of a picked part.
+        addPointAt(f, pos, mods.alt);
+        return;
+    }
     commit(f, autoEdits::deletePoints(points(f), {size_t(h.point)}), "Delete automation point", {});
 }
 
@@ -1629,7 +1650,7 @@ void AutomationEditor::draw(NVGcontext* vg, const LaneFrame& f) {
     // The curve as it would play: with the live shape added.
     auto shown = [&](double t, size_t& cur) {
         float v = valueOf(p, t, base, cur);
-        return live ? std::clamp(v + curveEdits::shapeAt(live->shape, t, base), 0.f, 1.f) : v;
+        return live ? curveEdits::withShape(live->shape, t, v, base) : v;
     };
 
     // A clip that doesn't move this yet: a dashed line where the control is now, to draw from.
@@ -1704,6 +1725,8 @@ void AutomationEditor::draw(NVGcontext* vg, const LaneFrame& f) {
     }
 
     Selection selected = selection(f);
+    NVGcolor pointColor = nvgLerpRGBA(color, c.text0, 0.4f);
+    draw::CurvePoints marks(vg, hovered.lane == f.lane ? std::optional<Vec>(hoverPos) : std::nullopt, c.bg0);
     for (size_t i = 0; i < p.size(); i++) {
         float x = xOf(f, double(p[i].t));
         if (x < r.pos.x - 8 || x > r.pos.x + r.size.x + 8)
@@ -1713,17 +1736,19 @@ void AutomationEditor::draw(NVGcontext* vg, const LaneFrame& f) {
             continue;
         float y = yOf(f, p[i].value);
         bool hot = hovered.lane == f.lane && hovered.point == int(i);
-        nvgBeginPath(vg);
+        using Look = draw::CurvePoints::Look;
         bool picked = selected.count(i) > 0;
         float before = i > 0 ? xOf(f, double(p[i - 1].t)) : x - r.size.x;
         float after = i + 1 < p.size() ? xOf(f, double(p[i + 1].t)) : x + r.size.x;
-        nvgCircle(vg, x, y, hot || picked ? theme::metrics::kCurvePointHot : draw::curvePointRadius(x, before, after));
-        nvgFillColor(vg, picked ? c.select : hot ? c.text0 : nvgLerpRGBA(color, c.text0, 0.4f));
-        nvgFill(vg);
-        nvgStrokeColor(vg, c.bg0);
-        nvgStrokeWidth(vg, 1);
-        nvgStroke(vg);
+        marks.add(Vec(x, y), draw::roomFor(x, before, after),
+                  picked ? c.select
+                  : hot  ? c.text0
+                         : pointColor,
+                  hot      ? Look::Hot
+                  : picked ? Look::Picked
+                           : Look::Plain);
     }
+    marks.draw();
     // What is being recorded into this lane right now, in red, over the old curve.
     if (TesseraModule* m = ctx.module())
         if (const AutomationEnvelope* recorded = laneAt(ctx, f.owner, f.lane)) {

@@ -76,6 +76,7 @@ curves on notes (see [Curves on the notes](08-shaping-notes.md#curves-on-the-not
 | **Draw** (D) | Draw freehand. The line becomes a few clean points when you let go. **Shift** draws a straight line. |
 | **Line** | A straight line from where you press to where you let go. |
 | **Erase** (E) | Sweep across points to remove them. |
+| **Fade** | Fades what is in the part in and out, with handles (see [Fade](#fade)). |
 | **Wobble**, **Ramp**, **Swell**, **Steps**, **Jitter** | Put a shape on the part, with handles (see [Shapes](#shapes)). |
 | **Smooth** | Rounds sharp corners into curves and evens out small wiggles. A wave keeps its height. |
 | **Simplify** | Fewer points, same shape. A recorded lane often has hundreds of points. |
@@ -103,7 +104,8 @@ A picked part has a box around its curve. Drag the box to change the part:
 | The **inside** | Moves the part, sideways and up or down. |
 | The **Scale** chip | Up makes the part taller, down flattens it, always toward where the lane rests. |
 
-Times snap to the grid; **Alt** is free. **Shift** gives fine values. Each drag is one undo step. To pick another part
+Times snap to the grid; **Alt** is free. **Shift** or **Ctrl** gives fine values (on a top corner, Ctrl
+tilts). Each drag is one undo step. To pick another part
 inside the box, click once first to let go of it (**Esc** does it too). On notes you can also **Shift**-drag.
 
 A point inside the box can still be dragged on its own.
@@ -140,24 +142,45 @@ chorus, a few random wanders.
 | **Steps** | Stairs across the part. | Depth, how many steps |
 | **Jitter** | Wanders at random. | Depth, how often it changes, fade in, fade out |
 
-- The chip with the **up-down arrow** is the depth: how far the shape moves, in volts. Drag it up or down; **Shift** is
-  fine. Below zero the shape goes the other way.
+- The chip with the **up-down arrow** is the depth: how far the shape moves, in volts. Drag it up or down.
+  Below zero the shape goes the other way.
 - The chip with the **shape's own icon** is its speed: how many cycles, steps or changes. Drag it up or to the right for
   more.
+- **Jitter** has a **dice** chip: each click gives another random movement with the same depth and speed. Every new
+  Jitter starts with a different one. **Keep** fixes the one you see.
 - Drag the left or right **side** of the box to stretch the shape. Drag **inside** the box to move it in time.
 - The two **round dots** on the box are the fades. Drag the left one in to fade the shape in, the right one to fade it
   out. The dashed line shows how it grows and shrinks. They snap to the grid; **Alt** is free.
+- Hold **Ctrl** (or **Shift**) while you drag a chip, a dot or a side for fine control: it moves a tenth as far, and times
+  leave the grid. A Wobble's speed then goes in tenths of a cycle, such as 4.3.
+- **The next shape starts the way you last set that kind**: its depth, speed and fades, in every patch, also after you
+  restart Rack. The speed is kept per beat, so a wobble sounds as fast on a longer part (Steps keep their count). The
+  fades keep their share of the part. The notes' pitch, their other curves, and lanes each keep their own settings, so a
+  slow sweep on a lane doesn't change your next vibrato.
 - The chips sit above the box, below it, or beside it, wherever there is room.
 - On a range that rests at its bottom, such as 0 to 10 V, Wobble and Jitter only go up from the curve. On −5 to 5 V
   they swing both ways.
-- Clicking another shape while one is live swaps it, keeping the part, fades and depth. Any other button, another
+- Clicking another shape while one is live swaps it, keeping the part, fades and depth; the speed is the one you
+  last gave that shape. Any other button, another
   tool or another lane keeps the live shape first.
+
+### Fade
+
+**Fade** fades whatever is already on the curve in and out. Pick a part and click **Fade**: at the part's ends the curve
+now starts from where it rests (0 V on a lane, the note itself on a note curve) and goes back to it.
+
+- Drag the two **round dots** to set how long each fade is. Drag one all the way out for no fade on that side.
+- **Keep** and **Discard** work as on a shape, and Fade remembers its two lengths in the same way.
+- If a shape is still live, clicking **Fade** keeps it first and then fades it, together with what was under it.
 
 ## Drawing and editing points
 
+Points show as small beads on the line. Move the mouse near them and they open into rings you can grab. Every curve in
+Tessera draws its points this way.
+
 | To do this | Do this |
 |---|---|
-| Add a point | Click. **Alt+click** puts it right on the curve. |
+| Add a point | Click, or **double-click** where a box is in the way. **Alt+click** puts it right on the curve. |
 | Move a point | Drag it. It snaps to the grid in time; **Alt** is free; **Shift** keeps one direction and gives fine values. |
 | Delete a point | Double-click it. |
 | Bend a segment | Drag the handle in the middle of the segment up or down. Sideways picks a part instead, or moves the box around it. |

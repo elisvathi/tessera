@@ -85,6 +85,9 @@ class NoteGrid : public TimelineView {
     CurveY pitchCurveY();
     /// Right-click on a curve point: deletes it, and the whole curve once only resting points are left.
     void removeCurvePoint(const BendHit& hit, expr::Curve curve);
+    /// Adds a point to the edited curve at `pos`: on its line when `pos` is on it, else at that height. In a chord it
+    /// goes on the note the Draw tool would draw on.
+    void addCurvePoint(rack::math::Vec pos);
 
     /// The transform box around the selection, in view coordinates; empty when it isn't shown.
     rack::math::Rect transformFrame();
@@ -157,6 +160,13 @@ class NoteGrid : public TimelineView {
     SwingFeel swingFeel();
     /// A note that swing moves: a tick where it really starts, joined to where it is written.
     void drawSwingMark(NVGcontext* vg, const Note& note, rack::math::Rect r, const SwingFeel& feel);
+    /// Whether the notes show their curve other than Pitch: while it is edited, or faintly with a curve in the lower
+    /// pane. Next to a note value such as Velocity it stays away.
+    bool curveInView();
+    /// Where the pointer is, for the points that open near it; nothing when it is off the notes.
+    std::optional<rack::math::Vec> pointerOnCurves();
+    /// Whether `pos` is on a chip, a fade dot or the frame of the box around the edited curve.
+    bool onCurveHandle(rack::math::Vec pos);
     /// Another note curve is being edited: the pitch line then shows thin and grey, with nothing to grab.
     bool pitchInBackground();
     /// The colour of the pitch line, ties included.

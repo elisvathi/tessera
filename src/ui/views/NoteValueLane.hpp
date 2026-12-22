@@ -34,7 +34,8 @@ class NoteValueLane : public InteractiveView {
     float yFor(double value) const;
     /// Where stems start: the bottom, or the zero line for values that can go negative.
     float baseY() const;
-    /// The notes this lane may change: the selection if there is one, else all.
+    /// The notes this lane may change: the selection if there is one, else the hits of the drum lane last clicked, else
+    /// all.
     edits::IdSet editable();
     std::string describe(double value) const;
 
@@ -47,7 +48,10 @@ class NoteValueLane : public InteractiveView {
     void drawView(const DrawArgs& args) override;
 
   private:
+    /// The stem to grab at `pos`: one this lane may change, else another drum lane's.
     NoteId stemAt(rack::math::Vec pos);
+    /// Goes to the drum lane of a hit that was grabbed while another lane's hits were shown.
+    void focusLaneOf(NoteId id);
     /// The field is a hit's pitch, timbre or pressure (a curve shown as one value).
     bool expressionField() const;
     rack::math::Rect rangeButton() const;

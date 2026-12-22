@@ -258,29 +258,48 @@ IdSet NoteValueLane::editable() {
     IdSet selected = owner.selectedIds();
     if (!selected.empty())
         return selected;
-    // A drum track's hits line up across lanes, so the lane shows the lane last clicked; the others are faded.
+    // A drum track's hits line up across lanes, so the lane shows the lane last clicked; the others are faded. A lane
+    // without hits would leave nothing to change.
     if (owner.drumMode() && owner.laneOf(owner.focusPitch)) {
         IdSet lane;
         for (const Note& n : owner.committedNotes())
             if (n.pitch == owner.focusPitch)
                 lane.insert(n.id);
-        return lane;
+        if (!lane.empty())
+            return lane;
     }
     return edits::idsOf(owner.committedNotes());
 }
 
 NoteId NoteValueLane::stemAt(Vec pos) {
     IdSet allowed = editable();
-    NoteId best;
-    float bestDistance = kStemHit + 1;
+    // With hits selected only they can be changed; otherwise another drum lane's hit can be grabbed too.
+    bool others = owner.drumMode() && owner.selectedIds().empty();
+    NoteId best, other;
+    float bestDistance = kStemHit + 1, otherDistance = kStemHit + 1;
     for (const auto& [id, x] : stemPositions(owner.committedNotes())) {
         float d = std::fabs(pos.x - x);
-        if (allowed.count(id) && d <= kStemHit && d < bestDistance) {
-            best = id;
-            bestDistance = d;
+        if (d > kStemHit)
+            continue;
+        if (allowed.count(id)) {
+            if (d < bestDistance) {
+                best = id;
+                bestDistance = d;
+            }
+        } else if (others && d < otherDistance) {
+            other = id;
+            otherDistance = d;
         }
     }
-    return best;
+    return best.valid() ? best : other;
+}
+
+void NoteValueLane::focusLaneOf(NoteId id) {
+    if (!owner.drumMode() || !id.valid() || editable().count(id))
+        return;
+    for (const Note& n : owner.committedNotes())
+        if (n.id == id)
+            owner.focusPitch = n.pitch;
 }
 
 std::unique_ptr<DragGesture> NoteValueLane::startGesture(Vec pos, int button, Modifiers mods) {
@@ -291,11 +310,12 @@ std::unique_ptr<DragGesture> NoteValueLane::startGesture(Vec pos, int button, Mo
         owner.openPitchWindowMenu();
         return nullptr;
     }
+    NoteId id = stemAt(pos);
+    focusLaneOf(id);
     if (mods.alt)
         return std::make_unique<RampGesture>(owner, *this, pos);
     if (mods.shift || ctx.state().tool == Tool::Draw)
         return std::make_unique<FreehandGesture>(owner, *this, pos);
-    NoteId id = stemAt(pos);
     if (id.valid())
         return std::make_unique<StemGesture>(owner, *this, id, pos.y);
     return std::make_unique<FreehandGesture>(owner, *this, pos);

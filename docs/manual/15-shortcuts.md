@@ -175,6 +175,7 @@ In the *clips panel*:
 |---|---|
 | Alt while dragging | No snapping |
 | Shift while dragging | One direction only, or fine values |
+| Ctrl while dragging a shape's chips, dots or sides | Fine values |
 | Ctrl+drag | Copy what you drag |
 | Ctrl+Alt+drag a timeline clip | Linked copy |
 | Ctrl+drag from empty space | Selection box, with any tool |

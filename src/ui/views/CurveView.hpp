@@ -86,6 +86,8 @@ class CurveView : public InteractiveView {
     CurveDrawing shown();
     /// Commits a drawing: onto the modulator, or a new one moving the waiting setting. `name` names the undo step
     /// ("Draw <modulator>" when empty).
+    /// Adds a point at `pos` and picks it; `free` ignores the grid.
+    void addPointAt(rack::math::Vec pos, bool free);
     void commit(CurveDrawing drawing, const std::string& name = "");
     /// Where tick `t` of the drawing is across the pane, and back.
     float xOf(double t);

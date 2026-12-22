@@ -1,8 +1,10 @@
 #include "ShapeHandles.hpp"
 
+#include "../../model/ShapeMemory.hpp"
 #include "../Theme.hpp"
 #include "../widgets/Draw.hpp"
 #include "../widgets/Icons.hpp"
+#include "DeviceActions.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -17,52 +19,82 @@ namespace tessera {
 namespace {
 
 using Grip = ShapeHandles::Grip;
-constexpr float kFineFactor = 0.1f; // Shift: fine values
+constexpr float kFineFactor = 0.1f; // Ctrl or Shift: fine values
+constexpr float kFineLetGo = 12;    // px the mouse moves after Ctrl or Shift is let go before the drag is coarse again
 constexpr float kRateStepPx = 16;   // px up or to the right per cycle, step or change
 constexpr float kScaleChipPx = 80;  // px up that double the part's height
 constexpr float kAxisSlopPx = 6;    // a move in time stays level until the mouse goes this far up or down
 constexpr float kSwings = 0.1f;     // a curve this much of its height past its rest, both ways, swings around it
 constexpr float kFlat = 1e-3f;      // a curve with less height than this has nothing to scale
 
+/// Where a drag has got to when Ctrl or Shift slows it down. Pressing or letting go of the key moves nothing, so a fine
+/// value survives letting go of the key just before the mouse button.
+class FineDrag {
+  public:
+    explicit FineDrag(Vec press) : at(press), last(press) {}
+    /// Takes the mouse to `pos`; `fine` is whether the key is down.
+    void move(Vec pos, bool fine) {
+        if (fine) {
+            slow = true;
+            letGo = pos;
+        } else if (slow && pos.minus(letGo).norm() > kFineLetGo) {
+            slow = false;
+        }
+        at = at.plus(pos.minus(last).mult(slow ? kFineFactor : 1.f));
+        last = pos;
+    }
+    /// Whether the drag is fine now: times then leave the grid.
+    bool isFine() const { return slow; }
+
+    Vec at; // where the mouse would be, had it moved this little
+
+  private:
+    Vec last, letGo;
+    bool slow = false;
+};
+
 /// Drags a live shape's grip.
 class DragLive : public DragGesture {
   public:
     DragLive(EditorContext& ctx, ShapeDragHost host, Vec press, Grip grip)
-        : ctx(ctx), host(std::move(host)), press(press), grip(grip), start(ctx.state().liveShape->shape) {}
-    void update(Vec pos, Modifiers mods) override {
+        : ctx(ctx), host(std::move(host)), press(press), grip(grip), drag(press), start(ctx.state().liveShape->shape) {}
+    void update(Vec mouse, Modifiers mods) override {
         std::optional<LiveCurveShape>& live = ctx.state().liveShape;
         if (!live)
             return;
+        drag.move(mouse, mods.shift || mods.ctrl);
+        Vec pos = drag.at;
+        bool fine = drag.isFine(), free = mods.alt || fine;
         curveEdits::LiveShape s = start;
         Tick length = s.part.to - s.part.from;
         switch (grip) {
         case Grip::FadeIn:
-            s.fadeIn = std::clamp<Tick>(host.tickAt(pos.x, mods.alt) - s.part.from, 0, length - s.fadeOut);
+            s.fadeIn = std::clamp<Tick>(host.tickAt(pos.x, free) - s.part.from, 0, length - s.fadeOut);
             break;
         case Grip::FadeOut:
-            s.fadeOut = std::clamp<Tick>(s.part.to - host.tickAt(pos.x, mods.alt), 0, length - s.fadeIn);
+            s.fadeOut = std::clamp<Tick>(s.part.to - host.tickAt(pos.x, free), 0, length - s.fadeIn);
             break;
         case Grip::Depth: {
-            float dy = (press.y - pos.y) / std::max(1.f, host.span) * (mods.shift ? kFineFactor : 1.f);
+            float dy = (press.y - pos.y) / std::max(1.f, host.span);
             s.depth = std::clamp(start.depth + dy, -1.f, 1.f);
             break;
         }
         case Grip::Rate: {
-            int least = s.kind == curveEdits::ShapeKind::Steps ? 2 : 1;
-            s.rate =
-                std::clamp(start.rate + int(std::lround((pos.x - press.x + press.y - pos.y) / kRateStepPx)), least, 64);
+            double by = double(pos.x - press.x + press.y - pos.y) / kRateStepPx;
+            // A speed in tenths stays until the drag asks for another.
+            if (fine || std::fabs(by) >= 0.5)
+                s.rate = curveEdits::snapRate(s.kind, start.rate + by, fine);
             break;
         }
         case Grip::From:
         case Grip::To:
             s = curveEdits::onNewPart(
-                s, curveEdits::withEdge(s.part, grip == Grip::From, host.tickAt(pos.x, mods.alt), host.bounds));
+                s, curveEdits::withEdge(s.part, grip == Grip::From, host.tickAt(pos.x, free), host.bounds));
             break;
         case Grip::Body:
             // Whole grid steps from where it was, so a part that starts off the grid keeps its place in it.
             s = curveEdits::onNewPart(
-                s, curveEdits::movedPart(s.part, host.tickAt(pos.x, mods.alt) - host.tickAt(press.x, mods.alt),
-                                         host.bounds));
+                s, curveEdits::movedPart(s.part, host.tickAt(pos.x, free) - host.tickAt(press.x, free), host.bounds));
             break;
         default:
             return;
@@ -71,7 +103,18 @@ class DragLive : public DragGesture {
         if (!(s.part == start.part) || !(host.part == s.part))
             host.pickPart(s.part);
     }
-    void commit() override {}
+    void commit() override {
+        // What was set here is how the next shape of this kind starts.
+        const std::optional<LiveCurveShape>& live = ctx.state().liveShape;
+        if (!live || live->shape == start)
+            return;
+        if (grip == Grip::Depth)
+            shapeMemory().remember(*live, ShapeMemory::Setting::Depth);
+        else if (grip == Grip::Rate)
+            shapeMemory().remember(*live, ShapeMemory::Setting::Rate);
+        else if (grip == Grip::FadeIn || grip == Grip::FadeOut)
+            shapeMemory().remember(*live, ShapeMemory::Setting::Fades);
+    }
     void cancel() override {
         if (!ctx.state().liveShape)
             return;
@@ -102,6 +145,7 @@ class DragLive : public DragGesture {
     ShapeDragHost host;
     Vec press;
     Grip grip;
+    FineDrag drag;
     curveEdits::LiveShape start;
 };
 
@@ -127,23 +171,25 @@ class DragEdge : public DragGesture {
 /// Drags the box, or its Scale chip.
 class DragBox : public DragGesture {
   public:
-    DragBox(BoxDragHost host, Vec press, Grip grip) : host(std::move(host)), press(press), grip(grip) {
+    DragBox(BoxDragHost host, Vec press, Grip grip) : host(std::move(host)), press(press), grip(grip), drag(press) {
         r.from = r.to = this->host.base.part;
     }
     void update(Vec pos, Modifiers mods) override {
         const ShapeDragHost& base = host.base;
         r = curveEdits::Reshape();
         r.from = r.to = base.part;
-        change = (press.y - pos.y) / std::max(1.f, base.span) * (mods.shift ? kFineFactor : 1.f);
         bool top = grip == Grip::Top || grip == Grip::TopLeft || grip == Grip::TopRight;
         bool bottom = grip == Grip::Bottom || grip == Grip::BottomLeft || grip == Grip::BottomRight;
         bool left = grip == Grip::From || grip == Grip::TopLeft || grip == Grip::BottomLeft;
         bool right = grip == Grip::To || grip == Grip::TopRight || grip == Grip::BottomRight;
         tilting = top && (left || right) && mods.ctrl;
+        // Only values go fine here: the times keep to the mouse. On a top corner Ctrl tilts instead.
+        drag.move(pos, mods.shift || (mods.ctrl && !(top && (left || right))));
+        float up = press.y - drag.at.y;
+        change = up / std::max(1.f, base.span);
         if (grip == Grip::Scale) {
             r.anchor = host.rest;
-            r.startFactor = r.endFactor =
-                std::max(0.f, 1 + (press.y - pos.y) * (mods.shift ? kFineFactor : 1.f) / kScaleChipPx);
+            r.startFactor = r.endFactor = std::max(0.f, 1 + up / kScaleChipPx);
         } else if (grip == Grip::Body) {
             if (host.stretches)
                 // Whole grid steps from where it was, so a part that starts off the grid keeps its place in it.
@@ -214,6 +260,7 @@ class DragBox : public DragGesture {
     BoxDragHost host;
     Vec press;
     Grip grip;
+    FineDrag drag;
     curveEdits::Reshape r;
     float change = 0;
     bool lifted = false, tilting = false;
@@ -243,6 +290,7 @@ const char* shapeIcon(curveEdits::ShapeKind kind) {
            : kind == K::Ramp  ? icons::kRamp
            : kind == K::Swell ? icons::kSwell
            : kind == K::Steps ? icons::kSteps
+           : kind == K::Fade  ? icons::kFade
                               : icons::kJitter;
 }
 
@@ -256,12 +304,19 @@ std::string beatsText(Tick ticks) {
     return text;
 }
 
+static double pointAddedAt = -1; // seconds, Rack's clock
+
+void markPointAdded() { pointAddedAt = rack::system::getTime(); }
+
+bool pointJustAdded() {
+    constexpr double kDoubleClick = 0.6; // longer than Rack's own, for the time the first click took
+    return pointAddedAt >= 0 && rack::system::getTime() - pointAddedAt < kDoubleClick;
+}
+
 ShapeHandles::Grip ShapeHandles::chipAt(Vec pos) const {
-    const std::pair<const Rect*, Grip> chips[] = {{&scale, Grip::Scale},
-                                                  {&depth, Grip::Depth},
-                                                  {&rate, Grip::Rate},
-                                                  {&keep, Grip::Keep},
-                                                  {&cancel, Grip::Cancel}};
+    const std::pair<const Rect*, Grip> chips[] = {{&scale, Grip::Scale}, {&depth, Grip::Depth},
+                                                  {&rate, Grip::Rate},   {&dice, Grip::Dice},
+                                                  {&keep, Grip::Keep},   {&cancel, Grip::Cancel}};
     for (const auto& [rect, grip] : chips)
         if (rect->size.x > 0 && rect->contains(pos))
             return grip;
@@ -365,6 +420,7 @@ CursorShape gripCursor(ShapeHandles::Grip grip) {
     case Grip::From:
     case Grip::To:
         return CursorShape::ResizeH;
+    case Grip::Dice:
     case Grip::Keep:
     case Grip::Cancel:
         return CursorShape::Hand;
@@ -434,7 +490,15 @@ ShapeHandles layoutHandles(Rect area, const std::function<float(double)>& xOf, c
         chips({{&h.scale, kScaleChip}});
         return h;
     }
-    if (curveEdits::shapeHasRate(live->kind))
+    if (live->kind == curveEdits::ShapeKind::Jitter)
+        chips({{&h.depth, kDepthChip},
+               {&h.rate, kRateChip},
+               {&h.dice, kCurveChipIcon + 10},
+               {&h.keep, kKeepChip},
+               {&h.cancel, kDiscardChip}});
+    else if (!curveEdits::shapeHasDepth(live->kind))
+        chips({{&h.keep, kKeepChip}, {&h.cancel, kDiscardChip}});
+    else if (curveEdits::shapeHasRate(live->kind))
         chips({{&h.depth, kDepthChip}, {&h.rate, kRateChip}, {&h.keep, kKeepChip}, {&h.cancel, kDiscardChip}});
     else
         chips({{&h.depth, kDepthChip}, {&h.keep, kKeepChip}, {&h.cancel, kDiscardChip}});
@@ -528,12 +592,18 @@ void drawShapeHandles(NVGcontext* vg, const ShapeHandles& h, const curveEdits::L
     if (!live)
         return;
     chip(h.depth, icons::kRange, depth, c.bg2, c.text0, true);
-    chip(h.rate, shapeIcon(live->kind), std::to_string(live->rate), c.bg2, c.text0, true);
+    chip(h.rate, shapeIcon(live->kind), curveEdits::rateNumber(live->rate), c.bg2, c.text0, true);
+    chip(h.dice, icons::kDice, "", c.bg2, c.text0, true);
     chip(h.keep, icons::kCheck, "Keep", c.play, c.ink, false);
     chip(h.cancel, icons::kClear, "Discard", c.bg2, c.text0, true);
 }
 
 std::unique_ptr<DragGesture> dragLiveShape(EditorContext& ctx, ShapeDragHost host, Vec press, Grip grip) {
+    if (grip == Grip::Dice) {
+        if (std::optional<LiveCurveShape>& live = ctx.state().liveShape)
+            live->shape.seed = deviceActions::freshRoll();
+        return nullptr;
+    }
     return std::make_unique<DragLive>(ctx, std::move(host), press, grip);
 }
 

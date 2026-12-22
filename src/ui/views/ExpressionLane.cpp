@@ -93,6 +93,8 @@ class CurveGesture : public DragGesture {
                                                          : "Move ") +
                             lowerName() + (added ? " point" : " curve"),
                         before, result);
+        if (added)
+            markPointAdded();
     }
     void cancel() override { view.clearPreview(); }
     std::string readout() const override {
@@ -408,23 +410,7 @@ std::unique_ptr<DragGesture> ExpressionLane::startGesture(Vec pos, int button, M
         // A Select click on the hit adds a point there.
         ExpressionLane* lane = this;
         bool shift = mods.shift;
-        auto add = [lane, pos, shift] {
-            NoteList before = lane->owner.committedNotes();
-            NoteList after = before;
-            for (Note& n : after)
-                if (n.id == lane->focus) {
-                    float x0 = float(lane->axis().tickToX(double(n.start)));
-                    float x1 = float(lane->axis().tickToX(double(n.end())));
-                    if (pos.x < x0 || pos.x > x1)
-                        return;
-                    float v = lane->valueAt(pos.y);
-                    if (lane->curve == expr::Curve::Pitch && shift)
-                        v = std::round(v);
-                    expr::addPoint(expr::points(n, lane->curve), x1 > x0 ? (pos.x - x0) / (x1 - x0) : 0, v,
-                                   curveRest(lane->owner.track(), lane->curve));
-                }
-            lane->owner.commit("Add " + curveName(lane->owner.track(), lane->curve, true) + " point", before, after);
-        };
+        auto add = [lane, pos, shift] { lane->addPointAt(pos, shift); };
         return canvas->toolGesture(pos, mods, add);
     }
     Hit hit = hitTest(pos);
@@ -493,10 +479,36 @@ void ExpressionLane::openTools(Vec pos, Modifiers mods) {
         menu->addChild(menus::item(icons::kDelete, "Delete point", "double-click", deletePoint));
 }
 
+void ExpressionLane::addPointAt(Vec pos, bool wholeSemitones) {
+    NoteList before = owner.committedNotes();
+    NoteList after = before;
+    for (Note& n : after)
+        if (n.id == focus) {
+            float x0 = float(axis().tickToX(double(n.start)));
+            float x1 = float(axis().tickToX(double(n.end())));
+            if (pos.x < x0 || pos.x > x1)
+                return;
+            float v = valueAt(pos.y);
+            if (curve == expr::Curve::Pitch && wholeSemitones)
+                v = std::round(v);
+            expr::addPoint(expr::points(n, curve), x1 > x0 ? (pos.x - x0) / (x1 - x0) : 0, v,
+                           curveRest(owner.track(), curve));
+        }
+    owner.commit("Add " + curveName(owner.track(), curve, true) + " point", before, after);
+    markPointAdded();
+}
+
 void ExpressionLane::doubleClick(Vec pos, Modifiers mods) {
-    Hit hit = hitTest(pos);
-    if (hit.kind != Hit::Kind::Point)
+    if (pointJustAdded())
         return;
+    if (focus.valid() && (pos.y < top() || !canvas->takesPoint(pos)))
+        return;
+    Hit hit = hitTest(pos);
+    if (hit.kind != Hit::Kind::Point) {
+        if (focus.valid())
+            addPointAt(pos, mods.shift);
+        return;
+    }
     NoteList before = owner.committedNotes();
     NoteList after = before;
     for (Note& n : after)
@@ -640,6 +652,12 @@ void ExpressionLane::drawView(const DrawArgs& args) {
     NVGcolor base = theme::track(track ? track->color : 0x9AA1AB);
     IdSet selected = owner.selectedIds();
     const TimeAxis& t = axis();
+    std::optional<Vec> mouse;
+    if (hasGesture())
+        mouse = localMouse();
+    else if (hovering)
+        mouse = hoverPos;
+    draw::CurvePoints marks(vg, mouse, theme::colors().bg0);
     for (const Note& n : owner.notes()) {
         if (focus.valid() && n.id != focus)
             continue;
@@ -692,15 +710,13 @@ void ExpressionLane::drawView(const DrawArgs& args) {
         for (size_t i = 0; i < points.size(); i++) {
             bool picked = owner.pointPicked(n.id, curve, points[i]);
             float x = x0 + points[i].pos * (x1 - x0);
-            float r =
-                draw::curvePointRadius(x, i > 0 ? x0 + points[i - 1].pos * (x1 - x0) : x - box.size.x,
+            float room = draw::roomFor(x, i > 0 ? x0 + points[i - 1].pos * (x1 - x0) : x - box.size.x,
                                        i + 1 < points.size() ? x0 + points[i + 1].pos * (x1 - x0) : x + box.size.x);
-            nvgBeginPath(vg);
-            nvgCircle(vg, x, yFor(points[i].value), picked ? theme::metrics::kCurvePointHot : r);
-            nvgFillColor(vg, picked ? theme::colors().select : color);
-            nvgFill(vg);
+            marks.add(Vec(x, yFor(points[i].value)), room, picked ? theme::colors().select : color,
+                      picked ? draw::CurvePoints::Look::Picked : draw::CurvePoints::Look::Plain);
         }
     }
+    marks.draw();
     if (hovering && !hasGesture() && !ctx.state().liveShape)
         drawHovered(vg, base);
 

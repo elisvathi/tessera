@@ -5,6 +5,7 @@
 #include "NoteEdits.hpp"
 
 #include <functional>
+#include <optional>
 
 /// The curve toolbox on notes (docs/design/CURVES.md step 4): every edit of `curveEdits` run on each note's curve, in
 /// the clip's time, so a part picked across a phrase changes every note under it at once. Picked notes limit an
@@ -44,6 +45,9 @@ NoteList editNotes(const NoteList& notes, const IdSet& picked, expr::Curve curve
 /// A drawn stroke, as clip-time points: each reached note under it gets the stroke between its edges, in place of
 /// what was there. A stroke over a chord writes every note of it.
 NoteList strokeNotes(const NoteList& notes, const IdSet& picked, expr::Curve curve, float rest, const Points& stroke);
+/// Adds a point to one note's curve at clip tick `t`: at `unit`, or on the curve as it runs, keeping its shape. On a
+/// note with no curve yet its start stays at rest.
+NoteList addPoint(const NoteList& notes, NoteId id, expr::Curve curve, float rest, Tick t, std::optional<float> unit);
 /// Removes the points of reached notes between `from` and `to`, keeping a note's first point (its start).
 NoteList erasePoints(const NoteList& notes, const IdSet& picked, expr::Curve curve, float rest, Tick from, Tick to);
 

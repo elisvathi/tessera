@@ -73,7 +73,8 @@ class PianoRollView : public EditorPane, public NoteTarget {
     void openNoteCurveMenu();
     /// The right-click menu of a curve on the notes: the curve tools, then `deletePoint` when there is a point under
     /// the pointer. `under` is the note there, or an invalid ID; `at` the clip tick.
-    void openCurveTools(NoteId under, Tick at, std::function<void()> deletePoint = nullptr);
+    void openCurveTools(NoteId under, Tick at, std::function<void()> deletePoint = nullptr,
+                        std::function<void()> addPoint = nullptr);
     /// What the lower lane can show of the notes, in order: values, expression, then the track's note curves.
     std::vector<NoteLane> lowerNoteLanes();
     /// "Velocity", "Timbre", or a note curve's own name.
@@ -283,6 +284,8 @@ class PianoRollView : public EditorPane, public NoteTarget {
 
 /// "C4", "F#2": MIDI note names with C4 = 60.
 std::string pitchName(int pitch);
+/// The curve a lower lane shows; nothing for the note values (Velocity, Chance...).
+std::optional<expr::Curve> curveOf(NoteLane lane);
 bool isBlackKey(int pitch);
 
 } // namespace tessera

@@ -3,9 +3,12 @@
 #include "../../model/Commands.hpp"
 #include "../../model/NoteCurveEdits.hpp"
 #include "../../model/NoteCurves.hpp"
+#include "../../model/ShapeMemory.hpp"
 #include "../../model/Ties.hpp"
 #include "../../module/TesseraModule.hpp"
 #include "../views/AutomationEditor.hpp"
+#include "../views/PianoRoll.hpp"
+#include "DeviceActions.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -50,6 +53,16 @@ void leave(EditorContext& ctx) {
     // The pencil picked for a curve would draw notes there.
     state.tool = state.noteCurve.noteTool;
     state.lineTool = false;
+}
+
+void showLane(EditorContext& ctx, NoteLane lane) {
+    ctx.state().lowerLane = 0;
+    ctx.state().noteLane = lane;
+    const Track* t = track(ctx);
+    if (std::optional<expr::Curve> curve = tessera::curveOf(lane); !curve)
+        leave(ctx);
+    else if (t && t->type != TrackType::Drum)
+        enter(ctx, *curve);
 }
 
 const Clip* clip(EditorContext& ctx) {
@@ -177,10 +190,9 @@ void startShape(EditorContext& ctx, curveEdits::ShapeKind kind, curveEdits::Part
     const Clip* c = clip(ctx);
     if (!c || part.empty())
         return;
-    uint32_t seed = uint32_t(part.from * 31 + part.to) | 1;
     LiveCurveShape live{LaneOwner::ofClip(c->id),
                         AutomationId(),
-                        curveEdits::placeShape(kind, part, seed),
+                        curveEdits::placeShape(kind, part, deviceActions::freshRoll()),
                         curveOf(ctx),
                         reached(ctx),
                         ModulatorId(),
@@ -191,14 +203,16 @@ void startShape(EditorContext& ctx, curveEdits::ShapeKind kind, curveEdits::Part
         live.shape.depth =
             noteCurves::toUnit(expr::Curve::Pitch, swings ? 1.f : 2.f) - noteCurves::toUnit(expr::Curve::Pitch, 0);
     }
+    shapeMemory().apply(live);
     ctx.state().liveShape = live;
     ctx.state().armedShape.reset();
 }
 
 void placeShape(EditorContext& ctx, curveEdits::ShapeKind kind) {
     std::optional<LiveCurveShape>& live = ctx.state().liveShape;
-    if (live && live->noteCurve) {
+    if (live && live->noteCurve && curveEdits::swapsShape(live->shape.kind, kind)) {
         live->shape = curveEdits::changeShape(live->shape, kind);
+        shapeMemory().applyRate(*live);
         return;
     }
     keepShape(ctx);

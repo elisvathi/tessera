@@ -15,6 +15,9 @@ namespace tessera::noteCurveActions {
 /// that was on before.
 void enter(EditorContext& ctx, expr::Curve curve);
 void leave(EditorContext& ctx);
+/// Shows a note value or a curve in the lower pane, and the same on the notes: a curve is edited on them, a note value
+/// brings the notes back.
+void showLane(EditorContext& ctx, NoteLane lane);
 
 /// The clip and track being edited, or nullptr.
 const Clip* clip(EditorContext& ctx);

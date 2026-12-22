@@ -62,9 +62,62 @@ std::string ellipsize(NVGcontext* vg, const TextStyle& style, const std::string&
     return "";
 }
 
-float curvePointRadius(float x, float before, float after) {
+CurvePoints::CurvePoints(NVGcontext* vg, std::optional<rack::math::Vec> mouse, NVGcolor inside)
+    : vg(vg), mouse(mouse), inside(inside) {}
+
+void CurvePoints::add(rack::math::Vec at, float room, NVGcolor color, Look look, bool square) {
     using namespace theme::metrics;
-    return std::clamp(std::min(x - before, after - x) * kCurvePointRoom, kCurvePointCrowded, kCurvePoint);
+    float near = 0;
+    if (mouse) {
+        float t = std::clamp((kCurveFar - at.minus(*mouse).norm()) / (kCurveFar - kCurveNear), 0.f, 1.f);
+        near = t * t * (3 - 2 * t);
+    }
+    points.push_back({at, room, near, color, look, square});
+}
+
+void CurvePoints::outline(const Point& p, float radius) {
+    if (p.square)
+        nvgRect(vg, p.at.x - radius, p.at.y - radius, 2 * radius, 2 * radius);
+    else
+        nvgCircle(vg, p.at.x, p.at.y, radius);
+}
+
+void CurvePoints::draw() {
+    using namespace theme::metrics;
+    auto beadOf = [](const Point& p) { return std::clamp(p.room * kCurveBeadRoom, kCurveBeadCrowded, kCurveBead); };
+    auto same = [](NVGcolor a, NVGcolor b) { return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a; };
+    for (size_t i = 0; i < points.size();) {
+        NVGcolor color = points[i].color;
+        nvgBeginPath(vg);
+        for (; i < points.size() && same(points[i].color, color); i++)
+            if (points[i].look == Look::Plain && points[i].near <= 0)
+                outline(points[i], beadOf(points[i]));
+        nvgFillColor(vg, color);
+        nvgFill(vg);
+    }
+    for (const Point& p : points) {
+        if (p.look != Look::Plain || p.near <= 0)
+            continue;
+        float bead = beadOf(p), ring = std::max(bead, std::min(p.room * kCurveRingRoom, kCurveRing));
+        nvgBeginPath(vg);
+        outline(p, bead + (ring - bead) * p.near);
+        nvgFillColor(vg, nvgLerpRGBA(p.color, nvgTransRGBAf(inside, p.color.a), p.near));
+        nvgFill(vg);
+        nvgStrokeColor(vg, p.color);
+        nvgStrokeWidth(vg, 1.4f * p.near);
+        nvgStroke(vg);
+    }
+    for (const Point& p : points) {
+        if (p.look == Look::Plain)
+            continue;
+        nvgBeginPath(vg);
+        outline(p, p.look == Look::Hot ? kCurvePointHot : kCurvePointPicked);
+        nvgFillColor(vg, p.color);
+        nvgFill(vg);
+        nvgStrokeColor(vg, inside);
+        nvgStrokeWidth(vg, 1.2f);
+        nvgStroke(vg);
+    }
 }
 
 void hotCurvePoint(NVGcontext* vg, rack::math::Vec at, NVGcolor color, NVGcolor edge) {

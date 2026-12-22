@@ -383,24 +383,60 @@ double envelope(const LiveShape& s, double t) {
     return std::clamp(env, 0.0, 1.0);
 }
 
+/// Half the height of a curve that goes up and down again and again, like a kept Wobble; 0 for any other.
+float waveDepth(const Points& samples) {
+    constexpr int kTurns = 4;
+    float lo = 1, hi = 0, last = 0;
+    int turns = 0;
+    for (size_t i = 0; i < samples.size(); i++) {
+        lo = std::min(lo, samples[i].value);
+        hi = std::max(hi, samples[i].value);
+        float step = i > 0 ? samples[i].value - samples[i - 1].value : 0;
+        if (std::fabs(step) < 1e-5f)
+            continue;
+        turns += step * last < 0;
+        last = step;
+    }
+    return turns >= kTurns ? (hi - lo) / 2 : 0;
+}
+
 int minRate(ShapeKind kind) { return kind == ShapeKind::Steps ? 2 : 1; }
 
 } // namespace
 
 const char* shapeName(ShapeKind kind) {
-    static const char* const names[] = {"Wobble", "Ramp", "Swell", "Steps", "Jitter"};
+    static const char* const names[] = {"Wobble", "Ramp", "Swell", "Steps", "Jitter", "Fade"};
     return names[int(kind)];
 }
 
-bool shapeHasRate(ShapeKind kind) { return kind != ShapeKind::Ramp && kind != ShapeKind::Swell; }
+bool shapeHasRate(ShapeKind kind) {
+    return kind == ShapeKind::Wobble || kind == ShapeKind::Steps || kind == ShapeKind::Jitter;
+}
+
+bool shapeHasDepth(ShapeKind kind) { return kind != ShapeKind::Fade; }
+
+bool swapsShape(ShapeKind live, ShapeKind next) {
+    return live == next || (live != ShapeKind::Fade && next != ShapeKind::Fade);
+}
 
 bool shapeHasFades(ShapeKind kind) { return kind != ShapeKind::Steps; }
 
-std::string rateText(ShapeKind kind, int rate) {
+std::string rateNumber(double rate) {
+    char text[32];
+    snprintf(text, sizeof(text), rate == std::floor(rate) ? "%.0f" : "%.1f", rate);
+    return text;
+}
+
+double snapRate(ShapeKind kind, double rate, bool fine) {
+    double steps = fine && kind == ShapeKind::Wobble ? 10 : 1;
+    return std::clamp(std::round(rate * steps) / steps, double(minRate(kind)), double(kMaxRate));
+}
+
+std::string rateText(ShapeKind kind, double rate) {
     const char* unit = kind == ShapeKind::Steps    ? (rate == 1 ? "step" : "steps")
                        : kind == ShapeKind::Jitter ? (rate == 1 ? "change" : "changes")
                                                    : (rate == 1 ? "cycle" : "cycles");
-    return std::to_string(rate) + " " + unit;
+    return rateNumber(rate) + " " + unit;
 }
 
 LiveShape placeShape(ShapeKind kind, Part part, uint32_t seed) {
@@ -418,6 +454,8 @@ LiveShape placeShape(ShapeKind kind, Part part, uint32_t seed) {
                                          : 4;
     if (kind == ShapeKind::Wobble)
         s.fadeIn = Tick(std::llround(double(part.to - part.from) * 0.4));
+    if (kind == ShapeKind::Fade)
+        s.fadeIn = s.fadeOut = (part.to - part.from) / 4;
     return s;
 }
 
@@ -458,17 +496,20 @@ float shapeAt(const LiveShape& s, double t, float rest) {
     if (s.part.empty() || t < double(s.part.from) || t > double(s.part.to))
         return 0;
     double u = (t - double(s.part.from)) / double(s.part.to - s.part.from);
-    int rate = std::clamp(s.rate, minRate(s.kind), kMaxRate);
+    double cycles = snapRate(s.kind, s.rate, true);
+    int rate = int(cycles); // whole for all but Wobble
     // Wobble and Jitter swing both ways around the curve, unless the range rests at an end: then one way only.
     int oneWay = rest < 0.02f ? 1 : rest > 0.98f ? -1 : 0;
     double w = 0;
     switch (s.kind) {
     case ShapeKind::Wobble: {
-        double phase = 2 * M_PI * rate * u;
+        double phase = 2 * M_PI * cycles * u;
         // One way, it starts from the curve and comes back to it each cycle.
         w = oneWay ? oneWay * (1 - std::cos(phase)) / 2 : std::sin(phase);
         break;
     }
+    case ShapeKind::Fade:
+        return 0; // it adds nothing: see withShape
     case ShapeKind::Ramp:
         w = u;
         break;
@@ -492,7 +533,17 @@ float shapeAt(const LiveShape& s, double t, float rest) {
     return float(env * s.depth * w);
 }
 
+float withShape(const LiveShape& s, double t, float value, float rest) {
+    if (s.kind != ShapeKind::Fade)
+        return clamp01(value + shapeAt(s, t, rest));
+    if (s.part.empty() || t < double(s.part.from) || t > double(s.part.to))
+        return value;
+    return clamp01(rest + (value - rest) * float(envelope(s, t)));
+}
+
 Extent swingOf(const LiveShape& s, float rest) {
+    if (s.kind == ShapeKind::Fade)
+        return Extent();
     bool wave = s.kind == ShapeKind::Wobble || s.kind == ShapeKind::Jitter;
     float reach = s.depth;
     if (wave && rest > 0.98f)
@@ -502,6 +553,18 @@ Extent swingOf(const LiveShape& s, float rest) {
     e.add(reach);
     if (wave && rest >= 0.02f && rest <= 0.98f)
         e.add(-reach);
+    return e;
+}
+
+Extent withSwing(Extent e, const LiveShape& s, float rest) {
+    if (s.kind == ShapeKind::Fade) {
+        if (s.fadeIn > 0 || s.fadeOut > 0)
+            e.add(rest);
+        return e;
+    }
+    Extent swing = swingOf(s, rest);
+    e.lo = std::max(0.f, e.lo + swing.lo);
+    e.hi = std::min(1.f, e.hi + swing.hi);
     return e;
 }
 
@@ -516,26 +579,31 @@ Points bakeShapeIn(const Points& points, const LiveShape& s, float rest, Part wi
     return onPart(points, part, rest, [&](Points& in) {
         Points base = in;
         size_t cursor = 0;
-        auto value = [&](double t) { return clamp01(evaluateAt(base, t, cursor, rest) + shapeAt(s, t, rest)); };
+        auto value = [&](double t) { return withShape(s, t, evaluateAt(base, t, cursor, rest), rest); };
         // Samples dense enough for the shape, plus the corners it and the curve under it have, then the fewest
         // points that stay near them.
-        int rate = std::clamp(s.rate, 1, kMaxRate);
-        int count = s.kind == ShapeKind::Wobble   ? 32 * rate
+        double cycles = snapRate(s.kind, s.rate, true);
+        int rate = int(cycles);
+        int count = s.kind == ShapeKind::Wobble   ? int(std::ceil(32 * cycles))
                     : s.kind == ShapeKind::Jitter ? 8 * rate
                     : s.kind == ShapeKind::Steps  ? 8 * rate
                                                   : 192;
+        // A Fade has to follow whatever is there, such as a fast wobble kept as one point per peak and dip.
+        if (s.kind == ShapeKind::Fade)
+            count = std::max(count, 16 * int(base.size()));
         std::vector<Tick> times;
         double span = double(part.to - part.from);
         double whole = double(s.part.to - s.part.from);
         // A slice (one note under a shape across a phrase) takes its share of the samples, so as dense as the whole.
-        count = std::max(16, int(std::ceil(count * span / std::max(1.0, whole))));
+        if (s.kind != ShapeKind::Fade) // its count is already that of the slice
+            count = std::max(16, int(std::ceil(count * span / std::max(1.0, whole))));
         for (int k = 0; k <= count; k++)
             times.push_back(part.from + Tick(std::llround(span * k / count)));
         // The shape's own corners are where they fall across its whole part; the slice keeps those inside it.
         auto inside = [&](Tick t) { return t >= part.from && t <= part.to; };
         if (s.kind == ShapeKind::Wobble)
-            for (int k = 1; k < 4 * rate; k++)
-                if (Tick t = s.part.from + Tick(std::llround(whole * k / (4.0 * rate))); inside(t))
+            for (int k = 1; k < 4 * cycles; k++)
+                if (Tick t = s.part.from + Tick(std::llround(whole * k / (4.0 * cycles))); inside(t))
                     times.push_back(t);
         if (s.kind == ShapeKind::Jitter)
             for (int k = 0; k <= rate; k++)
@@ -572,7 +640,9 @@ Points bakeShapeIn(const Points& points, const LiveShape& s, float rest, Part wi
             p.value = value(double(t));
             samples.push_back(p);
         }
-        float depth = s.kind == ShapeKind::Wobble ? std::fabs(s.depth) : 0;
+        float depth = s.kind == ShapeKind::Wobble ? std::fabs(s.depth)
+                      : s.kind == ShapeKind::Fade ? waveDepth(samples)
+                                                  : 0;
         in = autoEdits::fitCurves(samples, std::max(kBakeTolerance * detail, kWobbleShare * depth),
                                   kWobbleWhole * depth);
     });

@@ -113,9 +113,10 @@ close it and move to the next.
    [The curve toolbox](12-automation.md#the-curve-toolbox)). The first button names the curve. Click it to pick
    **Pitch**, **Timbre**, **Pressure** or one of your note curves, to add a note curve, or to set a note curve's range.
    Clicking a curve's name on the lower lane's bar takes you straight to it.
-3. Press **N** again, click the note blocks beside the wave, or press **Esc**: the notes are back, with the note tool you had. The curve
-   stays on the notes as a thin line. Click a timbre, pressure or note curve's line where it leaves the notes to edit it
-   again; that click only switches, it changes nothing.
+3. Press **N** again, click the note blocks beside the wave, or press **Esc**: the notes are back, with the note tool you had. Clicking
+   **Velocity**, or another value that is one number per note, on the lower lane's bar does the same. While the lower lane
+   shows a curve, that curve stays on the notes as a thin line. Click a timbre, pressure or note curve's line where it
+   leaves the notes to edit it again; that click only switches, it changes nothing.
 
 ![Timbre on every note of a phrase: the notes are pale boxes, each curve rests on its note's row, and the hovered note shows its range box and height grip](images/note-curves-on-notes.png)
 
@@ -135,6 +136,7 @@ While a curve is edited:
 | **Shift**-drag inside the box | Picks another part. |
 | Click a note | Picks just that note: edits then change only it, even in a chord. The other notes fade. **Shift**-click adds or takes away notes. **Ctrl**-drag picks notes with a box. |
 | Click empty space | Lets go of the part, then of the picked notes. |
+| **Double-click** a curve's line, or above or below it | Adds a point there, inside a box too. In a chord it goes on the note you would draw on. A click with **Draw** does the same, and so does **Add point** in the right-click menu. |
 | Drag a curve's line up or down | Adds a point there and moves it. |
 | Drag a point | Moves it. Point at the line between two points and a hollow handle shows in the middle: drag it to bend that segment. Double-click a point to delete it. |
 | Right-click | The shapes, **Adjust ▸** and **Point type ▸**, where you are. With nothing picked, a shape goes on the note you clicked, and only on that one. |

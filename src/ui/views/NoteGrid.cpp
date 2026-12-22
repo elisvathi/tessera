@@ -222,6 +222,25 @@ const Note* NoteGrid::committedNote(NoteId id) {
     return nullptr;
 }
 
+void NoteGrid::addCurvePoint(Vec pos) {
+    std::optional<expr::Curve> curve = curveOnNotes();
+    if (!curve)
+        return;
+    NoteList before = owner.committedNotes();
+    double tick = std::max(0.0, time().xToTick(pos.x));
+    BendHit line = noteCurveHit(pos);
+    const Note* note =
+        line.any() ? committedNote(line.id) : noteForCurve(before, tick, pos.y, noteCurveActions::reached(ctx), *curve);
+    if (!note)
+        return;
+    std::optional<float> unit;
+    if (!line.any())
+        unit = unitAt(*note, *curve, pos.y);
+    NoteList after =
+        noteCurves::addPoint(before, note->id, *curve, noteCurveActions::rest(ctx), Tick(std::llround(tick)), unit);
+    noteCurveActions::commit(ctx, "Add " + noteCurveActions::what(ctx) + " point", before, after);
+}
+
 void NoteGrid::removeCurvePoint(const BendHit& hit, expr::Curve curve) {
     NoteList before = owner.committedNotes();
     NoteList after = before;
@@ -323,7 +342,8 @@ std::unique_ptr<DragGesture> NoteGrid::startGesture(Vec pos, int button, Modifie
             }
     }
     // The curve on the notes, while it is edited (or a press on its faint line, which switches to it).
-    if (!(button == GLFW_MOUSE_BUTTON_LEFT && mods.ctrl)) {
+    // Ctrl picks notes there, but on a handle of the curve's box it is the handle's own key (fine values, or a tilt).
+    if (!(button == GLFW_MOUSE_BUTTON_LEFT && mods.ctrl) || onCurveHandle(pos)) {
         bool handled = false;
         std::unique_ptr<DragGesture> g = noteCurveGesture(pos, button, mods, handled);
         if (g || handled)
@@ -515,8 +535,15 @@ void NoteGrid::doubleClick(Vec pos, Modifiers mods) {
         return;
     }
     if (std::optional<expr::Curve> curve = curveOnNotes(); curve && owner.editingNoteCurve()) {
+        // The chips and the box keep their presses, and a live shape has no points yet.
+        Tool tool = ctx.state().tool;
+        if (pointJustAdded() || ctx.state().liveShape || ctx.state().armedShape || onCurveHandle(pos) ||
+            tool == Tool::Erase)
+            return;
         if (BendHit hit = noteCurveHit(pos); hit.point >= 0 && !hit.segment)
             removeCurvePoint(hit, *curve);
+        else
+            addCurvePoint(pos);
         return;
     }
     if (hitAt(pos).any())
@@ -1464,6 +1491,13 @@ void NoteGrid::drawNotes(NVGcontext* vg) {
     }
 }
 
+bool NoteGrid::onCurveHandle(Vec pos) {
+    if (!owner.editingNoteCurve())
+        return false;
+    ShapeHandles h = curveHandles().shape;
+    return h.chipAt(pos) != ShapeHandles::Grip::None || h.frameAt(pos) != ShapeHandles::Grip::None;
+}
+
 bool NoteGrid::pitchInBackground() { return owner.editingNoteCurve() && !owner.bendMode(); }
 
 NVGcolor NoteGrid::pitchLineColor() {
@@ -1482,6 +1516,7 @@ void NoteGrid::drawBends(NVGcontext* vg) {
     NVGcolor line = pitchLineColor();
     bool bendMode = owner.bendMode(), background = pitchInBackground();
     IdSet selected = owner.selectedIds();
+    draw::CurvePoints marks(vg, pointerOnCurves(), c.bg0);
     double right = t.right();
     const std::optional<LiveCurveShape>& state = ctx.state().liveShape;
     const LiveCurveShape* live = state && state->noteCurve == expr::Curve::Pitch ? &*state : nullptr;
@@ -1502,17 +1537,16 @@ void NoteGrid::drawBends(NVGcontext* vg) {
             float bend = expressionAt(n.pitchExpr, pos, 0);
             if (shaped) {
                 double tick = double(n.start) + double(pos) * double(n.length);
-                bend = noteCurves::fromUnit(expr::Curve::Pitch,
-                                            std::clamp(noteCurves::toUnit(expr::Curve::Pitch, bend) +
-                                                           curveEdits::shapeAt(live->shape, tick, unitRest),
-                                                       0.f, 1.f));
+                float unit = noteCurves::toUnit(expr::Curve::Pitch, bend);
+                bend =
+                    noteCurves::fromUnit(expr::Curve::Pitch, curveEdits::withShape(live->shape, tick, unit, unitRest));
             }
             return float(pitch.bentPitchToY(n.pitch + double(bend)));
         };
         // Over the note's whole length, also where it rests on the note's own pitch, so it reads as one line.
         float width = x1 - x0;
         nvgBeginPath(vg);
-        draw::sampleSpan(x0, x1, 0, box.size.x, 3, [&](float x, bool first) {
+        draw::sampleSpan(x0, x1, 0, box.size.x, 1.5f, [&](float x, bool first) {
             float y = yAt(width > 0 ? (x - x0) / width : 0);
             first ? nvgMoveTo(vg, x, y) : nvgLineTo(vg, x, y);
         });
@@ -1521,11 +1555,9 @@ void NoteGrid::drawBends(NVGcontext* vg) {
             nvgStrokeWidth(vg, background ? 1.f : 1.5f);
             nvgStroke(vg);
         }
-        if (shaped || background || (!bendMode && !selected.count(n.id)))
+        // On a note the edit doesn't reach, points would only look as if they could be moved.
+        if (shaped || background || !(bendMode ? noteCurves::reaches(selected, n.id) : selected.count(n.id) > 0))
             continue;
-        NVGcolor mark = bendMode && !noteCurves::reaches(selected, n.id)
-                            ? nvgTransRGBAf(line, theme::metrics::kNoteCurvePointsOut)
-                            : line;
         const std::vector<ExprPoint>& points = own[index].pitchExpr;
         for (size_t i = 0; i < points.size(); i++) {
             const ExprPoint& p = points[i];
@@ -1533,18 +1565,13 @@ void NoteGrid::drawBends(NVGcontext* vg) {
                 continue; // the resting start point sits on the pitch label; it is still there to grab
             bool picked = owner.pointPicked(n.id, expr::Curve::Pitch, p);
             float x = x0 + p.pos * width;
-            float r = draw::curvePointRadius(x, i > 0 ? x0 + points[i - 1].pos * width : x - box.size.x,
-                                             i + 1 < points.size() ? x0 + points[i + 1].pos * width : x + box.size.x);
-            nvgBeginPath(vg);
-            nvgCircle(vg, x, float(pitch.bentPitchToY(n.pitch + double(p.value))),
-                      picked ? theme::metrics::kCurvePointHot : r);
-            nvgFillColor(vg, picked ? c.select : mark);
-            nvgFill(vg);
-            nvgStrokeColor(vg, c.bg0);
-            nvgStrokeWidth(vg, 1);
-            nvgStroke(vg);
+            float room = draw::roomFor(x, i > 0 ? x0 + points[i - 1].pos * width : x - box.size.x,
+                                       i + 1 < points.size() ? x0 + points[i + 1].pos * width : x + box.size.x);
+            marks.add(Vec(x, float(pitch.bentPitchToY(n.pitch + double(p.value)))), room, picked ? c.select : line,
+                      picked ? draw::CurvePoints::Look::Picked : draw::CurvePoints::Look::Plain);
         }
     }
+    marks.draw();
     if (hovering && !hasGesture() && !live && !background)
         drawHoveredPoint(vg, bendMode ? bendAt(hoverPos) : selectedBendAt(hoverPos), expr::Curve::Pitch, pitchCurveY(),
                          line);

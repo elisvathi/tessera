@@ -86,16 +86,27 @@ CurveShape copyShape(const Points& points, Part part, float rest);
 /// Puts `shape` in the part, stretched or squeezed to its length, in place of what was there.
 Points pasteShape(const Points& points, Part part, float rest, const CurveShape& shape);
 
-/// The toolbox's Shapes. A shape adds to the curve under it.
-enum class ShapeKind { Wobble, Ramp, Swell, Steps, Jitter };
+/// The toolbox's Shapes, which add to the curve under them, and Fade, which has the same handles but scales the curve
+/// toward its rest at the part's ends.
+enum class ShapeKind { Wobble, Ramp, Swell, Steps, Jitter, Fade };
+constexpr int kShapeKinds = 6;
 /// "Wobble", "Ramp"...: the button's name, and the undo step's.
 const char* shapeName(ShapeKind kind);
 /// Whether the shape has a speed handle: Wobble (cycles), Steps (how many) and Jitter (how often it changes).
 bool shapeHasRate(ShapeKind kind);
 /// Whether the shape has fade in and fade out handles: all but Steps.
 bool shapeHasFades(ShapeKind kind);
+/// Whether the shape has a depth: all but Fade.
+bool shapeHasDepth(ShapeKind kind);
+/// Whether choosing `next` while `live` is on the curve swaps the one for the other. Fade works on what is there, so
+/// the live shape is kept first, and a live Fade is kept before a shape is added.
+bool swapsShape(ShapeKind live, ShapeKind next);
 /// The speed handle's words: "6 cycles", "4 steps", "16 changes".
-std::string rateText(ShapeKind kind, int rate);
+std::string rateText(ShapeKind kind, double rate);
+/// Its number alone: "6", or "6.3".
+std::string rateNumber(double rate);
+/// `rate` as the shape can have it: whole numbers, or tenths of a cycle for a Wobble when `fine`; within its limits.
+double snapRate(ShapeKind kind, double rate, bool fine);
 
 /// A shape placed on a part and still live: its handles move it until it is kept as points. It lives in the editor,
 /// never in the song, so moving a handle changes nothing that plays.
@@ -104,7 +115,7 @@ struct LiveShape {
     Part part;
     Tick fadeIn = 0, fadeOut = 0; // ticks from each edge over which the shape grows from nothing
     float depth = 0.25f;          // how far it moves, in 0..1 of the range; below 0 it goes the other way
-    int rate = 4;                 // cycles, steps or changes across the part
+    double rate = 4;              // cycles (tenths too), steps or changes across the part
     uint32_t seed = 1;            // Jitter's random values
 
     bool operator==(const LiveShape& o) const {
@@ -113,7 +124,8 @@ struct LiveShape {
     }
 };
 /// Places a shape on a part with its starting handles: Wobble about a cycle a beat (2 to 16), fading in over its
-/// first 40%; Jitter two changes a beat (4 to 32); four Steps.
+/// first 40%; Jitter two changes a beat (4 to 32); four Steps; a Fade in
+/// and out over a quarter each.
 LiveShape placeShape(ShapeKind kind, Part part, uint32_t seed);
 /// `part` with one edge (its start when `from`) moved to `at`, inside `bounds` and at least one tick long.
 Part withEdge(Part part, bool from, Tick at, Part bounds);
@@ -127,8 +139,12 @@ LiveShape changeShape(const LiveShape& shape, ShapeKind kind);
 /// What the shape adds to the curve at `t`, in 0..1 of the range: 0 outside its part. On a range that rests at its
 /// bottom (or top), Wobble and Jitter swing up (or down) only.
 float shapeAt(const LiveShape& shape, double t, float rest);
+/// The curve's `value` at `t` with the shape on it, 0..1: what plays and what is drawn.
+float withShape(const LiveShape& shape, double t, float value, float rest);
 /// How far below and above the curve the shape reaches at most: `lo` at or under 0, `hi` at or over it.
 Extent swingOf(const LiveShape& shape, float rest);
+/// The values the curve inside `e` can reach with the shape on it: what the shape's box goes around.
+Extent withSwing(Extent e, const LiveShape& shape, float rest);
 /// The curve with the shape added, as points: what Keep makes. Within 1% of the curve plus shapeAt, times `detail`: a
 /// curve whose range is far wider than its moves (Pitch, ±48 semitones) asks for less than 1.
 Points bakeShape(const Points& points, const LiveShape& shape, float rest, float detail = 1);

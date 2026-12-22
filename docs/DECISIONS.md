@@ -4133,3 +4133,38 @@ like 0 V.
   header kept room for them that stood empty.
 - **A note curve's name in the lower lane's bar** opens its menu on right-click and renames on double-click, like the
   names elsewhere. Before, only the ⋯ menu did.
+
+## 233. Shapes start as they were last set, Ctrl drags finely, and double-click adds a point (22 Dec)
+
+- **Each kind of shape remembers its depth, speed and fades** (`ShapeMemory`), in the plugin's settings, so it holds for
+  every patch. It takes over a setting when its handle is dragged, not on Keep: what was never touched keeps the starting
+  value, which depends on the part's length.
+- The speed is remembered per beat and the fades as shares, so they carry over to parts of another length. A whole number
+  of cycles stays whole there; a speed set in tenths stays in tenths. Steps keep their count.
+- The notes' pitch, their other curves, and lanes (with the Curve modulator) remember apart. With one memory for all, a
+  slow sweep on a lane turned the next vibrato into a single cycle.
+- **Ctrl or Shift on a live shape's handles, the Scale chip and the box's edges is fine** (a tenth), as on the mixer and
+  on Rack's knobs. Pressing or letting go of the key moves nothing. On the notes, Ctrl on a handle no longer starts a
+  selection box. Ctrl on a top corner still tilts.
+- A Wobble may have tenths of a cycle, so it can end part of the way through one.
+- **Jitter has a dice**, and each new one starts with its own random values. Its values used to come from where the part
+  was, so the same place always gave the same movement.
+- **Double-click adds a point, on every curve; double-click a point deletes it.** On the notes a click picks the note, so
+  points only came from an exact up-or-down drag, and not at all inside a box. On lanes and in the Curve modulator the
+  first click of a double-click added a point and the second deleted it. A Draw click on the notes now adds one too.
+- **Fade** scales what is on the curve toward its rest at the part's ends, with the shapes' two dots. It sits with Smooth
+  and Reverse, since it works on what is there, and it never swaps with a live shape: the shape is kept first. A wobble
+  that is faded keeps one point per peak and dip.
+
+## 234. Calm points, and the lower lane decides what the notes show (22 Dec)
+
+- **A curve's points are beads hardly wider than its line, and open into rings near the pointer** (`draw::CurvePoints`,
+  one drawing for every curve editor; replaces the points of §231). Full-size points with dark edges, all along a drawn
+  curve, hid the curve itself. Nothing is lost to grab: the rings open well before the pointer reaches them.
+- Notes an edit doesn't reach show no points at all.
+- **Picking a note value (Velocity, Chance...) in the lower lane brings the notes back**, and picking a curve edits it on
+  the notes. The faint line of a curve on the notes only shows with a curve in the lower lane: next to Velocity it was
+  left over from before.
+- **The velocity lane on drums always has something to grab.** With nothing selected it changes the hits of the lane last
+  clicked, but a faded stem of another lane can be dragged too and goes to that lane, and a lane without hits gives way to
+  all hits. Before, a click on an empty lane left every stem locked.

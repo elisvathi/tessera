@@ -636,25 +636,9 @@ std::unique_ptr<DragGesture> CurveView::startGesture(Vec pos, int button, Modifi
         return std::make_unique<CurvePick>(*this, pos, true);
     // Otherwise the toolbox's tools: Draw strokes, Line, Erase, and Select's drag across to pick a part. A Select
     // click adds a point (and picks it).
-    double t = tAt(pos.x);
     CurveView* view = this;
     bool alt = mods.alt;
-    std::function<void()> add = [view, pos, t, alt] {
-        CurveDrawing now = view->shown();
-        if (t < 0 || t > double(kMaxCurveLength))
-            return;
-        Tick at = std::clamp<Tick>(alt ? Tick(std::llround(t)) : snapPosition(t, view->snap()), 0, kMaxCurveLength);
-        // The first point keeps the setting where it is: the curve starts from no change.
-        if (now.points.empty() && at > 0)
-            now.points.push_back({0, 0.5f, view->kindAt(now.points, 0), 0});
-        AutoPoint pt{at, view->valueAt(pos.y, alt), view->kindAt(now.points, at), 0};
-        auto it = std::upper_bound(now.points.begin(), now.points.end(), pt.t,
-                                   [](Tick v, const AutoPoint& q) { return v < q.t; });
-        size_t index = size_t(it - now.points.begin());
-        now.points.insert(it, pt);
-        view->picked = {index};
-        view->commit(now);
-    };
+    std::function<void()> add = [view, pos, alt] { view->addPointAt(pos, alt); };
     if (tool == Tool::Pointer)
         picked.clear();
     return canvas->toolGesture(pos, mods, add);
@@ -698,6 +682,25 @@ void CurveView::deletePicked() {
     commit(d);
 }
 
+void CurveView::addPointAt(Vec pos, bool free) {
+    CurveDrawing now = shown();
+    double t = tAt(pos.x);
+    if (t < 0 || t > double(kMaxCurveLength))
+        return;
+    Tick at = std::clamp<Tick>(free ? Tick(std::llround(t)) : snapPosition(t, snap()), 0, kMaxCurveLength);
+    // The first point keeps the setting where it is: the curve starts from no change.
+    if (now.points.empty() && at > 0)
+        now.points.push_back({0, 0.5f, kindAt(now.points, 0), 0});
+    AutoPoint pt{at, valueAt(pos.y, free), kindAt(now.points, at), 0};
+    auto it = std::upper_bound(now.points.begin(), now.points.end(), pt.t,
+                               [](Tick v, const AutoPoint& q) { return v < q.t; });
+    size_t index = size_t(it - now.points.begin());
+    now.points.insert(it, pt);
+    picked = {index};
+    commit(now);
+    markPointAdded();
+}
+
 void CurveView::doubleClick(Vec pos, Modifiers mods) {
     if (pos.y < kEdge && pos.x >= left) {
         setHeight(0);
@@ -707,9 +710,13 @@ void CurveView::doubleClick(Vec pos, Modifiers mods) {
         fitAll();
         return;
     }
-    int index = pointAt(pos);
-    if (index < 0 || !modulator())
+    if (!modulator() || pos.y < kHead + kBar || pos.x < left || pointJustAdded() || !canvas->takesPoint(pos))
         return;
+    int index = pointAt(pos);
+    if (index < 0) {
+        addPointAt(pos, mods.alt);
+        return;
+    }
     CurveDrawing d = shown();
     d.points.erase(d.points.begin() + index);
     picked.clear();
@@ -1241,6 +1248,9 @@ void CurveView::drawCurve(NVGcontext* vg, NVGcolor color, const CurveDrawing& d,
     }
 
     // Points: a square holds, a circle goes on to the next; dim outside the segment and past the end.
+    Vec mouse = localMouse();
+    bool over = Rect(Vec(), box.size).contains(mouse);
+    draw::CurvePoints marks(vg, over ? std::optional<Vec>(mouse) : std::nullopt, c.bg0);
     for (size_t i = 0; points && i < pts.size(); i++) {
         const AutoPoint& p = pts[i];
         float x = xOf(double(p.t)), y = yOf(p.value);
@@ -1251,18 +1261,11 @@ void CurveView::drawCurve(NVGcontext* vg, NVGcolor color, const CurveDrawing& d,
         bool on = isPicked(i);
         float before = i > 0 ? xOf(double(pts[i - 1].t)) : x - box.size.x;
         float after = i + 1 < pts.size() ? xOf(double(pts[i + 1].t)) : x + box.size.x;
-        float radius = on ? theme::metrics::kCurvePointHot : draw::curvePointRadius(x, before, after);
-        nvgBeginPath(vg);
-        if (isStep(p))
-            nvgRect(vg, x - radius, y - radius, 2 * radius, 2 * radius);
-        else
-            nvgCircle(vg, x, y, radius);
-        nvgFillColor(vg, on ? c.select : nvgTransRGBAf(nvgLerpRGBA(color, c.text0, 0.4f), alpha));
-        nvgFill(vg);
-        nvgStrokeColor(vg, c.bg0);
-        nvgStrokeWidth(vg, 1);
-        nvgStroke(vg);
+        marks.add(Vec(x, y), draw::roomFor(x, before, after),
+                  on ? c.select : nvgTransRGBAf(nvgLerpRGBA(color, c.text0, 0.4f), alpha),
+                  on ? draw::CurvePoints::Look::Picked : draw::CurvePoints::Look::Plain, isStep(p));
     }
+    marks.draw();
 }
 
 void CurveView::drawView(const DrawArgs& args) {

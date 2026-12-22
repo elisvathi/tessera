@@ -418,7 +418,7 @@ orders in the Direction panel, such as Outside in, stay as you pick them.) A Cur
   on the +5 row plays +5, and changing the setting moves the whole line.
 - **The curve toolbox.** The row on top holds the same toolbox as every other curve in Tessera (see
   [The curve toolbox](12-automation.md#the-curve-toolbox)): **Select**, **Draw**, **Line** and **Erase**, the shapes
-  (**Wobble**, **Ramp**, **Swell**, **Steps**, **Jitter**) with their live handles, **Smooth**, **Simplify**,
+  (**Wobble**, **Ramp**, **Swell**, **Steps**, **Jitter**) with their live handles, **Fade**, **Smooth**, **Simplify**,
   **Quantize**, **Reverse**, **Invert**, the point kinds, and **Copy shape**, **Paste shape** and **Clear**. With
   **Select**, drag across the curve to pick a part: the toolbox then acts on that part, and a box with a
   **Scale** chip goes around it (see [The box around a part](12-automation.md#the-box-around-a-part)). A shape starts a quarter of the rows shown high; its depth chip says how far it moves the setting

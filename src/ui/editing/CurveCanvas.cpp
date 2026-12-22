@@ -2,12 +2,14 @@
 
 #include "../../model/DeviceCommands.hpp"
 #include "../../model/DeviceLookup.hpp"
+#include "../../model/ShapeMemory.hpp"
 #include "../../module/TesseraModule.hpp"
 #include "../Theme.hpp"
 #include "../interaction/ClickOrDrag.hpp"
 #include "../interaction/Snap.hpp"
 #include "../views/AutomationEditor.hpp"
 #include "../widgets/Draw.hpp"
+#include "DeviceActions.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -91,6 +93,8 @@ class Stroke : public CanvasGesture {
         canvas.preview(std::nullopt);
         if (!(result == before))
             canvas.commit(result, (line ? "Draw " + canvas.noun() + " line" : "Draw " + canvas.noun()));
+        if (samples.size() == 1)
+            markPointAdded();
     }
     CursorShape cursor() const override { return CursorShape::Crosshair; }
 
@@ -168,10 +172,9 @@ class PlaceShape : public DragGesture {
         curveEdits::Part part = canvas.part();
         if (part.empty())
             return;
-        uint32_t seed = uint32_t(part.from * 31 + part.to) | 1;
-        curveEdits::LiveShape shape = curveEdits::placeShape(kind, part, seed);
+        curveEdits::LiveShape shape = curveEdits::placeShape(kind, part, deviceActions::freshRoll());
         shape.depth = canvas.startDepth();
-        canvas.ctx.state().liveShape = canvas.tag(shape);
+        canvas.startShape(shape);
     }
     void cancel() override { canvas.part() = was; }
     std::string readout() const override {
@@ -258,18 +261,32 @@ void CurveCanvas::pasteShape() {
         commit(after, "Paste shape");
 }
 
+bool CurveCanvas::takesPoint(Vec pos) {
+    using Grip = ShapeHandles::Grip;
+    ShapeHandles h = handles();
+    Tool tool = ctx.state().tool;
+    return !h.live && !ctx.state().armedShape && h.chipAt(pos) == Grip::None && h.frameAt(pos) == Grip::None &&
+           tool != Tool::Erase && tool != Tool::Paint;
+}
+
+void CurveCanvas::startShape(const curveEdits::LiveShape& shape) {
+    LiveCurveShape started = tag(shape);
+    shapeMemory().apply(started);
+    ctx.state().liveShape = started;
+}
+
 void CurveCanvas::placeShape(curveEdits::ShapeKind kind) {
     std::optional<LiveCurveShape>& l = ctx.state().liveShape;
-    if (l && owns(*l)) {
+    if (l && owns(*l) && curveEdits::swapsShape(l->shape.kind, kind)) {
         l->shape = curveEdits::changeShape(l->shape, kind);
+        shapeMemory().applyRate(*l);
         return;
     }
     AutomationEditor::keepShape(ctx);
     if (!part().empty()) {
-        uint32_t seed = uint32_t(part().from * 31 + part().to) | 1;
-        curveEdits::LiveShape shape = curveEdits::placeShape(kind, part(), seed);
+        curveEdits::LiveShape shape = curveEdits::placeShape(kind, part(), deviceActions::freshRoll());
         shape.depth = startDepth();
-        ctx.state().liveShape = tag(shape);
+        startShape(shape);
         ctx.state().armedShape.reset();
         return;
     }
@@ -304,9 +321,7 @@ ShapeHandles CurveCanvas::handles() {
     curveEdits::Extent e =
         l || !part().empty() ? curveEdits::extentOf(now, p, target.rest) : curveEdits::extentOf(now, pickedPoints());
     if (l) {
-        curveEdits::Extent swing = curveEdits::swingOf(l->shape, target.rest);
-        e.lo = std::max(0.f, e.lo + swing.lo);
-        e.hi = std::min(1.f, e.hi + swing.hi);
+        e = curveEdits::withSwing(e, l->shape, target.rest);
         target.live = &l->shape;
     }
     target.part = &p;

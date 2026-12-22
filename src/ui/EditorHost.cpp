@@ -717,6 +717,7 @@ void EditorHost::drawHelp(NVGcontext* vg, rack::math::Vec bounds) {
     static const char* const kMouse[][2] = {
         {"Bypass snap while dragging", "Alt"},
         {"One axis, or fine values", "Shift + drag"},
+        {"Fine values on a shape's handles", "Ctrl/Cmd + drag"},
         {"Duplicate what you drag", "Ctrl/Cmd + drag"},
         {"Add to / toggle in the selection", "Shift / Ctrl/Cmd + click"},
         {"Velocity of a note", "Alt + drag it"},

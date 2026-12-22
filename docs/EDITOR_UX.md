@@ -344,7 +344,8 @@ instead of pitch rows (DESIGN.md §9). Differences:
   when cells would be under 5 px). A hit fills its cell to its velocity. Muted and solo-silenced lanes are dimmed.
 - Lanes with their own loop (polymeter) show a line where it ends, then faded repeats until the clip loop ends (the
   clip's end when it doesn't loop).
-- The velocity lane edits the lane last clicked when nothing is selected; the others are faded.
+- The velocity lane edits the lane last clicked when nothing is selected; the others are faded. Dragging a faded stem goes
+  to its lane, and a lane without hits gives way to all hits (docs/DECISIONS.md §234).
 - Hit values (docs/DECISIONS.md §88): with the lower pane on Pitch, Timbre or Pressure, each hit is a stem (one
   value per hit, the velocity lane's gestures, drags move from where the value was). Pitch snaps to semitones
   (Shift: tenths) in a ±2 to ±48 window shared with the curve view. A shaped curve shows a wave by its stem and moves

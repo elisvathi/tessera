@@ -77,6 +77,8 @@ class AutomationEditor {
     void setPreview(const LaneFrame& frame, autoEdits::Points points);
     void clearPreview() { preview.reset(); }
     /// One undo step replacing the lane's points; the selection becomes `selectAfter`.
+    /// Adds a point at `pos`, on the grid; `onCurve` puts it right on the curve, off the grid.
+    void addPointAt(const LaneFrame& frame, rack::math::Vec pos, bool onCurve);
     void commit(const LaneFrame& frame, const autoEdits::Points& after, const std::string& name,
                 const autoEdits::Selection& selectAfter);
     autoEdits::Selection selection(const LaneFrame& frame) const;
@@ -155,6 +157,7 @@ class AutomationEditor {
     void openPointMenu(const LaneFrame& frame, size_t point);
 
     Hover hovered;
+    rack::math::Vec hoverPos; // where the pointer was then
     std::optional<std::pair<AutomationId, autoEdits::Points>> preview;
 };
 
