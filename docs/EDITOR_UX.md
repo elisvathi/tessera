@@ -241,7 +241,8 @@ Per-note expression curves (Pitch, Timbre, Pressure):
   clears curves and never deletes notes. While a shape on picked notes shows its handles, a click on another note keeps
   it and picks that note. The old strips above the selection are gone.
 - **On a track lane** the toolbox is a strip on top of the lane being edited (docs/DECISIONS.md §220); the corner's
-  tools stay. Every curve editor shares one set of handles (`ShapeHandles`, docs/DECISIONS.md §229): a box
+  tools stay. A right-click never opens it, and a lane that only a modulator moves opens the modulator's settings
+  instead (§251). Every curve editor shares one set of handles (`ShapeHandles`, docs/DECISIONS.md §229): a box
   that hugs the curve, never the pane's full height. Around a picked part, or two or more picked points, it is blue: top
   and bottom scale, sides stretch, corners do both (Ctrl on a top corner tilts), the inside moves, and a Scale chip
   sits by it. Around a live shape it is yellow: depth, speed, Keep and Discard chips, two round fade dots, the sides

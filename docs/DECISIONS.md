@@ -4391,3 +4391,16 @@ Each task was done from start to end on notes, lanes, drum hits, the Curve modul
   side. The panel is as tall as the rows, so its settings take two rows and more columns.
 - **Opening them scrolls no further than the rows**: the row you clicked stays in view.
 - A track's, a clip's and the song's settings already stood beside their section.
+
+## 251. A lane a modulator plays has no curve toolbox (23 Dec)
+
+- A click on an LFO's lane opened the curve toolbox and added a point. There was no drawing to shape, and the point
+  lifted the line, so the top of the LFO was cut flat.
+- **A lane with nothing drawn, moved by a modulator, opens the modulator's settings** with a click on its name or its
+  wave. Its menu starts with those settings instead of the shapes. A Curve's lane counts too: its one point is where it
+  rests.
+- **Draw points** in that menu opens the toolbox, for points under the modulator (§211). With points of its own the lane
+  opens the toolbox like any other.
+- **A right-click never opens the toolbox**, on any lane, and neither do a chip or **M**. The toolbox makes the lane
+  taller, so the rows moved under the menu that had just opened. A shape picked in the menu still opens it, for its
+  handles.

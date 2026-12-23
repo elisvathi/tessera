@@ -17,6 +17,10 @@ std::vector<ModulatorId> laneModulators(const Song& song, TrackId track, int cha
 /// Whether any modulator adds onto AUTO channel `channel` of `track`.
 bool channelModulated(const Song& song, TrackId track, int channel);
 
+/// The modulator that plays a track lane by itself: the lane has nothing drawn of its own (a Curve's lane may have the
+/// one point it rests on). Invalid for a lane with a drawing, and for one no modulator moves.
+ModulatorId laneSoleMover(const Song& song, LaneOwner owner, AutomationId lane);
+
 /// The AUTO channel a new lane or note curve of `track` takes: the first with no lane, note curve or modulator sent to
 /// it, else the first with no lane or note curve (a modulator sent there before then shows on the new lane). -1 when
 /// all 8 channels are taken.

@@ -906,12 +906,17 @@ void Inspector::layoutTrackAutomation(const Track& track) {
         return;
     EditorContext* c = &ctx;
     LaneOwner owner = LaneOwner::ofTrack(track.id);
-    for (const AutomationEnvelope& lane : track.automation)
+    for (const AutomationEnvelope& lane : track.automation) {
+        if (ModulatorId mover = AutomationEditor::moverInstead(ctx, owner, lane.id); mover.valid()) {
+            add(Item::Kind::Edit, lane.name, "Settings", [c, mover] { AutomationEditor::openMover(*c, mover); });
+            continue;
+        }
         add(Item::Kind::Edit, lane.name, "Edit curve", [c, owner, id = lane.id] {
             deviceActions::showLane(*c, owner, id);
             c->state().songTarget = SongTarget::Automation;
             AutomationEditor::editLane(*c, owner, id);
         });
+    }
     button("Add automation", [c, owner] {
         rack::ui::Menu* menu = menus::open();
         menu->addChild(menus::label("Automation"));

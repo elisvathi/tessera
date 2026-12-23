@@ -248,7 +248,8 @@ The readout always shows the real output voltage.
 ## The lane menu
 
 Right-click the lane header, or the lane. The curve commands come first (see [The curve toolbox](#the-curve-toolbox)),
-then the lane's own:
+then the lane's own. On a lane that only a modulator moves, the modulator's settings and **Draw points** take the place
+of the curve commands.
 
 ![The automation lane menu](images/automation-lane-menu.png)
 
@@ -302,20 +303,22 @@ oscillator's knob.
 
 ![A lane called LFO, moved by an LFO: its chip in the header, the wave drawn across the lane](images/automation-lane-modulator.png)
 
-The lane header shows a chip for each modulator that moves the lane ("~ LFO"). Click the chip to open that
-modulator's settings: its shape, rate and the rest. It is the same modulator as the one in the TRACK section of the
+Click the lane, its name or the wave, to open the modulator's settings: its shape, rate and the rest. The curve toolbox
+doesn't open, because nothing is drawn on the lane. The lane header shows a chip for each modulator that moves the lane
+("~ LFO"); click a chip to open that one's settings. It is the same modulator as the one in the TRACK section of the
 device strip, so a change in one place shows in the other. The lane draws what it plays: its points and its
 modulators added up. A modulator that follows notes instead of the song (an Envelope, or an LFO that starts again
 with each note) has a chip but isn't drawn.
 
 How the parts add up: the modulator adds onto the lane's points. An empty lane sits at the bottom of its range, so a
-new LFO, which only goes up, sweeps the whole range. Draw points to lift the line, and the modulator moves on top of
-it. Turn on **Bipolar** in the LFO's settings to make it move up and down around the line, and lower its amount
+new LFO, which only goes up, sweeps the whole range. To lift the line, right-click the lane and choose **Draw
+points**: the curve toolbox opens, and the modulator moves on top of what you draw. A lane with points of its own opens
+the toolbox with a click, like any other. Turn on **Bipolar** in the LFO's settings to make it move up and down around the line, and lower its amount
 under **Moves** to make it move less. The value never goes past the lane's range. A Curve goes both ways, so its lane
 starts with one point in the middle and the Curve adds at half amount: a point's height in the drawing is the lane's
 value.
 
-In the lane menu, under **Modulators ▸**:
+The lane menu starts with the modulator's settings (**LFO settings**) and **Draw points**. Under **Modulators ▸**:
 
 - Each modulator by name: **Open its settings**, and **Delete modulator**. A modulator that also moves something else
   offers **Take it off this lane** instead, which keeps it for the rest.

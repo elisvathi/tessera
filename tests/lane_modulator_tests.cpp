@@ -68,6 +68,29 @@ TEST_CASE("lane modulators: a Curve on a lane is made so a point's height is the
     CHECK(findModulator(song, added)->routes[0].amount == 0.5f);
 }
 
+TEST_CASE("lane modulators: a lane with nothing drawn is played by its modulator alone") {
+    AutomationId laneId;
+    Song song = laneSong(&laneId);
+    TrackId track = song.tracks[0].id;
+    LaneOwner owner = LaneOwner::ofTrack(track);
+    AutomationEnvelope& lane = song.tracks[0].automation.back();
+    REQUIRE(lane.id == laneId);
+    lane.points.clear();
+    CHECK_FALSE(laneSoleMover(song, owner, laneId).valid());
+
+    ModulatorId lfo, curve;
+    addLaneModulator(song, track, 2, ModulatorType::Lfo, idsOf(song), &lfo)->apply(song);
+    CHECK(laneSoleMover(song, owner, laneId) == lfo);
+
+    // One point drawn under an LFO is a drawing; under a Curve it is where the lane rests.
+    song.tracks[0].automation.back().points = {{0, 0.5f, CurveType::Linear}};
+    CHECK_FALSE(laneSoleMover(song, owner, laneId).valid());
+    addLaneModulator(song, track, 2, ModulatorType::Curve, idsOf(song), &curve)->apply(song);
+    CHECK(laneSoleMover(song, owner, laneId) == curve);
+    song.tracks[0].automation.back().points.push_back({960, 1.f, CurveType::Linear});
+    CHECK_FALSE(laneSoleMover(song, owner, laneId).valid());
+}
+
 TEST_CASE("lane modulators: no room on the track, no modulator") {
     AutomationId laneId;
     Song song = laneSong(&laneId);

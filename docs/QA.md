@@ -994,7 +994,10 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
       Play: the knob sweeps its whole range, once a bar.
 - [ ] The lane header shows a "~ LFO" chip before "AUTO n · volts": click it, the strip opens on that LFO. Change
       its Rate to 4 bars: the wave drawn across the lane follows. No "Click to add a point" hint over the wave.
-- [ ] Draw two points on that lane: the wave rides on top of the line. LFO Bipolar on: it swings around the line.
+- [ ] Click the LFO lane's name, then its wave: the LFO's settings open, no toolbox, no point, and no row moves.
+      Right-click both: the menu starts with LFO settings and Draw points, and the rows stay where they are, as on a
+      lane with a drawing. The inspector's Track tab has Settings for it, Edit curve for the others (§251).
+- [ ] Choose Draw points and draw two points on that lane: the wave rides on top of the line. LFO Bipolar on: it swings around the line.
 - [ ] Modulator → Curve: its drawing opens in the lower pane; the lane rests in the middle and the knob follows the
       drawing's heights.
 - [ ] Lane menu → Modulators on this lane: the LFO's submenu (Open its settings, Delete modulator), Convert to

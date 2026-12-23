@@ -640,6 +640,17 @@ void AutomationEditor::editLane(EditorContext& ctx, const LaneOwner& owner, Auto
         ctx.state().autoSelection = AutoSelection{owner, lane, {}, {}};
 }
 
+ModulatorId AutomationEditor::moverInstead(EditorContext& ctx, const LaneOwner& owner, AutomationId lane) {
+    TesseraModule* m = ctx.module();
+    return m && !ctx.state().autoSelection.on(owner, lane) ? laneSoleMover(m->song(), owner, lane) : ModulatorId();
+}
+
+void AutomationEditor::openMover(EditorContext& ctx, ModulatorId mover) {
+    keepShape(ctx);
+    ctx.state().autoSelection = AutoSelection{};
+    deviceActions::showModulator(ctx, mover);
+}
+
 const LiveCurveShape* AutomationEditor::liveOf(const LaneFrame& f) const {
     const std::optional<LiveCurveShape>& live = ctx.state().liveShape;
     return live && live->owner == f.owner && live->lane == f.lane ? &*live : nullptr;
@@ -1622,9 +1633,23 @@ void AutomationEditor::appendLaneMenu(rack::ui::Menu* menu, EditorContext& ctx, 
             c->state().autoSelection.part = curveEdits::Part{from, from + bar};
         };
     }
-    CurveToolboxHost host = toolHost(ctx, owner, id, grid);
-    appendCurveTitle(menu, host, about);
-    appendCurveTools(menu, ctx, host, about);
+    if (moverInstead(ctx, owner, id).valid()) {
+        // Nothing is drawn here to shape: what plays the lane comes first.
+        menu->addChild(about.color ? menus::title(about.name, about.color) : menus::label(about.name));
+        for (ModulatorId modId : laneModulators(m->song(), owner.track, lane->outputIndex))
+            if (const Modulator* mod = findModulator(m->song(), modId))
+                menu->addChild(
+                    menus::item(icons::kWobble, mod->name + " settings", "", [c, modId] { openMover(*c, modId); }));
+        menu->addChild(menus::item(icons::kDraw, "Draw points", "", [c, owner, id] {
+            c->state().songTarget = SongTarget::Automation;
+            editLane(*c, owner, id);
+        }));
+        menu->addChild(menus::separator());
+    } else {
+        CurveToolboxHost host = toolHost(ctx, owner, id, grid);
+        appendCurveTitle(menu, host, about);
+        appendCurveTools(menu, ctx, host, about);
+    }
     if (!findLane(m->song(), owner, id))
         return; // nothing drawn yet: the lane has no settings of its own
 

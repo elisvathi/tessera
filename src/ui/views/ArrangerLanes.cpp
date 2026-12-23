@@ -682,6 +682,8 @@ std::unique_ptr<DragGesture> ArrangerLanes::startGesture(Vec pos, int button, Mo
     int row = rowAt(pos.y);
     std::optional<LaneFrame> frame = laneFrame(row);
     if (frame && !ctx.state().rangeTool) {
+        if (AutomationEditor::moverInstead(ctx, frame->owner, frame->lane).valid())
+            return nullptr; // click() opens the modulator that plays it
         ctx.state().songTarget = SongTarget::Automation;
         AutomationEditor::editLane(ctx, frame->owner, frame->lane);
         return automation.startGesture(*frame, pos, button, mods);
@@ -771,7 +773,11 @@ void ArrangerLanes::click(Vec pos, int button, Modifiers mods) {
     int row = rowAt(pos.y);
     if (std::optional<LaneFrame> frame = laneFrame(row)) {
         ctx.state().songTarget = SongTarget::Automation;
-        automation.click(*frame, pos, button, mods);
+        ModulatorId mover = AutomationEditor::moverInstead(ctx, frame->owner, frame->lane);
+        if (button == GLFW_MOUSE_BUTTON_LEFT && mover.valid())
+            AutomationEditor::openMover(ctx, mover);
+        else
+            automation.click(*frame, pos, button, mods);
         return;
     }
     if (row >= 0 && owner.rows[size_t(row)].kind == TrackRow::Kind::AddLane)
@@ -831,7 +837,8 @@ void ArrangerLanes::doubleClick(Vec pos, Modifiers mods) {
         return;
     int row = rowAt(pos.y);
     if (std::optional<LaneFrame> frame = laneFrame(row)) {
-        automation.doubleClick(*frame, pos, mods);
+        if (!AutomationEditor::moverInstead(ctx, frame->owner, frame->lane).valid())
+            automation.doubleClick(*frame, pos, mods);
         return;
     }
     if (row >= 0 && owner.rows[size_t(row)].isLane())
@@ -888,8 +895,12 @@ CursorShape ArrangerLanes::hoverCursor(Vec pos, Modifiers mods) {
     if (nav != CursorShape::Arrow)
         return nav;
     int row = rowAt(pos.y);
-    if (std::optional<LaneFrame> frame = laneFrame(row))
-        return automation.hover(*frame, pos, mods);
+    if (std::optional<LaneFrame> frame = laneFrame(row)) {
+        if (!AutomationEditor::moverInstead(ctx, frame->owner, frame->lane).valid())
+            return automation.hover(*frame, pos, mods);
+        automation.leave();
+        return CursorShape::Hand;
+    }
     automation.leave();
     if (row >= 0 && owner.rows[size_t(row)].isLane())
         return CursorShape::Arrow;

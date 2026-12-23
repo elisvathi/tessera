@@ -129,6 +129,11 @@ class AutomationEditor {
     /// Makes this lane the one being edited (its editor shows the curve toolbox), keeping what is picked when it
     /// already is.
     static void editLane(EditorContext& ctx, const LaneOwner& owner, AutomationId lane);
+    /// The modulator a click on this lane opens instead of the curve toolbox: the one that plays it by itself, while
+    /// nobody is drawing on the lane. Invalid for any other lane (docs/DECISIONS.md §251).
+    static ModulatorId moverInstead(EditorContext& ctx, const LaneOwner& owner, AutomationId lane);
+    /// Opens that modulator's settings, and puts away the toolbox of a lane edited before.
+    static void openMover(EditorContext& ctx, ModulatorId mover);
     static void copyShape(EditorContext& ctx);
     /// Fits the copied shape into the picked part; without one it says to pick one.
     static void pasteShape(EditorContext& ctx);

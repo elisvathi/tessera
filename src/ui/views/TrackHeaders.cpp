@@ -953,7 +953,13 @@ void TrackHeaders::click(Vec pos, int button, Modifiers mods) {
     if (row.kind == TrackRow::Kind::Lane) {
         LaneOwner laneOwner = LaneOwner::ofTrack(row.track);
         ctx.state().songTarget = SongTarget::Automation;
-        AutomationEditor::editLane(ctx, laneOwner, row.lane);
+        // Only a click on the lane itself opens its toolbox: the rows must not move under a menu, a chip or M.
+        if (button == GLFW_MOUSE_BUTTON_LEFT && hit.part != Part::LaneModulator && hit.part != Part::LaneMute) {
+            if (ModulatorId mover = AutomationEditor::moverInstead(ctx, laneOwner, row.lane); mover.valid())
+                AutomationEditor::openMover(ctx, mover);
+            else
+                AutomationEditor::editLane(ctx, laneOwner, row.lane);
+        }
         if (button == GLFW_MOUSE_BUTTON_RIGHT) {
             AutomationEditor::appendLaneMenu(menus::open(), ctx, laneOwner, row.lane, owner.lanesView()->snapStep());
         } else if (button == GLFW_MOUSE_BUTTON_LEFT && hit.part == Part::LaneModulator) {

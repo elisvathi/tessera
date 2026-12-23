@@ -71,6 +71,21 @@ bool channelModulated(const Song& song, TrackId track, int channel) {
     return found;
 }
 
+ModulatorId laneSoleMover(const Song& song, LaneOwner owner, AutomationId laneId) {
+    const AutomationEnvelope* lane = findLane(song, owner, laneId);
+    if (!lane || !owner.track.valid() || !drivesOutput(*lane) || lane->points.size() > 1)
+        return ModulatorId();
+    std::vector<ModulatorId> movers = laneModulators(song, owner.track, lane->outputIndex);
+    if (movers.empty())
+        return ModulatorId();
+    if (lane->points.empty())
+        return movers.front();
+    for (ModulatorId id : movers)
+        if (const Modulator* m = findModulator(song, id); m && m->type == ModulatorType::Curve)
+            return id;
+    return ModulatorId();
+}
+
 int freeLaneOutput(const Song& song, TrackId track) {
     const Track* t = song.findTrack(track);
     if (!t)
