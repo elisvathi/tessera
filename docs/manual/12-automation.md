@@ -260,7 +260,7 @@ of the curve commands.
 | **Lane settings ▸ Voltage range** | Pick 0 to 10 V, −5 to 5 V, 0 to 5 V, −10 to 10 V or 0 to 1 V, or type any **Top** and **Bottom** (−12 to 12 V). The points keep their volts, and stop at the end of the range when they don't fit. A lane with no points sends 0 V. When 0 V is outside the range, as in 2 to 8 V, it sends the end nearest 0 V, and the menu says which. A thin line marks 0 V on the lane when it falls inside the range. |
 | **Lane settings ▸ Slew** | Smooths jumps, from Off to 100 ms. |
 | **Recording ▸** | What the lane records, and how. See [Recording automation](#recording-automation). |
-| **Modulators ▸** | On a lane with modulators: each one that moves it, and **Convert to points**. See [A lane moved by a modulator](#a-lane-moved-by-a-modulator). |
+| **Modulators ▸** | Each modulator that moves the lane, **Convert to points** and **Add a modulator**. See [A lane moved by a modulator](#a-lane-moved-by-a-modulator). |
 | **Mapped knobs ▸** | The knobs in the rack the lane turns, and **Map a knob: touch it in the rack**. See below. |
 | **Mute** | The lane stops sending. |
 | **Delete lane** | Removes the lane, and the modulators that move it. A modulator that also moves something else keeps that, and stops moving this lane's channel. |
@@ -310,13 +310,20 @@ device strip, so a change in one place shows in the other. The lane draws what i
 modulators added up. A modulator that follows notes instead of the song (an Envelope, or an LFO that starts again
 with each note) has a chip but isn't drawn.
 
-How the parts add up: the modulator adds onto the lane's points. An empty lane sits at the bottom of its range, so a
-new LFO, which only goes up, sweeps the whole range. To lift the line, right-click the lane and choose **Draw
-points**: the curve toolbox opens, and the modulator moves on top of what you draw. A lane with points of its own opens
-the toolbox with a click, like any other. Turn on **Bipolar** in the LFO's settings to make it move up and down around the line, and lower its amount
-under **Moves** to make it move less. The value never goes past the lane's range. A Curve goes both ways, so its lane
-starts with one point in the middle and the Curve adds at half amount: a point's height in the drawing is the lane's
-value.
+How the parts add up: the modulator **adds** onto the lane's points. On a 0 to 10 V lane where your curve is at 5 V, an
+LFO with **Bipolar** on and an amount of 20% moves the lane between 3 and 7 V. The movement has the same size wherever
+the curve is, and it never goes past the lane's range.
+
+- **On an empty lane** a new modulator uses the whole range. The lane sits at the bottom, and the LFO only goes up. A
+  Curve goes both ways, so its lane starts with one point in the middle and the Curve adds at half amount: a point's
+  height in the drawing is the lane's value.
+- **On a lane you drew** (**Modulators ▸ Add a modulator** in its menu) a new modulator starts at 20% and moves up and
+  down around your curve, so the curve still shows. A Ramp only goes up. Set the amount under **Moves** in the
+  modulator's settings.
+
+To draw a curve under a modulator that is alone on its lane, right-click the lane and choose **Draw points**: the curve
+toolbox opens. Lower the modulator's amount to leave room for the curve. A lane with points of its own opens the toolbox
+with a click, like any other.
 
 The lane menu starts with the modulator's settings (**LFO settings**) and **Draw points**. Under **Modulators ▸**:
 
@@ -327,12 +334,13 @@ The lane menu starts with the modulator's settings (**LFO settings**) and **Draw
   about two points a cycle. Then edit the points like any drawn lane. A modulator that
   doesn't follow the song (a free LFO set in Hz, or one that starts again with each note) can't be converted and
   stays.
+- **Add a modulator**: another one on the same lane, added onto what is there.
 
 **Delete lane** deletes the lane's modulators too, in the same undo step. A new lane takes an AUTO channel no
 modulator moves, so it starts still. (An older patch can have a modulator sent to an AUTO channel with no
 lane. A new lane takes that channel only when no other is free, and then shows the modulator as a chip.)
 
-![The lane menu's Modulators submenu: the LFO and Convert to points](images/lane-modulator-menu.png)
+![The lane menu's Modulators submenu: the LFO, Convert to points, Add a modulator](images/lane-modulator-menu.png)
 
 A modulator you made in the device strip can move a lane too: **CV out** in its settings lists the track's lanes. See
 [Sending a modulator out through a lane](13-devices.md#sending-a-modulator-out-through-a-lane).

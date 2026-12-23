@@ -2,6 +2,7 @@
 
 #include "DeviceTypes.hpp"
 #include "Devices.hpp"
+#include "LaneModulators.hpp"
 #include "Modulators.hpp"
 #include "Playheads.hpp"
 
@@ -969,15 +970,24 @@ CommandPtr addLaneModulator(const Song& song, TrackId track, int channel, Modula
         return nullptr;
     Modulator mod = devices::makeModulator(type, ModulatorId(nextId()));
     mod.name = freeName(*list, mod.name);
+    const Track* on = song.findTrack(track);
+    bool over = channelModulated(song, track, channel) ||
+                (on && std::any_of(on->automation.begin(), on->automation.end(), [&](const AutomationEnvelope& l) {
+                     return drivesOutput(l) && l.outputIndex == channel && !l.points.empty();
+                 }));
     // An empty lane sits at the bottom of its range, so a modulator that only goes up uses all of it. A Curve always
     // goes both ways: at half amount over a lane resting in the middle, a point's height is the channel's value.
     if (type == ModulatorType::Lfo)
-        mod.params[size_t(mods::knob::kBipolar)] = 0;
+        mod.params[size_t(mods::knob::kBipolar)] = over ? 1 : 0;
+    else if (type == ModulatorType::Steps && over)
+        mod.params[size_t(mods::knob::kStepBipolar)] = 1;
+    else if (type == ModulatorType::Random && over)
+        mod.params[size_t(mods::knob::kRandomBipolar)] = 1;
     Modulation route;
     route.kind = Modulation::Kind::AutoChannel;
     route.track = track;
     route.channel = int8_t(channel);
-    route.amount = type == ModulatorType::Curve ? 0.5f : 1.f;
+    route.amount = over ? kGentleLaneAmount : type == ModulatorType::Curve ? 0.5f : 1.f;
     mod.routes.push_back(route);
     if (added)
         *added = mod.id;

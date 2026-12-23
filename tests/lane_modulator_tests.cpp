@@ -91,6 +91,29 @@ TEST_CASE("lane modulators: a lane with nothing drawn is played by its modulator
     CHECK_FALSE(laneSoleMover(song, owner, laneId).valid());
 }
 
+TEST_CASE("lane modulators: over a drawing or another modulator a new one moves gently, both ways") {
+    AutomationId laneId;
+    Song song = laneSong(&laneId);
+    TrackId track = song.tracks[0].id;
+    song.tracks[0].automation.back().points = {{0, 0.5f, CurveType::Linear}, {960, 0.8f, CurveType::Linear}};
+    for (ModulatorType type : {ModulatorType::Lfo, ModulatorType::Steps, ModulatorType::Random, ModulatorType::Curve}) {
+        Song work = song;
+        ModulatorId added;
+        addLaneModulator(work, track, 2, type, idsOf(work), &added)->apply(work);
+        const Modulator* mod = findModulator(work, added);
+        CHECK(mod->routes[0].amount == kGentleLaneAmount);
+        CHECK(mods::bipolar(mod->type, mod->params.data()));
+    }
+
+    // The first on an empty lane fills the range; the next moves around it.
+    song.tracks[0].automation.back().points.clear();
+    ModulatorId first, second;
+    addLaneModulator(song, track, 2, ModulatorType::Lfo, idsOf(song), &first)->apply(song);
+    addLaneModulator(song, track, 2, ModulatorType::Random, idsOf(song), &second)->apply(song);
+    CHECK(findModulator(song, first)->routes[0].amount == 1.f);
+    CHECK(findModulator(song, second)->routes[0].amount == kGentleLaneAmount);
+}
+
 TEST_CASE("lane modulators: no room on the track, no modulator") {
     AutomationId laneId;
     Song song = laneSong(&laneId);
