@@ -243,7 +243,7 @@ moves on, as when you play legato on a mono synth. The pitch can jump, or glide 
 | Make a glide | Drag the dot on the joint sideways. The glide opens evenly on both sides. |
 | Set where the glide starts and ends | Select the tie. Drag the handle at the start (inside the first note) or at the end (inside the second). They snap to the grid; hold **Alt** for any place. |
 | Bend the glide | Drag its hollow middle handle up or down (a slow or fast start). |
-| Remove the glide | Right-click the tie → **No glide (jump)**. |
+| Remove the glide | Right-click the tie → **No glide**. |
 | Untie | Press **J** again: the glide stays, written into the two notes' own pitch curves, and the second note starts again. Right-click the tie → **Untie, remove the glide** drops the glide too. |
 | Tie again | When the two notes' pitch curves still meet at the joint, tying them turns those curves back into the tie's glide, so only one thing moves the pitch. |
 

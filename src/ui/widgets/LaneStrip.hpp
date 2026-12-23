@@ -4,8 +4,8 @@
 
 namespace tessera {
 
-/// The strip on top of the track lane being edited: the curve toolbox, right where the curve is
-/// (docs/DECISIONS.md §220). It takes every press on it, so none reaches the lanes behind.
+/// The strip against the lane being edited: the curve toolbox, right where the curve is
+/// (docs/DECISIONS.md §220, §253). It takes every press on it, so none reaches the lanes behind.
 class LaneStrip : public rack::widget::OpaqueWidget {
   public:
     LaneStrip(EditorContext& ctx, CurveToolboxHost host);

@@ -1004,7 +1004,7 @@ class GlideGesture : public NoteGesture {
             return text;
         }
         if (shown.before == 0 && shown.after == 0)
-            return "No glide (jump)";
+            return "No glide";
         return "Glide " + glideLengthText(shown.before) + " before · " + glideLengthText(shown.after) + " after";
     }
     CursorShape cursor() const override {

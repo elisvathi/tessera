@@ -326,7 +326,7 @@ void appendAudioClipMenu(rack::ui::Menu* menu, EditorContext& ctx, ClipId clipId
                     c->toast("Already normalised");
             },
             !(peak > 0)));
-        sub->addChild(menus::item(icons::kBounce, "Render to new file", "bakes in its cuts and fades", [c, clipId] {
+        sub->addChild(menus::item(icons::kBounce, "Render to new file", "with cuts and fades", [c, clipId] {
             if (TesseraModule* x = c->module(); x && !x->renderClip(clipId))
                 c->toast("Wait for the last render to finish");
         }));
@@ -345,8 +345,7 @@ void appendAudioClipMenu(rack::ui::Menu* menu, EditorContext& ctx, ClipId clipId
     double songTempo = m->tempo() > 0 ? m->tempo() : 120;
     if (m->audioStore() && wantsRender(*clip->audio, songTempo, key) &&
         m->audioStore()->renderStatus(key).state == RenderState::Failed)
-        menu->addChild(menus::item(icons::kReset, "Try again", "make the stretched version",
-                                   [m, key] { m->audioStore()->retry(key); }));
+        menu->addChild(menus::item(icons::kReset, "Try again", "", [m, key] { m->audioStore()->retry(key); }));
 }
 
 /// Asks for one audio file; empty when the user cancels. The dialog blocks, so callers look up the module afterwards.

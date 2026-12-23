@@ -362,7 +362,7 @@ look for it:
 | Drum lane strip fader, pan, new **M** | "Kick level", "Kick pan", "Kick mute", in the lane's colour | Under the drum track |
 | A source's level (Clips, Mix, Track Out 2) | "Track Out 2 level" | Under its track |
 | A track's M | Mute (a switch lane, S6) | Under the track |
-| FX loop WET and BYPASS (P4) | Through the existing knob lanes ("Automate a knob: touch it in the rack") | Under the track |
+| FX loop WET and BYPASS (P4) | Through the existing knob lanes ("Automate a knob…") | Under the track |
 
 Drum lane strips also get the **M** they lack (F23). Lanes behave like today's Volume lanes: a ring on the control,
 the hand wins while it holds, a muted lane gives the control back. Groups have no arm, so their lanes are drawn,

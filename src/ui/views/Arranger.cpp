@@ -301,11 +301,12 @@ void ArrangerView::layoutLaneStrip() {
     int row = laneRow(stripLane);
     if (row < 0 || timelineFolded() || lanes->box.size.x < kMinViewSize)
         return;
-    // On top of the lane. When the lane is scrolled partly out, the strip waits at the pane's top edge.
-    double top = tracks.trackTop(row), bottom = top + tracks.trackHeight(row);
-    if (bottom <= kStrip || top >= double(lanes->box.size.y))
+    double view = double(lanes->box.size.y), top = tracks.trackTop(row), bottom = top + tracks.trackHeight(row);
+    if (bottom <= 0 || top >= view)
         return;
-    float y = lanes->box.pos.y + float(std::max(0.0, top));
+    // Over the rows, right under the lane, so no row moves for it; above the lane where there is no room under it.
+    double at = bottom + double(kStrip) <= view ? bottom : top >= double(kStrip) ? top - double(kStrip) : view - kStrip;
+    float y = lanes->box.pos.y + float(std::max(0.0, at));
     // Beside the clips, the timeline can be too narrow for the tools: the strip then starts at the headers' edge.
     float x = lanes->box.pos.x;
     if (box.size.x - x < laneStrip->neededWidth())
@@ -387,27 +388,15 @@ void ArrangerView::openLaneStrip() {
     // Not while the mouse is down: the press that opens the strip may be drawing on the lane.
     if (lane == stripLane || ctx.dragging)
         return;
-    // The strip takes its room from the rows above, so the curve you clicked stays where it is under the mouse.
-    AutomationId anchor = lane.valid() ? lane : stripLane;
-    auto curveBottom = [&] {
-        int row = laneRow(anchor);
-        return row < 0 ? NAN : tracks.trackTop(row) + tracks.trackHeight(row);
-    };
-    double before = curveBottom();
     stripLane = lane;
-    syncFromState();
-    double after = curveBottom();
-    if (!ctx.drivesView() || !std::isfinite(before) || !std::isfinite(after))
+    // A lane you can see stays where it is. One opened from a menu or the inspector may be out of sight.
+    int row = laneRow(lane);
+    if (row < 0 || !ctx.drivesView())
         return;
-    tracks.scrollByPx(after - before);
-    // A lane partly below the pane (a small editor) comes up whole; the strip on its top edge matters most.
-    if (int row = laneRow(lane); row >= 0) {
-        double below = tracks.trackTop(row) + tracks.trackHeight(row) - double(lanes->box.size.y);
-        if (below > 0)
-            tracks.scrollByPx(below);
-        if (tracks.trackTop(row) < 0)
-            tracks.scrollByPx(tracks.trackTop(row));
-    }
+    double view = double(lanes->box.size.y), top = tracks.trackTop(row), bottom = top + tracks.trackHeight(row);
+    if (top < view && bottom > 0)
+        return;
+    tracks.scrollByPx(top < 0 ? top : std::min(top, bottom + double(kStrip) - view));
     ctx.state().trackScroll = tracks.scroll();
 }
 
@@ -441,10 +430,7 @@ void ArrangerView::syncFromState() {
             heights.push_back(kGroupRowHeight);
             break;
         case TrackRow::Kind::Lane:
-            // The lane being edited opens tall enough for its handles, under the strip with its tools.
-            heights.push_back(row.lane == stripLane
-                                  ? std::max(state.laneHeight(row.lane), kEditedLaneMinHeight) + double(kStrip)
-                                  : state.laneHeight(row.lane));
+            heights.push_back(state.laneHeight(row.lane));
             break;
         case TrackRow::Kind::AddLane:
             heights.push_back(kAddLaneRowHeight);
@@ -499,7 +485,7 @@ void ArrangerView::writeHeights() {
         if (rows[i].kind == TrackRow::Kind::Track)
             ctx.state().trackHeights[rows[i].track.value] = tracks.heights()[i];
         else if (rows[i].kind == TrackRow::Kind::Lane)
-            ctx.state().laneHeights[rows[i].lane.value] = tracks.heights()[i] - stripHeight(rows[i].lane);
+            ctx.state().laneHeights[rows[i].lane.value] = tracks.heights()[i];
     }
 }
 

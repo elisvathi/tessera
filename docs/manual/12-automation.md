@@ -26,9 +26,9 @@ On a track with no lanes yet, click the small curve before its name. On a track 
 under them. The track menu (**Add automation lane ▸**) and the inspector's **Track** tab (**Add automation**) open the
 same choices:
 
-- **Volume (the fader)** and **Pan**, on tracks with sound: the lane moves the track's own fader or pan. See
+- **Volume** and **Pan**, on tracks with sound: the lane moves the track's own fader or pan. See
   [The mixer](18-mixer.md#automating-the-fader-and-pan).
-- **Automate a knob: touch it in the rack**: the lane turns the knob you touch. See
+- **Automate a knob…**: the lane turns the knob you touch. See
   [Turning knobs without cables](#turning-knobs-without-cables).
 - **MIDI control ▸**: **Pitch bend**, **Pressure**, **Mod wheel**, **Sustain** and other common controls by name,
   or any CC by typing its number. The lane is named, records that control when the track records, and plays
@@ -36,7 +36,7 @@ same choices:
   lane is already there, it is shown instead.
 - **Modulator ▸**: **LFO**, **Steps**, **Random**, **Curve** or **Ramp**: a lane that moves by itself, in time with
   the song. See [A lane moved by a modulator](#a-lane-moved-by-a-modulator).
-- **Empty lane (draw it)**: takes the first free AUTO channel.
+- **Empty lane**: takes the first free AUTO channel.
 
 The lane opens under the track. The small curve becomes an arrow (▸), which shows and hides the lanes; so does **Show lanes,
 parts and sends** in the track menu. The track's own lanes come first. A lane that moves a part's level or pan sits
@@ -62,8 +62,9 @@ While its track is armed, a mark beside the lane says what the next take does to
 
 ## The curve toolbox
 
-Click a lane, or its name, to edit it. The **curve toolbox** opens on top of that lane: one row of icons, the same
-on every curve. A low lane grows while you edit it, so there is room for the curve. **Done** at the left (or
+Click a lane, or its name, to edit it. The **curve toolbox** opens right under that lane (above it when there is no
+room under it): one row of icons, the same on every curve. No track or lane moves or changes its height for it. For more
+room to draw, drag the lane's bottom edge. **Done** at the left (or
 **Esc**) closes the toolbox. After the icons, a short line says what to do next, when there is room for it. In the
 piano roll, a clip lane's toolbox opens on top of the lower lane, and the note tools stay at the top. The same
 toolbox edits the curves on notes (see [Curves on the notes](08-shaping-notes.md#curves-on-the-notes)), a Curve
@@ -71,7 +72,7 @@ modulator's drawing (see [Curves](13-devices.md#playheads), in its own header) a
 lower lane (see [Shaping a hit's curve](09-drums.md#shaping-a-hits-curve)). Everything below works the same in all
 of them.
 
-![The curve toolbox on top of the Cutoff lane, and a part of the Cutoff lane picked, with its box and the Scale chip](images/curve-toolbox.png)
+![The curve toolbox under the Cutoff lane, and a part of the Cutoff lane picked, with its box and the Scale chip](images/curve-toolbox.png)
 
 | Icon | What it does |
 |---|---|
@@ -261,17 +262,17 @@ of the curve commands.
 | **Lane settings ▸ Slew** | Smooths jumps, from Off to 100 ms. |
 | **Recording ▸** | What the lane records, and how. See [Recording automation](#recording-automation). |
 | **Modulators ▸** | Each modulator that moves the lane, **Convert to points** and **Add a modulator**. See [A lane moved by a modulator](#a-lane-moved-by-a-modulator). |
-| **Mapped knobs ▸** | The knobs in the rack the lane turns, and **Map a knob: touch it in the rack**. See below. |
+| **Mapped knobs ▸** | The knobs in the rack the lane turns, and **Map a knob…**. See below. |
 | **Mute** | The lane stops sending. |
 | **Delete lane** | Removes the lane, and the modulators that move it. A modulator that also moves something else keeps that, and stops moving this lane's channel. |
 
 ## Turning knobs without cables
 
 A track lane can turn up to four knobs anywhere in the rack. The quickest way: click **+ Add automation** and
-choose **Automate a knob: touch it in the rack**. It makes a lane, and the knob you touch is mapped to it, names it, and is what it
+choose **Automate a knob…**. It makes a lane, and the knob you touch is mapped to it, names it, and is what it
 records. To map a knob to a lane you already have:
 
-1. In the lane menu, choose **Mapped knobs ▸ Map a knob: touch it in the rack** (**Map another knob** for a second
+1. In the lane menu, choose **Mapped knobs ▸ Map a knob…** (**Map another knob** for a second
    one), or **Recording ▸ Learn what to record: move a MIDI control or touch a knob**, which also makes the knob what the lane records.
 2. The editor shrinks to a banner. Click the banner to cancel.
 3. Turn or click the knob you want, for example a filter's cutoff. The editor comes back.
@@ -295,8 +296,7 @@ oscillator's knob.
 2. The new lane is named after the modulator ("LFO") and takes the first free AUTO channel, so it plays on that jack
    of Track Out, Drum Out and Auto Out. The modulator's settings open in the device strip. A Curve also opens its
    drawing in the lower pane.
-3. To have the lane turn a knob in the rack too, choose **Mapped knobs ▸ Map a knob: touch it in the
-   rack** in its lane menu. See
+3. To have the lane turn a knob in the rack too, choose **Mapped knobs ▸ Map a knob…** in its lane menu. See
    [Turning knobs without cables](#turning-knobs-without-cables).
 
 ![The Modulator item in the add-lane menu: LFO, Steps, Random, Curve, Ramp](images/add-lane-modulator.png)
@@ -411,7 +411,7 @@ into the same take as the notes, as one undo step.
 
 What a lane records from (lane menu, **Recording ▸ Records from**):
 
-- **A MIDI control**: pick it by name, or choose **Another: move it on your controller**. Moving a control while
+- **A MIDI control**: pick it by name, or choose **Learn from a controller…**. Moving a control while
   recording also makes its lane in the clip for you (see [Recording](11-recording.md#expression-and-controls)).
 - **The mapped knob**: the lane's first mapped knob, turned by hand.
 - **AUTO REC input**: a channel of the **AUTO** input on the Roll panel. **AUTO REC channel** picks which one

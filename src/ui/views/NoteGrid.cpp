@@ -1768,7 +1768,7 @@ void NoteGrid::openTieMenu(NoteId tied) {
         menus::item(glides ? "Untie, keep the glide" : "Untie", shortcutLabel(Action::Tie), [untie] { untie(true); }));
     if (glides) {
         menu->addChild(menus::item(icons::kUnlink, "Untie, remove the glide", "", [untie] { untie(false); }));
-        menu->addChild(menus::item(icons::kHold, "No glide (jump)", "", [view, ids] {
+        menu->addChild(menus::item(icons::kHold, "No glide", "", [view, ids] {
             NoteList before = view->committedNotes(), after = before;
             for (Note& n : after)
                 if (ids.count(n.id) && n.tied) {

@@ -561,8 +561,7 @@ PianoRollView::PianoRollView(EditorContext& ctx) : EditorPane(ctx, Pane::Detail)
     overflow.tooltip = "Change notes, and View";
     overflow.action = [this] {
         rack::ui::Menu* menu = menus::open();
-        menu->addChild(menus::item(icons::kChange, "Change notes: quantize, humanize, strum…", "",
-                                   [this] { transformMenu::open(*this); }));
+        menu->addChild(menus::item(icons::kChange, "Change notes…", "", [this] { transformMenu::open(*this); }));
         if (!snapButton->visible)
             menu->addChild(menus::submenu(icons::kSnap, "Snap", snapLabel(this->ctx.state().snap),
                                           [this](rack::ui::Menu* sub) { appendSnapItems(sub, &this->ctx); }));
@@ -1573,7 +1572,7 @@ void PianoRollView::openLowerMenu(bool withNoteLanes) {
             return;
         if (!curveHeading) {
             menu->addChild(menus::separator());
-            menu->addChild(menus::label("Curves (modulators you draw)"));
+            menu->addChild(menus::label("Curves"));
             curveHeading = true;
         }
         uint64_t id = mod.id.value;
@@ -1600,7 +1599,7 @@ void PianoRollView::openLowerMenu(bool withNoteLanes) {
     }
     if (!controls.empty())
         menu->addChild(menus::separator());
-    menu->addChild(menus::item(icons::kTurnKnob, "Map a knob: touch it in the rack", "", [c, trackId] {
+    menu->addChild(menus::item(icons::kTurnKnob, "Map a knob…", "", [c, trackId] {
         if (TesseraModule* m = c->module())
             m->startLearnForClip(trackId);
     }));

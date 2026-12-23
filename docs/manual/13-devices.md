@@ -715,7 +715,7 @@ right-click its row):
 - **A lane of the track** (a song modulator: **Lane of** › a track): it adds onto that lane's AUTO channel, on its Track
   Out, Drum Out and Auto Out, and onto any knob the lane turns. A tick marks the lanes it already moves.
 - **New lane**: a new lane on the first free AUTO channel, named after the modulator.
-- **A knob in the rack, through a new lane (touch it next)**: a new lane, and the knob you touch is mapped to it, as
+- **Knob in the rack, on a new lane…**: a new lane, and the knob you touch is mapped to it, as
   in [Turning knobs without cables](12-automation.md#turning-knobs-without-cables). Set how far it turns the knob in
   the lane menu.
 

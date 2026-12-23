@@ -3921,7 +3921,8 @@ lane turned into points at once with no handles, and a part could no longer be p
   what was being edited. The one behind saw "no lane is edited" and kept the live shape one frame after it landed.
   What is being edited (`EditorState::songTarget`, `clipLaneFocus`) is now shared, and only the editor in use
   (`EditorContext::drivesView`) keeps a shape because its lane was left. Test editor changes with both editors alive.
-- **The toolbox is a strip on top of the lane being edited** (`LaneStrip`). The corner's clip tools stay where they
+- **The toolbox is a strip on top of the lane being edited** (`LaneStrip`). (Under it since §253, and the row no
+  longer grows.) The corner's clip tools stay where they
   are. The lane's row grows by the strip, and a low lane to at least 72 px of curve; the saved height does not change.
   Opening and closing keeps the curve where it is on screen, except when the lane would be out of sight. The strip
   waits at the pane's top while its lane is partly scrolled out. **Done** or Esc closes it.
@@ -4417,3 +4418,21 @@ Each task was done from start to end on notes, lanes, drum hits, the Curve modul
   a Ramp only goes up). Alone on an empty lane it still fills the range (§211).
 - **Modulators still add, they don't multiply.** A choice to follow the curve's height was thought about and left out:
   one more setting on every route, for few uses. Songs saved before play the same.
+
+## 253. Clicking a lane moves nothing (23 Dec)
+
+- The lane being edited grew by the toolbox's strip, and to at least 72 px (§220). So one click changed the height of a
+  row and pushed every track under it, and leaving the lane did it again. The user found it unreliable: the place you
+  were about to click was no longer there.
+- **A lane keeps its height, and every row its place.** The strip lies over the rows, right under the lane. There it
+  usually covers only the empty timeline beside **+ Add automation**, and that row is as tall as the strip (24 px).
+  Above the lane it would hide the track's own clips, which you draw the curve to. It goes there only when the pane has
+  no room under the lane.
+- **The view scrolls only for a lane that is out of sight**, opened from a menu or the inspector.
+- The handles and chips fit in the usual 44 px. For more room, drag the lane's edge: that height is yours and stays.
+
+## 254. Menu items are names, not explanations (23 Dec)
+
+- "Volume (the fader)", "Automate a knob: touch it in the rack", "Empty lane (draw it)" and others explained themselves
+  in the menu. The user asked for plain names. They are **Volume**, **Automate a knob…**, **Empty lane** now. What to do
+  next is said after the click, by the message that was there already.

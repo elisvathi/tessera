@@ -39,7 +39,7 @@ class ArrangerView : public EditorPane {
     static constexpr double kMixRowHeight = 24;
 
     static constexpr double kGroupRowHeight = 26;
-    static constexpr double kAddLaneRowHeight = 22;
+    static constexpr double kAddLaneRowHeight = 24;
     static constexpr double kMinStackRow = 28; // a track with stacked clips grows so each sub-row keeps this
 
     /// Stores the track rows' heights (after a vertical zoom) in the view state.
@@ -58,8 +58,6 @@ class ArrangerView : public EditorPane {
 
     /// The track lane being edited (a press in it or on its name), or none.
     AutomationId editedLane() const;
-    /// How much of a lane row's height is the strip with the curve toolbox: its height on the lane that has it, else 0.
-    float stripHeight(AutomationId lane) const { return lane.valid() && lane == stripLane ? kStrip : 0; }
 
     /// Room the in-panel editor keeps at the corner's left for its transport buttons.
     float cornerInset = 0;
@@ -85,9 +83,9 @@ class ArrangerView : public EditorPane {
     /// The tool caret's menu after the tools: Range, the timeline's settings, and the clips' when the corner has
     /// no room for them.
     void appendSongMenu(rack::ui::Menu* menu);
-    /// Gives the lane being edited its strip, or takes it back, keeping that lane's curve where it is on screen.
+    /// Gives the lane being edited its strip, or takes it back. No row changes its height or its place for it.
     void openLaneStrip();
-    /// Places the strip on its lane, once the rows are laid out.
+    /// Places the strip against its lane, over the rows, once the rows are laid out.
     void layoutLaneStrip();
     /// The row of a track lane, or -1.
     int laneRow(AutomationId lane) const;
@@ -97,7 +95,7 @@ class ArrangerView : public EditorPane {
 
     TrackHeaders* headers;
     ToolSwitch toolSwitch;
-    LaneStrip* laneStrip;       // the curve toolbox, on top of the lane being edited
+    LaneStrip* laneStrip;       // the curve toolbox, right under the lane being edited
     ToolButton* quantizeButton; // "Launch 1 bar": launch quantize, and recording the clips into the timeline
     ToolButton* stopAllButton;
     // The corner's second row: the song pane's own grid, and the song's key.
@@ -118,9 +116,8 @@ class ArrangerView : public EditorPane {
     TrackId revealedTrack;
     ScrollGlide rowGlide; // brings a track selected by key into view
     bool widened = false;
-    static constexpr float kStrip = theme::metrics::kLaneStrip;
-    static constexpr double kEditedLaneMinHeight = 72;
-    AutomationId stripLane; // the lane whose row has the strip now
+    static constexpr float kStrip = 24; // as tall as the "+ Add automation" row, which it usually covers
+    AutomationId stripLane;             // the lane the strip belongs to now
 };
 
 } // namespace tessera

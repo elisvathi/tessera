@@ -2280,11 +2280,10 @@ void DeviceStrip::click(Vec pos, int button, Modifiers mods) {
             menu->addChild(menus::label("Pattern"));
             DeviceId id = d->id;
             std::weak_ptr<DeviceStrip*> weak = self;
-            menu->addChild(
-                menus::item(icons::kReset, "Reset", "notes 1 2 3 4, every row back to its default", [weak, id] {
-                    if (auto st = weak.lock())
-                        (*st)->resetPattern(id);
-                }));
+            menu->addChild(menus::item(icons::kReset, "Reset", "all rows", [weak, id] {
+                if (auto st = weak.lock())
+                    (*st)->resetPattern(id);
+            }));
             return;
         }
         case Kind::ModSection:

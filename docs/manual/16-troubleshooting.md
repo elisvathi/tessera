@@ -129,13 +129,13 @@ Give each Roll its own **Instance name** (module menu). Output modules show the 
 | Merge, Stack or Replace when recording on the timeline | The ▾ next to the record button: **Recording over timeline clips** |
 | Whether moved MIDI controls get a lane | The ▾ next to the record button: **MIDI controls with no lane** |
 | Recording a lane (the old lane arm) | Arm the track; the lane menu's **Recording ▸ Records from** picks the source |
-| Automating a rack knob | **+ Add automation** under the track (or the small curve before its name): **Automate a knob: touch it in the rack** |
+| Automating a rack knob | **+ Add automation** under the track (or the small curve before its name): **Automate a knob…** |
 | A sustain, mod wheel or other CC lane | **+ Add automation** under the track: **MIDI control** |
 | The row of icons under a track's lanes | **+ Add automation**, in the same place, has all of them in one menu |
 | An LFO (or Steps, Random, Curve, Ramp) moving a rack knob | **Add automation lane → Modulator**, then **Mapped knobs ▸ Map a knob** in the lane's menu |
 | The clip tools (launch quantize, stop all, snap) while a lane is edited | In the song pane's corner, as always: the curve toolbox now sits on the lane itself |
 | Stamp a shape and Randomize on a lane | The curve toolbox's shapes: Wobble, Ramp, Swell, Steps, and Jitter for random |
-| Smooth, Invert, Copy shape and the other curve tools | Click a lane: the curve toolbox opens on top of it |
+| Smooth, Invert, Copy shape and the other curve tools | Click a lane: the curve toolbox opens under it |
 | A curve inside each note, besides timbre and pressure | Press **N** in the piano roll, then the curve's name → **Add note curve**, or the lower lane's **⋯** menu |
 | A clip that moves a knob, the volume or the pan | Open the clip, press **A** (see [Clip automation](12-automation.md#clip-automation)) |
 | The timbre or pressure strip above the selected notes | Gone: press **N** in the piano roll to edit the curve on every note, with the curve toolbox |

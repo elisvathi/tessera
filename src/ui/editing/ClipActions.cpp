@@ -660,7 +660,7 @@ void appendAutomationItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId tra
                 clipAutomation::showControl(*c, control);
             }));
     menu->addChild(menus::separator());
-    menu->addChild(menus::item(icons::kTurnKnob, "Map a knob: touch it in the rack", "", [c, track, clip] {
+    menu->addChild(menus::item(icons::kTurnKnob, "Map a knob…", "", [c, track, clip] {
         if (!c->module() || !c->module()->song().findClip(clip))
             return;
         select(*c, track, clip);

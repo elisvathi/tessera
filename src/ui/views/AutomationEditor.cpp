@@ -1285,7 +1285,7 @@ void AutomationEditor::appendRecordingItems(rack::ui::Menu* menu, EditorContext&
                     std::find(trackActions::commonMidiControls().begin(), trackActions::commonMidiControls().end(),
                               lane.midi) == trackActions::commonMidiControls().end())
                     sub->addChild(menus::check(midiControlName(lane.midi), "", [] { return true; }, [] {}));
-                sub->addChild(menus::item("Another: move it on your controller", "", [c, owner, id] {
+                sub->addChild(menus::item("Learn from a controller…", "", [c, owner, id] {
                     if (TesseraModule* m = c->module())
                         m->startLearn(owner, id);
                 }));
@@ -1567,8 +1567,7 @@ void appendLaneKnobs(rack::ui::Menu* menu, EditorContext& ctx, LaneOwner owner, 
         return;
     EditorContext* c = &ctx;
     LaneEdit edit = laneEdit(c, owner, id);
-    const char* mapLabel =
-        lane->targets.empty() ? "Map a knob: touch it in the rack" : "Map another knob: touch it in the rack";
+    const char* mapLabel = lane->targets.empty() ? "Map a knob…" : "Map another knob…";
     auto* learn = menus::item(mapLabel, "", [c, owner, id] {
         if (TesseraModule* m = c->module())
             m->startLearn(owner.track, id);

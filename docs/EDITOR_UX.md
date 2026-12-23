@@ -240,7 +240,8 @@ Per-note expression curves (Pitch, Timbre, Pressure):
   Copy / Paste shape work as on lanes; a shape across a phrase is one shape, each note taking its slice. Delete
   clears curves and never deletes notes. While a shape on picked notes shows its handles, a click on another note keeps
   it and picks that note. The old strips above the selection are gone.
-- **On a track lane** the toolbox is a strip on top of the lane being edited (docs/DECISIONS.md §220); the corner's
+- **On a track lane** the toolbox is a strip over the rows, right under the lane being edited, or above it with no room under it
+  (docs/DECISIONS.md §220, §253): no row ever moves or changes height for it; the corner's
   tools stay. A right-click never opens it, and a lane that only a modulator moves opens the modulator's settings
   instead (§251). Every curve editor shares one set of handles (`ShapeHandles`, docs/DECISIONS.md §229): a box
   that hugs the curve, never the pane's full height. Around a picked part, or two or more picked points, it is blue: top

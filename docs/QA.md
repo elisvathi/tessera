@@ -989,7 +989,7 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 - [ ] Demo song, Chords' menu: Add automation lane → Modulator → LFO. A lane called LFO appears on the next free AUTO
       channel and the device strip opens on the LFO's settings; nothing asks for a knob. Auto Out shows "LFO" with a
       moving bar while playing, and no "~ LFO" line (rename the lane to Wobble: "~ LFO" shows under it). One Ctrl+Z removes both the lane and the LFO.
-- [ ] Its lane menu says Map a knob: touch it in the rack (Map another knob once one is mapped). Touch a VCF's
+- [ ] Its lane menu says Map a knob… (Map another knob once one is mapped). Touch a VCF's
       cutoff: the knob gets the mapping mark, the lane keeps the name LFO, and the header shows "→ VCF · Cutoff".
       Play: the knob sweeps its whole range, once a bar.
 - [ ] The lane header shows a "~ LFO" chip before "AUTO n · volts": click it, the strip opens on that LFO. Change
@@ -1073,7 +1073,7 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 
 ## The curve toolbox on automation lanes, 21 Dec (docs/DECISIONS.md §214)
 
-- [ ] Demo song: click the Cutoff lane's name. The toolbox opens on top of the lane: **Done**, then the icons in groups.
+- [ ] Demo song: click the Cutoff lane's name. The toolbox opens right under the lane: **Done**, then the icons in groups.
       Hover each icon: the tooltip says what it does, and Select, Draw, Erase and Quantize name their keys (S, D, E,
       Q). **Done** or Esc closes it.
 - [ ] With Draw, draw a wiggle over bars 2 to 4. With Select, drag across bars 2 to 4: a blue box that hugs the curve,
@@ -1172,8 +1172,9 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 
 Do these in the full editor of a Tessera whose panel is wide enough to show the in-panel editor too.
 
-- [ ] Click a track lane: the toolbox opens on top of it, a low lane grows, and the curve stays under the mouse. The
-      corner keeps its clip tools. **Done** or Esc closes it and the lane goes back to its height.
+- [ ] Click a track lane, then its name, then another lane: the toolbox opens right under the lane and no row moves or
+      changes height; **Done** or Esc closes it, and again nothing moves (§253). On the last lane in a full pane it opens
+      above the lane. A lane out of sight, opened with Edit curve on the inspector's Track tab, scrolls into view.
 - [ ] Pick a part, click Wobble: the yellow box stays until you Keep. Drag depth, speed, both fades, both edges,
       and the shape itself. Esc drops it.
 - [ ] Undo after Keep: the part stays picked, and only points inside it are blue.

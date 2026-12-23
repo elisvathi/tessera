@@ -65,7 +65,7 @@ LaneBar::LaneBar(EditorContext& ctx, PianoRollView& owner, std::function<void()>
     automationButton = button(
         icons::kAutomation, withShortcut("Clip automation", Action::ToggleClipAutomation),
         [c] { clipAutomation::show(*c); }, [this] { return automation(); });
-    knobButton = button(icons::kTurnKnob, "Map a knob: touch it in the rack", [c, roll] {
+    knobButton = button(icons::kTurnKnob, "Map a knob…", [c, roll] {
         if (TesseraModule* m = c->module())
             m->startLearnForClip(roll->source.track);
     });

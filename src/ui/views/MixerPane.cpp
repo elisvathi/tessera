@@ -1336,7 +1336,7 @@ void MixerPane::openChipMenu(const Strip& s) {
         return;
     rack::ui::Menu* menu = menus::open();
     if (mainMissing) {
-        menu->addChild(menus::hint("MAIN not patched: the mix goes nowhere"));
+        menu->addChild(menus::hint("MAIN is not patched"));
         audioActions::appendConnectMainItem(menu, ctx);
         if (list) {
             menu->addChild(menus::separator());
@@ -1397,7 +1397,7 @@ void MixerPane::click(Vec pos, int button, Modifiers mods) {
     }
     if (s && h.part == Part::Destination) {
         rack::ui::Menu* menu = menus::open();
-        menu->addChild(menus::hint("After the fader, its sound goes"));
+        menu->addChild(menus::hint("Output"));
         sendActions::appendDestinationItems(menu, ctx, s->track);
         return;
     }
@@ -1470,7 +1470,7 @@ void MixerPane::click(Vec pos, int button, Modifiers mods) {
         menu->addChild(menus::item(icons::kAutomation, "Automate its volume in the timeline", "",
                                    [c, master] { trackActions::automateMix(*c, master, false); }));
         menu->addChild(menus::separator());
-        menu->addChild(menus::hint("An effect on everything: a Track Out on the master"));
+        menu->addChild(menus::hint("Master effects: add a Track Out on the Master"));
         audioActions::appendOutputItems(menu, ctx, master);
         return;
     }

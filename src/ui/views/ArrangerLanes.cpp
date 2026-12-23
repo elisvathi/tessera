@@ -948,8 +948,7 @@ std::optional<LaneFrame> ArrangerLanes::laneFrame(int row) {
     LaneFrame f;
     f.owner = LaneOwner::ofTrack(r.track);
     f.lane = r.lane;
-    float strip = owner.stripHeight(r.lane);
-    f.rect = Rect(0, rowTop(row) + 1 + strip, box.size.x, rowHeight(row) - 2 - strip);
+    f.rect = Rect(0, rowTop(row) + 1, box.size.x, rowHeight(row) - 2);
     f.time = &time();
     f.snap = snapStep();
     f.grid = &timeGrid();

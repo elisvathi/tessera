@@ -29,7 +29,7 @@ These are real strengths. The redesign keeps them as they are, or makes them eas
   module's best selling point and today nobody sees it until they drag the edge.
 - **Auto Out's lane screen** ([19](current/19-module-browser-previews.png)): lane names next to their jacks. The
   best panel idea in the family; the other output modules should borrow it.
-- **Plain-language menus** ("Map a knob: touch it in the rack", "Recording (while the transport records)").
+- **Plain-language menus** ("Map a knob…", "Recording (while the transport records)").
 - **Track colours flow into clips** (DECISIONS §34): one colour per track everywhere.
 - **Empty-state hints** exist ("Click to add a point, or draw with D").
 
@@ -227,7 +227,7 @@ Each walk-through starts in a fresh patch (fresh.vcv) unless noted.
 | **Arrange** | F2 / "Show arranger", then drag clips from the side launcher; switch play mode to Arranger (else silence) | Must know the mode; launcher rotates | S1 |
 | **Launch scenes live** | Launcher grid; scene ▶. Panel PREV/NEXT/LAUNCH work | Panel shows only a scene number; can't see what will play | S2 |
 | **Record CV/MIDI** | Arm (red dot), REC; settings on right-click of REC | Settings hidden; inputs on panel unlabeled as REC | S2 |
-| **Automate a knob** | Track header "A", "+ Add automation lane", lane menu → "Map a knob: touch it in the rack" | Works; "A" cryptic; lane menu long | S2 |
+| **Automate a knob** | Track header "A", "+ Add automation lane", lane menu → "Map a knob…" | Works; "A" cryptic; lane menu long | S2 |
 | **Add devices** | Device strip (open by default), "+ Add device", searchable list | Good once found; empty strip on every new track | S2 |
 | **Export** | File ▾ → Export MIDI… / DAWproject… | Good. Keep | — |
 | **Use the panel only** | PLAY, scene buttons, track strip | OK; can't see clips | S3 |

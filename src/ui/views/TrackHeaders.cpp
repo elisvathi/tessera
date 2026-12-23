@@ -914,8 +914,7 @@ void TrackHeaders::click(Vec pos, int button, Modifiers mods) {
             rack::ui::Menu* menu = menus::open();
             menu->addChild(menus::item(icons::kAutomation, "Automate in the timeline", "",
                                        [c, id] { trackActions::automateMix(*c, id, false); }));
-            menu->addChild(menus::item(icons::kTempo, "Tempo lane: draw tempo changes", "",
-                                       [c] { trackActions::automateTempo(*c); }));
+            menu->addChild(menus::item(icons::kTempo, "Tempo lane", "", [c] { trackActions::automateTempo(*c); }));
             menu->addChild(menus::item(icons::kReset, "Reset to 0 dB", "double-click", [c] {
                 TesseraModule* m = c->module();
                 if (m->song().master.volumeDb != 0)
@@ -1161,7 +1160,7 @@ std::string TrackHeaders::tipFor(const Hit& hit) {
         return hit.button >= 0 && hit.button < int(adds.size()) ? adds[size_t(hit.button)].tooltip : "";
     }
     if (hit.part == Part::AddLane)
-        return "Add automation: volume, pan, a knob, a MIDI control or a modulator";
+        return "Add automation";
     if (hit.part == Part::WidthEdge)
         return "Drag to make the track headers wider or narrower; double-click for the usual width";
     if (hit.part == Part::MasterLevel && ctx.module())

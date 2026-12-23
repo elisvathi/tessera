@@ -1237,7 +1237,7 @@ void openCvOutMenu(EditorContext& ctx, ModulatorId id) {
         appendLaneItems(menu, ctx, id, place.track);
     }
     menu->addChild(menus::separator());
-    auto* knob = menus::item(icons::kTurnKnob, "A knob in the rack, through a new lane (touch it next)", "",
+    auto* knob = menus::item(icons::kTurnKnob, "Knob in the rack, on a new lane…", "",
                              [c, id, knobTrack] { sendToNewLane(*c, id, knobTrack, true); });
     knob->disabled = !knobTrack.valid();
     menu->addChild(knob);

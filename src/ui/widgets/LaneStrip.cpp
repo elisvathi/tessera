@@ -16,7 +16,7 @@ LaneStrip::LaneStrip(EditorContext& ctx, CurveToolboxHost host) : tools(new Curv
 }
 
 void LaneStrip::layout() {
-    tools->box.pos = rack::math::Vec(kMargin, (theme::metrics::kLaneStrip - kButton) / 2);
+    tools->box.pos = rack::math::Vec(kMargin, (box.size.y - kButton) / 2);
     tools->layout(std::max(kButton, box.size.x - 2 * kMargin), kButton);
 }
 
