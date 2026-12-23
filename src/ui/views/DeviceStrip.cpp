@@ -1158,9 +1158,10 @@ void DeviceStrip::layoutParts() {
     if (!t)
         return;
     float h = box.size.y;
-    // In a pane too short for it, first the room around the blocks goes, then their pictures shrink.
+    // In a pane too short for it, first the room around the blocks goes, then their pictures shrink. With room left
+    // that is too little for the notes, the blocks sit in the middle.
     float want = openHeight() - 2 * kTop;
-    cardTop = std::clamp((h - want) / 2, 3.f, kTop);
+    cardTop = std::max((h - want) / 2, 3.f);
     cardHeight = std::clamp(h - 2 * cardTop, mx::kDeviceCardHeader + mx::kDeviceValueRow, want);
     tileHeight = cardHeight - mx::kDeviceCardHeader - mx::kDeviceValueRow;
     if (!deviceActions::stripOpen(ctx) || squeezed()) {

@@ -379,21 +379,33 @@ class RulerTimeGesture : public DragGesture {
 
 // ---- Ruler --------------------------------------------------------------------------------------------------
 
-Ruler::Strips Ruler::stripsFor(Surface surface) {
+Ruler::Strips Ruler::stripsFor(TimelineSource& source, Surface surface) {
     using namespace theme::metrics;
-    if (surface == Surface::Panel)
-        return {kMarkerRowPanel, kLoopStripPanel, kTimeRulerPanel, kOverviewPanel};
-    return {kMarkerRow, kLoopStrip, kTimeRuler, kOverview};
+    bool panel = surface == Surface::Panel;
+    bool segments = !source.playheadSegments().empty();
+    Strips s;
+    s.segments = segments ? kSegmentRow : 0;
+    s.markers = !source.hasMarkers() ? 0 : panel ? kMarkerRowPanel : kMarkerRow;
+    // With playheads there is no loop to show, unless the row holds a timeline clip's end.
+    s.loop = segments && !std::isfinite(source.instanceEnd()) ? 0 : panel ? kLoopStripPanel : kLoopStrip;
+    s.time = panel ? kTimeRulerPanel : kTimeRuler;
+    s.overview = panel ? kOverviewPanel : kOverview;
+    return s;
 }
 
-float Ruler::heightFor(TimelineSource& source, Surface surface) {
-    Strips s = stripsFor(surface);
-    float segments = source.playheadSegments().empty() ? 0 : theme::metrics::kSegmentRow;
-    return segments + (source.hasMarkers() ? s.markers : 0) + loopRow(source, s) + s.time + s.overview;
+float Ruler::heightFor(TimelineSource& source, Surface surface) { return stripsFor(source, surface).total(); }
+
+float Ruler::fitHeight(float most) {
+    roomForRows = most;
+    return strips().total();
 }
 
-float Ruler::loopRow(TimelineSource& source, const Strips& s) {
-    return source.playheadSegments().empty() || std::isfinite(source.instanceEnd()) ? s.loop : 0;
+Ruler::Strips Ruler::strips() {
+    Strips s = stripsFor(source, ctx.surface);
+    for (float* row : {&s.overview, &s.segments, &s.loop, &s.markers})
+        if (s.total() > roomForRows)
+            *row = 0;
+    return s;
 }
 
 Tick Ruler::snapStep() { return gridSpacing(viewport.time.pxPerTick(), source.timeSig()).line; }
@@ -786,7 +798,7 @@ void Ruler::drawView(const DrawArgs& args) {
 
     nvgSave(vg);
     nvgScissor(vg, 0, 0, box.size.x, box.size.y);
-    if (source.hasMarkers()) {
+    if (strips().markers > 0) {
         nvgSave(vg);
         nvgTranslate(vg, 0, segmentsBottom());
         drawMarkers(vg);
@@ -910,7 +922,7 @@ void Ruler::drawPlayheadSegments(NVGcontext* vg) {
 void Ruler::drawLoop(NVGcontext* vg) {
     const theme::Palette& c = theme::colors();
     float top = markersBottom();
-    float h = loopRow(source, strips());
+    float h = strips().loop;
     if (h <= 0)
         return;
     nvgBeginPath(vg);
@@ -1095,6 +1107,8 @@ void Ruler::drawOverview(NVGcontext* vg) {
     const theme::Palette& c = theme::colors();
     float top = timeBottom();
     float h = strips().overview;
+    if (h <= 0)
+        return;
     double end = overviewEnd();
     nvgBeginPath(vg);
     nvgRect(vg, 0, top, box.size.x, h);

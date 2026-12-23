@@ -37,8 +37,9 @@ class DeviceStrip : public InteractiveView {
     static constexpr float kOpenHeight = kCardHeight + 2 * kTop;
     /// The open strip's height now: taller while an Arpeggiator shows its Pattern grid.
     float openHeight();
-    /// The notes need this much under the strip; with less room the open strip takes the whole pane (devices only).
-    static constexpr float kMinNotes = 110;
+    /// The notes need this much under the strip: the bar numbers and a few rows. With less room the open strip takes
+    /// the whole pane (devices only).
+    static constexpr float kMinNotes = 66;
     /// Card indices from here on are devices in the shown playhead's branch (index - kBranchBase).
     static constexpr int kBranchBase = 1000;
     static constexpr float kClosedHeight = 24;

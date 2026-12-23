@@ -1360,3 +1360,6 @@ Do these in the full editor of a Tessera whose panel is wide enough to show the 
       Playheads: no coloured dots on the notes (§241).
 - [ ] Narrow slots at the usual height: notes under the name for a short and a long name, with automation, with playheads,
       with its own devices and a next action; an audio clip's waveform. Names along a row are on one line (§242).
+- [ ] In-panel editor, devices open: drag the pane divider down slowly. The lower lane goes, then the ruler's extra rows,
+      then the notes, and the devices sit in the middle of what is left. No large empty area at any height; the rows come
+      back in reverse, and a playhead's segment and the loop can be dragged again once their row shows (§243).

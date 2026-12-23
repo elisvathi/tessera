@@ -4295,3 +4295,13 @@ Each task was done from start to end on notes, lanes, drum hits, the Curve modul
 - **The name goes on top and the notes under it**, over the slot's full width, in slots narrower than 110 px right of
   the launch strip. The slot's width decides, not the name's length, so the names along a row stay on one line. The
   automation curve runs over the notes, as in a tall slot. Wide slots keep the notes beside the name.
+
+## 243. The notes show under the devices in a much shorter pane (23 Dec)
+
+- **The bug.** The strip became low (§240), but the notes still asked for 110 px under it. With less, the devices took the
+  whole pane and left up to 109 px of it empty: in the in-panel editor, a third of the lower pane.
+- **The notes now need 66 px**: the bar numbers and about four rows.
+- **The ruler gives way first.** Where the notes would get less than 48 px, it drops its overview, then the playhead
+  segments, the loop and the markers, one at a time. The bar numbers always stay. A taller pane brings the rows back.
+- **With less than 66 px left** the devices still take the whole pane, with the blocks in its middle. Growing their
+  pictures was tried: they scale with their height, so the last shapes were cut at the side.

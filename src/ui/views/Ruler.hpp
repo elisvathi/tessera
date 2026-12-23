@@ -89,11 +89,15 @@ class Ruler : public InteractiveView {
     /// Height for the given source: the markers row only appears when the source has markers.
     static float heightFor(TimelineSource& source, Surface surface);
 
-    /// The strips' heights, thinner in the in-panel editor.
+    /// The rows' heights, thinner in the in-panel editor. A row the source has nothing for is 0.
     struct Strips {
-        float markers, loop, time, overview;
+        float segments, markers, loop, time, overview;
+        float total() const { return segments + markers + loop + time + overview; }
     };
-    static Strips stripsFor(Surface surface);
+    static Strips stripsFor(TimelineSource& source, Surface surface);
+    /// The height it takes with `most` to spend. In a pane too short for every row, the overview goes first, then the
+    /// playhead segments, the loop and the markers; the bar numbers always stay.
+    float fitHeight(float most);
 
     /// Grid step for snapping at the current zoom.
     Tick snapStep();
@@ -119,10 +123,12 @@ class Ruler : public InteractiveView {
   private:
     enum class Zone { Segments, Markers, Loop, Time, Overview };
     Zone zoneAt(float y);
-    Strips strips() const { return stripsFor(ctx.surface); }
+    /// The rows shown now, as `fitHeight` left them.
+    Strips strips();
+    float roomForRows = INFINITY;
     /// The playhead segments' row sits on top, when there are segments to show.
-    float segmentsBottom() { return source.playheadSegments().empty() ? 0 : theme::metrics::kSegmentRow; }
-    float markersBottom() { return segmentsBottom() + (source.hasMarkers() ? strips().markers : 0); }
+    float segmentsBottom() { return strips().segments; }
+    float markersBottom() { return segmentsBottom() + strips().markers; }
     /// With playheads, they decide what plays and the clip's loop doesn't: its bar isn't drawn or dragged.
     bool loopByPlayheads() { return !source.playheadSegments().empty(); }
     /// The stretch between the markers around `at`: from the last marker at or before it (or the start) to the next
@@ -130,9 +136,7 @@ class Ruler : public InteractiveView {
     void sectionAround(Tick at, Tick& start, Tick& end);
     /// A right-click on the ruler away from a marker: play from here, add a marker, the loop and this section.
     void openRulerMenu(rack::math::Vec pos);
-    float loopBottom() { return markersBottom() + loopRow(source, strips()); }
-    /// The loop strip's height: none with playheads, unless it holds a timeline clip's end.
-    static float loopRow(TimelineSource& source, const Strips& s);
+    float loopBottom() { return markersBottom() + strips().loop; }
     float timeBottom() { return loopBottom() + strips().time; }
 
     /// The marker whose flag is under x, or -1.

@@ -33,8 +33,9 @@ stop the track. Every device that stays keeps what it holds, so an Arpeggiator p
 step. A device you remove or switch off hands the notes it holds on to the next device, so a chord keeps sounding. A
 device you add starts working on the notes that come next.
 
-**A short pane.** When the pane is too short for the strip and the notes together (the editor in the module
-panel, for example), the devices take the whole pane. The devices icon then switches: click it to see the devices, and click the notes icon, or
+**A short pane.** The notes stay under the strip as long as a few rows fit. To give them room, the lower lane hides
+first, then the ruler's extra rows (the overview, the playheads' bars, the loop); make the pane taller to get them back.
+When not even a few rows fit, the devices take the whole pane. The devices icon then switches: click it to see the devices, and click the notes icon, or
 the devices icon again, to go back to the notes. In a narrow pane the three fold into one button with the icon of
 what shows: click it to pick another. Clicking a Curve modulator switches to the notes by itself, since the
 curve is drawn in the notes' lower pane; the pane's maximize button gives it more room.

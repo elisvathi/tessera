@@ -884,10 +884,10 @@ void PianoRollView::dragLowerLane(float y) {
 void PianoRollView::layout() {
     using namespace theme::metrics;
     float header = kPaneHeader + topInset; // the device strip sits between the header and the ruler
-    // A short pane gives way from the bottom up so the notes keep their room: the lower lane shrinks, then it and
-    // its tabs hide, then the ruler is cut.
+    // A short pane gives way so the notes keep their room: the lower lane shrinks, then it and its tabs hide, and the
+    // ruler drops every row but the bar numbers.
     float rest = std::max(0.f, box.size.y - header);
-    float rulerHeight = std::min(Ruler::heightFor(source, ctx.surface), rest);
+    float rulerHeight = std::min(ruler->fitHeight(rest - kMinGrid), rest);
     rest -= rulerHeight;
     float lane = lowerLaneHeight();
     // The bar that picks what the lane shows, where there is room for it above a full lane; else the lane's own label
