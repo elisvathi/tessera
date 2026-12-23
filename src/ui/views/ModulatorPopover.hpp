@@ -24,18 +24,7 @@ class ModulatorPopover : public InteractiveView {
     bool isOpen() { return modulator() != nullptr; }
 
     struct Part {
-        enum class Kind {
-            Close,
-            Setting,
-            StepBars,
-            RouteAmount,
-            RouteRemove,
-            Map,
-            CvOut,
-            DiceRoll,
-            DiceFixed,
-            DiceNew
-        };
+        enum class Kind { Close, Setting, StepBars, RouteAmount, RouteMenu, Map, CvOut, DiceRoll, DiceFixed, DiceNew };
         Kind kind;
         rack::math::Rect rect;
         int index = 0; // the setting or the route
@@ -60,6 +49,8 @@ class ModulatorPopover : public InteractiveView {
     const Modulator* modulator(ModulatorPlace* place = nullptr);
     void layoutParts();
     const Part* partAt(rack::math::Vec pos) const;
+    /// The ⋯ of a row of what it moves. No remove button there: it sat right under the ◂ that closes the settings.
+    void openRouteMenu(ModulatorId id, int index);
     ParamRef settingRef(int index) const {
         return {ParamRef::Kind::Modulator, ctx.state().openModulator, uint16_t(index)};
     }

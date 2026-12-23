@@ -593,7 +593,8 @@ device, named "Motion 1" in a colour of its own, and the notes join it. A small 
 add more notes later, select them and click **+ Selected** in its title row; to take notes out, select them and click
 **− Selected**. The button beside them (**6 notes**) selects its notes in the piano roll. The inspector's
 **Motion** section says which Motion device the selected notes move with, and opens the same choices. Notes from any clip
-on the track can join the same Motion device.
+on the track can join the same Motion device. When a clip switches between the track's devices and its own, its notes
+move on to the matching Motion device there: the one with the same name, or else the one in the same place.
 
 **Its settings.** **Pitch** (steps, in the key unless **In key** is off), **Time** (a delay in 1/16 steps), **Length**
 and **Velocity**. To make them change, click a setting and pick **Modulate, automate…**: a **Curve** modulator draws how one changes over
@@ -677,7 +678,7 @@ they never cover the notes:
 
 ![An LFO's settings](images/modulator-popover.png)
 
-Right of its settings is what it **moves**: a row per setting, with its amount and a **×** to remove it. When there are
+Right of its settings is what it **moves**: a row per setting, with its amount and a **⋯** menu to remove it. When there are
 more than fit, turn the mouse wheel over them.
 Right-click a row to rename or remove the modulator.
 

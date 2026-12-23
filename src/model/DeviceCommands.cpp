@@ -1167,6 +1167,69 @@ void retargetMotions(std::vector<Note>& notes, const ChainRemap& remap) {
         }
 }
 
+/// The Motion devices of a chain, those inside a playhead's own devices too, in chain order.
+std::vector<const Device*> motionsIn(const std::vector<Device>& chain) {
+    std::vector<const Device*> out;
+    for (const Device& d : chain) {
+        if (d.type == DeviceType::Motion)
+            out.push_back(&d);
+        for (const Playhead& p : d.playheads)
+            for (const Device& b : p.branch)
+                if (b.type == DeviceType::Motion)
+                    out.push_back(&b);
+    }
+    return out;
+}
+
+/// For each Motion device in `from`, the one in `to` that stands for it: a clip's own chain starts as a copy of its
+/// track's, so the one with the same name, else the one at the same place among them.
+ChainRemap motionTwins(const std::vector<Device>& from, const std::vector<Device>& to) {
+    std::vector<const Device*> a = motionsIn(from), b = motionsIn(to);
+    ChainRemap out;
+    std::vector<bool> taken(b.size(), false);
+    for (const Device* d : a)
+        for (size_t k = 0; k < b.size(); k++)
+            if (!taken[k] && b[k]->name == d->name) {
+                out[d->id.value] = b[k]->id.value;
+                taken[k] = true;
+                break;
+            }
+    for (size_t i = 0; i < a.size() && i < b.size(); i++)
+        if (!taken[i] && !out.count(a[i]->id.value)) {
+            out[a[i]->id.value] = b[i]->id.value;
+            taken[i] = true;
+        }
+    return out;
+}
+
+/// `chain`, plus the notes of `clips` moving on to the Motion devices `remap` names, as one undo step. A note of a
+/// Motion device that isn't in `remap` stays with it, so it moves again when that chain plays again.
+CommandPtr withMotions(const Song& song, CommandPtr chain, const std::vector<ClipId>& clips, const ChainRemap& remap) {
+    if (!chain)
+        return chain;
+    auto both = std::make_unique<CompoundCommand>(chain->name());
+    std::string name = chain->name();
+    both->add(std::move(chain));
+    for (ClipId id : clips) {
+        const Clip* clip = song.findClip(id);
+        if (!clip)
+            continue;
+        std::vector<Note> notes = clip->notes;
+        retargetMotions(notes, remap);
+        if (!(notes == clip->notes))
+            both->add(replaceNotes(name, id, clip->notes, notes));
+    }
+    return both;
+}
+
+/// The Motion devices of the track that plays the clip, for those of the clip's own chain (`toTrack`), or back.
+ChainRemap clipMotionTwins(const Song& song, const Clip& clip, bool toTrack) {
+    const Track* track = song.findTrack(trackUsing(song, clip.id));
+    if (!track)
+        return {};
+    return toTrack ? motionTwins(clip.devices, track->devices) : motionTwins(track->devices, clip.devices);
+}
+
 /// Track modulators that move something in `chain` (by device, playhead or device modulator IDs), copied for a clip's
 /// own chain: with only those routes, renewed and pointed at the copies through `remap`.
 std::vector<Modulator> modulatorsFor(const std::vector<Modulator>& trackMods, const ChainRemap& remap,
@@ -1198,10 +1261,13 @@ CommandPtr playOwnChain(const Song& song, ClipId clipId, const NextId& nextId) {
     if (!clip || clip->isAudio() || clip->usesOwnChain())
         return nullptr;
     if (clip->hasOwnChain)
-        return chainEdit(song, "Play " + clip->name + " through its own devices", [&](Song& work) {
-            work.findClip(clipId)->playsOwnChain = true;
-            return true;
-        });
+        return withMotions(song,
+                           chainEdit(song, "Play " + clip->name + " through its own devices",
+                                     [&](Song& work) {
+                                         work.findClip(clipId)->playsOwnChain = true;
+                                         return true;
+                                     }),
+                           {clipId}, clipMotionTwins(song, *clip, false));
     const Track* track = song.findTrack(trackUsing(song, clipId));
     if (!track)
         return nullptr;
@@ -1213,8 +1279,6 @@ CommandPtr playOwnChain(const Song& song, ClipId clipId, const NextId& nextId) {
     retargetRoutes(devices, none, remap);
     ChainRemap renewed;
     std::vector<Modulator> modulators = modulatorsFor(track->modulators, remap, nextId, renewed);
-    std::vector<Note> notes = clip->notes;
-    retargetMotions(notes, remap);
     auto chain = chainEdit(song, "Give " + clip->name + " its own devices", [&](Song& work) {
         Clip& c = *work.findClip(clipId);
         c.hasOwnChain = c.playsOwnChain = true;
@@ -1222,29 +1286,25 @@ CommandPtr playOwnChain(const Song& song, ClipId clipId, const NextId& nextId) {
         c.modulators = modulators;
         return true;
     });
-    if (!chain || notes == clip->notes)
-        return chain;
-    auto both = std::make_unique<CompoundCommand>(chain->name());
-    both->add(std::move(chain));
-    both->add(replaceNotes(both->name(), clipId, clip->notes, notes));
-    return both;
+    return withMotions(song, std::move(chain), {clipId}, remap);
 }
 
 CommandPtr playTrackChain(const Song& song, ClipId clipId) {
     const Clip* clip = song.findClip(clipId);
     if (!clip || !clip->usesOwnChain())
         return nullptr;
-    return chainEdit(song, "Play " + clip->name + " through the track's devices", [&](Song& work) {
+    auto chain = chainEdit(song, "Play " + clip->name + " through the track's devices", [&](Song& work) {
         work.findClip(clipId)->playsOwnChain = false;
         return true;
     });
+    return withMotions(song, std::move(chain), {clipId}, clipMotionTwins(song, *clip, true));
 }
 
 CommandPtr deleteOwnChain(const Song& song, ClipId clipId) {
     const Clip* clip = song.findClip(clipId);
     if (!clip || !clip->hasOwnChain)
         return nullptr;
-    return chainEdit(song, "Delete " + clip->name + "'s own devices", [&](Song& work) {
+    auto chain = chainEdit(song, "Delete " + clip->name + "'s own devices", [&](Song& work) {
         Clip& c = *work.findClip(clipId);
         c.hasOwnChain = c.playsOwnChain = false;
         c.devices.clear();
@@ -1252,6 +1312,7 @@ CommandPtr deleteOwnChain(const Song& song, ClipId clipId) {
         pruneRoutes(work);
         return true;
     });
+    return withMotions(song, std::move(chain), {clipId}, clipMotionTwins(song, *clip, true));
 }
 
 CommandPtr useOwnChainForTrack(const Song& song, ClipId clipId, TrackId trackId, const NextId& nextId) {
@@ -1265,7 +1326,14 @@ CommandPtr useOwnChainForTrack(const Song& song, ClipId clipId, TrackId trackId,
     ChainRemap remap;
     renewIds(devices, modulators, nextId, remap);
     retargetRoutes(devices, modulators, remap);
-    return chainEdit(song, "Use " + clip->name + "'s devices for " + track->name, [&](Song& work) {
+    // The track's clips change to the new Motion devices with it: this one's notes, and those that moved with the old.
+    ChainRemap motions = motionTwins(track->devices, devices);
+    motions.insert(remap.begin(), remap.end());
+    std::vector<ClipId> clips{clipId};
+    for (const auto& [id, other] : song.clips)
+        if (id != clipId && !other.usesOwnChain() && trackUsing(song, id) == trackId)
+            clips.push_back(id);
+    auto chain = chainEdit(song, "Use " + clip->name + "'s devices for " + track->name, [&](Song& work) {
         Track& t = *work.findTrack(trackId);
         t.devices = devices;
         t.modulators.insert(t.modulators.end(), modulators.begin(), modulators.end());
@@ -1273,6 +1341,7 @@ CommandPtr useOwnChainForTrack(const Song& song, ClipId clipId, TrackId trackId,
         pruneRoutes(work);
         return true;
     });
+    return withMotions(song, std::move(chain), clips, motions);
 }
 
 // ---- Copying ------------------------------------------------------------------------------------------------

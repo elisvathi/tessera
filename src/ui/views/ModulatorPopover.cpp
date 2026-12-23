@@ -7,6 +7,8 @@
 #include "../editing/DeviceActions.hpp"
 #include "../interaction/ClickOrDrag.hpp"
 #include "../widgets/Draw.hpp"
+#include "../widgets/Icons.hpp"
+#include "../widgets/Menus.hpp"
 
 #include <cmath>
 
@@ -237,7 +239,7 @@ void ModulatorPopover::layoutParts() {
         float y = y0 + float(r) * kRow - scroll;
         if (y < y0 - 1 || y + kRow > movesBottom + 1)
             continue;
-        parts.push_back({Kind::RouteRemove, Rect(right - 16, y + 1, 16, 16), int(r)});
+        parts.push_back({Kind::RouteMenu, Rect(right - 16, y + 1, 16, 16), int(r)});
         parts.push_back({Kind::RouteAmount, Rect(right - 16 - 42 - kBarWidth, y + 2, kBarWidth, 14), int(r)});
     }
 }
@@ -301,6 +303,21 @@ std::unique_ptr<DragGesture> ModulatorPopover::startGesture(Vec pos, int button,
     }
 }
 
+void ModulatorPopover::openRouteMenu(ModulatorId id, int index) {
+    TesseraModule* m = ctx.module();
+    const Modulator* mod = m ? findModulator(m->song(), id) : nullptr;
+    if (!mod || index >= int(mod->routes.size()))
+        return;
+    EditorContext* c = &ctx;
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(
+        menus::label(mod->name + " moves " + deviceActions::targetName(m->song(), mod->routes[size_t(index)])));
+    menu->addChild(menus::item(icons::kDelete, "Remove modulation", "", [c, id, index] {
+        if (TesseraModule* m2 = c->module())
+            m2->perform(removeRoute(m2->song(), id, index));
+    }));
+}
+
 void ModulatorPopover::click(Vec pos, int button, Modifiers mods) {
     const Part* hit = partAt(pos);
     TesseraModule* m = ctx.module();
@@ -329,8 +346,8 @@ void ModulatorPopover::click(Vec pos, int button, Modifiers mods) {
             deviceActions::setKnob(ctx, ref, mod->params[size_t(hit->index)] >= 0.5f ? 0.f : 1.f);
         break;
     }
-    case Kind::RouteRemove:
-        m->perform(removeRoute(m->song(), mod->id, hit->index));
+    case Kind::RouteMenu:
+        openRouteMenu(mod->id, hit->index);
         break;
     case Kind::Map:
         ctx.mappingModulator = mod->id.value;
@@ -483,17 +500,10 @@ void ModulatorPopover::drawView(const DrawArgs& args) {
             draw::text(vg, value, p.rect.getRight() + 39, rowY, text);
             break;
         }
-        case Kind::RouteRemove:
+        case Kind::RouteMenu:
             if (hot)
                 draw::roundedRect(vg, p.rect, 3, c.line0);
-            nvgBeginPath(vg);
-            nvgMoveTo(vg, mid.x - 3.5f, mid.y - 3.5f);
-            nvgLineTo(vg, mid.x + 3.5f, mid.y + 3.5f);
-            nvgMoveTo(vg, mid.x + 3.5f, mid.y - 3.5f);
-            nvgLineTo(vg, mid.x - 3.5f, mid.y + 3.5f);
-            nvgStrokeColor(vg, c.text2);
-            nvgStrokeWidth(vg, 1.2f);
-            nvgStroke(vg);
+            draw::linePaths(vg, icons::kMore, p.rect.shrink(Vec(2, 2)), hot ? c.text0 : c.text1);
             break;
         case Kind::Map:
         case Kind::CvOut: {
@@ -533,7 +543,7 @@ void ModulatorPopover::drawView(const DrawArgs& args) {
     if (mod->routes.empty()) {
         draw::TextStyle hint{theme::fonts::ui(), theme::metrics::kTextUi, c.text2, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
         draw::text(vg, hint, movesX + 4, kHeader + 1 + (kRow - 3) / 2,
-                   draw::ellipsize(vg, hint, "Moves nothing yet: map it, or send it out", kMovesWidth - 6));
+                   draw::ellipsize(vg, hint, "Moves nothing: map it, or send it out", kMovesWidth - 6));
     }
     // More rows than fit: a slim bar shows where in the list this is.
     if (mostScroll > 0) {

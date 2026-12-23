@@ -158,13 +158,14 @@ CommandPtr setNotesMotion(const Song& song, ClipId clip, const std::vector<NoteI
 /// move with a Motion device move with the copy. Afterwards it switches back to the chain it kept. Null for an audio
 /// clip, one that already plays its own, or one no track uses the first time.
 CommandPtr playOwnChain(const Song& song, ClipId clip, const NextId& nextId);
-/// Makes the clip play through its track's devices again. It keeps its own chain, to switch back to.
+/// Makes the clip play through its track's devices again. It keeps its own chain, to switch back to. Its notes move on
+/// to the matching Motion devices of the chain that plays, here and in every switch below and above.
 CommandPtr playTrackChain(const Song& song, ClipId clip);
 /// Throws the clip's own chain away (with routes that pointed into it): it plays through its track's again.
 CommandPtr deleteOwnChain(const Song& song, ClipId clip);
 /// Makes the clip's own chain the track's: the track's devices become a copy of it (new IDs), its modulators join the
-/// track's, and the clip plays through the track's chain (keeping its own). Notes of other clips that moved with a
-/// Motion device of the old chain stop moving.
+/// track's, and the clip plays through the track's chain (keeping its own). Notes that moved with a Motion device of
+/// the old chain move with its match in the new one.
 CommandPtr useOwnChainForTrack(const Song& song, ClipId clip, TrackId track, const NextId& nextId);
 
 // ---- Modulators ---------------------------------------------------------------------------------------------

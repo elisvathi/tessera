@@ -1363,3 +1363,6 @@ Do these in the full editor of a Tessera whose panel is wide enough to show the 
 - [ ] In-panel editor, devices open: drag the pane divider down slowly. The lower lane goes, then the ruler's extra rows,
       then the notes, and the devices sit in the middle of what is left. No large empty area at any height; the rows come
       back in reverse, and a playhead's segment and the loop can be dragged again once their row shows (§243).
+- [ ] Two notes with a Motion, clip on the TRACK side: switch to CLIP, then TRACK. Motion says "2 notes" on both sides and
+      they move; one undo per switch. Delete the clip's own devices: still "2 notes" (§244).
+- [ ] A modulator's settings: the row of what it moves has a ⋯ with Remove modulation; Ctrl+Z brings it back (§244).

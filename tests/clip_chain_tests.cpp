@@ -125,6 +125,42 @@ TEST_SUITE("clip chains") {
         CHECK(undone.findClip(r.fill)->usesOwnChain());
     }
 
+    TEST_CASE("a note keeps moving with its Motion device whichever devices its clip plays through") {
+        Rig r;
+        auto motionOf = [&] { return r.clip(r.fill).notes[0].motion; };
+        applyChecked(r.song, playOwnChain(r.song, r.fill, idsFrom(r.song)));
+        DeviceId own = r.clip(r.fill).devices[0].id;
+        CHECK(motionOf() == own);
+        SUBCASE("to the track's devices and back") {
+            applyChecked(r.song, playTrackChain(r.song, r.fill));
+            CHECK(motionOf() == r.motion);
+            applyChecked(r.song, playOwnChain(r.song, r.fill, idsFrom(r.song)));
+            CHECK(motionOf() == own);
+        }
+        SUBCASE("a renamed copy is still found, by its place") {
+            r.clip(r.fill).devices[0].name = "Drift";
+            applyChecked(r.song, playTrackChain(r.song, r.fill));
+            CHECK(motionOf() == r.motion);
+        }
+        SUBCASE("with no Motion on the track, the note stays with its own") {
+            applyChecked(r.song, removeDevice(r.song, r.motion));
+            applyChecked(r.song, playTrackChain(r.song, r.fill));
+            CHECK(motionOf() == own);
+        }
+        SUBCASE("deleting the clip's own devices") {
+            applyChecked(r.song, deleteOwnChain(r.song, r.fill));
+            CHECK(motionOf() == r.motion);
+        }
+        SUBCASE("using the clip's devices for the track moves every clip's notes along") {
+            r.clip(r.verse).notes[0].motion = r.motion;
+            applyChecked(r.song, useOwnChainForTrack(r.song, r.fill, r.song.tracks[0].id, idsFrom(r.song)));
+            DeviceId now = r.song.tracks[0].devices[0].id;
+            CHECK(now != r.motion);
+            CHECK(motionOf() == now);
+            CHECK(r.clip(r.verse).notes[0].motion == now);
+        }
+    }
+
     TEST_CASE("switching back to the track keeps the clip's chain, and switching again uses it") {
         Rig r;
         applyChecked(r.song, playOwnChain(r.song, r.fill, idsFrom(r.song)));

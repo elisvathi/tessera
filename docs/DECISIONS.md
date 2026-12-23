@@ -4305,3 +4305,16 @@ Each task was done from start to end on notes, lanes, drum hits, the Curve modul
   segments, the loop and the markers, one at a time. The bar numbers always stay. A taller pane brings the rows back.
 - **With less than 66 px left** the devices still take the whole pane, with the blocks in its middle. Growing their
   pictures was tried: they scale with their height, so the last shapes were cut at the side.
+
+## 244. Notes follow their Motion device between a clip's chain and its track's (23 Dec)
+
+- **The bug.** A clip's own chain is a copy with new IDs, and making it moved the clip's notes to the copy's Motion. Going
+  back to TRACK didn't move them back: the track's Motion said "0 notes" and nothing moved. Deleting the clip's own
+  devices and using them for the track left notes behind too.
+- **Every switch now moves the notes** to the matching Motion device of the chain that plays, in the same undo step. A match
+  has the same name, else the same place among the Motion devices. With no match the note stays with its own Motion, so
+  it moves again when that chain plays.
+- **Songs saved in that state are left alone** when they load, so no old song changes its sound by itself. Switching to
+  CLIP and back to TRACK repairs the clip.
+- **What a modulator moves has a ⋯ with "Remove modulation"**, not a ×. The × sat right under the ◂ that closes the settings,
+  so closing them could remove the modulation instead.
