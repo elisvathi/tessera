@@ -104,8 +104,32 @@ With two or more notes selected (and the Select tool), a frame with handles appe
 | **Ctrl+Alt+Up / Down** | Velocity +5% / -5% (add Shift for 1%). |
 | **Ctrl+D** | Copy the selection right after itself. The copy lands on the next bar (or beat) so phrases repeat cleanly. |
 | **Ctrl+C / Ctrl+X / Ctrl+V** | Copy, cut, paste at the playhead. **Ctrl+Shift+V** pastes at the mouse. |
+| **Ctrl+Alt+V** | Paste at original time: see [Copying notes to another track](#copying-notes-to-another-track). |
 | **Delete** or **Backspace** | Delete the selection. |
 | **Q** | Quantize the selection to the snap grid. **Shift+Q** opens the quantize settings. |
+
+## The playhead in the piano roll
+
+- **Click the time row** to move the playhead there. **Double-click** it to play from there.
+- While the timeline plays, this works in any clip on the timeline, also an empty one. On a track with no clip, the
+  piano roll shows the song's bars, and the click moves the song's playhead.
+- **Double-click the empty notes area** of such a track to make a 4-bar clip on the timeline, at the bar you clicked.
+- A clip that is only in the clips panel has no playhead while the timeline plays. Click its time row, and Tessera offers
+  **Place on timeline**.
+
+## Copying notes to another track
+
+1. Select the notes and press **Ctrl+C**.
+2. Click the other track's name.
+3. Press **Ctrl+V**.
+
+The notes land at the time they were copied from. On an empty track you get a new clip in the same place, with the same
+length and loop. If the track has a clip at that time, the notes go into it. Other clips never change.
+
+To paste at the original time while you look at a clip, press **Ctrl+Alt+V**, or right-click and pick **Paste at
+original time**. Plain **Ctrl+V** in a clip pastes at the playhead.
+
+Notes copied from a slot in the clips panel go to the same scene on the other track, or to the slot you picked.
 
 ## More tools
 
@@ -209,7 +233,7 @@ Right-click a note (or a selection) for: **Delete**, **Duplicate**, **Copy**, **
 **Fit to key** (when a key is set), **Transform**, **Select all notes of this pitch** and **Select all notes on this
 channel**.
 
-Right-click empty space for **Paste**, **Select all** and **Transform**.
+Right-click empty space for **Paste**, **Paste at original time**, **Select all** and **Transform**.
 
 ## Typing notes in
 

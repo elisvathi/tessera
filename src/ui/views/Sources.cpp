@@ -7,6 +7,7 @@
 #include "../../model/Playheads.hpp"
 
 #include "../../module/TesseraModule.hpp"
+#include "../editing/ClipActions.hpp"
 #include "../editing/DeviceActions.hpp"
 #include "../widgets/Icons.hpp"
 #include "../widgets/Menus.hpp"
@@ -139,11 +140,19 @@ const std::vector<DrumLane>* ClipSource::lanes() {
 
 TimeSig ClipSource::timeSig() { return ctx.module()->song().timeSig; }
 
+bool ClipSource::showsSong() {
+    TesseraModule* m = ctx.module();
+    const Track* t = m && !current() ? m->song().findTrack(track) : nullptr;
+    return t && t->type != TrackType::Audio && m->playMode() == PlayMode::Arranger;
+}
+
+Meter ClipSource::meter() { return showsSong() ? ctx.module()->song().meter() : TimelineSource::meter(); }
+
 double ClipSource::contentEnd() {
     const Clip* c = current();
     Tick bar = ticksPerBar(timeSig());
     if (!c)
-        return double(4 * bar);
+        return double(showsSong() ? std::max<Tick>(4 * bar, ArrangerSource(ctx).songEnd()) : 4 * bar);
     Tick end = std::max(c->length, loopEnd());
     for (const Note& n : c->notes)
         end = std::max(end, n.end());
@@ -197,6 +206,8 @@ void ClipSource::toggleLoop() {
 
 double ClipSource::playhead() {
     TesseraModule* m = ctx.module();
+    if (showsSong())
+        return m->playheadTicks();
     const Track* t = m->song().findTrack(track);
     if (!t || !current())
         return NAN;
@@ -207,7 +218,7 @@ double ClipSource::playhead() {
     if (status.onTimeline) {
         double song = m->playheadTicks();
         if (const ArrangerClip* a = instanceOfClipAt(*t, Tick(song), clip))
-            if (std::optional<double> u = clipTimeAt(*current(), *a, song, lanes()))
+            if (std::optional<double> u = shownTimeAt(*current(), *a, song, lanes()))
                 return *u;
     }
     return NAN;
@@ -215,6 +226,8 @@ double ClipSource::playhead() {
 
 double ClipSource::pendingSeek() {
     TesseraModule* m = ctx.module();
+    if (showsSong())
+        return m->pendingSeekTicks();
     const Track* t = m->song().findTrack(track);
     if (!t || !current())
         return NAN;
@@ -226,7 +239,7 @@ double ClipSource::pendingSeek() {
         if (!std::isfinite(song))
             return NAN;
         if (const ArrangerClip* a = instanceAt(*t, Tick(song)); a && a->clip == clip)
-            if (std::optional<double> u = clipTimeAt(*current(), *a, song, lanes()))
+            if (std::optional<double> u = shownTimeAt(*current(), *a, song, lanes()))
                 return *u;
     }
     return NAN;
@@ -288,10 +301,28 @@ const ArrangerClip* ClipSource::seekInstance() {
     return nullptr;
 }
 
-bool ClipSource::canSeek() { return ctx.module() && (seekSlot() >= 0 || seekInstance()); }
+bool ClipSource::canSeek() { return ctx.module() && (showsSong() || seekSlot() >= 0 || seekInstance()); }
+
+void ClipSource::explainNoSeek() {
+    TesseraModule* m = ctx.module();
+    const Clip* c = current();
+    if (!m || !c)
+        return;
+    if (m->playMode() != PlayMode::Arranger) {
+        ctx.toast("This clip is only on the timeline, and the clips are playing");
+        return;
+    }
+    EditorContext* e = &ctx;
+    ctx.toast("This clip is not on the timeline, so it has no playhead", "Place on timeline",
+              [e, track = track, clip = clip] { clipActions::placeOnTimeline(*e, track, clip); });
+}
 
 void ClipSource::seek(double tick, bool play) {
     TesseraModule* m = ctx.module();
+    if (m && showsSong()) {
+        ArrangerSource(ctx).seek(tick, play);
+        return;
+    }
     const Clip* c = current();
     if (!m || !c)
         return;
@@ -309,12 +340,11 @@ void ClipSource::seek(double tick, bool play) {
         m->launch(e);
         return;
     }
-    if (const ArrangerClip* a = seekInstance())
-        if (std::optional<double> song = songTickAt(*c, *a, tick, m->playheadTicks(), lanes())) {
-            m->requestSeek(*song);
-            if (play)
-                m->requestTransport(kRequestPlay);
-        }
+    if (const ArrangerClip* a = seekInstance()) {
+        m->requestSeek(seekTickAt(*c, *a, tick, m->playheadTicks(), lanes()));
+        if (play)
+            m->requestTransport(kRequestPlay);
+    }
 }
 
 const ArrangerClip* ClipSource::instance() {

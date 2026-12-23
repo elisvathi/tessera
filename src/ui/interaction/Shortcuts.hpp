@@ -41,6 +41,7 @@ enum class Action {
     Copy,
     Paste,
     PasteAtMouse,
+    PasteAtOriginalTime,
     Duplicate,
     Delete,
     DeleteClosingGap,

@@ -70,6 +70,15 @@ std::optional<double> clipTimeAt(const Clip& clip, const ArrangerClip& instance,
 std::optional<double> songTickAt(const Clip& clip, const ArrangerClip& a, double u, double near,
                                  const std::vector<DrumLane>* lanes = nullptr);
 
+/// clipTimeAt for a view of the clip: an instance of a clip that doesn't loop keeps counting past the last note, and in
+/// an empty clip, to where the instance ends, so its playhead never vanishes.
+std::optional<double> shownTimeAt(const Clip& clip, const ArrangerClip& instance, double tick,
+                                  const std::vector<DrumLane>* lanes = nullptr);
+/// The song tick a click at clip time `u` moves the playhead to. Like songTickAt, but there is always one: past what
+/// the instance plays it is the nearest tick inside it, and a clip that doesn't loop needs no notes there.
+double seekTickAt(const Clip& clip, const ArrangerClip& a, double u, double near,
+                  const std::vector<DrumLane>* lanes = nullptr);
+
 /// Timeline ticks where the content repeats (loop seams) inside the instance, for drawing notches.
 std::vector<Tick> loopSeams(const Clip& clip, const ArrangerClip& instance,
                             const std::vector<DrumLane>* lanes = nullptr);

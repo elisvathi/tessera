@@ -177,7 +177,7 @@ Pointer behaviors in detail:
 - **Length**: Shift+Alt+Left/Right shortens/lengthens by one grid step.
 - **Velocity**: Ctrl/Cmd+Alt+Up/Down ±5%, with Shift ±1%.
 - **Cycle selection**: Alt+Up/Down/Left/Right moves the selection to the next note in that direction (keyboard-only editing of individual notes).
-- **Clipboard**: Copy, Cut, Paste at playhead (or at the mouse with `Ctrl/Cmd+Shift+V`). Pasting into a different clip keeps relative timing; pasting into a drum track maps pitches to lanes by lane pitch.
+- **Clipboard**: Copy, Cut, Paste at playhead (or at the mouse with `Ctrl/Cmd+Shift+V`). `Ctrl/Cmd+Alt+V` pastes at the original time, and so does any paste of notes in the song pane or on a track with no clip, which gets one (DECISIONS §256). Pasting into a different clip keeps relative timing; pasting into a drum track maps pitches to lanes by lane pitch.
 - **Overlap rule**: when a moved or created note fully overlaps another note of the same pitch, the old note is trimmed (shortened) rather than stacked. When fully covered, it is replaced. Configurable.
 
 ### 4.4 Snap and grid
@@ -514,6 +514,7 @@ Shortcuts are active only while the editor overlay is focused. They are defined 
 | | Keyboard play | Ctrl/Cmd+K |
 | Edit | Undo / redo | Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z |
 | | Cut / copy / paste / paste at mouse | Ctrl/Cmd+X / C / V, Ctrl/Cmd+Shift+V |
+| | Paste notes at original time | Ctrl/Cmd+Alt+V |
 | | Duplicate | Ctrl/Cmd+D |
 | | Delete | Delete / Backspace |
 | | Select all / none / invert | Ctrl/Cmd+A, Ctrl/Cmd+Shift+A, Ctrl/Cmd+I |

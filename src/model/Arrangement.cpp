@@ -197,6 +197,27 @@ std::optional<double> songTickAt(const Clip& clip, const ArrangerClip& a, double
     return double(a.position) + t;
 }
 
+std::optional<double> shownTimeAt(const Clip& clip, const ArrangerClip& a, double tick,
+                                  const std::vector<DrumLane>* lanes) {
+    if (std::optional<double> u = clipTimeAt(clip, a, tick, lanes))
+        return u;
+    double rel = tick - double(a.position);
+    if (rel < 0 || rel >= double(a.length) || clipSpan(clip, lanes).looping)
+        return std::nullopt;
+    return double(a.offset) + rel / stretchOf(a);
+}
+
+double seekTickAt(const Clip& clip, const ArrangerClip& a, double u, double near, const std::vector<DrumLane>* lanes) {
+    ClipSpan span = clipSpan(clip, lanes);
+    if (span.looping)
+        u = std::clamp(u, double(span.start), double(std::max(span.start, span.end - 1)));
+    if (std::optional<double> song = songTickAt(clip, a, u, near, lanes))
+        return *song;
+    double offset = span.looping ? double(normalizeOffset(clip, a.offset, lanes)) : double(a.offset);
+    double last = double(std::max<Tick>(0, a.length - 1));
+    return double(a.position) + std::clamp((u - offset) * stretchOf(a), 0.0, last);
+}
+
 std::vector<Tick> loopSeams(const Clip& clip, const ArrangerClip& a, const std::vector<DrumLane>* lanes) {
     std::vector<Tick> seams;
     ClipSpan span = clipSpan(clip, lanes);

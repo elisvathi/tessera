@@ -13,6 +13,7 @@
 #include "../editing/AudioActions.hpp"
 #include "../editing/ClipActions.hpp"
 #include "../editing/ClipGestures.hpp"
+#include "../editing/PasteActions.hpp"
 #include "../editing/TrackActions.hpp"
 #include "../interaction/ClickOrDrag.hpp"
 #include "../interaction/NoteBars.hpp"
@@ -578,6 +579,9 @@ bool ArrangerLanes::clipAction(Action action) {
         return true;
     case Action::PasteAtMouse:
         arrangeActions::paste(*this, true);
+        return true;
+    case Action::PasteAtOriginalTime:
+        pasteActions::onSelectedTrack(ctx);
         return true;
     case Action::SelectAll:
         arrangeActions::selectAll(*this);

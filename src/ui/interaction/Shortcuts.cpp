@@ -73,6 +73,7 @@ std::vector<ActionInfo> buildTable() {
         {Ac::Copy, "Edit", "Copy", {C("c", Ctl)}},
         {Ac::Paste, "Edit", "Paste", {C("v", Ctl)}},
         {Ac::PasteAtMouse, "Edit", "Paste at mouse", {C("v", Ctl | S)}},
+        {Ac::PasteAtOriginalTime, "Edit", "Paste notes at original time", {C("v", Ctl | A)}},
         {Ac::Duplicate, "Edit", "Duplicate", {C("d", Ctl)}},
         {Ac::Delete, "Edit", "Delete", {K(GLFW_KEY_DELETE), K(GLFW_KEY_BACKSPACE)}},
         {Ac::DeleteClosingGap,

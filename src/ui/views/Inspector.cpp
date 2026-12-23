@@ -270,7 +270,7 @@ void Inspector::layout() {
             header("No clip", track->name, 0, nullptr);
             if (track->type != TrackType::Audio) {
                 EditorContext* c = &ctx;
-                button("Create clip", [c, id = track->id] { clipActions::createInFirstEmpty(*c, id); });
+                button("Create clip", [c, id = track->id] { clipActions::createWherePlayed(*c, id); });
             }
         }
         break;

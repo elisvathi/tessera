@@ -590,3 +590,24 @@ TEST_CASE("an import into a track lands on the first bar line with room for it, 
     CHECK(firstFreeBar(song, track, kBar) == kBar + 3 * kBeat);
     CHECK(firstFreeBar(song, TrackId(999999), kBar) == 0);
 }
+
+TEST_CASE("a clip's playhead shows and moves all along its timeline clip, also with no notes or loop") {
+    Song song;
+    Clip c = beatClip(song);
+    c.notes.clear();
+    c.length = 4 * kBeat;
+    c.loopMode = LoopMode::Off;
+    ArrangerClip a = instance(song, c.id, kBar, 4 * kBeat);
+    CHECK_FALSE(clipTimeAt(c, a, double(kBar + kBeat)).has_value()); // it plays nothing
+    REQUIRE(shownTimeAt(c, a, double(kBar + kBeat)).has_value());
+    CHECK(*shownTimeAt(c, a, double(kBar + kBeat)) == doctest::Approx(double(kBeat)));
+    CHECK_FALSE(shownTimeAt(c, a, double(kBar + 4 * kBeat)).has_value());
+    CHECK(seekTickAt(c, a, double(2 * kBeat), 0) == doctest::Approx(double(kBar + 2 * kBeat)));
+    CHECK(seekTickAt(c, a, double(9 * kBeat), 0) == doctest::Approx(double(kBar + 4 * kBeat - 1))); // the last tick
+    // With a loop, a click past its end goes to its last tick instead of doing nothing.
+    c.loopMode = LoopMode::Loop;
+    c.loopStart = 0;
+    c.loopEnd = 2 * kBeat;
+    CHECK(seekTickAt(c, a, double(3 * kBeat), 0) == doctest::Approx(double(kBar + 2 * kBeat - 1)));
+    CHECK(seekTickAt(c, a, double(kBeat), 0) == doctest::Approx(double(kBar + kBeat)));
+}

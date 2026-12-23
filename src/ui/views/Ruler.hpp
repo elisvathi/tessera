@@ -45,6 +45,8 @@ class TimelineSource {
     virtual bool canSeek() { return false; }
     /// While playing, a seek waits for its beat (DECISIONS §150).
     virtual void seek(double tick, bool play) {}
+    /// Tells the user why a click can't move the playhead here.
+    virtual void explainNoSeek() {}
     /// Where a seek waiting for its beat will land, in this timeline's time; NaN when none waits.
     virtual double pendingSeek() { return NAN; }
 

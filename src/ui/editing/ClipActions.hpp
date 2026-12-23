@@ -6,6 +6,7 @@
 #include <rack.hpp>
 
 #include <functional>
+#include <optional>
 #include <string>
 
 /// Clip-launcher operations shared by clicks, context menus and keyboard shortcuts (DESIGN.md §10), so each
@@ -35,6 +36,12 @@ int pickedScene(EditorContext& ctx);
 void create(EditorContext& ctx, TrackId track, int slot);
 /// Creates a clip in the track's first empty slot (adding a scene when all are full).
 void createInFirstEmpty(EditorContext& ctx, TrackId track);
+/// Creates a clip on a track that has none, where it will be heard: on the timeline while that plays, at the bar of
+/// song tick `at` (the playhead without one), else in the first empty slot.
+void createWherePlayed(EditorContext& ctx, TrackId track, std::optional<double> at = std::nullopt);
+/// Puts a clip of the clips panel on the timeline too: at the playhead's bar, or the first free bar when another clip
+/// is in the way. Nothing there is cut.
+void placeOnTimeline(EditorContext& ctx, TrackId track, ClipId clip);
 void duplicate(EditorContext& ctx, TrackId track, int slot);
 void remove(EditorContext& ctx, TrackId track, int slot);
 void move(EditorContext& ctx, TrackId fromTrack, int fromSlot, TrackId toTrack, int toSlot, bool copy);

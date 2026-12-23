@@ -998,6 +998,18 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
       the centre stays. The same on a lane of Transpose's Semitones, and on a lane from -5 to 5 V (§255).
 - [ ] Scroll the timeline until a long clip starts left of it, then drag the clips pane's edge, the header's edge and the
       divider between the panes: no clip or note shows outside its own pane during the drag (§255).
+- [ ] Copy a few notes from the middle of a timeline clip, click an empty track, Ctrl+V with the mouse over the song pane,
+      then again over the piano roll on another empty track: a clip like the first one appears at the same place, with
+      the notes at the same time. Undo removes it in one step (§256).
+- [ ] The same onto a track with a clip there: the notes go into that clip. Ctrl+V on the first track says the notes are
+      already there. Copy a clip next: Ctrl+V in the song pane pastes the clip again (§256).
+- [ ] Copy a timeline clip, click another track's name, Ctrl+V: the clip lands on that track at the playhead (§256).
+- [ ] Copy notes from a slot and paste on an empty slot of another track (§256).
+- [ ] With the timeline playing, select a track with no clip: a click in the piano roll's time row moves the song's playhead.
+      Double-click the notes area: a 4-bar clip appears on the timeline at that bar, and its playhead moves too (§257).
+- [ ] Turn that empty clip's Loop off: its playhead still shows and moves (§257).
+- [ ] With the timeline playing, open a clip that is only in a slot and click the time row: a message offers Place on
+      timeline, and the button puts it there without cutting another clip (§257).
 - [ ] Click the LFO lane's name, then its wave: the LFO's settings open, no toolbox, no point, and no row moves.
       Right-click both: the menu starts with LFO settings and Draw points, and the rows stay where they are, as on a
       lane with a drawing. The inspector's Track tab has Settings for it, Edit curve for the others (§251).

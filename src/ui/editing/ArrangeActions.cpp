@@ -20,6 +20,8 @@
 #include "../widgets/Icons.hpp"
 #include "../widgets/Menus.hpp"
 #include "ClipActions.hpp"
+#include "NoteClipboard.hpp"
+#include "PasteActions.hpp"
 
 #include <cmath>
 
@@ -401,6 +403,7 @@ void copy(ArrangerLanes& lanes) {
         top = std::min(top, int(std::find(order.begin(), order.end(), p.track) - order.begin()));
     clipboard.items.clear();
     clipboard.clips.clear();
+    NoteClipboard::get().clipsCopied();
     for (const arrange::Placed& p : chosen) {
         ArrangerClip a = p.clip;
         a.position -= start;
@@ -420,6 +423,10 @@ void cut(ArrangerLanes& lanes) {
 
 void paste(ArrangerLanes& lanes, bool atMouse) {
     TesseraModule* m = moduleOf(lanes);
+    if (!atMouse && pasteActions::notesCopiedLast()) {
+        pasteActions::onSelectedTrack(lanes.context());
+        return;
+    }
     if (clipboard.items.empty())
         return;
     const Song& song = m->song();
@@ -702,7 +709,8 @@ void appendLaneMenu(rack::ui::Menu* menu, ArrangerLanes& lanes, TrackId track, T
         }));
     }
     menu->addChild(menus::item(
-        icons::kPaste, "Paste", shortcutLabel(Action::Paste), [l] { paste(*l, false); }, clipboard.items.empty()));
+        icons::kPaste, "Paste", shortcutLabel(Action::Paste), [l] { paste(*l, false); },
+        clipboard.items.empty() && !pasteActions::notesCopiedLast()));
     // The launcher's clips of this track, ready to drop here.
     std::vector<ClipId> slotClips;
     for (const ClipSlot& s : t->slots)

@@ -67,7 +67,8 @@ and in MIDI export.
 - **Ctrl+J** (**Glue**) joins the selected clips into one new clip, with loops, stretch and transpose baked
   in.
 - **Delete** removes the selected clips. **Ctrl+C**, **Ctrl+X** and **Ctrl+V** copy, cut and paste (at the
-  playhead).
+  playhead). If you copied notes last, **Ctrl+V** pastes them on the selected track at their original time: see
+  [Copying notes to another track](07-piano-roll.md#copying-notes-to-another-track).
 
 ## The clip menu
 

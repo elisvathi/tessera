@@ -136,6 +136,7 @@ const char* iconOf(const ActionInfo& info) {
     case Action::Cut:
         return icons::kCut;
     case Action::Paste:
+    case Action::PasteAtOriginalTime:
         return icons::kPaste;
     case Action::Duplicate:
         return icons::kDuplicate;

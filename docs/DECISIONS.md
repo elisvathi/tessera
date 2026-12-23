@@ -4446,3 +4446,32 @@ Each task was done from start to end on notes, lanes, drum hits, the Curve modul
   playback. So a Pan lane with no points plays the centre now, not hard left.
 - **`CachedLayer` cuts its drawing off at its own edges.** A texture did that by itself, but while a size changes the
   layer draws straight to the screen (§168), and a clip that starts left of the timeline showed over the track headers.
+
+## 256. Copied notes can be pasted at their original time, also on a track with no clip (23 Dec)
+
+- The user could not copy notes to another, empty track at the same time. Ctrl+V did nothing there and said nothing,
+  since there was no clip to paste into. In a clip it pasted at the playhead. In the song pane it pasted clips only.
+- **A copy remembers where the notes were** (`pasteNotes::Origin`): their song time when they came from a timeline clip,
+  else their scene, and the clip's length and loop.
+- **Paste on a track with no clip makes one**: same place, length, loop, transpose and stretch as the one they left.
+- **Paste notes at original time (Ctrl/Cmd+Alt+V)** does this in any clip. Plain Ctrl+V in a clip still means the
+  playhead.
+- **In the song pane, Ctrl+V pastes what was copied last**, notes or clips. Notes go on the selected track at their
+  original time, or into the picked slot.
+- **Ctrl+V works after a click on a track's name.** The click gives the keys to the tracks, and Paste was only listened
+  to while a timeline clip had them, so copied clips could not be pasted on another track that way either.
+- A clip already at that time takes the notes. A new clip is cut to the free space, so it never changes another clip.
+- Pasting onto the very notes that were copied would double them unseen, so it does nothing and says why.
+
+## 257. The piano roll's playhead moves on an empty track and in an empty clip (23 Dec)
+
+- The user could not move the playhead in an empty clip. While the timeline plays, a clip made in the piano roll went
+  into a slot of the clips panel, which the timeline doesn't play: no playhead, and a click on the time row did nothing.
+- **A track with no clip shows the song's time while the timeline plays**: bars, playhead and seeking are the song's.
+- **A clip made there goes on the timeline** (`clipActions::createWherePlayed`), 4 bars long, at the bar that was
+  double-clicked, or the playhead's bar from the Inspector and the clip menu. While the clips play it still takes the
+  first empty slot.
+- **An empty clip, or one without a loop, has a playhead all along its timeline clip** (`shownTimeAt`), and a click past
+  what it plays goes to the nearest point inside (`seekTickAt`) instead of being ignored.
+- A clip that is only in the clips panel says why it has no playhead, with **Place on timeline**. This replaces "Nothing
+  happens" in §61.

@@ -228,8 +228,9 @@ class PianoRollView : public EditorPane, public NoteTarget {
     /// The menu of pitch windows (±2 to ±48 semitones).
     void openPitchWindowMenu();
 
-    /// Creates an empty clip on the selected track (the "double-click to create" empty state).
-    void createClip();
+    /// Creates an empty clip on the selected track (the "double-click to create" empty state): while the timeline
+    /// plays, at the bar of song tick `at`, the time the empty view shows.
+    void createClip(double at);
     /// The shown clip is an audio clip: the audio editor takes the notes' place under the same header (§6.4).
     bool audioMode();
 
@@ -253,6 +254,8 @@ class PianoRollView : public EditorPane, public NoteTarget {
                        const std::function<edits::NoteList(const edits::NoteList&, const edits::IdSet&)>& change);
     void copySelection(bool cut);
     void paste(bool atMouse);
+    /// Pastes the copied notes where they were in time (Ctrl/Cmd+Alt+V).
+    void pasteAtOriginalTime();
     void cycleSelection(Action action);
 
     PianoKeyboard* keys;

@@ -4,6 +4,7 @@
 #include "../Theme.hpp"
 #include "../editing/ClipActions.hpp"
 #include "../editing/KeyActions.hpp"
+#include "../editing/PasteActions.hpp"
 #include "../editing/RecordActions.hpp"
 #include "../editing/SendActions.hpp"
 #include "../editing/TrackActions.hpp"
@@ -711,6 +712,14 @@ bool ArrangerView::handleAction(Action action) {
     case Action::Duplicate:
         trackActions::duplicateSelected(ctx);
         return true;
+    case Action::Paste:
+    case Action::PasteAtMouse:
+    case Action::PasteAtOriginalTime:
+        // The usual way to paste somewhere else is to click that track first, which gives the keys to the tracks. In
+        // the clips panel only notes have a place to go.
+        if (ctx.state().songTarget == SongTarget::Slots && !pasteActions::notesCopiedLast())
+            return true;
+        return lanes->clipAction(action);
     case Action::SelectAll:
         for (const Track& t : m->song().tracks)
             if (std::find(ctx.state().selectedTracks.begin(), ctx.state().selectedTracks.end(), t.id) ==

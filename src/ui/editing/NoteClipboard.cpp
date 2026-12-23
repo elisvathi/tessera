@@ -11,8 +11,10 @@ NoteClipboard& NoteClipboard::get() {
     return clipboard;
 }
 
-void NoteClipboard::copy(const edits::NoteList& source, std::vector<std::string> names) {
+void NoteClipboard::copy(const edits::NoteList& source, std::vector<std::string> names, pasteNotes::Origin origin) {
     notes = source;
+    from = std::move(origin);
+    copiedLast = true;
     curveNames = std::move(names);
     if (notes.empty())
         return;

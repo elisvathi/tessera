@@ -358,8 +358,12 @@ class RulerTimeGesture : public DragGesture {
         ruler.ctx.touchNavigation();
     }
     void commit() override {
-        if (zooming || !ruler.source.canSeek())
+        if (zooming)
             return;
+        if (!ruler.source.canSeek()) {
+            ruler.source.explainNoSeek();
+            return;
+        }
         double tick = ruler.viewport.time.xToTick(press.x);
         ruler.source.seek(std::max(0.0, ruler.snapped(tick, free)), false);
     }

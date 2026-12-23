@@ -76,6 +76,7 @@ In the *clips panel*:
 | Ctrl+Shift+Z or Ctrl+Y | Redo |
 | Ctrl+X / Ctrl+C / Ctrl+V | Cut / copy / paste |
 | Ctrl+Shift+V | Paste at the mouse |
+| Ctrl+Alt+V | Paste notes at original time |
 | Ctrl+D | Duplicate |
 | Delete or Backspace | Delete |
 | Ctrl+A | Select all |

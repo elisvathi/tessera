@@ -5,6 +5,7 @@
 #include "../../model/NoteCurveEdits.hpp"
 #include "../../model/NoteCurves.hpp"
 #include "../../model/Swing.hpp"
+#include "../editing/NoteClipboard.hpp"
 #include "../editing/NoteCurveActions.hpp"
 #include "../editing/NoteCurveDraw.hpp"
 
@@ -545,7 +546,7 @@ void NoteGrid::click(Vec pos, int button, Modifiers mods) {
 
 void NoteGrid::doubleClick(Vec pos, Modifiers mods) {
     if (!owner.clip()) {
-        owner.createClip();
+        owner.createClip(owner.viewport.time.xToTick(pos.x));
         return;
     }
     if (std::optional<expr::Curve> curve = curveOnNotes(); curve && owner.editingNoteCurve()) {
@@ -658,6 +659,8 @@ void NoteGrid::openNoteMenu(NoteId id) {
         menus::item(icons::kCopy, "Copy", shortcutLabel(Action::Copy), [view] { view->handleAction(Action::Copy); }));
     menu->addChild(menus::item(icons::kPaste, "Paste", shortcutLabel(Action::Paste),
                                [view] { view->handleAction(Action::Paste); }));
+    menu->addChild(menus::item(icons::kPaste, "Paste at original time", shortcutLabel(Action::PasteAtOriginalTime),
+                               [view] { view->handleAction(Action::PasteAtOriginalTime); }));
     menu->addChild(menus::item(icons::kDuplicate, "Duplicate", shortcutLabel(Action::Duplicate),
                                [view] { view->handleAction(Action::Duplicate); }));
     menu->addChild(menus::item(icons::kDelete, "Delete", shortcutLabel(Action::Delete),
@@ -765,6 +768,8 @@ void NoteGrid::openGridMenu() {
     PianoRollView* view = &owner;
     menu->addChild(menus::item(icons::kPaste, "Paste", shortcutLabel(Action::Paste),
                                [view] { view->handleAction(Action::Paste); }));
+    menu->addChild(menus::item(icons::kPaste, "Paste at original time", shortcutLabel(Action::PasteAtOriginalTime),
+                               [view] { view->handleAction(Action::PasteAtOriginalTime); }));
     menu->addChild(menus::item(icons::kSelectAll, "Select all", shortcutLabel(Action::SelectAll),
                                [view] { view->handleAction(Action::SelectAll); }));
     menu->addChild(menus::submenu(icons::kChange, "Transform", "",
@@ -2368,7 +2373,8 @@ void NoteGrid::drawEmptyState(NVGcontext* vg) {
     if (!owner.track())
         message = "Select a track to see its clip.";
     else if (!clip)
-        message = "Double-click to create a clip.";
+        message = NoteClipboard::get().empty() ? "Double-click to create a clip."
+                                               : "Double-click to create a clip, or press Ctrl/Cmd+V to paste notes.";
     else if (clip->isAudio())
         message = "An audio clip has no notes. Set its gain, tempo and sound in the inspector or its menu.";
     else if (clip->notes.empty() && !hasGesture() && ghosts.empty()) // the hint would cover the ghost notes

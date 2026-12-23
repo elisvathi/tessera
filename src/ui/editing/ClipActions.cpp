@@ -222,6 +222,64 @@ void createInFirstEmpty(EditorContext& ctx, TrackId track) {
     create(ctx, track, at);
 }
 
+namespace {
+
+constexpr int kNewTimelineClipBars = 4; // what the piano roll shows of a track with no clip
+
+/// The first tick of the bar `tick` is in.
+Tick barOf(const Song& song, double tick) { return song.meter().barLineAtOrBefore(Tick(std::max(0.0, tick))); }
+
+/// `at` when `length` ticks fit there on `track`, else the first free bar they fit in.
+Tick freeBar(const Song& song, const Track& track, Tick at, Tick length) {
+    for (const ArrangerClip& a : track.arrangement)
+        if (a.position < at + length && instanceEnd(a) > at)
+            return arrange::firstFreeBar(song, track.id, length);
+    return at;
+}
+
+/// Selects a clip just put on the timeline, so the piano roll shows it from there.
+void showPlaced(EditorContext& ctx, TrackId track, ClipId clip, ArrangementId instance) {
+    select(ctx, track, clip);
+    ctx.state().clipSelection = {instance};
+}
+
+} // namespace
+
+void createWherePlayed(EditorContext& ctx, TrackId track, std::optional<double> at) {
+    TesseraModule* m = ctx.module();
+    const Track* t = m ? m->song().findTrack(track) : nullptr;
+    if (!t || t->type == TrackType::Audio)
+        return;
+    if (m->playMode() != PlayMode::Arranger) {
+        createInFirstEmpty(ctx, track);
+        return;
+    }
+    const Song& song = m->song();
+    Tick length = kNewTimelineClipBars * ticksPerBar(song.timeSig);
+    ClipId clip = m->newId<ClipId>();
+    ArrangementId instance = m->newId<ArrangementId>();
+    m->perform(arrange::drawClip(
+        song, track, freeBar(song, *t, barOf(song, at.value_or(m->playheadTicks())), length), length, clip, instance,
+        [m] { return m->newId<ArrangementId>(); }, ctx.state().stackClips));
+    showPlaced(ctx, track, clip, instance);
+}
+
+void placeOnTimeline(EditorContext& ctx, TrackId track, ClipId clip) {
+    TesseraModule* m = ctx.module();
+    const Track* t = m ? m->song().findTrack(track) : nullptr;
+    const Clip* c = m ? m->song().findClip(clip) : nullptr;
+    if (!t || !c)
+        return;
+    const Song& song = m->song();
+    Tick at = freeBar(song, *t, barOf(song, m->playheadTicks()), std::max(c->length, c->playEnd() - c->playStart()));
+    m->perform(
+        arrange::placeClip(song, track, clip, at, [m] { return m->newId<ArrangementId>(); }, ctx.state().stackClips));
+    if (const Track* now = m->song().findTrack(track))
+        for (const ArrangerClip& a : now->arrangement)
+            if (a.clip == clip && a.position == at)
+                showPlaced(ctx, track, clip, a.id);
+}
+
 void duplicate(EditorContext& ctx, TrackId track, int slot) {
     TesseraModule* m = ctx.module();
     m->perform(duplicateSlotClip(m->song(), track, slot, m->ids()));
@@ -575,7 +633,7 @@ void openChipMenu(EditorContext& ctx, TrackId track, ClipId clip) {
         TrackId selected = ctx.state().selectedTrack;
         menu->addChild(menus::item(icons::kAdd, "Create a clip", "double-click", [c, selected] {
             if (c->module() && c->module()->song().findTrack(selected))
-                createInFirstEmpty(*c, selected);
+                createWherePlayed(*c, selected);
         }));
         return;
     }

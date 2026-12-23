@@ -17,6 +17,7 @@
 #include "../editing/KeyActions.hpp"
 #include "../editing/NoteClipboard.hpp"
 #include "../editing/NoteCurveActions.hpp"
+#include "../editing/PasteActions.hpp"
 #include "../editing/TrackActions.hpp"
 #include "../editing/TransformMenu.hpp"
 #include "../widgets/CurveToolbox.hpp"
@@ -1510,9 +1511,9 @@ void PianoRollView::auditionOff(int pitchValue) {
         m->audition(t->id, pitchValue, 0, false);
 }
 
-void PianoRollView::createClip() {
+void PianoRollView::createClip(double at) {
     if (const Track* t = track(); ctx.module() && t)
-        clipActions::createInFirstEmpty(ctx, t->id);
+        clipActions::createWherePlayed(ctx, t->id, at);
 }
 
 void PianoRollView::openLowerMenu(bool withNoteLanes) {
@@ -1789,6 +1790,7 @@ bool PianoRollView::handleAction(Action action) {
             return true;
         case Action::Cut:
         case Action::Duplicate:
+        case Action::PasteAtOriginalTime:
             return true;
         case Action::Delete:
             if (!curvePoints.empty() && pointsCurve == notesCurve())
@@ -1971,6 +1973,9 @@ bool PianoRollView::editAction(Action action) {
     case Action::PasteAtMouse:
         paste(true);
         return true;
+    case Action::PasteAtOriginalTime:
+        pasteAtOriginalTime();
+        return true;
     case Action::Duplicate: {
         IdSet ids = selectedIds();
         if (ids.empty())
@@ -2053,7 +2058,12 @@ void PianoRollView::copySelection(bool cut) {
     if (ids.empty())
         return;
     NoteList before = committedNotes();
-    NoteClipboard::get().copy(edits::pick(before, ids), noteCurveNames(track()));
+    const Track* t = track();
+    const Clip* shown = clip();
+    if (!t || !shown)
+        return;
+    NoteList picked = edits::pick(before, ids);
+    NoteClipboard::get().copy(picked, noteCurveNames(t), pasteNotes::originOf(*t, *shown, picked, source.instance()));
     if (!cut)
         return;
     NoteList after;
@@ -2067,6 +2077,10 @@ void PianoRollView::paste(bool atMouse) {
     NoteClipboard& clipboard = NoteClipboard::get();
     if (clipboard.empty())
         return;
+    if (!clip()) { // nothing to place them against: the notes keep their time, in a clip like the one they left
+        pasteAtOriginalTime();
+        return;
+    }
     double at = NAN;
     if (atMouse) {
         rack::math::Vec m = grid->localMouse();
@@ -2086,6 +2100,11 @@ void PianoRollView::paste(bool atMouse) {
     IdSet ids = edits::idsOf(pasted);
     // Pasted notes sit on top and remove nothing: moving them away must leave the notes under them (§191).
     commit("Paste " + countNotes(pasted.size()), before, after, ids);
+}
+
+void PianoRollView::pasteAtOriginalTime() {
+    if (const Track* t = track())
+        pasteActions::atOriginalTime(ctx, t->id, source.clip);
 }
 
 void PianoRollView::cycleSelection(Action action) {
