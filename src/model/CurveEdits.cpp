@@ -657,4 +657,158 @@ Points bakeShapeIn(const Points& points, const LiveShape& s, float rest, Part wi
     });
 }
 
+namespace {
+
+/// The picked indices that still are points of the curve (an undo can take points away).
+autoEdits::Selection present(const Points& points, const autoEdits::Selection& picked) {
+    autoEdits::Selection in;
+    for (size_t i : picked)
+        if (i < points.size())
+            in.insert(i);
+    return in;
+}
+
+/// Moves the picked points onto the grid. One that lands on another point takes its place.
+Points quantizePoints(const Points& points, const autoEdits::Selection& picked, Tick grid,
+                      autoEdits::Selection* after) {
+    struct Placed {
+        AutoPoint point;
+        bool picked;
+    };
+    std::vector<Placed> placed;
+    for (size_t i = 0; i < points.size(); i++) {
+        AutoPoint p = points[i];
+        if (picked.count(i))
+            p.t = Tick(std::llround(double(p.t) / double(grid))) * grid;
+        placed.push_back({p, picked.count(i) > 0});
+    }
+    std::stable_sort(placed.begin(), placed.end(),
+                     [](const Placed& a, const Placed& b) { return a.point.t < b.point.t; });
+    Points out;
+    autoEdits::Selection still;
+    for (size_t i = 0; i < placed.size(); i++) {
+        bool taken = !placed[i].picked &&
+                     ((i > 0 && placed[i - 1].picked && placed[i - 1].point.t == placed[i].point.t) ||
+                      (i + 1 < placed.size() && placed[i + 1].picked && placed[i + 1].point.t == placed[i].point.t));
+        if (taken)
+            continue;
+        if (placed[i].picked)
+            still.insert(out.size());
+        out.push_back(placed[i].point);
+    }
+    if (after)
+        *after = still;
+    return out;
+}
+
+} // namespace
+
+autoEdits::Selection lineStarts(const Points& points, const autoEdits::Selection& picked) {
+    autoEdits::Selection starts;
+    for (size_t i : present(points, picked)) {
+        bool lastOfRun = i > 0 && picked.count(i - 1) > 0 && picked.count(i + 1) == 0;
+        if (i + 1 < points.size() && !lastOfRun)
+            starts.insert(i);
+        else if (i + 1 == points.size() && i > 0)
+            starts.insert(i - 1);
+    }
+    return starts;
+}
+
+Part stretchOf(const Points& points, const autoEdits::Selection& picked) {
+    autoEdits::Selection in = present(points, picked);
+    if (in.empty())
+        return {};
+    size_t first = *in.begin(), last = *in.rbegin();
+    if (first == last) {
+        first = first > 0 ? first - 1 : first;
+        last = std::min(last + 1, points.size() - 1);
+    }
+    return Part{points[first].t, points[last].t};
+}
+
+Points applyTo(const Points& points, const Pick& pick, Change change, float rest, Tick grid, float detail,
+               autoEdits::Selection* after) {
+    if (after)
+        after->clear();
+    if (!pick.part.empty() || pick.points.empty()) {
+        Part part = pick.part.empty() ? wholeCurve(points) : pick.part;
+        return part.empty() ? points : apply(points, part, change, rest, grid, detail);
+    }
+    autoEdits::Selection picked = present(points, pick.points);
+    if (after)
+        *after = picked;
+    switch (change) {
+    case Change::Hold:
+        return autoEdits::setCurve(points, lineStarts(points, picked), CurveType::Hold);
+    case Change::Straight:
+        return autoEdits::setCurve(points, lineStarts(points, picked), CurveType::Linear);
+    case Change::Curved:
+        return autoEdits::setCurve(points, lineStarts(points, picked), CurveType::SCurve);
+    case Change::Clear:
+        if (after)
+            after->clear();
+        return autoEdits::deletePoints(points, picked);
+    case Change::Quantize:
+        return grid > 0 ? quantizePoints(points, picked, grid, after) : points;
+    case Change::Reverse:
+        return autoEdits::reverse(points, picked);
+    case Change::Invert: {
+        Points out = points;
+        for (size_t i : picked)
+            out[i].value = 1.f - out[i].value;
+        return out;
+    }
+    case Change::Smooth:
+    case Change::Simplify:
+        break;
+    }
+    Part span = stretchOf(points, picked);
+    if (span.empty())
+        return points;
+    Points out = apply(points, span, change, rest, grid, detail);
+    if (after)
+        *after = pointsIn(out, span);
+    return out;
+}
+
+std::vector<Part> reachOf(const Points& points, const Pick& pick, Change change) {
+    std::vector<Part> out;
+    auto add = [&out](Part part) {
+        if (part.empty())
+            return;
+        if (!out.empty() && part.from <= out.back().to)
+            out.back().to = std::max(out.back().to, part.to);
+        else
+            out.push_back(part);
+    };
+    if (!pick.part.empty() || pick.points.empty()) {
+        add(pick.part.empty() ? wholeCurve(points) : pick.part);
+        return out;
+    }
+    autoEdits::Selection picked = present(points, pick.points);
+    switch (change) {
+    case Change::Hold:
+    case Change::Straight:
+    case Change::Curved:
+        for (size_t i : lineStarts(points, picked))
+            add(Part{points[i].t, points[i + 1].t});
+        break;
+    case Change::Smooth:
+    case Change::Simplify:
+        add(stretchOf(points, picked));
+        break;
+    case Change::Reverse:
+        if (picked.size() < 2)
+            break;
+        [[fallthrough]];
+    default:
+        // Moving or removing a point moves the lines on both its sides.
+        for (size_t i : picked)
+            add(Part{points[i > 0 ? i - 1 : i].t, points[std::min(i + 1, points.size() - 1)].t});
+        break;
+    }
+    return out;
+}
+
 } // namespace tessera::curveEdits

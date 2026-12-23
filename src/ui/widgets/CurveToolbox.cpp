@@ -25,6 +25,13 @@ constexpr float kHintGap = 14;
 
 } // namespace
 
+std::optional<curveEdits::Change> hoveredChange(EditorContext& ctx, CurveTarget target) {
+    const CurveReachHint& hint = ctx.state().reachHint;
+    if (!hint.from || hint.target != target || ctx.state().liveShape || EditorContext::now() - hint.at > 0.2)
+        return std::nullopt;
+    return hint.change;
+}
+
 std::vector<std::vector<CurveTool>> curveTools(EditorContext& ctx, const CurveToolboxHost& h) {
     EditorContext* c = &ctx;
     std::vector<std::vector<CurveTool>> out;
@@ -45,7 +52,10 @@ std::vector<std::vector<CurveTool>> curveTools(EditorContext& ctx, const CurveTo
     auto isTool = [c](Tool t, bool line) {
         return [c, t, line] { return c->state().tool == t && c->state().lineTool == line; };
     };
-    auto points = [h] { return (h.hasPoints && h.hasPoints()) || (h.hasPart && h.hasPart()); };
+    auto picked = [h] { return h.picked ? h.picked() : CurvePicked(); };
+    auto points = [h, picked] { return (h.hasPoints && h.hasPoints()) || picked().part || picked().points > 0; };
+    // One point alone has nothing to turn round.
+    auto reversible = [points, picked] { return points() && (picked().part || picked().points != 1); };
     auto change = [h](curveEdits::Change ch) {
         return [h, ch] {
             if (h.change)
@@ -55,8 +65,9 @@ std::vector<std::vector<CurveTool>> curveTools(EditorContext& ctx, const CurveTo
 
     std::vector<CurveTool> tools;
     add(tools, kSelect, "Select",
-        withShortcut("Select: drag across the curve to pick a part of it; click points to pick them",
-                     Action::ToolPointer),
+        withShortcut(
+            "Select: drag across the curve to pick a part of it; click a point to pick it, Shift+click for more",
+            Action::ToolPointer),
         tool(Tool::Pointer, false), isTool(Tool::Pointer, false));
     add(tools, kDraw, "Draw",
         withShortcut("Draw: draw freehand; it becomes a few clean points. Shift: a straight line", Action::ToolDraw),
@@ -98,45 +109,48 @@ std::vector<std::vector<CurveTool>> curveTools(EditorContext& ctx, const CurveTo
     std::vector<CurveTool> changes;
     add(changes, kFade, "Fade", "Fade: fades what is in the part in and out; drag the two dots to set how long",
         placeShape(Sk::Fade), isShape(Sk::Fade), points);
-    add(changes, kSmooth, "Smooth", "Smooth: softens sharp corners in the part (or the whole curve)",
-        change(Ch::Smooth), nullptr, points);
+    add(changes, kSmooth, "Smooth", "Smooth: softens sharp corners", change(Ch::Smooth), nullptr, points);
     add(changes, kSimplify, "Simplify", "Simplify: fewer points, same shape", change(Ch::Simplify), nullptr, points);
-    add(changes, kQuantize, "Quantize", withShortcut("Quantize: moves the points onto the grid", Action::Quantize),
+    add(changes, kQuantize, "Quantize", withShortcut("Quantize: moves points onto the grid", Action::Quantize),
         change(Ch::Quantize), nullptr, points);
-    add(changes, kReverse, "Reverse", "Reverse: plays the part backwards", change(Ch::Reverse), nullptr, points);
-    add(changes, kInvert, "Invert", "Invert: turns the part upside down within its range", change(Ch::Invert), nullptr,
+    add(changes, kReverse, "Reverse", "Reverse: plays it backwards", change(Ch::Reverse), nullptr, reversible);
+    add(changes, kInvert, "Invert", "Invert: turns values upside down within the range", change(Ch::Invert), nullptr,
         points);
     changes[3].right = shortcutLabel(Action::Quantize);
+    static constexpr Ch kReaches[] = {Ch::Smooth, Ch::Simplify, Ch::Quantize, Ch::Reverse, Ch::Invert};
+    for (size_t i = 0; i < 5; i++)
+        changes[i + 1].reach = kReaches[i]; // Fade, the first, places a shape
     out.push_back(std::move(changes));
 
     std::vector<CurveTool> kinds;
-    add(kinds, kHold, "Hold", "Hold: the points in the part hold until the next one", change(Ch::Hold), nullptr,
-        points);
-    add(kinds, kStraight, "Straight", "Straight: the points in the part go straight to the next one",
-        change(Ch::Straight), nullptr, points);
-    add(kinds, kCurved, "Curved", "Curved: the points in the part ease into the next one", change(Ch::Curved), nullptr,
-        points);
+    add(kinds, kHold, "Hold", "Hold: a point keeps its value until the next one", change(Ch::Hold), nullptr, points);
+    add(kinds, kStraight, "Straight", "Straight: a straight line from a point to the next one", change(Ch::Straight),
+        nullptr, points);
+    add(kinds, kCurved, "Curved", "Curved: a point eases into the next one", change(Ch::Curved), nullptr, points);
+    kinds[0].reach = Ch::Hold;
+    kinds[1].reach = Ch::Straight;
+    kinds[2].reach = Ch::Curved;
     out.push_back(std::move(kinds));
 
     std::vector<CurveTool> shape;
     add(
-        shape, kCopy, "Copy shape",
-        "Copy shape: copies the part (or the whole curve) as a shape you can paste on any part of any curve",
+        shape, kCopy, "Copy shape", "Copy shape: copies it as a shape you can paste on any part of any curve",
         [h] {
             if (h.copy)
                 h.copy();
         },
         nullptr, points);
     add(
-        shape, kPaste, "Paste shape", "Paste shape: fits the copied shape into the part you picked",
+        shape, kPaste, "Paste shape", "Paste shape: fits the copied shape into the part or points you picked",
         [h] {
             if (h.paste)
                 h.paste();
         },
-        nullptr, [h, c] { return !c->state().copiedShape.empty() && h.hasPart && h.hasPart(); });
-    add(shape, kClear, "Clear", "Clear: removes the points in the part (or all of them)", change(Ch::Clear), nullptr,
-        points);
+        nullptr, [c, picked] { return !c->state().copiedShape.empty() && picked().stretch(); });
+    add(shape, kClear, "Clear", "Clear: removes points", change(Ch::Clear), nullptr, points);
     shape[0].right = shortcutLabel(Action::Copy);
+    shape[0].reach = Ch::Simplify; // Copy takes the same stretch
+    shape[2].reach = Ch::Clear;
     shape[1].right = shortcutLabel(Action::Paste);
     out.push_back(std::move(shape));
 
@@ -145,10 +159,13 @@ std::vector<std::vector<CurveTool>> curveTools(EditorContext& ctx, const CurveTo
 
 namespace {
 
-/// What a change acts on: the picked part, or the whole curve.
+/// What a change acts on: the picked part, the picked points, or the whole curve.
 std::string scopeOf(const CurveToolboxHost& host) {
-    if (host.hasPart && host.hasPart())
+    CurvePicked picked = host.picked ? host.picked() : CurvePicked();
+    if (picked.part)
         return "Selected part";
+    if (picked.points > 0)
+        return picked.points == 1 ? "1 point" : std::to_string(picked.points) + " points";
     return host.whole ? host.whole() : "Whole curve";
 }
 
@@ -177,17 +194,17 @@ void appendCurveTitle(rack::ui::Menu* menu, const CurveToolboxHost& host, const 
     std::string where = scopeOf(host);
     if (about.forPoint)
         where = "point";
-    else if (about.spot.pick && !(host.hasPart && host.hasPart()))
+    else if (about.spot.pick && !(host.picked && host.picked().stretch()))
         where = about.spot.name;
     std::string text = about.name.empty() ? where : about.name + " \u00b7 " + rack::string::lowercase(where);
     menu->addChild(about.color ? menus::title(text, about.color) : menus::label(text));
 }
 
 void appendCurveTools(rack::ui::Menu* menu, EditorContext& ctx, const CurveToolboxHost& host, const CurveMenu& about) {
-    bool part = host.hasPart && host.hasPart();
+    bool stretch = host.picked && host.picked().stretch();
     std::string scope = scopeOf(host);
     CurveToolboxHost h = host;
-    if (ShapeSpot spot = about.spot; !part && spot.pick)
+    if (ShapeSpot spot = about.spot; !stretch && spot.pick)
         h.shape = [host, spot](curveEdits::ShapeKind kind) {
             if (host.settle)
                 host.settle();
@@ -322,6 +339,12 @@ float CurveToolbox::fullWidth(float size) const {
 
 std::string CurveToolbox::hint() const {
     const EditorState& s = ctx.state();
+    // Over a button: what it would change, as the curve shows it.
+    if (s.reachHint.from == this && !s.liveShape)
+        for (const Group& g : groups)
+            for (const Item& item : g.items)
+                if (item.button->visible && item.button->isHovered() && item.tool.reach)
+                    return item.tool.name + ": " + rack::string::lowercase(scopeOf(host));
     if (s.liveShape) {
         if (s.liveShape->noteCurve && !s.liveShape->notes.empty())
             return "Enter keeps it, Esc discards it. Click or box other notes to go on";
@@ -339,8 +362,13 @@ std::string CurveToolbox::hint() const {
     default:
         break;
     }
-    if (host.hasPart && host.hasPart())
-        return "Drag the box or Scale, or choose a shape or a change";
+    CurvePicked picked = host.picked ? host.picked() : CurvePicked();
+    if (picked.part)
+        return "Drag the box or Scale, or choose a shape or a change" +
+               std::string(picked.points > 0 ? ". Shift+click takes a point out" : "");
+    if (picked.points > 0)
+        return scopeOf(host) + (picked.points == 1 ? " picked. Shift+click picks more"
+                                                   : " picked. Shift+click adds one or takes one out");
     return host.idleHint.empty() ? host.dragOver + " to pick a part, or click to add a point" : host.idleHint;
 }
 
@@ -353,6 +381,21 @@ void CurveToolbox::openMore() {
         for (const Item& item : g.items)
             menu->addChild(toolRow(item.tool));
     }
+}
+
+void CurveToolbox::step() {
+    Widget::step();
+    std::optional<curveEdits::Change> over;
+    for (const Group& g : groups)
+        for (const Item& item : g.items)
+            if (item.button->visible && item.button->isHovered() && item.tool.reach &&
+                (!item.tool.enabled || item.tool.enabled()))
+                over = item.tool.reach;
+    CurveReachHint& hint = ctx.state().reachHint;
+    if (over)
+        hint = CurveReachHint{this, EditorContext::now(), host.target, *over};
+    else if (hint.from == this)
+        hint = CurveReachHint();
 }
 
 void CurveToolbox::draw(const DrawArgs& args) {

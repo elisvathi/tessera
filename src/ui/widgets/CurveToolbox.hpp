@@ -5,6 +5,7 @@
 #include "ToolButton.hpp"
 
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -19,10 +20,21 @@ struct CurveTool {
     std::function<void()> action;
     std::function<bool()> active;  // lit while true
     std::function<bool()> enabled; // greyed out and inert while false
+    std::optional<curveEdits::Change> reach = std::nullopt; // lights up what this change would reach, while hovered
+};
+
+/// What is picked on the curve a toolbox works on.
+struct CurvePicked {
+    bool part = false; // a part of time; `points` counts the points in it
+    int points = 0;
+
+    /// Whether there is a stretch of time for a shape: a part, or two or more points.
+    bool stretch() const { return part || points > 1; }
 };
 
 /// What the curve toolbox does in the editor it sits in.
 struct CurveToolboxHost {
+    CurveTarget target = CurveTarget::Lane;
     std::string backLabel; // the editor's own tools, which the first button goes back to: "Clips", "Notes"; empty: none
     const char* backPaths = nullptr; // an icon in place of those words
     std::string backTooltip; // what going back means there
@@ -31,7 +43,7 @@ struct CurveToolboxHost {
     std::function<void()> copy, paste;
     std::function<void(curveEdits::ShapeKind)> shape; // a Shape button: on the part, or armed for a drag
     std::function<void()> settle;                     // before another tool: a live shape becomes points
-    std::function<bool()> hasPart;                    // a part of the curve is picked
+    std::function<CurvePicked()> picked;              // the picked part or points
     std::function<bool()> hasPoints;                  // the curve has points to change
     std::function<std::string()> title;               // optional: the edited curve's name, on a button after back
     std::function<void()> pickTitle;                  // that button: pick another curve
@@ -40,6 +52,10 @@ struct CurveToolboxHost {
     std::string dragOver = "Drag across the curve";   // how a part is picked here, as the help says it
     std::string idleHint; // that text while nothing is picked; empty: the one for a single curve
 };
+
+/// The change of the toolbox button under the mouse, when it works on this kind of curve: the curve lights up what
+/// that button would change.
+std::optional<curveEdits::Change> hoveredChange(EditorContext& ctx, CurveTarget target);
 
 /// The curve tools a host offers, in groups: the tools, the shapes, the changes, the point kinds, and copy, paste and
 /// clear. The toolbox and every curve's right-click menu are made from this one list.
@@ -83,6 +99,8 @@ class CurveToolbox : public rack::widget::Widget {
     /// How wide it is with every group showing, for buttons of `size`.
     float fullWidth(float size) const;
 
+    /// Tells the curve which button is under the mouse, so it can light up what that button would change.
+    void step() override;
     void draw(const DrawArgs& args) override;
 
   private:

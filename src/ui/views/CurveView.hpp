@@ -123,8 +123,6 @@ class CurveView : public InteractiveView {
     void layoutTools();
     /// Sets how long the drawing is, as one undo step; a segment playing all of it grows or shrinks with it.
     void setLength(Tick length);
-    /// Makes every picked point hold, go straight or go curved to the next one, as one undo step.
-    void setPickedKind(CurveType kind);
     /// The pane's right-click menu: fitting the view, clearing or removing the curve, and how to edit.
     void openMenu();
     /// A point's right-click menu: Hold, Straight, Curved or delete.

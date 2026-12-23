@@ -114,7 +114,9 @@ close it and move to the next.
    **Pitch**, **Timbre**, **Pressure** or one of your note curves, to add a note curve, or to set a note curve's range.
    Clicking a curve's name on the lower lane's bar takes you straight to it.
 3. Press **N** again, click the note blocks beside the wave, or press **Esc**: the notes are back, with the note tool you had. Clicking
-   **Velocity**, or another value that is one number per note, on the lower lane's bar does the same. While the lower lane
+   **Velocity**, or another value that is one number per note, on the lower lane's bar does the same. Each clip keeps
+   its own choice while the patch is open: a clip you left on its curves opens on its curves, any other clip opens on
+   its notes. While the lower lane
    shows a curve, that curve stays on the notes as a thin line. Click a timbre, pressure or note curve's line where it
    leaves the notes to edit it again; that click only switches, it changes nothing.
 
@@ -137,11 +139,12 @@ While a curve is edited:
 | Drag inside the box | Moves the curves up or down. Around one note's curve the box can do more: its top, bottom, sides and corners scale and stretch it, and its points move in time (see [The box around a part](12-automation.md#the-box-around-a-part)). Around several notes, the sides only change the length of the part. |
 | **Shift**-drag inside the box | Draws another box there. |
 | Click a note beside its line | Picks the whole note: edits then change only it. **Shift**-click adds or takes away notes. |
-| Click empty space | Lets go of what you picked. |
+| Click empty space | Lets go of what you picked. **Esc** does it too. |
 | **Click** a curve's line | Adds a point there, on a flat line too, and inside a box. The sound stays the same until you drag the point. |
 | **Double-click** above or below a line | Adds a point where you click. In a chord it goes on the note you would draw on. A click with **Draw** does the same, and so does **Add point** in the right-click menu. |
 | Drag a curve's line up or down | Adds a point there and moves it. |
-| Drag a point | Moves it. Point at the line between two points and a hollow handle shows in the middle: drag it to bend that segment. Double-click a point to delete it. |
+| Click a point | Picks just that point, on that note. **Shift**-click picks more points, or takes one out, also of a picked part. The buttons then change only those: see [Picking points](12-automation.md#picking-points). |
+| Drag a point | Moves it, and the other picked points with it. Point at the line between two points and a hollow handle shows in the middle: drag it to bend that segment. Double-click a point to delete it. |
 | Right-click | The shapes, **Adjust ▸** and **Point type ▸**, where you are. With nothing picked, a shape goes on the note you clicked, and only on that one. |
 | **Erase** across the notes | Removes the points you sweep over, on the note under the pointer only. Starting on a faded note picks it, as **Draw** does. |
 | A shape (Wobble, Ramp…) | Lands on the part, or across the picked notes, with its box and chips. One depth chip sets every note. A shape across a phrase is one shape: each note takes the slice under it, so a slow wobble keeps going from note to note. **Keep** (or **Enter**) turns it into points, one undo step. **Discard**, **Esc** or **Ctrl+Z** drops it. |

@@ -584,8 +584,8 @@ void EditorHost::runAction(Action action) {
             ctx.state().focus = Pane::Detail;
         return;
     case Action::Close:
-        // First Esc cancels a drag, then drops a live shape or disarms one, then lets go of a part picked in the
-        // lower pane's curve editor, then leaves a hit's zoomed curve, then step input or keyboard play, then lets go
+        // First Esc cancels a drag, then drops a live shape or disarms one, then lets go of a part or points
+        // picked on a curve, then leaves a hit's zoomed curve, then step input or keyboard play, then lets go
         // of the part picked on the notes' curve and leaves its toolbox, then lets go of a lane's picked points, then
         // clears the selections (notes, clips, range) and leaves the curve toolbox; after that the surface decides
         // (the overlay closes).
@@ -595,9 +595,12 @@ void EditorHost::runAction(Action action) {
             state.liveShape.reset(); // Esc drops a live shape, as its ✕ does; Keep is the way to keep it
         else if (state.armedShape)
             state.armedShape.reset();
-        else if (!state.canvasPart.empty())
+        else if (!state.canvasPart.empty()) {
             state.canvasPart = curveEdits::Part();
-        else if (state.curveFocusNote.valid()) {
+            if (PianoRollView* roll = pianoRoll())
+                roll->letGoOfPoints(); // the part's own points
+        } else if (PianoRollView* roll = pianoRoll(); roll && roll->letGoOfPoints()) {
+        } else if (state.curveFocusNote.valid()) {
             state.curveFocusNote = NoteId();
             state.curveFocusClip = ClipId();
         } else if (ctx.mappingModulator || ctx.state().openModulator) {

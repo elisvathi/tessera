@@ -232,6 +232,161 @@ bool PianoRollView::pointPicked(NoteId note, expr::Curve curve, const ExprPoint&
     return false;
 }
 
+bool PianoRollView::pointLit(const Note& note, expr::Curve curve, const ExprPoint& p) {
+    if (pointPicked(note.id, curve, p))
+        return true;
+    const curveEdits::Part& part = ctx.state().noteCurve.part;
+    return !part.empty() && notesCurve() == curve && noteCurves::reaches(noteCurveActions::reached(ctx), note.id) &&
+           part.contains(note.start + Tick(std::llround(double(p.pos) * double(note.length))));
+}
+
+void PianoRollView::pickCurvePoint(const expr::PointRef& point, expr::Curve curve, bool toggle) {
+    std::vector<expr::PointRef> next;
+    if (toggle) {
+        if (!ctx.state().noteCurve.part.empty()) {
+            for (const Note& n : noteCurveActions::notes(ctx))
+                for (const ExprPoint& p : expr::points(n, curve))
+                    if (pointLit(n, curve, p))
+                        next.push_back({n.id, p.pos, p.value});
+        } else if (pointsCurve == curve) {
+            next = curvePoints;
+        }
+    }
+    auto it = std::find(next.begin(), next.end(), point);
+    if (it != next.end())
+        next.erase(it);
+    else
+        next.push_back(point);
+    ctx.state().noteCurve.part = curveEdits::Part();
+    curvePoints = next;
+    pointsCurve = curve;
+}
+
+void PianoRollView::pickAddedPoint(const NoteList& before, const NoteList& after, expr::Curve curve) {
+    if (!ctx.state().noteCurve.part.empty())
+        return;
+    curvePoints.clear();
+    pointsCurve = curve;
+    for (const Note& n : after)
+        for (const Note& old : before) {
+            if (old.id != n.id)
+                continue;
+            const std::vector<ExprPoint>& points = expr::points(n, curve);
+            const std::vector<ExprPoint>& had = expr::points(old, curve);
+            for (const ExprPoint& p : points) {
+                // A note's first point comes along with the first one added; it is not what was clicked.
+                bool start = had.empty() && p.pos == 0 && points.size() > 1;
+                if (!start && expr::findPoint(had, p.pos, p.value) < 0)
+                    curvePoints.push_back({n.id, p.pos, p.value});
+            }
+        }
+}
+
+std::vector<expr::PointRef> PianoRollView::pickedCurvePoints() {
+    std::vector<expr::PointRef> out;
+    std::optional<expr::Curve> curve = notesCurve();
+    if (curvePoints.empty() || !curve || pointsCurve != *curve || !ctx.state().noteCurve.part.empty())
+        return out;
+    for (const Note& n : noteCurveActions::notes(ctx))
+        for (const expr::PointRef& r : curvePoints)
+            if (r.note == n.id && expr::findPoint(expr::points(n, *curve), r.pos, r.value) >= 0)
+                out.push_back(r);
+    return out;
+}
+
+bool PianoRollView::letGoOfPoints() {
+    bool any = !curvePoints.empty() && (editingNoteCurve() || curveFocus().valid());
+    curvePoints.clear();
+    if (curveView->visible && !curveView->picked.empty()) {
+        curveView->picked.clear();
+        any = true;
+    }
+    return any;
+}
+
+void PianoRollView::changeNoteCurve(curveEdits::Change change) {
+    AutomationEditor::keepShape(ctx);
+    std::vector<expr::PointRef> picked = pickedCurvePoints(), after;
+    if (picked.empty()) {
+        noteCurveActions::change(ctx, change, snapStep());
+        return;
+    }
+    double grid = snapStep();
+    Tick step = grid > 0 ? std::max<Tick>(1, Tick(std::llround(grid))) : kPpq / 4;
+    NoteList before = noteCurveActions::notes(ctx);
+    NoteList changed =
+        noteCurves::changePicked(before, pointsCurve, noteCurveActions::rest(ctx), picked, change, step, &after);
+    if (changed == before)
+        return;
+    noteCurveActions::commit(ctx, std::string(curveEdits::changeName(change)) + " " + noteCurveActions::what(ctx),
+                             before, changed);
+    curvePoints = after;
+}
+
+void PianoRollView::copyNoteCurve() {
+    std::vector<expr::PointRef> picked = pickedCurvePoints();
+    if (picked.empty()) {
+        noteCurveActions::copyShape(ctx);
+        return;
+    }
+    // One shape comes from one note: the first with a picked point.
+    for (const Note& n : noteCurveActions::notes(ctx))
+        if (autoEdits::Selection on = noteCurves::pickedOn(n, pointsCurve, picked); !on.empty()) {
+            noteCurveActions::copyShape(ctx, IdSet{n.id},
+                                        curveEdits::stretchOf(noteCurves::toCurve(n, pointsCurve), on));
+            return;
+        }
+}
+
+bool PianoRollView::partFromPoints() {
+    std::vector<expr::PointRef> picked = pickedCurvePoints();
+    curveEdits::Part part{std::numeric_limits<Tick>::max(), 0};
+    IdSet ids;
+    for (const Note& n : noteCurveActions::notes(ctx)) {
+        curveEdits::Points points = noteCurves::toCurve(n, pointsCurve);
+        for (size_t i : noteCurves::pickedOn(n, pointsCurve, picked)) {
+            part.from = std::min(part.from, points[i].t);
+            part.to = std::max(part.to, points[i].t);
+            ids.insert(n.id);
+        }
+    }
+    if (picked.size() < 2 || part.empty())
+        return false;
+    // Only the points' own notes, never the rest of their chord.
+    select(ids);
+    ctx.state().noteCurve.part = part;
+    ctx.state().noteCurve.partNotes.clear();
+    curvePoints.clear();
+    return true;
+}
+
+void PianoRollView::pasteNoteCurve() {
+    partFromPoints();
+    noteCurveActions::pasteShape(ctx);
+}
+
+void PianoRollView::placeNoteShape(curveEdits::ShapeKind kind) {
+    if (!ctx.state().liveShape)
+        partFromPoints();
+    noteCurveActions::placeShape(ctx, kind);
+}
+
+std::vector<curveEdits::Part> PianoRollView::hoveredReach(const Note& note, expr::Curve curve) {
+    std::optional<curveEdits::Change> over = hoveredChange(ctx, CurveTarget::Notes);
+    if (!over || notesCurve() != curve || !editingNoteCurve() || expr::points(note, curve).empty())
+        return {};
+    std::vector<expr::PointRef> picked = pickedCurvePoints();
+    curveEdits::Points points = noteCurves::toCurve(note, curve);
+    if (!picked.empty()) {
+        autoEdits::Selection on = noteCurves::pickedOn(note, curve, picked);
+        return on.empty() ? std::vector<curveEdits::Part>() : curveEdits::reachOf(points, {{}, on}, *over);
+    }
+    if (!noteCurves::reaches(noteCurveActions::reached(ctx), note.id))
+        return {};
+    curveEdits::Part part = noteCurves::slice(note, ctx.state().noteCurve.part);
+    return part.empty() ? std::vector<curveEdits::Part>() : curveEdits::reachOf(points, {part, {}}, *over);
+}
+
 std::optional<expr::Curve> PianoRollView::shownCurve() {
     // Zoomed onto one hit, the curve is edited in the lower pane only; the grid stays a step grid.
     if (!expression->visible || curveFocus().valid())
@@ -451,7 +606,7 @@ PianoRollView::PianoRollView(EditorContext& ctx) : EditorPane(ctx, Pane::Detail)
     curve.paste = [c] { AutomationEditor::pasteShape(*c); };
     curve.shape = [c](curveEdits::ShapeKind kind) { AutomationEditor::placeShape(*c, kind); };
     curve.settle = [c] { AutomationEditor::keepShape(*c); };
-    curve.hasPart = [c] { return !c->state().autoSelection.part.empty(); };
+    curve.picked = [c] { return AutomationEditor::picked(*c); };
     curve.hasPoints = [c] { return AutomationEditor::hasCurve(*c); };
     curveTools = new CurveToolbox(ctx, curve); // in the header only where the pane is too short for the strip
     curveTools->visible = false;
@@ -468,12 +623,22 @@ PianoRollView::PianoRollView(EditorContext& ctx) : EditorPane(ctx, Pane::Detail)
     onNotes.dragOver = "Drag a box over the notes";
     onNotes.idleHint = "Click a line to add a point. Drag a box over the notes to pick a part";
     onNotes.whole = [c] { return noteCurveActions::reached(*c).empty() ? "All notes" : "Selected notes"; };
-    onNotes.change = [this, c](curveEdits::Change change) { noteCurveActions::change(*c, change, snapStep()); };
-    onNotes.copy = [c] { noteCurveActions::copyShape(*c); };
-    onNotes.paste = [c] { noteCurveActions::pasteShape(*c); };
-    onNotes.shape = [c](curveEdits::ShapeKind kind) { noteCurveActions::placeShape(*c, kind); };
+    onNotes.target = CurveTarget::Notes;
+    onNotes.change = [this](curveEdits::Change change) { changeNoteCurve(change); };
+    onNotes.copy = [this] { copyNoteCurve(); };
+    onNotes.paste = [this] { pasteNoteCurve(); };
+    onNotes.shape = [this](curveEdits::ShapeKind kind) { placeNoteShape(kind); };
     onNotes.settle = [c] { AutomationEditor::keepShape(*c); };
-    onNotes.hasPart = [c] { return !c->state().noteCurve.part.empty(); };
+    onNotes.picked = [this, c]() -> CurvePicked {
+        std::optional<expr::Curve> curve = notesCurve();
+        if (!curve || c->state().noteCurve.part.empty())
+            return {false, int(pickedCurvePoints().size())};
+        CurvePicked in{true, 0};
+        for (const Note& n : this->notes())
+            for (const ExprPoint& p : expr::points(n, *curve))
+                in.points += pointLit(n, *curve, p);
+        return in;
+    };
     onNotes.hasPoints = [c] { return noteCurveActions::hasCurve(*c); };
     onNotes.title = [this] {
         std::optional<expr::Curve> shown = notesCurve();
@@ -833,6 +998,11 @@ void PianoRollView::rememberClipView() {
     view.pitchHeight = pitch.viewHeight();
     view.automation = state.lowerLane == kClipAutomationLane;
     view.lane = state.noteLane;
+    if (state.noteCurve.clip == shownClip) {
+        view.curve = state.noteCurve.curve;
+        view.curves = state.noteCurve.editing;
+        view.curvesInLane = curveLaneFocus;
+    }
     state.rememberClipView(shownClip, view);
 }
 
@@ -847,6 +1017,8 @@ bool PianoRollView::recallClipView() {
     if (!lanePicked && (state.lowerLane == 0 || state.lowerLane == kClipAutomationLane)) {
         state.lowerLane = view.automation ? kClipAutomationLane : 0;
         state.noteLane = view.lane;
+        lastNoteLane = view.lane; // the lane came back by itself: only a curve picked by hand opens on the notes
+        curveLaneFocus = view.curvesInLane;
     }
     viewport.time.restore(view.time);
     double shift = view.pitchHeight > 0 ? (view.pitchHeight - pitch.viewHeight()) / 2 / view.pitch.rowHeight : 0;
@@ -915,12 +1087,8 @@ void PianoRollView::step() {
         // The curve on the notes: it belongs to this clip, a note curve the track lost goes, and the lower pane
         // picking a curve shows it on the notes too, with its toolbox (docs/design/CURVES.md step 4).
         NoteCurvePick& pick = state.noteCurve;
-        if (pick.clip != source.clip) {
-            if (state.liveShape && state.liveShape->noteCurve)
-                AutomationEditor::keepShape(ctx);
-            pick.part = curveEdits::Part();
-            pick.clip = source.clip;
-        }
+        if (pick.clip != source.clip)
+            noteCurveActions::openClip(ctx, source.clip);
         if (!pick.partNotes.empty() && pick.partNotes != noteCurveActions::reached(ctx)) {
             pick.part = curveEdits::Part();
             pick.partNotes.clear();
@@ -928,13 +1096,15 @@ void PianoRollView::step() {
         pick.track = source.track;
         if (pick.curve)
             if (int slot = expr::slotOf(*pick.curve); slot >= 0 && !(t && findNoteCurve(*t, slot))) {
+                if (pick.editing)
+                    state.tool = pick.noteTool;
                 pick.curve.reset();
                 pick.editing = false;
             }
         if (noteLane != lastNoteLane) {
             bool first = !lastNoteLane;
             lastNoteLane = noteLane;
-            if (!first && curve && state.lowerLane == 0 && !drumMode() && pick.curve != curve)
+            if (drives && !first && curve && state.lowerLane == 0 && !drumMode() && pick.curve != curve)
                 editNoteCurve(*curve);
         }
         // Drum hits show their curves as one value each (stems); double-clicking a stem zooms onto its curve.
@@ -1588,19 +1758,19 @@ bool PianoRollView::handleAction(Action action) {
         return true;
     // While the curve on the notes is edited, the editing keys act on it: they never move, cut or delete notes.
     if (editingNoteCurve()) {
-        bool picked = !ctx.state().noteCurve.part.empty() || !selectedIds().empty();
+        bool picked = !ctx.state().noteCurve.part.empty() || !selectedIds().empty() || !pickedCurvePoints().empty();
         switch (action) {
         case Action::Quantize:
-            noteCurveActions::change(ctx, curveEdits::Change::Quantize, snapStep());
+            changeNoteCurve(curveEdits::Change::Quantize);
             return true;
         case Action::Copy:
             if (picked)
-                noteCurveActions::copyShape(ctx);
+                copyNoteCurve();
             return true;
         case Action::Paste:
         case Action::PasteAtMouse:
             if (!ctx.state().copiedShape.empty())
-                noteCurveActions::pasteShape(ctx);
+                pasteNoteCurve();
             return true;
         case Action::Cut:
         case Action::Duplicate:

@@ -247,6 +247,7 @@ void NoteGrid::addCurvePoint(Vec pos) {
     NoteList after =
         noteCurves::addPoint(before, id, *curve, noteCurveActions::rest(ctx), Tick(std::llround(tick)), unit);
     noteCurveActions::commit(ctx, "Add " + noteCurveActions::what(ctx) + " point", before, after);
+    owner.pickAddedPoint(before, after, *curve);
     markPointAdded();
 }
 
@@ -1575,7 +1576,7 @@ void NoteGrid::drawBends(NVGcontext* vg) {
             const ExprPoint& p = points[i];
             if (!bendMode && p.pos == 0 && p.value == 0)
                 continue; // the resting start point sits on the pitch label; it is still there to grab
-            bool picked = owner.pointPicked(n.id, expr::Curve::Pitch, p);
+            bool picked = owner.pointLit(own[index], expr::Curve::Pitch, p);
             float x = x0 + p.pos * width;
             float room = draw::roomFor(x, i > 0 ? x0 + points[i - 1].pos * width : x - box.size.x,
                                        i + 1 < points.size() ? x0 + points[i + 1].pos * width : x + box.size.x);

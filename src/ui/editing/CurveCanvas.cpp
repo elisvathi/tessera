@@ -141,13 +141,17 @@ class Erase : public CanvasGesture {
 /// Select's drag across the curve: picks a part, on the grid (Alt: free), and the points in it.
 class PickPart : public DragGesture {
   public:
-    PickPart(CurveCanvas& c, Vec press) : canvas(c), pressTick(c.tickAt(press.x)), was(c.part()) {}
+    PickPart(CurveCanvas& c, Vec press)
+        : canvas(c), pressTick(c.tickAt(press.x)), was(c.part()), wasPicked(c.pickedPoints()) {}
     void update(Vec pos, Modifiers mods) override {
         Tick a = snapped(canvas, pressTick, mods.alt), b = snapped(canvas, canvas.tickAt(pos.x), mods.alt);
         canvas.part() = curveEdits::Part{std::min(a, b), std::max(a, b)};
         canvas.setPickedPoints(curveEdits::pointsIn(canvas.points(), canvas.part()));
     }
-    void cancel() override { canvas.part() = was; }
+    void cancel() override {
+        canvas.part() = was;
+        canvas.setPickedPoints(wasPicked);
+    }
     std::string readout() const override {
         const curveEdits::Part& p = canvas.part();
         return p.empty() ? std::string() : beatsText(p.to - p.from);
@@ -158,6 +162,7 @@ class PickPart : public DragGesture {
     CurveCanvas& canvas;
     double pressTick;
     curveEdits::Part was;
+    Selection wasPicked;
 };
 
 /// An armed shape: drag across to pick the part it goes on, then its handles show.
@@ -203,44 +208,55 @@ const LiveCurveShape* CurveCanvas::live() {
 
 void CurveCanvas::change(curveEdits::Change change) {
     AutomationEditor::keepShape(ctx);
-    using Ch = curveEdits::Change;
     Points now = points();
-    Selection picked = pickedPoints();
-    std::string name = std::string(curveEdits::changeName(change)) + " " + noun();
-    // Picked points with no part: the point kinds and Clear act on just those.
-    if (part().empty() && !picked.empty() &&
-        (change == Ch::Hold || change == Ch::Straight || change == Ch::Curved || change == Ch::Clear)) {
-        Points after = change == Ch::Clear ? autoEdits::deletePoints(now, picked)
-                                           : autoEdits::setCurve(now, picked,
-                                                                 change == Ch::Hold       ? CurveType::Hold
-                                                                 : change == Ch::Straight ? CurveType::Linear
-                                                                                          : CurveType::SCurve);
-        if (change != Ch::Clear)
-            for (size_t i : picked)
-                if (i < after.size())
-                    after[i].tension = 0;
-        if (after == now)
-            return;
-        commit(after, name);
-        setPickedPoints(change == Ch::Clear ? Selection{} : picked);
-        return;
-    }
-    curveEdits::Part p = part().empty() ? curveEdits::wholeCurve(now) : part();
-    if (p.empty())
-        return;
     double grid = snap();
     Tick step = grid > 0 ? std::max<Tick>(1, Tick(std::llround(grid))) : kPpq / 4;
-    Points after = curveEdits::apply(now, p, change, rest(), step, detail());
+    Selection picked;
+    Points after = curveEdits::applyTo(now, {part(), pickedPoints()}, change, rest(), step, detail(), &picked);
     if (after == now)
         return;
-    commit(after, name);
-    setPickedPoints(part().empty() ? Selection{} : curveEdits::pointsIn(after, part()));
+    commit(after, std::string(curveEdits::changeName(change)) + " " + noun());
+    setPickedPoints(part().empty() ? picked : curveEdits::pointsIn(after, part()));
+}
+
+curveEdits::Part CurveCanvas::pickedStretch() {
+    Selection s = pickedPoints();
+    return part().empty() && s.size() > 1 ? curveEdits::stretchOf(points(), s) : part();
+}
+
+CurvePicked CurveCanvas::picked() { return {!part().empty(), int(pickedPoints().size())}; }
+
+std::unique_ptr<DragGesture> CurveCanvas::pointPress(size_t point, Vec pos, Modifiers mods,
+                                                     const std::function<std::unique_ptr<DragGesture>()>& drag) {
+    Selection s = pickedPoints();
+    bool had = s.count(point) > 0 && (mods.shift || part().empty());
+    if (!had && !mods.shift)
+        s.clear();
+    s.insert(point);
+    part() = curveEdits::Part();
+    setPickedPoints(s);
+    CurveCanvas* self = this;
+    bool shift = mods.shift;
+    auto onClick = [self, s, point, had, shift] {
+        Selection next = shift ? s : Selection{point};
+        if (shift && had)
+            next.erase(point);
+        self->setPickedPoints(next);
+    };
+    return std::make_unique<ClickOrDrag>(drag(), pos, onClick);
+}
+
+std::unique_ptr<DragGesture> CurveCanvas::movePicked(Vec pos) {
+    return dragBox(boxHost(), pos, ShapeHandles::Grip::Body);
 }
 
 void CurveCanvas::copyShape() {
     AutomationEditor::keepShape(ctx);
     Points now = points();
-    curveEdits::Part p = part().empty() ? curveEdits::wholeCurve(now) : part();
+    Selection s = pickedPoints();
+    curveEdits::Part p = !part().empty() ? part()
+                         : !s.empty()    ? curveEdits::stretchOf(now, s)
+                                         : curveEdits::wholeCurve(now);
     curveEdits::CurveShape shape = curveEdits::copyShape(now, p, rest());
     if (shape.empty())
         return;
@@ -253,14 +269,18 @@ void CurveCanvas::pasteShape() {
     const curveEdits::CurveShape& shape = ctx.state().copiedShape;
     if (shape.empty())
         return;
-    if (part().empty()) {
+    curveEdits::Part on = pickedStretch();
+    if (on.empty()) {
         ctx.toast("Pick a part first: drag across the curve with Select");
         return;
     }
     Points now = points();
-    Points after = curveEdits::pasteShape(now, part(), rest(), shape);
-    if (!(after == now))
-        commit(after, "Paste shape");
+    Points after = curveEdits::pasteShape(now, on, rest(), shape);
+    if (after == now)
+        return;
+    commit(after, "Paste shape");
+    part() = on;
+    setPickedPoints(curveEdits::pointsIn(after, on));
 }
 
 bool CurveCanvas::takesPoint(Vec pos) {
@@ -285,8 +305,8 @@ void CurveCanvas::placeShape(curveEdits::ShapeKind kind) {
         return;
     }
     AutomationEditor::keepShape(ctx);
-    if (!part().empty()) {
-        curveEdits::LiveShape shape = curveEdits::placeShape(kind, part(), deviceActions::freshRoll());
+    if (curveEdits::Part on = pickedStretch(); !on.empty()) {
+        curveEdits::LiveShape shape = curveEdits::placeShape(kind, on, deviceActions::freshRoll());
         shape.depth = startDepth();
         startShape(shape);
         ctx.state().armedShape.reset();
@@ -296,7 +316,7 @@ void CurveCanvas::placeShape(curveEdits::ShapeKind kind) {
     ctx.toast(std::string("Drag across the curve to place the ") + curveEdits::shapeName(kind) + " shape");
 }
 
-bool CurveCanvas::hasCurve() { return !part().empty() || points().size() >= 2; }
+bool CurveCanvas::hasCurve() { return !part().empty() || !pickedPoints().empty() || points().size() >= 2; }
 
 // ---- Mouse --------------------------------------------------------------------------------------------------
 
@@ -442,11 +462,26 @@ std::unique_ptr<DragGesture> CurveCanvas::handleGesture(Vec pos, Modifiers mods,
     }
     // The box can be dragged with the Select tool only; the Scale chip with any tool.
     Grip grip = h.chipAt(pos) == Grip::Scale ? Grip::Scale : h.frameAt(pos);
-    if (grip != Grip::None) {
-        handled = true;
+    if (grip == Grip::None)
+        return nullptr;
+    handled = true;
+    // The first and last picked points sit on the box's sides: a drag there is the box's, a click the point's.
+    std::optional<size_t> on;
+    Points now = points();
+    for (size_t i = 0; i < now.size(); i++)
+        if (std::fabs(xOf(double(now[i].t)) - pos.x) <= kPointHit && std::fabs(yOf(now[i].value) - pos.y) <= kPointHit)
+            on = i;
+    if (!on || grip == Grip::Scale)
         return dragBox(boxHost(), pos, grip);
-    }
-    return nullptr;
+    CurveCanvas* self = this;
+    auto onClick = [self, i = *on, shift = mods.shift] {
+        Selection next = shift ? self->pickedPoints() : Selection{};
+        if (next.erase(i) == 0)
+            next.insert(i);
+        self->part() = curveEdits::Part();
+        self->setPickedPoints(next);
+    };
+    return std::make_unique<ClickOrDrag>(dragBox(boxHost(), pos, grip), pos, onClick);
 }
 
 std::unique_ptr<DragGesture> CurveCanvas::toolGesture(Vec pos, Modifiers mods, std::function<void()> onClick) {
@@ -468,7 +503,7 @@ std::unique_ptr<DragGesture> CurveCanvas::toolGesture(Vec pos, Modifiers mods, s
     CurveCanvas* self = this;
     bool onLine = nearLine(pos);
     auto click = [self, onClick, onLine] {
-        if (!self->part().empty() && !onLine) {
+        if ((!self->part().empty() || self->pickedPoints().size() > 1) && !onLine) {
             self->part() = curveEdits::Part();
             self->setPickedPoints({});
             return;
@@ -525,6 +560,15 @@ void CurveCanvas::drawHandles(NVGcontext* vg) {
     const LiveCurveShape* l = live();
     ShapeHandles h = handles();
     drawPartBand(vg, h);
+    if (std::optional<curveEdits::Change> over = hoveredChange(ctx, CurveTarget::Canvas)) {
+        Points now = points();
+        size_t cursor = 0;
+        Rect r = area();
+        drawReach(
+            vg, curveEdits::reachOf(now, {part(), pickedPoints()}, *over), [this](double t) { return xOf(t); },
+            [&](float x) { return yOf(evaluateAt(now, std::max(0.0, tickAt(x)), cursor, rest())); }, r.pos.x,
+            r.getRight());
+    }
     drawShapeHandles(vg, h, l ? &l->shape : nullptr, l ? deltaText(l->shape.depth) : "");
 }
 

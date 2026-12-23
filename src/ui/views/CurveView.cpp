@@ -258,26 +258,14 @@ CurveView::CurveView(EditorContext& ctx, PianoRollView& owner)
     host.paste = [cv] { cv->pasteShape(); };
     host.shape = [cv](curveEdits::ShapeKind kind) { cv->placeShape(kind); };
     host.settle = [c] { AutomationEditor::keepShape(*c); };
-    host.hasPart = [c] { return !c->state().canvasPart.empty(); };
+    host.target = CurveTarget::Canvas;
+    host.picked = [cv] { return cv->picked(); };
     host.hasPoints = [cv] { return cv->hasCurve(); };
     tools = new CurveToolbox(ctx, host);
     addChild(tools);
 }
 
 CurveView::~CurveView() = default;
-
-void CurveView::setPickedKind(CurveType kind) {
-    CurveDrawing d = shown();
-    bool changed = false;
-    for (size_t i : picked)
-        if (i < d.points.size() && d.points[i].curve != kind) {
-            d.points[i].curve = kind;
-            d.points[i].tension = 0;
-            changed = true;
-        }
-    if (changed)
-        commit(d);
-}
 
 const Modulator* CurveView::modulator(ModulatorPlace* place) {
     TesseraModule* m = ctx.module();
@@ -605,19 +593,10 @@ std::unique_ptr<DragGesture> CurveView::startGesture(Vec pos, int button, Modifi
     Tool tool = ctx.state().tool;
     int index = tool == Tool::Erase ? -1 : pointAt(pos);
     if (index >= 0) {
-        // A press on a point picks it (Shift adds or takes it away); a drag moves every picked point.
-        size_t i = size_t(index);
-        if (mods.shift) {
-            if (isPicked(i))
-                picked.erase(std::find(picked.begin(), picked.end(), i));
-            else
-                picked.insert(std::upper_bound(picked.begin(), picked.end(), i), i);
-            return nullptr;
-        }
-        // A picked part's points move together by its box; a point in it moves alone.
-        if (!isPicked(i) || !canvas->part().empty())
-            picked = {i};
-        return std::make_unique<CurveDrag>(*this, d, CurveDrag::Mode::Point, index, 0);
+        CurveView* view = this;
+        return canvas->pointPress(size_t(index), pos, mods, [&] {
+            return std::make_unique<CurveDrag>(*view, d, CurveDrag::Mode::Point, index, 0);
+        });
     }
     // Select on empty space: Shift+drag picks the points in a box, as on lanes.
     if (tool != Tool::Draw && tool != Tool::Paint && tool != Tool::Erase && mods.shift)
@@ -627,8 +606,6 @@ std::unique_ptr<DragGesture> CurveView::startGesture(Vec pos, int button, Modifi
     CurveView* view = this;
     bool alt = mods.alt;
     std::function<void()> add = [view, pos, alt] { view->addPointAt(pos, alt); };
-    if (tool == Tool::Pointer)
-        picked.clear();
     return canvas->toolGesture(pos, mods, add);
 }
 
@@ -834,30 +811,29 @@ void CurveView::openPointMenu(int index) {
         return;
     CurveType kind = d.points[size_t(index)].curve;
     // On a picked point it acts on every picked point, as the toolbox's point kinds do.
-    if (!isPicked(size_t(index)))
+    if (!isPicked(size_t(index))) {
         picked = {size_t(index)};
-    auto setKind = [view](CurveType kind) { view->setPickedKind(kind); };
+        ctx.state().canvasPart = curveEdits::Part();
+    }
+    auto setKind = [view](curveEdits::Change kind) { view->canvas->change(kind); };
     rack::ui::Menu* menu = menus::open();
     std::string value = picked.size() > 1 ? std::to_string(picked.size()) + " points"
                                           : "point at " + format(d.points[size_t(index)].value);
     menu->addChild(menus::label(title() + " \u00b7 " + value));
     menu->addChild(menus::check(
         icons::kHold, "Hold", "until the next point", [kind] { return kind == CurveType::Hold; },
-        [setKind] { setKind(CurveType::Hold); }));
+        [setKind] { setKind(curveEdits::Change::Hold); }));
     menu->addChild(menus::check(
         icons::kStraight, "Straight", "to the next point", [kind] { return kind == CurveType::Linear; },
-        [setKind] { setKind(CurveType::Linear); }));
+        [setKind] { setKind(curveEdits::Change::Straight); }));
     menu->addChild(menus::check(
         icons::kCurved, "Curved", "easing into the next point", [kind] { return kind == CurveType::SCurve; },
-        [setKind] { setKind(CurveType::SCurve); }));
+        [setKind] { setKind(curveEdits::Change::Curved); }));
     menu->addChild(menus::separator());
-    menu->addChild(menus::item(icons::kDelete, "Delete point", "double-click", [view, index] {
-        CurveDrawing now = view->shown();
-        if (index < int(now.points.size())) {
-            now.points.erase(now.points.begin() + index);
-            view->commit(now);
-        }
-    }));
+    bool several = picked.size() > 1;
+    menu->addChild(menus::item(icons::kDelete, several ? "Delete points" : "Delete point",
+                               several ? shortcutLabel(Action::Delete) : "double-click",
+                               [view] { view->deletePicked(); }));
     CurveMenu about;
     about.spot = wholeSpot();
     about.forPoint = true;

@@ -72,6 +72,7 @@ class LanePart : public DragGesture {
         NoteCurvePick& pick = view.context().state().noteCurve;
         pick.part = crosses(notes, next) ? part : curveEdits::Part{};
         pick.partNotes.clear();
+        view.curvePoints.clear();
     }
     void commit() override {
         EditorState& state = view.context().state();
@@ -293,8 +294,19 @@ std::unique_ptr<DragGesture> ExpressionLane::toolGesture(Vec pos, Modifiers mods
         return std::make_unique<LaneStroke>(owner, *this, pos, state.lineTool, state.tool == Tool::Erase);
 
     // Select: the box, a point, a line, else a part of time.
-    if (Grip frame = h.frameAt(pos); frame != Grip::None)
-        return dragged(frame);
+    if (Grip frame = h.frameAt(pos); frame != Grip::None) {
+        Hit on = hitTest(pos);
+        NoteList notes = owner.committedNotes();
+        auto n = std::find_if(notes.begin(), notes.end(), [&](const Note& x) { return x.id == on.note; });
+        if (on.kind != Hit::Kind::Point || n == notes.end() || on.index >= expr::points(*n, curve).size())
+            return dragged(frame);
+        // A point on the box's side: a drag there is the box's, a click the point's.
+        const ExprPoint& p = expr::points(*n, curve)[on.index];
+        PianoRollView* view = &owner;
+        expr::PointRef ref{n->id, p.pos, p.value};
+        auto onClick = [view, ref, c = curve, shift = mods.shift] { view->pickCurvePoint(ref, c, shift); };
+        return std::make_unique<ClickOrDrag>(dragged(frame), pos, onClick);
+    }
     Grip grip = mods.shift ? Grip::None : h.at(pos); // Shift+drag always picks a part, inside the box too
     auto across = [&]() -> std::unique_ptr<DragGesture> {
         if (grip == Grip::Body)
@@ -322,6 +334,7 @@ std::unique_ptr<DragGesture> ExpressionLane::toolGesture(Vec pos, Modifiers mods
         bool faded =
             !picked.empty() && std::none_of(here.begin(), here.end(), [&](NoteId id) { return picked.count(id) > 0; });
         c->state().noteCurve.part = curveEdits::Part();
+        view->curvePoints.clear();
         view->select(faded ? here : IdSet{});
     };
     return std::make_unique<ClickOrDrag>(across(), pos, click);
@@ -333,6 +346,7 @@ void ExpressionLane::addPointOn(NoteId note, double tick) {
         noteCurves::addPoint(before, note, curve, noteCurveActions::rest(ctx), Tick(std::llround(tick)), std::nullopt);
     if (!(after == before))
         noteCurveActions::commit(ctx, "Add " + noteCurveActions::what(ctx) + " point", before, after);
+    owner.pickAddedPoint(before, after, curve);
     markPointAdded();
 }
 
@@ -347,6 +361,7 @@ void ExpressionLane::addPointsAt(Vec pos) {
     if (after == before)
         return;
     noteCurveActions::commit(ctx, "Add " + noteCurveActions::what(ctx) + " point", before, after);
+    owner.pickAddedPoint(before, after, curve);
     markPointAdded();
 }
 

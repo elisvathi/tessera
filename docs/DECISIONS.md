@@ -4224,3 +4224,31 @@ Each task was done from start to end on notes, lanes, drum hits, the Curve modul
   picked part and live shape.
 - **The lower lane takes every tool** (ExpressionLaneTools.cpp): it only moved points before. All notes share one scale
   there, so a stroke or a part changes every note of a chord, or only the picked ones.
+
+## 238. The curve buttons change what is lit up (23 Dec)
+
+- **The bug.** On the curves on notes, Hold, Straight and Curved ignored a picked point and changed every note's whole curve.
+  Lanes honoured picked points for four buttons only; the others changed the whole lane.
+- **One rule on every curve** (`curveEdits::applyTo`): picked points, else the picked part, else the whole curve. All
+  nine Change buttons follow it, and Copy, Paste and the shapes. A test checks that nothing outside changes.
+- **No new tool.** Click picks a point, Shift+click adds or takes one out, and a dragged part lights up its points, so
+  Shift+click works there too and turns the part into points. A plain press on a point lets go of the part. A "select
+  points" mode would have to be switched on and off all the time.
+- **Hold, Straight and Curved belong to a line, not a point.** One point: the line after it. Neighbours: only the lines
+  between them, since two points picked for Hold mean the line between them. The last point: the line that leads to it.
+- **Smooth, Simplify and Copy need a stretch**: from the first picked point to the last, or around a single one to its
+  neighbours. Never the whole curve, which would break the rule. Reverse is off with one point.
+- **It shows before the click.** With the mouse over a button, the lines it would change light up (`reachOf`,
+  `drawReach`), and the hint names them.
+- **A click beside the curve lets go of two or more points**, not of one: a new point is picked as it is added, and
+  the next click must add the next one. Esc lets go of any.
+- **The first and last picked points sit on the box's sides**, under its handles. A drag there is the box's; a click is
+  the point's, or those points could never be taken out.
+
+## 239. Each clip opens on its notes or its curves, as it was left (23 Dec)
+
+- **The bug.** Curve mode was one switch for the whole editor. Leaving a clip in it and opening another left the
+  notes there faded, and Draw drew a curve instead of notes.
+- **The mode belongs to the clip**, with the curve that was up and where its toolbox was (`ClipView`). A clip not opened
+  before shows its notes, with the note tool that was in use.
+- **Not saved with the patch.** A patch always opens on notes, so the first pencil stroke draws a note.

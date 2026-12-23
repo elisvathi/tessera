@@ -160,4 +160,25 @@ Points bakeShapeIn(const Points& points, const LiveShape& shape, float rest, Par
 /// The points of `points` inside the part, by index: what a part selects.
 autoEdits::Selection pointsIn(const Points& points, Part part);
 
+/// What is picked on a curve: a part of time, or points by index. A part goes before points; neither: nothing.
+struct Pick {
+    Part part;
+    autoEdits::Selection points;
+
+    bool empty() const { return part.empty() && points.empty(); }
+};
+/// The points whose line Hold, Straight and Curved set when `picked` are picked. A line belongs to the point it starts
+/// at, so that is every picked point but the last of neighbours picked together: two neighbours mean the line between
+/// them. The curve's last point has no line of its own and stands for the one that leads to it.
+autoEdits::Selection lineStarts(const Points& points, const autoEdits::Selection& picked);
+/// The span Smooth, Simplify and Copy take for picked points: from the first to the last, or around a single one to
+/// its neighbours.
+Part stretchOf(const Points& points, const autoEdits::Selection& picked);
+/// Applies `change` to exactly what is picked, or to the whole curve with nothing picked. `after`: the points that
+/// are picked then (none for a part, which finds its own).
+Points applyTo(const Points& points, const Pick& pick, Change change, float rest, Tick grid, float detail = 1,
+               autoEdits::Selection* after = nullptr);
+/// The stretches of the line applyTo would change, to show them before the button is pressed.
+std::vector<Part> reachOf(const Points& points, const Pick& pick, Change change);
+
 } // namespace tessera::curveEdits

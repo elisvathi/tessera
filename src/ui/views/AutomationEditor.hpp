@@ -132,6 +132,10 @@ class AutomationEditor {
     static void copyShape(EditorContext& ctx);
     /// Fits the copied shape into the picked part; without one it says to pick one.
     static void pasteShape(EditorContext& ctx);
+    /// What is picked on the lane being edited.
+    static CurvePicked picked(EditorContext& ctx);
+    /// The stretch of time picked there: the part, or from the first of several picked points to the last.
+    static curveEdits::Part pickedStretch(EditorContext& ctx);
     /// Whether the lane being edited has points, or a part picked: the toolbox's Change buttons work.
     static bool hasCurve(EditorContext& ctx);
     /// A knob lane on a choice, switch or whole number: new points hold until the next one.
@@ -150,10 +154,6 @@ class AutomationEditor {
         int segment = -1; // the segment the pointer is over
     };
     Hover hitTest(const LaneFrame& frame, rack::math::Vec pos) const;
-    /// Runs `change` on the edited lane's part (or the whole lane unless `needsPart`), as one undo step.
-    static void edit(EditorContext& ctx,
-                     std::function<autoEdits::Points(const autoEdits::Points&, curveEdits::Part, float)> change,
-                     const std::string& name, bool needsPart);
     void openPointMenu(const LaneFrame& frame, size_t point);
 
     Hover hovered;

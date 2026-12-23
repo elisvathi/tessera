@@ -99,7 +99,7 @@ ArrangerView::ArrangerView(EditorContext& ctx) : EditorPane(ctx, Pane::Top), sou
     curve.paste = [c] { AutomationEditor::pasteShape(*c); };
     curve.shape = [c](curveEdits::ShapeKind kind) { AutomationEditor::placeShape(*c, kind); };
     curve.settle = [c] { AutomationEditor::keepShape(*c); };
-    curve.hasPart = [c] { return !c->state().autoSelection.part.empty(); };
+    curve.picked = [c] { return AutomationEditor::picked(*c); };
     curve.hasPoints = [c] { return AutomationEditor::hasCurve(*c); };
     laneStrip = new LaneStrip(ctx, curve);
     laneStrip->visible = false;

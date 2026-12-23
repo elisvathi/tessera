@@ -85,6 +85,17 @@ struct AutoSelection {
     bool on(LaneOwner o, AutomationId l) const { return owner == o && lane == l; }
 };
 
+/// The kinds of curve a curve toolbox works on: a lane, the curve on the notes, or the lower pane's own curve.
+enum class CurveTarget { Lane, Notes, Canvas };
+
+/// The toolbox button under the mouse: the curve it works on shows which of its lines the button would change.
+struct CurveReachHint {
+    const void* from = nullptr; // the toolbox that set it, null for none
+    double at = -1;             // when: it says so again every frame, so nothing stays lit after it is gone
+    CurveTarget target = CurveTarget::Lane;
+    curveEdits::Change change = curveEdits::Change::Smooth;
+};
+
 /// The curve edited on the notes in the piano roll (docs/design/CURVES.md step 4). It is drawn on every note, and
 /// while `editing` the tool strip is its toolbox. The notes an edit reaches are the selected notes, or every note
 /// when none is selected.
@@ -132,6 +143,10 @@ struct ClipView {
     double pitchHeight = 0;  // how tall the notes were: another height centres on the same rows
     bool automation = false; // the lower lane showed the clip's automation, else `lane`
     NoteLane lane = NoteLane::Velocity;
+    // Not saved with the patch: a patch always opens on its notes.
+    std::optional<expr::Curve> curve; // the curve on the notes
+    bool curves = false;              // the notes were in curve mode
+    bool curvesInLane = false;        // with its toolbox on the lower lane
 };
 
 /// A time range across tracks in the arranger (EDITOR_UX §6.4).
@@ -343,6 +358,7 @@ struct EditorState {
     bool clipLaneFocus = false;                      // the piano roll edits the clip lane in its lower pane
     std::optional<curveEdits::ShapeKind> armedShape; // the next drag across a lane places this shape
     std::optional<LiveCurveShape> liveShape;         // a shape with handles, until Keep; session only
+    CurveReachHint reachHint;           // the curve button under the mouse, whose lines light up; session only
     curveEdits::Part canvasPart;        // the part picked in the lower pane's curve editor (CurveCanvas); session only
     NoteCurvePick noteCurve;            // the curve on the piano roll's notes; session only
     bool lineTool = false;              // the curve toolbox's Line: Draw makes straight lines

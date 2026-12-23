@@ -311,6 +311,8 @@ constexpr float kFadeDot = 5;
 constexpr float kFadeDotHit = 9;
 constexpr float kLaneBar = 28; // the bar above the piano roll's lower lane, and the notes' least height with it
 constexpr float kMinGridUnderBar = 72;
+constexpr float kReachLine = 2.5f; // the lines a hovered curve button would change
+constexpr float kReachGlow = 8;    // and the soft light around them
 constexpr float kLaneStrip = 28;  // the curve toolbox's strip on the track lane being edited
 constexpr float kPartEdgeHit = 5; // how near a picked part's edge a press grabs it
 // Menus (DECISIONS §222)

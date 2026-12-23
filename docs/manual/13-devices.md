@@ -429,9 +429,11 @@ orders in the Direction panel, such as Outside in, stay as you pick them.) A Cur
   dotted stairs under it.
 - **Picking points.** Click a point to pick it: it draws brighter, and a drag moves every picked point together, so
   a shape you built moves as one. **Shift+click** picks one more (or unpicks it). **Shift**+drag an empty spot and a
-  box picks the points it touches. A plain click in empty space adds a point, picked.
-- **Hold**, **Straight** and **Curved** in the toolbox make every picked point that kind (or every point in the
-  picked part), as one undo step; right-clicking a point does the same (it picks the point first) and also deletes
+  box picks the points it touches. A plain click in empty space adds a point, picked; with a part or several points
+  picked it lets go of them.
+- **Hold**, **Straight** and **Curved** in the toolbox set how the picked points go on to the next (or the points
+  in the picked part), as one undo step. Between two picked neighbours only the line between them changes (see
+  [Picking points](12-automation.md#picking-points)); right-clicking a point does the same (it picks the point first) and also deletes
   it. After you have clicked in the curve pane, **Delete** removes the picked points (or clears the picked part),
   **Q** quantizes, and **Ctrl+C** / **Ctrl+V** copy and paste a shape. Selecting another track closes the curve.
 - **Its own zoom.** The curve zooms and scrolls on its own: **Ctrl+wheel** across, **Alt+wheel** up and down, the

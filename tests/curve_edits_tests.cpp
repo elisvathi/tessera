@@ -628,3 +628,107 @@ TEST_CASE("shapes: a wobble swings both ways around a curve, and turns one way o
     s.depth = 0.2f;
     CHECK(withShape(s, 3840, 0.1f, 0) == doctest::Approx(0.1f));
 }
+
+namespace {
+
+/// Five points a beat apart, straight lines between them.
+Points fivePoints() {
+    Points out;
+    for (int i = 0; i < 5; i++) {
+        AutoPoint p;
+        p.t = i * kPpq;
+        p.value = i % 2 ? 0.8f : 0.2f;
+        out.push_back(p);
+    }
+    return out;
+}
+
+/// The indices of the points whose line holds.
+autoEdits::Selection holding(const Points& points) {
+    autoEdits::Selection out;
+    for (size_t i = 0; i < points.size(); i++)
+        if (points[i].curve == CurveType::Hold)
+            out.insert(i);
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("curve picks: Hold sets the line after one point, and only the lines between neighbours") {
+    using S = autoEdits::Selection;
+    Points p = fivePoints();
+    auto hold = [&](Pick pick) { return holding(applyTo(p, pick, Change::Hold, 0, kPpq / 4)); };
+    CHECK(hold({{}, {1}}) == S{1});
+    CHECK(hold({{}, {1, 2}}) == S{1});
+    CHECK(hold({{}, {1, 2, 3}}) == S{1, 2});
+    CHECK(hold({{}, {0, 2}}) == S{0, 2}); // not neighbours: each its own line
+    CHECK(hold({{}, {0, 1, 3}}) == S{0, 3});
+    CHECK(hold({{}, {4}}) == S{3}); // the last point: the line that leads to it
+    CHECK(hold({{}, {3, 4}}) == S{3});
+    CHECK(hold({{}, {}}) == S{0, 1, 2, 3});         // nothing picked: the whole curve
+    CHECK(hold({{kPpq, 3 * kPpq}, {}}) == S{1, 2}); // a part
+    CHECK(hold({{}, {9}}).empty());                 // a pick an undo left behind
+}
+
+TEST_CASE("curve picks: the other changes touch only the picked points") {
+    Points p = fivePoints();
+    autoEdits::Selection after;
+    Points inverted = applyTo(p, {{}, {1}}, Change::Invert, 0, kPpq / 4, 1, &after);
+    CHECK(inverted[1].value == doctest::Approx(0.2f));
+    CHECK(after == autoEdits::Selection{1});
+    inverted[1] = p[1];
+    CHECK(inverted == p);
+
+    Points cleared = applyTo(p, {{}, {1, 3}}, Change::Clear, 0, kPpq / 4, 1, &after);
+    CHECK(cleared.size() == 3);
+    CHECK(after.empty());
+
+    Points off = p;
+    off[1].t += 50;
+    off[2].t += 50;
+    Points grid = applyTo(off, {{}, {2}}, Change::Quantize, 0, kPpq, 1, &after);
+    CHECK(grid[1].t == off[1].t);
+    CHECK(grid[2].t == 2 * kPpq);
+    CHECK(after == autoEdits::Selection{2});
+
+    // Onto a place another point has: the picked one takes it.
+    Points close = p;
+    close[2].t = kPpq + 40;
+    Points merged = applyTo(close, {{}, {2}}, Change::Quantize, 0, kPpq, 1, &after);
+    REQUIRE(merged.size() == 4);
+    CHECK(merged[1].t == kPpq);
+    CHECK(merged[1].value == doctest::Approx(p[2].value));
+    CHECK(after == autoEdits::Selection{1});
+
+    CHECK(applyTo(p, {{}, {2}}, Change::Reverse, 0, kPpq) == p); // one point alone has nothing to turn round
+    Points smooth = applyTo(p, {{}, {2}}, Change::Smooth, 0, kPpq / 4);
+    CHECK(!(smooth == p));
+    CHECK(smooth.front() == p.front());
+    CHECK(smooth.back() == p.back());
+}
+
+TEST_CASE("curve picks: what lights up is what changes") {
+    Points p = fivePoints();
+    auto reach = [&](Pick pick, Change change) { return reachOf(p, pick, change); };
+    using Parts = std::vector<Part>;
+    CHECK(reach({}, Change::Hold) == Parts{{0, 4 * kPpq}});
+    CHECK(reach({{}, {1}}, Change::Hold) == Parts{{kPpq, 2 * kPpq}});
+    CHECK(reach({{}, {0, 2}}, Change::Curved) == Parts{{0, kPpq}, {2 * kPpq, 3 * kPpq}});
+    CHECK(reach({{}, {1}}, Change::Invert) == Parts{{0, 2 * kPpq}});
+    CHECK(reach({{}, {1}}, Change::Reverse).empty());
+    CHECK(reach({{kPpq, 2 * kPpq}, {}}, Change::Clear) == Parts{{kPpq, 2 * kPpq}});
+    // Nothing outside the lit stretches moves, whatever the button.
+    for (Change change : {Change::Smooth, Change::Simplify, Change::Quantize, Change::Reverse, Change::Invert,
+                          Change::Clear, Change::Hold, Change::Straight, Change::Curved})
+        for (const autoEdits::Selection& picked :
+             {autoEdits::Selection{1}, autoEdits::Selection{1, 2}, autoEdits::Selection{0, 3}}) {
+            Points after = applyTo(p, {{}, picked}, change, 0, kPpq / 4);
+            Parts lit = reach({{}, picked}, change);
+            for (Tick t = 0; t < 4 * kPpq; t += 30) {
+                if (std::any_of(lit.begin(), lit.end(), [t](const Part& s) { return t >= s.from && t <= s.to; }))
+                    continue;
+                size_t a = 0, b = 0;
+                CHECK(evaluateAt(after, double(t), a, 0) == doctest::Approx(evaluateAt(p, double(t), b, 0)));
+            }
+        }
+}

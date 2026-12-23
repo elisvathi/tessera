@@ -753,24 +753,12 @@ class BendGesture : public NoteGesture {
             // A click on a point picks it; with Shift it is added to (or taken from) the picked points.
             if (!grabbedPoint)
                 return;
-            expr::PointRef ref = currentRefs()[anchorIndex];
-            std::vector<expr::PointRef> next;
-            if (lastMods.shift && originalCurve == curve) {
-                next = originalPoints;
-                auto it = std::find(next.begin(), next.end(), ref);
-                if (it != next.end())
-                    next.erase(it);
-                else
-                    next.push_back(ref);
-            } else {
-                next = {ref};
-            }
-            view.curvePoints = next;
-            view.pointsCurve = curve;
+            view.pickCurvePoint(currentRefs()[anchorIndex], curve, lastMods.shift);
             return;
         }
         view.curvePoints = currentRefs();
         view.pointsCurve = curve;
+        view.context().state().noteCurve.part = curveEdits::Part(); // the moved points are what is picked now
         std::string what = curve == expr::Curve::Pitch ? "bend" : lowerName();
         if (result == base)
             view.commit(bent.size() == 1 ? "Add " + what + " point" : "Add " + what + " points", before, result);

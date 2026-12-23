@@ -82,6 +82,7 @@ class PickNotePart : public CurveGesture {
             view.select(touched);
         ctx.state().noteCurve.part = part;
         ctx.state().noteCurve.partNotes.clear();
+        view.curvePoints.clear();
     }
     void cancel() override {
         ctx.state().noteCurve.part = was;
@@ -560,7 +561,8 @@ std::unique_ptr<DragGesture> NoteGrid::noteCurveGesture(Vec pos, int button, Mod
     PianoRollView* view = &owner;
     auto pick = [c, view, note, mods] {
         // A click on a note beside its line picks it, to limit edits to it (Shift adds or takes away); a click on
-        // nothing lets go of the part and the notes.
+        // nothing lets go of the part, the points and the notes.
+        view->curvePoints.clear();
         if (note.any()) {
             IdSet next = mods.shift ? view->selectedIds() : IdSet{};
             if (mods.shift && next.count(note.id))
@@ -638,8 +640,17 @@ std::unique_ptr<DragGesture> NoteGrid::noteCurveGesture(Vec pos, int button, Mod
     }
     // Select: a point, an arch handle or the line under the press; else the box, a part, or a click that picks notes.
     BendHit hit = noteCurveHit(pos);
-    if (Grip frame = h.shape.frameAt(pos); frame != Grip::None)
-        return dragBox(curveBoxHost(curve), pos, frame);
+    if (Grip frame = h.shape.frameAt(pos); frame != Grip::None) {
+        const Note* on = hit.any() && hit.point >= 0 && !hit.segment ? committedNote(hit.id) : nullptr;
+        if (!on || size_t(hit.point) >= expr::points(*on, curve).size())
+            return dragBox(curveBoxHost(curve), pos, frame);
+        // A point on the box's side: a drag there is the box's, a click the point's.
+        const ExprPoint& p = expr::points(*on, curve)[size_t(hit.point)];
+        PianoRollView* view = &owner;
+        expr::PointRef ref{on->id, p.pos, p.value};
+        auto onClick = [view, ref, curve, shift = mods.shift] { view->pickCurvePoint(ref, curve, shift); };
+        return std::make_unique<ClickOrDrag>(dragBox(curveBoxHost(curve), pos, frame), pos, onClick);
+    }
     // Shift+drag always picks a part, inside the box too.
     Grip grip = mods.shift ? Grip::None : h.shape.at(pos);
     auto edge = [&]() -> std::unique_ptr<DragGesture> {
@@ -882,7 +893,7 @@ void NoteGrid::drawNoteCurves(NVGcontext* vg) {
                 continue;
             for (size_t i = 0; i < points.size(); i++) {
                 const ExprPoint& p = points[i];
-                bool picked = owner.pointPicked(n.id, curve, p);
+                bool picked = owner.pointLit(n, curve, p);
                 float x = x0 + p.pos * width;
                 float room = draw::roomFor(x, i > 0 ? x0 + points[i - 1].pos * width : x - box.size.x,
                                            i + 1 < points.size() ? x0 + points[i + 1].pos * width : x + box.size.x);
@@ -1044,6 +1055,20 @@ void NoteGrid::drawCurveHandles(NVGcontext* vg) {
     }
     const LiveCurveShape* live = h.shape.live ? &*state.liveShape : nullptr;
     drawPartBand(vg, h.shape);
+    if (hoveredChange(ctx, CurveTarget::Notes)) {
+        CurveY yOf = noteCurveY(*curve);
+        float restValue = curveRest(owner.track(), *curve);
+        for (const Note& n : noteCurveActions::notes(ctx)) {
+            float x0 = float(time().tickToX(double(n.start))), width = float(time().tickToX(double(n.end()))) - x0;
+            if (width <= 0 || x0 > box.size.x || x0 + width < 0)
+                continue;
+            const std::vector<ExprPoint>& points = expr::points(n, *curve);
+            drawReach(
+                vg, owner.hoveredReach(n, *curve), [this](double t) { return float(time().tickToX(t)); },
+                [&](float x) { return float(yOf(n, expressionAt(points, (x - x0) / width, restValue))); }, 0,
+                box.size.x);
+        }
+    }
     if (hovering && !hasGesture() && !live && *curve != expr::Curve::Pitch) // drawBends shows Pitch's
         drawHoveredPoint(vg, noteCurveHit(hoverPos), *curve, noteCurveY(*curve), c.text1);
     drawShapeHandles(vg, h.shape, live ? &live->shape : nullptr,

@@ -296,6 +296,28 @@ const char* shapeIcon(curveEdits::ShapeKind kind) {
 
 } // namespace
 
+void drawReach(NVGcontext* vg, const std::vector<curveEdits::Part>& stretches, const std::function<float(double)>& xOf,
+               const std::function<float(float x)>& yAt, float left, float right) {
+    if (stretches.empty())
+        return;
+    NVGcolor color = theme::colors().select;
+    nvgSave(vg);
+    nvgLineJoin(vg, NVG_ROUND);
+    nvgLineCap(vg, NVG_ROUND);
+    nvgBeginPath(vg);
+    for (const curveEdits::Part& s : stretches)
+        draw::sampleSpan(xOf(double(s.from)), xOf(double(s.to)), left, right, 1,
+                         [&](float x, bool first) { first ? nvgMoveTo(vg, x, yAt(x)) : nvgLineTo(vg, x, yAt(x)); });
+    // A soft wide line under a clear one: it stands out over the curve's own colour.
+    nvgStrokeColor(vg, nvgTransRGBAf(color, 0.3f));
+    nvgStrokeWidth(vg, theme::metrics::kReachGlow);
+    nvgStroke(vg);
+    nvgStrokeColor(vg, color);
+    nvgStrokeWidth(vg, theme::metrics::kReachLine);
+    nvgStroke(vg);
+    nvgRestore(vg);
+}
+
 std::string beatsText(Tick ticks) {
     char text[32];
     double beats = double(ticks) / double(kPpq);

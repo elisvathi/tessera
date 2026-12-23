@@ -67,6 +67,13 @@ Boxed boxed(const NoteList& notes, const IdSet& picked, Part part);
 /// rests, in its own units.
 curveEdits::Extent extentOn(const Note& note, expr::Curve curve, float restValue, Part slice);
 
+/// The picked points of one note, by index into its curve.
+autoEdits::Selection pickedOn(const Note& note, expr::Curve curve, const std::vector<expr::PointRef>& picked);
+/// Runs a toolbox change on exactly the picked points, each note's own (curveEdits::applyTo). `after`: where those
+/// points are then, to keep them picked.
+NoteList changePicked(const NoteList& notes, expr::Curve curve, float rest, const std::vector<expr::PointRef>& picked,
+                      curveEdits::Change change, Tick grid, std::vector<expr::PointRef>* after);
+
 /// Copies the shape of the first reached note under `part` (the first reached note with no part).
 curveEdits::CurveShape copyShape(const NoteList& notes, const IdSet& picked, expr::Curve curve, float rest, Part part);
 /// Fits the shape into each reached note's slice of `part`, or across each reached note's length with no part.

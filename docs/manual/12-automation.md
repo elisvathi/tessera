@@ -74,7 +74,7 @@ of them.
 
 | Icon | What it does |
 |---|---|
-| **Select** (S) | Drag across the lane to pick a part of it, from one time to another. It snaps to the grid; **Alt** is free. Click points to pick them. |
+| **Select** (S) | Drag across the lane to pick a part of it, from one time to another. It snaps to the grid; **Alt** is free. Click a point to pick it, **Shift**-click for more (see [Picking points](#picking-points)). |
 | **Draw** (D) | Draw freehand. The line becomes a few clean points when you let go. **Shift** draws a straight line. |
 | **Line** | A straight line from where you press to where you let go. |
 | **Erase** (E) | Sweep across points to remove them. |
@@ -83,15 +83,36 @@ of them.
 | **Smooth** | Rounds sharp corners into curves and evens out small wiggles. A wave keeps its height. |
 | **Simplify** | Fewer points, same shape. A recorded lane often has hundreds of points. |
 | **Quantize** (Q) | Moves the points onto the grid. |
-| **Reverse** | Plays the part backwards. |
-| **Invert** | Turns the part upside down within the lane's range. |
-| **Hold**, **Straight**, **Curved** | How each point goes on to the next: holds, then jumps; goes in a straight line; or eases in and out. |
-| **Copy shape** (Ctrl+C) | Copies the part as a shape. |
-| **Paste shape** (Ctrl+V) | Fits the copied shape into the part you picked, however long it is. Paste a one-bar wiggle into eight bars and it stretches. It works across lanes, and between song and clip lanes. |
-| **Clear** | Removes the points in the part, leaving a straight line across it. |
+| **Reverse** | Plays it backwards. |
+| **Invert** | Turns the values upside down within the lane's range. |
+| **Hold**, **Straight**, **Curved** | How a point goes on to the next: holds, then jumps; goes in a straight line; or eases in and out. |
+| **Copy shape** (Ctrl+C) | Copies it as a shape. |
+| **Paste shape** (Ctrl+V) | Fits the copied shape into the part or points you picked, however long that is. Paste a one-bar wiggle into eight bars and it stretches. It works across lanes, and between song and clip lanes. |
+| **Clear** | Removes the points. In a part it leaves a straight line across it. |
 
-The buttons act on the picked part. With no part picked, they act on the whole lane. The curve outside the part never
-moves: where the part starts and ends, the curve keeps its value.
+The buttons act on what is lit up: the picked points, or the picked part. With nothing picked, they act on the whole
+lane. Hold the mouse over a button to see it before you click: the lines it would change light up on the curve, and the
+text after the icons says it too ("Hold: 3 points"). The curve outside a part never moves: where the part starts and
+ends, the curve keeps its value.
+
+### Picking points
+
+| You do | What it picks |
+|---|---|
+| **Click** a point | Just that point. |
+| **Shift**-click a point | Adds it to the picked points, or takes it out. |
+| Drag across the lane | A part, with every point in it. **Shift**-click a point there to take it out: what is left is picked points. |
+| Click beside the curve, or **Esc** | Lets go of a part or of several points. |
+
+![Two points picked on a lane, the mouse over Curved: the line between them is lit](images/curve-pick-points.png)
+
+**Hold**, **Straight** and **Curved** set the line that starts at a point. With one point picked, that is the line after
+it. With neighbours picked, only the lines between them change: pick two points and click **Hold**, and the line from the
+first to the second holds. On the last point of a curve, the line that leads to it changes.
+
+**Smooth** and **Simplify** need more than a point: they take the curve from the first picked point to the last, or
+around a single point. **Reverse** needs two points or more. The shapes go from the first picked point to the last.
+Dragging a picked point moves all of them.
 
 ### The box around a part
 
@@ -193,8 +214,8 @@ Tessera draws its points this way.
 | Draw freehand | **Draw** tool: drag. The line is turned into a few points when you let go. **Shift** (or **Alt**) draws a straight line. |
 | Draw steps | **Paint** tool (**P**): held steps on the grid. |
 | Erase points | **Erase** tool: drag across them. |
-| Pick a part | **Select** tool: drag across empty space. A click off the line adds a point, or lets go of the part. |
-| Select points | Click them, or **Shift+drag** a box around them. |
+| Pick a part | **Select** tool: drag across empty space. A click off the line adds a point, or lets go of a part or of several points. |
+| Select points | Click one, **Shift**-click for more, or **Shift+drag** a box around them. |
 
 Two or more selected points get the same box as a picked part (see
 [The box around a part](#the-box-around-a-part)). It changes only those points.

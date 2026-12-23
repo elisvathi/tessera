@@ -250,6 +250,12 @@ Per-note expression curves (Pitch, Timbre, Pressure):
   the line when it goes up or down; a click adds a point. On the notes a drag draws a box, which picks the notes it
   touches and the time it covers (docs/DECISIONS.md §235). A line of help after the icons says
   what to do next.
+- **What the curve buttons change** (docs/DECISIONS.md §238): the picked points, else the picked part, else the whole
+  curve, on every curve. Click picks a point, Shift+click adds or takes one out (of a part too, which then becomes
+  points). Hold, Straight and Curved set the line after a point, or only the lines between neighbours. The mouse over a
+  button lights up the lines it would change.
+- **Notes or curves is kept per clip** (docs/DECISIONS.md §239) while the patch is open. A clip not opened before shows
+  its notes.
 - **In the lower lane** (docs/DECISIONS.md §237) the toolbox is a strip above the lane and its bar, for clip automation and for a
   note curve. On a note curve it follows the last press: on the lane it comes down with the box and the handles, on the
   notes it goes back up. All notes share one scale there, so every tool reaches each note under the pointer, or only the

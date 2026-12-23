@@ -3,6 +3,7 @@
 #include "../../model/CurveEdits.hpp"
 #include "../EditorContext.hpp"
 #include "../interaction/Gesture.hpp"
+#include "../widgets/CurveToolbox.hpp"
 #include "ShapeHandles.hpp"
 
 #include <memory>
@@ -66,8 +67,7 @@ class CurveCanvas {
 
     // ---- The toolbox --------------------------------------------------------------------------------------
 
-    /// The toolbox's Change buttons: on the part, else on the picked points (point kinds, Clear), else the whole
-    /// curve. One undo step.
+    /// The toolbox's Change buttons: on the part, else on the picked points, else the whole curve. One undo step.
     void change(curveEdits::Change change);
     void copyShape();
     /// Fits the copied shape into the part; without one, it says to pick one.
@@ -80,6 +80,10 @@ class CurveCanvas {
     bool takesPoint(rack::math::Vec pos);
     /// Makes `shape` the live one, with the settings its kind was last given.
     void startShape(const curveEdits::LiveShape& shape);
+    /// What is picked: the part, or how many points.
+    CurvePicked picked();
+    /// The stretch of time picked: the part, or from the first of several picked points to the last.
+    curveEdits::Part pickedStretch();
     /// Whether the Change buttons have anything to act on.
     bool hasCurve();
     /// The live shape on this curve, or null.
@@ -90,6 +94,12 @@ class CurveCanvas {
     /// A press that belongs to a live shape, an armed shape or the part's handles. `handled` is set when the press
     /// was theirs, even with no drag (Keep, ✕, a press inside the shape).
     std::unique_ptr<DragGesture> handleGesture(rack::math::Vec pos, Modifiers mods, bool& handled);
+    /// A press on a point: picks it and lets go of a picked part, or keeps every picked point when it is one of them;
+    /// then `drag` moves what is picked. A click leaves just that point picked; with Shift it adds or takes it out.
+    std::unique_ptr<DragGesture> pointPress(size_t point, rack::math::Vec pos, Modifiers mods,
+                                            const std::function<std::unique_ptr<DragGesture>()>& drag);
+    /// Moves all picked points together, by the inside of their box.
+    std::unique_ptr<DragGesture> movePicked(rack::math::Vec pos);
     /// A press with the current tool where the host found no point: Draw strokes, Line, Erase, and Select's drag
     /// across to pick a part (a click lets go of the part, or runs `onClick`).
     std::unique_ptr<DragGesture> toolGesture(rack::math::Vec pos, Modifiers mods, std::function<void()> onClick);

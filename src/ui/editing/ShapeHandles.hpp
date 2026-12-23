@@ -127,6 +127,11 @@ struct BoxDragHost {
 /// grid.
 std::unique_ptr<DragGesture> dragBox(BoxDragHost host, rack::math::Vec press, ShapeHandles::Grip grip);
 
+/// Lights up the stretches of a curve's line the toolbox button under the mouse would change. `xOf` places a time,
+/// `yAt` gives the line's height at an x; only what is between `left` and `right` is drawn.
+void drawReach(NVGcontext* vg, const std::vector<curveEdits::Part>& stretches, const std::function<float(double)>& xOf,
+               const std::function<float(float x)>& yAt, float left, float right);
+
 /// "1.5 beats": a length for a readout.
 std::string beatsText(Tick ticks);
 

@@ -94,6 +94,11 @@ class CurveGesture : public DragGesture {
                                                          : "Move ") +
                             lowerName() + (added ? " point" : " curve"),
                         before, result);
+        if (mode == Mode::Move)
+            if (const Note* n = find(result); n && index < expr::points(*n, lane.curve).size()) {
+                const ExprPoint& p = expr::points(*n, lane.curve)[index];
+                view.pickCurvePoint({note, p.pos, p.value}, lane.curve, false);
+            }
         if (added)
             markPointAdded();
     }
@@ -199,6 +204,21 @@ class ExpressionLane::Canvas : public CurveCanvas {
                live.notes.count(lane.focus);
     }
 
+    autoEdits::Selection pickedPoints() override {
+        const Note* n = lane.owner.pointsCurve == lane.curve ? find(lane.owner.notes()) : nullptr;
+        return n ? noteCurves::pickedOn(*n, lane.curve, lane.owner.curvePoints) : autoEdits::Selection{};
+    }
+    void setPickedPoints(autoEdits::Selection picked) override {
+        lane.owner.curvePoints.clear();
+        lane.owner.pointsCurve = lane.curve;
+        const Note* n = find(lane.owner.notes());
+        for (size_t i : picked)
+            if (n && i < expr::points(*n, lane.curve).size()) {
+                const ExprPoint& p = expr::points(*n, lane.curve)[i];
+                lane.owner.curvePoints.push_back({n->id, p.pos, p.value});
+            }
+    }
+
   private:
     /// The zoomed hit in `notes`, or null.
     const Note* find(const NoteList& notes) {
@@ -235,7 +255,8 @@ ExpressionLane::ExpressionLane(EditorContext& ctx, PianoRollView& owner)
     host.paste = [cv] { cv->pasteShape(); };
     host.shape = [cv](curveEdits::ShapeKind kind) { cv->placeShape(kind); };
     host.settle = [c] { AutomationEditor::keepShape(*c); };
-    host.hasPart = [c] { return !c->state().canvasPart.empty(); };
+    host.target = CurveTarget::Canvas;
+    host.picked = [cv] { return cv->picked(); };
     host.hasPoints = [cv] { return cv->hasCurve(); };
     tools = new CurveToolbox(ctx, host);
     tools->visible = false;
@@ -257,6 +278,7 @@ void ExpressionLane::step() {
             AutomationEditor::keepShape(ctx);
         if (canvasFor.valid())
             ctx.state().canvasPart = curveEdits::Part();
+        owner.curvePoints.clear();
         canvasFor = focus;
     }
     tools->visible = focus.valid() && visible;
@@ -408,8 +430,12 @@ std::unique_ptr<DragGesture> ExpressionLane::startGesture(Vec pos, int button, M
         Tool tool = ctx.state().tool;
         Hit hit = tool == Tool::Erase ? Hit() : hitTest(pos);
         if (hit.kind == Hit::Kind::Point)
-            return std::make_unique<CurveGesture>(owner, *this, hit.note, hit.index, CurveGesture::Mode::Move, pos,
-                                                  false, owner.committedNotes());
+            return canvas->pointPress(hit.index, pos, mods, [&]() -> std::unique_ptr<DragGesture> {
+                if (canvas->pickedPoints().size() > 1)
+                    return canvas->movePicked(pos);
+                return std::make_unique<CurveGesture>(owner, *this, hit.note, hit.index, CurveGesture::Mode::Move, pos,
+                                                      false, owner.committedNotes());
+            });
         // A Select click on the hit adds a point there.
         ExpressionLane* lane = this;
         bool shift = mods.shift;
@@ -499,6 +525,8 @@ void ExpressionLane::addPointAt(Vec pos, bool wholeSemitones) {
                            curveRest(owner.track(), curve));
         }
     owner.commit("Add " + curveName(owner.track(), curve, true) + " point", before, after);
+    if (ctx.state().canvasPart.empty())
+        owner.pickAddedPoint(before, after, curve);
     markPointAdded();
 }
 
@@ -539,7 +567,7 @@ bool ExpressionLane::handleAction(Action action) {
         return false;
     switch (action) {
     case Action::Delete:
-        if (!ctx.state().canvasPart.empty())
+        if (!ctx.state().canvasPart.empty() || !canvas->pickedPoints().empty())
             canvas->change(curveEdits::Change::Clear);
         return true;
     case Action::Quantize:
@@ -720,7 +748,8 @@ void ExpressionLane::drawView(const DrawArgs& args) {
         if (!editableNote || shaped)
             continue;
         for (size_t i = 0; i < points.size(); i++) {
-            bool picked = owner.pointPicked(n.id, curve, points[i]);
+            bool picked =
+                focus.valid() ? owner.pointPicked(n.id, curve, points[i]) : owner.pointLit(n, curve, points[i]);
             float x = x0 + points[i].pos * (x1 - x0);
             float room = draw::roomFor(x, i > 0 ? x0 + points[i - 1].pos * (x1 - x0) : x - box.size.x,
                                        i + 1 < points.size() ? x0 + points[i + 1].pos * (x1 - x0) : x + box.size.x);
@@ -728,6 +757,16 @@ void ExpressionLane::drawView(const DrawArgs& args) {
                       picked ? draw::CurvePoints::Look::Picked : draw::CurvePoints::Look::Plain);
         }
     }
+    if (!focus.valid() && hoveredChange(ctx, CurveTarget::Notes))
+        for (const Note& n : noteCurveActions::notes(ctx)) {
+            float x0 = float(t.tickToX(double(n.start))), width = float(t.tickToX(double(n.end()))) - x0;
+            if (width <= 0 || x0 > box.size.x || x0 + width < 0)
+                continue;
+            const std::vector<ExprPoint>& points = expr::points(n, curve);
+            drawReach(
+                vg, owner.hoveredReach(n, curve), [&t](double tick) { return float(t.tickToX(tick)); },
+                [&](float x) { return yFor(expressionAt(points, (x - x0) / width, rest)); }, 0, box.size.x);
+        }
     marks.draw();
     if (hovering && !hasGesture() && !ctx.state().liveShape)
         drawHovered(vg, base);

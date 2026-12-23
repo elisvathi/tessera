@@ -55,6 +55,21 @@ void leave(EditorContext& ctx) {
     state.lineTool = false;
 }
 
+void openClip(EditorContext& ctx, ClipId clip) {
+    EditorState& state = ctx.state();
+    if (state.liveShape && state.liveShape->noteCurve)
+        AutomationEditor::keepShape(ctx);
+    leave(ctx);
+    state.noteCurve.part = curveEdits::Part();
+    state.noteCurve.clip = clip;
+    auto it = state.clipViews.find(clip.value);
+    if (it == state.clipViews.end() || !it->second.curve)
+        return;
+    state.noteCurve.curve = it->second.curve;
+    if (it->second.curves)
+        enter(ctx, *it->second.curve);
+}
+
 void showLane(EditorContext& ctx, NoteLane lane) {
     ctx.state().lowerLane = 0;
     ctx.state().noteLane = lane;
@@ -141,13 +156,14 @@ void change(EditorContext& ctx, curveEdits::Change change, double grid) {
          });
 }
 
-void copyShape(EditorContext& ctx) {
+void copyShape(EditorContext& ctx) { copyShape(ctx, reached(ctx), ctx.state().noteCurve.part); }
+
+void copyShape(EditorContext& ctx, const IdSet& ids, curveEdits::Part part) {
     keepShape(ctx);
     const Clip* c = clip(ctx);
     if (!c)
         return;
-    curveEdits::CurveShape shape =
-        noteCurves::copyShape(notes(ctx), reached(ctx), curveOf(ctx), rest(ctx), ctx.state().noteCurve.part);
+    curveEdits::CurveShape shape = noteCurves::copyShape(notes(ctx), ids, curveOf(ctx), rest(ctx), part);
     if (shape.empty()) {
         ctx.toast("Nothing to copy: the notes under the part have no curve");
         return;

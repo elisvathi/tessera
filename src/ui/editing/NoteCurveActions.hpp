@@ -18,6 +18,8 @@ void leave(EditorContext& ctx);
 /// Shows a note value or a curve in the lower pane, and the same on the notes: a curve is edited on them, a note value
 /// brings the notes back.
 void showLane(EditorContext& ctx, NoteLane lane);
+/// Another clip opened: back to notes or curves, as that clip was left. One not opened before shows its notes.
+void openClip(EditorContext& ctx, ClipId clip);
 
 /// The clip and track being edited, or nullptr.
 const Clip* clip(EditorContext& ctx);
@@ -41,6 +43,8 @@ void edit(EditorContext& ctx, const std::string& name, const noteCurves::Edit& e
 
 /// Smooth, Simplify, Quantize, Reverse, Invert, the point kinds and Clear.
 void change(EditorContext& ctx, curveEdits::Change change, double grid);
+/// Copies the shape of `ids` (none: every note) under `part`, or what is picked.
+void copyShape(EditorContext& ctx, const edits::IdSet& ids, curveEdits::Part part);
 void copyShape(EditorContext& ctx);
 void pasteShape(EditorContext& ctx);
 /// A Shape button: on the picked part, or across the selected notes, else armed for a drag.

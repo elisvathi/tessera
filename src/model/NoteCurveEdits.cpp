@@ -244,4 +244,40 @@ curveEdits::Extent extentOn(const Note& note, expr::Curve curve, float restValue
     return e;
 }
 
+autoEdits::Selection pickedOn(const Note& note, expr::Curve curve, const std::vector<expr::PointRef>& picked) {
+    autoEdits::Selection out;
+    for (const expr::PointRef& r : picked)
+        if (r.note == note.id)
+            if (int i = expr::findPoint(expr::points(note, curve), r.pos, r.value); i >= 0)
+                out.insert(size_t(i));
+    return out;
+}
+
+NoteList changePicked(const NoteList& notes, expr::Curve curve, float rest, const std::vector<expr::PointRef>& picked,
+                      curveEdits::Change change, Tick grid, std::vector<expr::PointRef>* after) {
+    if (after)
+        after->clear();
+    NoteList out = notes;
+    for (Note& n : out) {
+        curveEdits::Pick pick{Part(), pickedOn(n, curve, picked)};
+        if (pick.points.empty())
+            continue;
+        autoEdits::Selection still;
+        Points before = toCurve(n, curve);
+        Points changed = curveEdits::applyTo(before, pick, change, rest, grid, detailOf(curve), &still);
+        // On the grid a point near a note's edge would leave the note.
+        for (AutoPoint& p : changed)
+            p.t = std::clamp(p.t, n.start, n.end());
+        if (!(changed == before))
+            fromCurve(n, curve, changed, rest);
+        if (!after)
+            continue;
+        const std::vector<ExprPoint>& points = expr::points(n, curve);
+        for (size_t i : still)
+            if (i < points.size())
+                after->push_back({n.id, points[i].pos, points[i].value});
+    }
+    return out;
+}
+
 } // namespace tessera::noteCurves

@@ -81,6 +81,8 @@ class ToolButton : public rack::widget::OpaqueWidget {
     void setTooltip(const std::string& text) { tip.setText(text); }
     const std::string& getText() const { return opts.text; }
     void setIcon(Icon icon) { opts.icon = icon; }
+    /// The mouse is over it.
+    bool isHovered() const { return hovered; }
     void setPaths(const char* paths) { opts.paths = paths; }
     /// The width that shows a line icon and its whole text, up to `most`.
     float wantedWidth(float most) const;

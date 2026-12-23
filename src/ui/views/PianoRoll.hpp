@@ -109,6 +109,26 @@ class PianoRollView : public EditorPane, public NoteTarget {
     /// Session only.
     int focusPitch = -1;
     bool pointPicked(NoteId note, expr::Curve curve, const ExprPoint& p) const;
+    /// Whether the point shows as picked: it is, or it is in the picked part.
+    bool pointLit(const Note& note, expr::Curve curve, const ExprPoint& p);
+    /// Picks one curve point and lets go of a picked part. `toggle` (Shift) keeps the others, those in the part too,
+    /// and takes the point out when it is one of them.
+    void pickCurvePoint(const expr::PointRef& point, expr::Curve curve, bool toggle);
+    /// Picks the points `after` has and `before` hasn't, just added, unless they are in a picked part already.
+    void pickAddedPoint(const edits::NoteList& before, const edits::NoteList& after, expr::Curve curve);
+    /// The picked points that still are on the notes' curve; none while a part is picked, which goes first.
+    std::vector<expr::PointRef> pickedCurvePoints();
+    /// Lets go of points picked on a curve (Esc). False when there were none.
+    bool letGoOfPoints();
+    /// The toolbox's actions on the notes' curve: on the picked points, else what noteCurveActions reach.
+    void changeNoteCurve(curveEdits::Change change);
+    void copyNoteCurve();
+    void pasteNoteCurve();
+    void placeNoteShape(curveEdits::ShapeKind kind);
+    /// Turns two or more picked points into a picked part on just their notes, for a shape. False without them.
+    bool partFromPoints();
+    /// The stretches of this note's line the toolbox button under the mouse would change.
+    std::vector<curveEdits::Part> hoveredReach(const Note& note, expr::Curve curve);
 
     EditorContext& context() { return ctx; }
 

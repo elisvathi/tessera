@@ -322,3 +322,25 @@ TEST_CASE("note curve edits: a box around one note stays inside it, around a cho
     CHECK(e.lo == doctest::Approx(0.1f));
     CHECK(e.hi == doctest::Approx(0.9f));
 }
+
+TEST_CASE("note curve edits: a change on picked points leaves the other points and the other notes alone") {
+    constexpr expr::Curve kTimbre = expr::Curve::Timbre;
+    NoteList chord{note(1, 480, 960), note(2, 480, 960, 64)};
+    for (Note& n : chord)
+        n.timbreExpr = {{0, 0.2f}, {0.25f, 0.9f}, {0.5f, 0.3f}, {1, 0.1f}};
+    std::vector<expr::PointRef> picked{{NoteId(1), 0.25f, 0.9f}}, after;
+    NoteList held = changePicked(chord, kTimbre, 0, picked, curveEdits::Change::Hold, 60, &after);
+    CHECK(byId(held, 2) == byId(chord, 2));
+    const std::vector<ExprPoint>& points = byId(held, 1).timbreExpr;
+    REQUIRE(points.size() == 4);
+    CHECK(points[0].curve == CurveType::Linear);
+    CHECK(points[1].curve == CurveType::Hold);
+    CHECK(points[2].curve == CurveType::Linear);
+    CHECK(after == picked);
+
+    NoteList flipped = changePicked(chord, kTimbre, 0, picked, curveEdits::Change::Invert, 60, &after);
+    CHECK(byId(flipped, 1).timbreExpr[1].value == doctest::Approx(0.1f));
+    REQUIRE(after.size() == 1);
+    CHECK(pickedOn(byId(flipped, 1), kTimbre, after) == autoEdits::Selection{1});
+    CHECK(pickedOn(byId(flipped, 2), kTimbre, after).empty());
+}

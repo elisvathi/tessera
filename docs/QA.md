@@ -1333,3 +1333,10 @@ Do these in the full editor of a Tessera whose panel is wide enough to show the 
 - [ ] Lower lane on Timbre: a press on the lane brings the toolbox down, one on the notes takes it back up. In the lane:
       Draw, Line, Erase, drag to pick a part, Wobble with its chips, Enter, Ctrl+Z, a click on the line. On a chord, every note
       changes; with one note picked, only that one. The notes above show the same at every moment.
+- [ ] On a track lane, a clip lane, Timbre on the notes and in the lower lane, a Curve modulator and a zoomed drum hit: click a point,
+      hold the mouse over Hold: only the line after it lights up. Click: only that line holds. Shift+click the next point,
+      Curved: only the line between them. Drag a part, Shift+click a point in it: that one goes out, the rest stay lit.
+      Esc lets go. With nothing picked, the whole curve lights up.
+- [ ] The same on one note of a chord: the other notes never change.
+- [ ] Open a clip, press N (curves), then open another clip: it shows its notes, and Draw draws notes. Go back to the
+      first clip: its curves are up again. Reload the patch: both open on their notes.
