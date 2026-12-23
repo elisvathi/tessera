@@ -66,7 +66,6 @@ class TrackHeaders : public InteractiveView {
         Empty,
         LaneMute,
         LaneState, // the mark that says whether the lane records: not a button
-        AddLane,
         Level, // an audio track's level bar: its fader and meter in one (docs/design/AUDIO_MIXER.md §7.5)
         Pan,
         Master,       // the Master row, outside its level bar
@@ -84,7 +83,7 @@ class TrackHeaders : public InteractiveView {
         int row = -1;
         Part part = Part::None;
         uint64_t modulator = 0; // LaneModulator: which one
-        int button = -1;        // AddRow, AddLane: which of the row's buttons, -1 beside them
+        int button = -1;        // AddRow: which of its buttons, -1 beside them
     };
     Hit hitTest(rack::math::Vec pos);
     float lineY(float top, float height);
@@ -107,23 +106,17 @@ class TrackHeaders : public InteractiveView {
     void drawLevelLine(NVGcontext* vg, const Track& t, int row, float top, float height);
     void drawTrackRow(NVGcontext* vg, int row, float top, float height);
     void drawGroupRow(NVGcontext* vg, int row, float top, float height);
-    /// An automation lane's header: name, output, value now, mute. And the "+ Add lane" row under them.
+    /// An automation lane's header: name, output, value now, mute.
     void drawLaneRow(NVGcontext* vg, int row, float top, float height);
-    void drawAddLaneRow(NVGcontext* vg, int row, float top, float height);
     void drawAddRow(NVGcontext* vg);
-    /// One icon of the row under a track's lanes, or of the row under the tracks: what it adds.
+    /// One icon of the row under the tracks: what it adds.
     struct AddButton {
-        const char* paths = nullptr; // or `ring`: a small knob with a name
-        bool ring = false;
-        float value = 0; // where the knob is
-        std::string text;
+        const char* paths = nullptr;
         std::string tooltip;
         std::function<void()> action;
         rack::math::Rect box;
     };
-    /// What can be added under a track's lanes: its volume and pan, a knob, a MIDI control, an AUTO output.
-    std::vector<AddButton> laneButtons(int row, float top, float height);
-    /// The tracks that can be added, and the words that open the whole menu.
+    /// The tracks that can be added.
     std::vector<AddButton> trackButtons();
     void drawAddButtons(NVGcontext* vg, const std::vector<AddButton>& buttons, int hot);
     rack::math::Rect masterRowRect();

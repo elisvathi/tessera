@@ -22,9 +22,8 @@ Each track has a header row on the left:
 
 - **The colour tile** with the track number. A drum track also shows a small drum.
 - **The arrow** (▸ after the number): opens everything under the track, in one place. First the track's own
-  automation lanes, then its parts (each drum lane or input), then its sends, the sends it receives, and
-  a row of icons that add a lane. A part has its own arrow for its lanes and sends. Next to each arrow, one dot per row it
-  would open. The arrow is dim while there is nothing under it but that row. See
+  automation lanes, then its parts (each drum lane or input), then its sends and the sends it receives. A part has its own arrow for its lanes and sends. Next to each arrow, one dot per row it
+  would open. A track with nothing under it has no arrow. See
   [The mixer](18-mixer.md#parts-and-sends-in-the-track-rows).
 - **The name.** Double-click it to rename. Enter keeps the new name, Esc cancels.
 - **Where it comes from**, in small grey words with an arrow in the source's colour: **← Bass** on a track that plays
@@ -110,7 +109,7 @@ adding tracks last.
 | **Input** | Note and drum tracks. What the track plays besides its clips. See below. |
 | **Recording ▸** | **Armed for recording**, **Record from**, **MIDI channel** and **Monitor while armed**. See [Recording](11-recording.md); for audio tracks, [Audio](17-audio.md#recording-audio). It says **Armed** on the right while the track is armed. |
 | **Show lanes, parts and sends** | Opens the track's arrow, as above. |
-| **Add automation lane** | See [Automation](12-automation.md). |
+| **Add automation lane ▸** | A lane for the volume, the pan, a knob in the rack or a MIDI control, one moved by a modulator, or an empty one. See [Automation](12-automation.md#adding-a-track-lane). |
 | **Output ▸** | **Show Track Out in the rack** and **Add a Track Out for this track** (**Drum Out** on a drum track). See above. |
 | **Sends** | Tracks that make sound: where the track goes after its fader (**To the Master** or **Only its sends**), its sends with their levels, and **Send to ▸**. See [The mixer](18-mixer.md#sending-to-other-tracks). |
 | **Bounce audio to a new track…** | Records what the track sounds like onto a new audio track. Shown when the track makes sound. See [Audio](17-audio.md). |
@@ -121,7 +120,8 @@ adding tracks last.
 | **Add track ▸** | **Instrument track**, **Drum track** or **Audio track**, added after this one. |
 
 Click a track's name and the [inspector](08-shaping-notes.md#the-inspector) shows its **Track** tab, with the same
-settings: **Voices**, **Input** (**Notes from**, **Record from**, **Arm**), **Output** and **Sends**. **Module** names
+settings: **Voices**, **Input** (**Notes from**, **Record from**, **Arm**), **Output**, **Automation** (its lanes: **Edit curve** opens one in
+the timeline, **Add automation** adds one) and **Sends**. **Module** names
 the output module that plays the track (**Track Out**, or **Track Out +1** when there is one more); click it to show the
 module in the rack or add another. A track with none shows **Add Track Out** (**Add Drum Out** on a drum track): click
 it to add one, bound to the track, right of Roll. A track that makes sound also has its **Volume** and **Pan** there.

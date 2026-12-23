@@ -112,6 +112,8 @@ class Inspector : public InteractiveView {
     void layoutTrack(const Track& track);
     /// The track's sends, each a level to drag, then the button that adds one, and who sends to it (§7.6).
     void layoutSends(const Track& track);
+    /// A track's automation lanes, each opening its curve in the timeline, and the button that adds one.
+    void layoutTrackAutomation(const Track& track);
 
     void header(const std::string& name, const std::string& where, uint32_t color, std::function<void()> rename);
     /// Starts a section; false when it is folded, so its rows are left out.

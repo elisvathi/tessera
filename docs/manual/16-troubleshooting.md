@@ -129,8 +129,9 @@ Give each Roll its own **Instance name** (module menu). Output modules show the 
 | Merge, Stack or Replace when recording on the timeline | The ▾ next to the record button: **Recording over timeline clips** |
 | Whether moved MIDI controls get a lane | The ▾ next to the record button: **MIDI controls with no lane** |
 | Recording a lane (the old lane arm) | Arm the track; the lane menu's **Recording ▸ Records from** picks the source |
-| Automating a rack knob | The knob icon in the row under the track's lanes |
-| A sustain, mod wheel or other CC lane | The MIDI icon in the row under the track's lanes |
+| Automating a rack knob | Right-click the track: **Add automation lane ▸ Automate a knob: touch it in the rack** |
+| A sustain, mod wheel or other CC lane | Right-click the track: **Add automation lane ▸ MIDI control** |
+| The row of icons under a track's lanes | Right-click the track: **Add automation lane ▸**, or **Add automation** on the inspector's **Track** tab |
 | An LFO (or Steps, Random, Curve, Ramp) moving a rack knob | **Add automation lane → Modulator**, then **Mapped knobs ▸ Map a knob** in the lane's menu |
 | The clip tools (launch quantize, stop all, snap) while a lane is edited | In the song pane's corner, as always: the curve toolbox now sits on the lane itself |
 | Stamp a shape and Randomize on a lane | The curve toolbox's shapes: Wobble, Ramp, Swell, Steps, and Jitter for random |

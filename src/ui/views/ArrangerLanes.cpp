@@ -774,11 +774,6 @@ void ArrangerLanes::click(Vec pos, int button, Modifiers mods) {
         automation.click(*frame, pos, button, mods);
         return;
     }
-    if (row >= 0 && owner.rows[size_t(row)].kind == TrackRow::Kind::AddLane) {
-        if (button == GLFW_MOUSE_BUTTON_LEFT)
-            trackActions::addAutomationLane(ctx, owner.rows[size_t(row)].track);
-        return;
-    }
     Hit hit = hitTest(pos);
     Tick at = snapTick(time().xToTick(pos.x), mods.alt, {});
     if (button == GLFW_MOUSE_BUTTON_RIGHT) {
@@ -895,7 +890,7 @@ CursorShape ArrangerLanes::hoverCursor(Vec pos, Modifiers mods) {
         return automation.hover(*frame, pos, mods);
     automation.leave();
     if (row >= 0 && owner.rows[size_t(row)].isLane())
-        return owner.rows[size_t(row)].kind == TrackRow::Kind::AddLane ? CursorShape::Hand : CursorShape::Arrow;
+        return CursorShape::Arrow;
     switch (ctx.state().tool) {
     case Tool::Erase:
         return CursorShape::NotAllowed;

@@ -91,7 +91,7 @@ std::vector<TrackRow> buildTrackRows(const Song& song, const std::set<uint64_t>&
         }
     };
     // Under an open track (§201): its own lanes, then each part (its lanes and sends under its own arrow), then the
-    // track's sends with their lanes, the sends it receives, and the add-lane row.
+    // track's sends with their lanes, and the sends it receives.
     auto addOpen = [&](const Track& t, GroupId group, bool inGroup) {
         static const MixRowsSpec none;
         const MixRowsSpec& spec = mix ? *mix : none;
@@ -112,7 +112,6 @@ std::vector<TrackRow> buildTrackRows(const Song& song, const std::set<uint64_t>&
             for (const SendRef& r : sendsInto(song, t.id))
                 mixRow(t, group, inGroup, TrackRow::Mix::Receive, r.send.from, r.track, 1);
         }
-        rows.push_back({TrackRow::Kind::AddLane, t.id, group, inGroup});
     };
     auto addTrack = [&](const Track& t, GroupId group, bool inGroup) {
         rows.push_back({TrackRow::Kind::Track, t.id, group, inGroup});

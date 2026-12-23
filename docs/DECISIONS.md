@@ -4035,7 +4035,7 @@ Ctrl/Cmd+P opens one search over clips, tracks, commands, devices, modulators an
 - An icon says what a control is; words stay where they are a value ("A Minor", "Adaptive", "1 bar") or a name.
   Every icon has a tooltip with its key.
 - The clip chip shows the clip's name only. Its track, length, own devices and playheads stand beside it, quieter.
-- Under a track's lanes, a row of icons adds a lane; under the tracks, a row adds a track. The menu with everything is on
+- (Gone in §248.) Under a track's lanes, a row of icons adds a lane; under the tracks, a row adds a track. The menu with everything is on
   a right-click. In a narrow column the "⋯" goes first, then the words Volume and Pan.
 - Volume and Pan show there only on tracks with sound, where a lane for them does something.
 - There is no full-size button in the top bar: each pane has its own, and a second one would leave open which pane it
@@ -4356,3 +4356,14 @@ Each task was done from start to end on notes, lanes, drum hits, the Curve modul
 - **Moves ▾ now has everything the panel had**: the amount of each further setting is a slider there, so the Curve still
   has the same options as the others. The first setting follows the drawing, so it has no amount.
 - The other modulators keep their panel: it is the only place for their settings.
+
+## 248. No row of icons under a track (23 Dec)
+
+- The row of icons that added a lane (§227) stood under every open track, used or not. It cost 24 px a track, and people
+  add a lane far less often than they look at one. The user saw little value in it. It is gone.
+- **Adding automation is in two places that are already there**: the track menu, and an **Automation** section on the
+  inspector's Track tab, the same as the one on the Clip tab. That section also lists the track's lanes, and **Edit
+  curve** opens one, even under a folded track.
+- **The menu starts with what is used most**: volume, pan, a knob. The empty lane is last.
+- **A track with nothing under it has no arrow**: there is nothing to open. The arrow's room stays, so the names line up
+  and don't move when the first lane comes.

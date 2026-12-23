@@ -26,6 +26,7 @@
 #include "../widgets/MenuTextField.hpp"
 #include "../widgets/Menus.hpp"
 #include "AudioClipDraw.hpp"
+#include "AutomationEditor.hpp"
 #include "PianoRoll.hpp"
 #include "TimelineDraw.hpp"
 
@@ -896,7 +897,27 @@ void Inspector::layoutTrack(const Track& track) {
         }
         endSection();
     }
+    layoutTrackAutomation(track);
     layoutSends(track);
+}
+
+void Inspector::layoutTrackAutomation(const Track& track) {
+    if (!section(icons::kAutomation, "Automation"))
+        return;
+    EditorContext* c = &ctx;
+    LaneOwner owner = LaneOwner::ofTrack(track.id);
+    for (const AutomationEnvelope& lane : track.automation)
+        add(Item::Kind::Edit, lane.name, "Edit curve", [c, owner, id = lane.id] {
+            deviceActions::showLane(*c, owner, id);
+            c->state().songTarget = SongTarget::Automation;
+            AutomationEditor::editLane(*c, owner, id);
+        });
+    button("Add automation", [c, owner] {
+        rack::ui::Menu* menu = menus::open();
+        menu->addChild(menus::label("Automation"));
+        trackActions::appendAddLaneItems(menu, *c, owner.track, owner);
+    });
+    endSection();
 }
 
 void Inspector::layoutSends(const Track& track) {

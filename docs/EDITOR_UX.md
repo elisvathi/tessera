@@ -349,7 +349,8 @@ Menu: `Notes` in the toolbar's `⋯`, and the right-click menu on selected notes
 The drum editor is the piano roll of a drum track (docs/DECISIONS.md §81): everything above applies, with lane rows
 instead of pitch rows (DESIGN.md §9). Differences:
 
-- Lane headers replace the keys: color, name, output, mute, solo, then "+ Add lane". Click a name to audition the
+- Lane headers replace the keys: color, name, output, mute, solo, then "+ Add lane" (drum lanes only; a track adds automation
+  from its menu and the inspector, docs/DECISIONS.md §248). Click a name to audition the
   lane (and show its hits in the velocity lane), Ctrl/Cmd+click to select its hits, double-click to rename,
   right-click for the lane menu. Rows keep the lanes' order; notes on no lane get a "(no lane)" row below.
 - Draw (and Paint): click an empty step to add a hit one lane step long, click a hit to remove it, drag to paint or

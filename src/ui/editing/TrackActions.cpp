@@ -313,6 +313,25 @@ void appendMidiLaneItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId track
 
 void appendAddLaneItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId track, LaneOwner owner) {
     EditorContext* c = &ctx;
+    // A track that makes sound can move its own fader and pan (§7.3).
+    if (TesseraModule* m = ctx.module(); m && owner.track.valid() && m->soundIndex(track) >= 0) {
+        menu->addChild(
+            menus::item(icons::kVolume, "Volume (the fader)", "", [c, track] { automateMix(*c, track, false); }));
+        menu->addChild(menus::item(icons::kPan, "Pan", "", [c, track] { automateMix(*c, track, true); }));
+    }
+    if (owner.track.valid())
+        menu->addChild(menus::item(icons::kTurnKnob, "Automate a knob: touch it in the rack", "",
+                                   [c, track] { automateKnob(*c, track); }));
+    menu->addChild(menus::submenu(icons::kMidi, "MIDI control", "", [c, track, owner](rack::ui::Menu* sub) {
+        appendMidiLaneItems(sub, *c, track, owner);
+    }));
+    if (TesseraModule* m = ctx.module(); m && owner.track.valid() && track != m->song().master.id)
+        menu->addChild(menus::submenu(icons::kWobble, "Modulator", "", [c, track](rack::ui::Menu* sub) {
+            for (ModulatorType type : {ModulatorType::Lfo, ModulatorType::Steps, ModulatorType::Random,
+                                       ModulatorType::Curve, ModulatorType::Ramp})
+                sub->addChild(menus::item(devices::modulatorInfo(type).name, "",
+                                          [c, track, type] { addModulatorLane(*c, track, type); }));
+        }));
     menu->addChild(menus::item(icons::kDraw, "Empty lane (draw it)", "", [c, track, owner] {
         if (owner.track.valid()) {
             addAutomationLane(*c, track);
@@ -326,25 +345,6 @@ void appendAddLaneItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId track,
         AutomationEnvelope lane = makeLane(m->newId<AutomationId>(), output, 0);
         m->perform(addLane(m->song(), owner, lane));
         c->state().lowerLane = lane.id.value;
-    }));
-    if (TesseraModule* m = ctx.module(); m && owner.track.valid() && track != m->song().master.id)
-        menu->addChild(menus::submenu(icons::kWobble, "Modulator", "", [c, track](rack::ui::Menu* sub) {
-            for (ModulatorType type : {ModulatorType::Lfo, ModulatorType::Steps, ModulatorType::Random,
-                                       ModulatorType::Curve, ModulatorType::Ramp})
-                sub->addChild(menus::item(devices::modulatorInfo(type).name, "",
-                                          [c, track, type] { addModulatorLane(*c, track, type); }));
-        }));
-    if (owner.track.valid())
-        menu->addChild(menus::item(icons::kTurnKnob, "Automate a knob: touch it in the rack", "",
-                                   [c, track] { automateKnob(*c, track); }));
-    // A track that makes sound can move its own fader and pan (§7.3).
-    if (TesseraModule* m = ctx.module(); m && owner.track.valid() && m->soundIndex(track) >= 0) {
-        menu->addChild(
-            menus::item(icons::kVolume, "Volume (the fader)", "", [c, track] { automateMix(*c, track, false); }));
-        menu->addChild(menus::item(icons::kPan, "Pan", "", [c, track] { automateMix(*c, track, true); }));
-    }
-    menu->addChild(menus::submenu(icons::kMidi, "MIDI control", "", [c, track, owner](rack::ui::Menu* sub) {
-        appendMidiLaneItems(sub, *c, track, owner);
     }));
 }
 

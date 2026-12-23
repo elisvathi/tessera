@@ -338,7 +338,7 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
       volume, pan, reverb lanes).
 
 ## Automation
-- [ ] "A" on a track header shows its lanes; "+ Add automation lane" adds Auto 1, 2, … on free AUTO channels. Drag a
+- [ ] A track's arrow shows its lanes; its menu's **Add automation lane ▸ Empty lane** adds Auto 1, 2, … on free AUTO channels. Drag a
       lane's bottom edge to resize it. A Track Out's AUTO jack sends the lanes (one channel each, in volts).
 - [ ] Click adds points, drag moves (Alt free, Shift one axis), double-click deletes, the middle handle bends,
       Ctrl+drag a segment, right-click a point (curve, value in volts, delete). Draw freehand and Alt+line, Paint
@@ -985,7 +985,7 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 
 ## Modulators on automation lanes, 20 Dec (docs/DECISIONS.md §211)
 
-- [ ] Demo song, Chords: + Add automation lane → Modulator → LFO. A lane called LFO appears on the next free AUTO
+- [ ] Demo song, Chords' menu: Add automation lane → Modulator → LFO. A lane called LFO appears on the next free AUTO
       channel and the device strip opens on the LFO's settings; nothing asks for a knob. Auto Out shows "LFO" with a
       moving bar while playing, and no "~ LFO" line (rename the lane to Wobble: "~ LFO" shows under it). One Ctrl+Z removes both the lane and the LFO.
 - [ ] Its lane menu says Map a knob: touch it in the rack (Map another knob once one is mapped). Touch a VCF's
@@ -1234,9 +1234,10 @@ Do these in the full editor of a Tessera whose panel is wide enough to show the 
 - [ ] Ctrl+P, type part of a clip, a track, a command, a device, a lane: Enter opens it in the right place. In the
       in-panel editor too, with the mouse over it.
 - [ ] ? over the notes, the timeline and the clips panel: that place's keys come first.
-- [ ] Every icon in the top bar, the lower pane's bar, the folded bars and the rows under the tracks has a tooltip.
+- [ ] Every icon in the top bar, the lower pane's bar, the folded bars and the row under the tracks has a tooltip.
 - [ ] Narrow the window to 760 px: nothing in the top bar overlaps. Plaster: every icon is clear.
-- [ ] In the row under an audio track: Volume and Pan add their lane; the knob waits for a touch only when clicked.
+- [ ] An audio track's **Add automation lane ▸**: Volume and Pan add their lane; the knob waits for a touch only when
+      clicked.
 
 ## Notes or curves, 22 Dec (docs/DECISIONS.md §228)
 
@@ -1375,3 +1376,6 @@ Do these in the full editor of a Tessera whose panel is wide enough to show the 
       (§245).
 - [ ] Motion with Pitch −2: In key on, the moved note says "−2 key steps"; off, "−2 st". A short note shows the number alone,
       and the marker at the edge fits its text (§246).
+- [ ] A track with no lanes, parts or sends has no arrow, and its name lines up with the others. Add automation from the
+      inspector's Track tab: the lane opens and the arrow comes. Fold it, click **Edit curve**: it opens with its toolbox.
+      Delete the lane: the arrow goes (§248).
