@@ -1063,11 +1063,13 @@ void NoteGrid::drawMovedNote(NVGcontext* vg, const Note& n, const render::Motion
     nvgStrokeWidth(vg, 1.2f);
     nvgStroke(vg);
 
-    // What changed, only that: "+7 st", "+2 steps", or both.
-    std::string change;
-    int steps = move.pitch - n.pitch;
-    if (steps != 0)
-        change = (steps > 0 ? "+" : "") + std::to_string(steps) + " st";
+    // What changed, only that: "+7 st", "+2 steps", or both. In key the pitch counts as the Pitch setting does.
+    std::string change, brief;
+    int semitones = move.pitch - n.pitch;
+    if (int by = move.keySteps != 0 ? move.keySteps : semitones; semitones != 0) {
+        brief = (by > 0 ? "+" : "") + std::to_string(by);
+        change = brief + (move.keySteps == 0 ? " st" : std::abs(by) == 1 ? " key step" : " key steps");
+    }
     int later = int(std::lround(move.delay / double(kPpq / 4)));
     if (later != 0)
         change += (change.empty() ? "" : " \u00b7 ") + std::string(later > 0 ? "+" : "") + std::to_string(later) +
@@ -1078,7 +1080,8 @@ void NoteGrid::drawMovedNote(NVGcontext* vg, const Note& n, const render::Motion
     Vec from(x0 + w / 2, written + row / 2);
     bool off = played + row < 0 || played > box.size.y;
     bool up = played < 0;
-    Rect tag(mx0, up ? 2.f : box.size.y - 16, std::max(mw, 54.f), 14);
+    label.size = off ? 10 : label.size;
+    Rect tag(mx0, up ? 2.f : box.size.y - 16, std::max(mw, off ? draw::textWidth(vg, label, change) + 22 : 54.f), 14);
     Rect r(mx0, played + 1, mw, std::max(2.f, row - 2));
     Vec to = off ? Vec(tag.getCenter().x, up ? tag.getBottom() : tag.pos.y) : r.getCenter();
     if (std::abs(to.x - from.x) + std::abs(to.y - from.y) > row) {
@@ -1096,13 +1099,17 @@ void NoteGrid::drawMovedNote(NVGcontext* vg, const Note& n, const render::Motion
     }
     if (off) {
         draw::roundedRect(vg, tag, 2, nvgTransRGBAf(color, 0.85f));
-        label.size = 10;
         draw::text(vg, label, tag.pos.x + 4, tag.getCenter().y, std::string(up ? "\u25b2 " : "\u25bc ") + change);
         return;
     }
     draw::roundedRect(vg, r, 2, nvgTransRGBAf(color, 0.9f));
-    if (row >= 10 && mw > draw::textWidth(vg, label, change) + 8)
-        draw::text(vg, label, mx0 + 4, played + row / 2, change);
+    if (row < 10)
+        return;
+    for (const std::string& text : {change, brief})
+        if (mw > draw::textWidth(vg, label, text) + 8) {
+            draw::text(vg, label, mx0 + 4, played + row / 2, text);
+            return;
+        }
 }
 
 int NoteGrid::updateMotionMoved() {

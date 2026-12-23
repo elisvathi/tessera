@@ -140,6 +140,7 @@ struct MotionMove {
     int pitch = -1;
     double delay = 0;
     double lengthScale = 1;
+    int keySteps = 0; // how many steps of the key it moves, with the Motion's In key on; 0: it moves by semitones
 };
 /// For each of `clip`'s notes that moves with a Motion device on `track`: where it moves on each pass of the clip,
 /// pass 1 first, over one cycle of the curves on that Motion (Per pass ones and ones that count in time), as the

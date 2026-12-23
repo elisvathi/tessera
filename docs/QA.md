@@ -1373,3 +1373,5 @@ Do these in the full editor of a Tessera whose panel is wide enough to show the 
       moves the step. The Hold button is lit; pick a Straight point and that one lights (§245).
 - [ ] An empty lane and a note with no curve: click Hold, then click a few times. The points are square and make steps
       (§245).
+- [ ] Motion with Pitch −2: In key on, the moved note says "−2 key steps"; off, "−2 st". A short note shows the number alone,
+      and the marker at the edge fits its text (§246).

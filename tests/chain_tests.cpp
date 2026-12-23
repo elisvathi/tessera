@@ -2586,6 +2586,23 @@ TEST_CASE(
         pitches.push_back(m.pitch);
     CHECK(pitches == std::vector<int>{60, 61, 62}); // the same three passes the engine plays
     CHECK(moves[1].empty());                        // not in the Motion
+    CHECK(moves[0][2].keySteps == 0);               // by semitones
+}
+
+TEST_CASE("the piano roll counts a Motion's move in key steps when it moves in key") {
+    // C down two steps of D minor is A: three semitones, and two rows of a folded piano roll.
+    Song song = songWith({{0, 240, 72}}, 4 * kPpq, kAutoVoices);
+    song.scale = ScaleRef{2, "minor"};
+    Device& motion =
+        addDevice(song, DeviceType::Motion, {{chain::knob::kMotionInKey, 1}, {chain::knob::kMotionPitch, -2}});
+    Clip& clip = song.clips.begin()->second;
+    clip.notes[0].motion = motion.id;
+    render::MotionMove move = render::motionMoveAt(song, song.tracks[0], clip, 0, 0, 0);
+    CHECK(move.pitch == 69);
+    CHECK(move.keySteps == -2);
+    move = render::motionMoveLive(song, song.tracks[0], clip, 0, 0, 0, 0, {}, false);
+    CHECK(move.pitch == 69);
+    CHECK(move.keySteps == -2);
 }
 
 TEST_CASE("engine: a note's pitch curve keeps pace with the playhead crossing it, at any speed") {

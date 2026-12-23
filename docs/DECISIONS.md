@@ -4340,3 +4340,10 @@ Each task was done from start to end on notes, lanes, drum hits, the Curve modul
   first. The Bend tool has no kind buttons, so it always draws straight glides.
 - **On a part, the kind buttons change the points in it** and add none at its sides.
 - **In a narrow toolbox the point kinds stay in view longer than the changes** (Smooth, Simplify and so on).
+
+## 246. A note moved in key counts in key steps (23 Dec)
+
+- A Motion's **Pitch** at −2 with **In key** on took C5 to A4 in D minor, and the note said "−3 st". The setting, its curve
+  and the rows of a folded piano roll all count −2, so the label looked wrong.
+- The label now says "−2 key steps". Semitones stay for a Motion without In key. "Steps" alone is the Time setting's word
+  on that label. On a short note only the number shows.

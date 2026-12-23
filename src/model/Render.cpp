@@ -1606,7 +1606,7 @@ MotionMove motionMoveAt(const Song& song, const Track& track, const Clip& clip, 
     int pitch = n.pitch;
     if (moved.steps != 0)
         pitch = moved.inKey ? keyOf(song, clip).stepBy(pitch, moved.steps) : pitch + moved.steps;
-    return {std::clamp(pitch, 0, 127), moved.delay, std::max(0.01, moved.lengthScale)};
+    return {std::clamp(pitch, 0, 127), moved.delay, std::max(0.01, moved.lengthScale), moved.inKey ? moved.steps : 0};
 }
 
 namespace {
@@ -1732,11 +1732,12 @@ MotionMove motionMoveLive(const Song& song, const Track& track, const Clip& clip
     };
     int steps = int(std::lround(value(chain::knob::kMotionPitch)));
     int pitch = n.pitch;
+    bool inKey = value(chain::knob::kMotionInKey) > 0.5f;
     if (steps != 0)
-        pitch = value(chain::knob::kMotionInKey) > 0.5f ? keyOf(song, clip).stepBy(pitch, steps) : pitch + steps;
+        pitch = inKey ? keyOf(song, clip).stepBy(pitch, steps) : pitch + steps;
     double delay = double(value(chain::knob::kMotionTime)) * double(kPpq / 4);
     double lengthScale = 1 + double(value(chain::knob::kMotionLength)) / 100;
-    return {std::clamp(pitch, 0, 127), delay, std::max(0.01, lengthScale)};
+    return {std::clamp(pitch, 0, 127), delay, std::max(0.01, lengthScale), inKey ? steps : 0};
 }
 
 std::vector<std::vector<MotionMove>> motionMoves(const Song& song, const Track& track, const Clip& clip) {
