@@ -184,6 +184,7 @@ void EditorWindow::draw(const DrawArgs& args) {
                             "Touch a knob in the rack to map it  ·  click here to cancel");
         return;
     }
+    tessera::draw::clearFillMarks(args.vg, box.size);
     nvgBeginPath(args.vg);
     nvgRect(args.vg, 0, 0, box.size.x, box.size.y);
     nvgFillColor(args.vg, theme::colors().bg0);

@@ -4261,10 +4261,11 @@ Each task was done from start to end on notes, lanes, drum hits, the Curve modul
 - **A device is three rows** (`theme::metrics::kDevice…`): a title row of 22 px, a band of pictures of 42 px, and its
   settings in a row of 25 px. The pictures stay: they are what makes a chain readable at a glance.
 - **Every action is in sight.** Smaller must not mean hidden, so nothing waits for a hover: grip dots, power, name, the
-  wave button (its own modulators), the dice where it applies, ⋯ and ×. Fold lives on a double-click of the title and in
+  wave button (its own modulators), the dice where it applies, and ⋯. Fold lives on a double-click of the title and in
   the menu. ⋯ and a right-click open the same menu, with every action, its icon and its key.
-- **× deletes at once** and the message has an Undo button. Asking first would slow down every delete to protect the
-  rare wrong one.
+- **No × in the title row.** It was there for one build. The user clicked it by accident and lost a device: a button that
+  removes something should not sit beside the one used most. Delete is in ⋯ and the right-click menu, and on the Delete
+  key, with an Undo button in the message.
 - **Boxes hold still.** A box is as wide as its longest value, so a drag never moves its neighbours.
 - **A caption gives way to controls.** What the device does, in words, fills what is left of the title row. The other
   pictures' captions are tooltips on the pictures.
@@ -4276,3 +4277,21 @@ Each task was done from start to end on notes, lanes, drum hits, the Curve modul
 - **The strip grows only for the Pattern grid**, to 142 px for four note rows and 11 px for each more, up to eight. It
   counts the notes in the clips. Notes heard while playing thin the rows instead: the pane must not jump during a take.
 - **The upright bars on the left stay** (§167), with square corners. Words or icons, all of them the same.
+
+## 241. Dots on the notes that came from another module (23 Dec)
+
+- **The bug.** With the full editor open, two rows of small teal dots showed on the notes. They sat exactly where the Auto
+  Out module behind the editor draws one bar per voice.
+- **Why.** NanoVG fills an uneven shape in two passes: it marks the shape's pixels, then paints and wipes the marks over the
+  shape's bounds. A box with no width (a bar at 0 V) has no bounds, so its marks stay. The next fill of that kind that
+  covers the spot, here the edges of a playhead's segment, paints them in its own colour.
+- **Two fixes.** `draw::roundedRect` draws nothing for a box without a width or height. And the editor wipes leftover marks
+  before it draws (`draw::clearFillMarks`), since any plugin in the patch can leave them.
+
+## 242. A narrow slot always shows its notes (23 Dec)
+
+- **The bug.** A one-line slot drew its notes in the room right of its name, and nothing when the name left less than 16 px.
+  "Clip 1" showed its chords and "Clip 3", 3 px longer, only its automation curve, which looked like a clip without notes.
+- **The name goes on top and the notes under it**, over the slot's full width, in slots narrower than 110 px right of
+  the launch strip. The slot's width decides, not the name's length, so the names along a row stay on one line. The
+  automation curve runs over the notes, as in a tall slot. Wide slots keep the notes beside the name.

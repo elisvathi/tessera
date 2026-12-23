@@ -34,7 +34,7 @@ a later feature).
 ### 1.1 The device strip
 
 > **Since 23 Dec 2026 each device is a low, flat block: see DECISIONS §240.** A title row (grip, power, name, wave
-> button for its own modulators, ⋯, ×), a band of pictures, and its settings in small boxes under them. The strip is
+> button for its own modulators, ⋯), a band of pictures, and its settings in small boxes under them. The strip is
 > 105 px tall. The knob layout below is the first design; the browser, the levels of modulators and mapping still work as
 > described, with boxes in place of knobs. As built: `ui/views/DeviceStrip` (blocks, boxes, frame, rows),
 > `ui/views/DeviceTiles` (the pictures, cached per picture), `ui/views/ModulatorPopover` (a modulator's settings, in

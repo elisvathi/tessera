@@ -1713,7 +1713,7 @@ float DeviceStrip::layoutCard(const Device& d, int index, float x, float top, NV
     }
     bool dice = !folded && rollsDice(d), motion = !folded && d.type == DeviceType::Motion;
     bool reset = !folded && onPattern(d);
-    float rightNeed = 3 + 2 * mx::kDeviceButton + (dice ? kDiceRoll + 3 + kDiceFixed + kDiceNew + 5 : 0) +
+    float rightNeed = 3 + mx::kDeviceButton + (dice ? kDiceRoll + 3 + kDiceFixed + kDiceNew + 5 : 0) +
                       (reset ? kPatternResetWidth + 5 : 0) +
                       (motion ? kMotionCount + kMotionJoin + kMotionLeave + 12 : 0);
     float headerWidth = hx - x + 8 + rightNeed;
@@ -1736,8 +1736,6 @@ float DeviceStrip::layoutCard(const Device& d, int index, float x, float top, NV
     Rect card(x, top, width, folded ? mx::kDeviceCardHeader : cardHeight);
 
     float rx = card.getRight() - 3 - mx::kDeviceButton;
-    button(Kind::Delete, rx, mx::kDeviceButton);
-    rx -= mx::kDeviceButton;
     button(Kind::Menu, rx, mx::kDeviceButton);
     if (dice) {
         rx -= 5 + kDiceNew;
@@ -2244,7 +2242,6 @@ void DeviceStrip::click(Vec pos, int button, Modifiers mods) {
         case Kind::Power:
         case Kind::Modulators:
         case Kind::Menu:
-        case Kind::Delete:
         case Kind::Tile:
         case Kind::PatternColumn:
             openCardMenu(*hit);
@@ -2362,9 +2359,6 @@ void DeviceStrip::click(Vec pos, int button, Modifiers mods) {
     }
     case Kind::Modulators:
         toggleDeviceMods(DeviceId(hit->id));
-        break;
-    case Kind::Delete:
-        deleteDevice(DeviceId(hit->id));
         break;
     case Kind::ModFold: {
         EditorState& st = ctx.state();
@@ -2946,12 +2940,11 @@ void DeviceStrip::drawCard(NVGcontext* vg, const Part& cardPart) {
 
     float mid = r.pos.y + mx::kDeviceCardHeader / 2;
     draw::TextStyle small{theme::fonts::ui(), mx::kDeviceTagText, c.text1, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE};
-    // A button of the title row: its icon, on a light ground while hovered (red for Delete).
+    // A button of the title row: its icon, on a light ground while hovered.
     auto button = [&](const Part& p, const char* icon, bool hot, NVGcolor color, float inset) {
-        bool danger = p.kind == Kind::Delete;
         if (hot)
-            draw::roundedRect(vg, p.rect, radius, danger ? c.record : nvgTransRGBAf(c.text0, 0.12f));
-        draw::linePaths(vg, icon, p.rect.shrink(Vec(inset, inset)), hot ? (danger ? c.ink : c.text0) : color);
+            draw::roundedRect(vg, p.rect, radius, nvgTransRGBAf(c.text0, 0.12f));
+        draw::linePaths(vg, icon, p.rect.shrink(Vec(inset, inset)), hot ? c.text0 : color);
     };
     for (size_t i = 0; i < parts.size(); i++) {
         const Part& p = parts[i];
@@ -2994,9 +2987,6 @@ void DeviceStrip::drawCard(NVGcontext* vg, const Part& cardPart) {
         }
         case Kind::Menu:
             button(p, icons::kMore, hot, c.text1, 2);
-            break;
-        case Kind::Delete:
-            button(p, icons::kClear, hot, c.text1, 3);
             break;
         case Kind::PlayheadChip:
             drawPlayheadChip(vg, d, p, hot);
@@ -3122,9 +3112,7 @@ std::string DeviceStrip::cardTip(const Part& p) {
         return (deviceModsShown(d->id) ? "Hide" : "Show") + std::string(" the modulators of ") + nameOf(*d) +
                (d->modulators.empty() ? ", to add the first one" : "");
     case Kind::Menu:
-        return "More: rename, fold, copy, move";
-    case Kind::Delete:
-        return "Delete " + nameOf(*d);
+        return "More: rename, fold, copy, move, delete";
     case Kind::CardHeader:
         return p.device >= kBranchBase ? "Double-click to fold or unfold. Right-click for more"
                                        : "Drag to move, Ctrl+drag to copy, double-click to fold or unfold";
@@ -4276,16 +4264,6 @@ void DeviceStrip::duplicateSelection() {
     pasteItems(items, pasteIndexAfter(-1), "Duplicated");
 }
 
-void DeviceStrip::deleteDevice(DeviceId id) {
-    TesseraModule* m = ctx.module();
-    const Device* d = m ? findDevice(m->song(), id) : nullptr;
-    if (!d)
-        return;
-    std::string name = nameOf(*d);
-    ctx.mappingModulator = 0;
-    deviceActions::performChainEdit(ctx, removeDevice(m->song(), id), "Deleted " + name, true);
-}
-
 void DeviceStrip::moveCard(DeviceId id, int way) {
     TesseraModule* m = ctx.module();
     const std::vector<Device>& devices = chain();
@@ -4553,7 +4531,6 @@ std::optional<ModulatorPlace> DeviceStrip::pasteTarget(const Part* clicked) {
         case Kind::Power:
         case Kind::Modulators:
         case Kind::Menu:
-        case Kind::Delete:
         case Kind::Tile:
         case Kind::PatternColumn:
             return cardSection(clicked->id);

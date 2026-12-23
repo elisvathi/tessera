@@ -12,6 +12,7 @@
 #include "views/PaneStack.hpp"
 #include "views/PianoRoll.hpp"
 #include "views/TopPane.hpp"
+#include "widgets/Draw.hpp"
 #include "widgets/EditTools.hpp"
 #include "widgets/ToolButton.hpp"
 
@@ -257,6 +258,7 @@ void PanelEditor::drawLayer(const DrawArgs& args, int layer) {
         return;
     nvgSave(args.vg);
     nvgScissor(args.vg, 0, 0, box.size.x, box.size.y);
+    tessera::draw::clearFillMarks(args.vg, box.size);
     OpaqueWidget::draw(args);
     nvgRestore(args.vg);
     drawReadout(args.vg, box.size);

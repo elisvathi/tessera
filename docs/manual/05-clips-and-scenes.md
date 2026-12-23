@@ -11,8 +11,8 @@ the scene's ▶ and name on top.
 
 ![Clips playing: the Chorus scene is running](images/clips-playing.png)
 
-The clips form a grid: each slot fills its track's row. At the usual height a slot is one line: ▶, the name and
-its notes in miniature. The ▶ is a strip down the slot's whole left side, so it is an easy target at any height.
+The clips form a grid: each slot fills its track's row. At the usual height a slot shows ▶, the name, and
+its notes in miniature under the name (beside it in a wide slot), with a line for its automation. The ▶ is a strip down the slot's whole left side, so it is an easy target at any height.
 Make a track taller (drag the bottom edge of its header) and its slots grow with it: from about twice the usual
 height the name sits on its own line at the top, right of the strip, and the notes fill the room below it.
 

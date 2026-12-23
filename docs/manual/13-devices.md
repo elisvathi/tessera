@@ -187,9 +187,8 @@ Everything you do to a device is in its title row, from left to right:
   notes of a chord on C, "A fifth up". They are cut short when the title row is narrow.
 - **⋯**: the device's menu, the same one as a right-click anywhere on the device. It renames the device, switches it
   off or on, adds a modulator, folds it, sets everything back (**Reset all settings**), cuts, copies, pastes and
-  duplicates, moves it left or right, and deletes it. On a drum track some devices also have **Change drum lanes**.
-- **×**: delete the device. The message at the bottom has an **Undo** button. **Delete** on the keyboard deletes the
-  selected devices.
+  duplicates, moves it left or right, and deletes it. The message after a delete has an **Undo** button, and the
+  **Delete** key deletes the selected devices. On a drum track some devices also have **Change drum lanes**.
 - **The dice**, on devices that play by chance (Random, Humanize, Velocity with Random above 0%, and the Arpeggiator
   on Random, Random other, Random once, Shuffle, Walk or Pattern): a dice button and a two-part switch, **[17 | New]**.
   - **New** (where a new device starts): new choices on every play and every pass of the song loop.

@@ -140,7 +140,23 @@ void bendHandle(NVGcontext* vg, rack::math::Vec at, NVGcolor color, NVGcolor ins
     nvgStroke(vg);
 }
 
+/// A box this thin or thinner has nothing to show: NanoVG takes its corners for the same point.
+static constexpr float kNoSize = 0.02f;
+
+void clearFillMarks(NVGcontext* vg, rack::math::Vec size) {
+    // NanoVG fills a shape of more than one part over the shape's whole bounds and wipes the marks there, so two
+    // specks in opposite corners wipe all of it. See-through, so nothing shows.
+    nvgBeginPath(vg);
+    nvgRect(vg, 0, 0, 1, 1);
+    nvgRect(vg, size.x - 1, size.y - 1, 1, 1);
+    nvgFillColor(vg, nvgRGBA(0, 0, 0, 0));
+    nvgFill(vg);
+}
+
 void roundedRect(NVGcontext* vg, rack::math::Rect r, float radius, NVGcolor fill) {
+    // A box with no width, such as an empty bar, would leave a mark that a later fill paints (clearFillMarks).
+    if (!(r.size.x > kNoSize && r.size.y > kNoSize))
+        return;
     nvgBeginPath(vg);
     nvgRoundedRect(vg, r.pos.x, r.pos.y, r.size.x, r.size.y, radius);
     nvgFillColor(vg, fill);

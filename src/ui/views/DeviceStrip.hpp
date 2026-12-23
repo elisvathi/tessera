@@ -22,7 +22,7 @@ class CachedLayer;
 
 /// The selected track's devices, in a low strip above its notes (docs/DEVICES.md §1.1): on the left the song's
 /// modulator section, the TRACK | CLIP switch and the track's (or clip's) section, then the devices left to right in
-/// the order notes flow. Each device is a flat block: a title row (grip, power, name, its modulators, menu, delete), a
+/// the order notes flow. Each device is a flat block: a title row (grip, power, name, its modulators, menu), a
 /// band with one to four small pictures of what it does, and its settings in a row under them, which you drag, scroll,
 /// or click for a panel. A playhead's own devices sit in a frame in its colour after the Playheads block. Closed, a
 /// thin bar names the chain.
@@ -83,7 +83,6 @@ class DeviceStrip : public InteractiveView {
             Power,
             Modulators, // the wave button in a title row: shows or hides the device's own modulators
             Menu,
-            Delete,  // the × at a title row's right end
             Caption, // what the device does, in words, in its title row (only drawn)
             Dot,
             TagBadge,     // the "A" on an automated tag: shows its lane
@@ -214,8 +213,6 @@ class DeviceStrip : public InteractiveView {
     /// Whether the device shows its own modulators, and showing or hiding them. Hiding closes their settings too.
     bool deviceModsShown(DeviceId id) const;
     void toggleDeviceMods(DeviceId id);
-    /// The × on a block: removes that device alone, with an Undo button in the message.
-    void deleteDevice(DeviceId id);
     /// Moves a device one place left (-1) or right (1) in its chain.
     void moveCard(DeviceId id, int way);
     /// A device's menu, the same from its ⋯ and from a right-click anywhere on it.

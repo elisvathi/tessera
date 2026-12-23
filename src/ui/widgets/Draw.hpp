@@ -32,7 +32,11 @@ float textWidth(NVGcontext* vg, const TextStyle& style, const std::string& s);
 /// Shortens `s` with a trailing ellipsis until it fits `maxWidth` in the given style.
 std::string ellipsize(NVGcontext* vg, const TextStyle& style, const std::string& s, float maxWidth);
 
+/// A filled box; one with no width or height draws nothing.
 void roundedRect(NVGcontext* vg, rack::math::Rect r, float radius, NVGcolor fill);
+/// Wipes the invisible marks that shapes with no width leave behind, in Rack or any plugin: the next fill over them
+/// would paint them as dots. The editor calls it before it draws (docs/DECISIONS.md §241).
+void clearFillMarks(NVGcontext* vg, rack::math::Vec size);
 /// Draws a line icon drawn on a 20 x 20 grid, scaled into `r`. `paths` is SVG path data (M L H V C Q T Z, and h v
 /// relative), several paths split by '|', plus "O x y r" for a filled dot. The curve toolbox's icons use it.
 void linePaths(NVGcontext* vg, const char* paths, rack::math::Rect r, NVGcolor color);

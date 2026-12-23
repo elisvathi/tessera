@@ -1345,7 +1345,7 @@ Do these in the full editor of a Tessera whose panel is wide enough to show the 
 - [ ] Every device type in one chain: the pictures, boxes and captions fit their block. Drag each setting to its longest
       value: no box or neighbour moves.
 - [ ] Title row: power switches it off and on, the wave button shows and hides its modulators, ⋯ and a right-click open the
-      same menu, × deletes with an Undo in the message. Undo there does nothing once something else was changed.
+      same menu, whose Delete shows an Undo in the message. Undo there does nothing once something else was changed.
 - [ ] Double-click a title: it folds to the title row, and again opens it. Save, reopen: still folded.
 - [ ] Drag a title across the chain: a line shows where it lands; Ctrl+drag copies. Move left and right in the menu.
 - [ ] Click a modulator in the song's, the track's and a device's own list: its settings open beside it, in columns, and
@@ -1356,3 +1356,7 @@ Do these in the full editor of a Tessera whose panel is wide enough to show the 
 - [ ] Playheads: tabs, frame and "Melody only", the dashed slot. A playhead's own device folds, opens and deletes.
 - [ ] The panel editor, a narrow and a low pane: nothing overlaps, the row scrolls sideways, words give way to icons
       together.
+- [ ] Bind an Auto Out to a track with a note curve on AUTO 1, stop, and open the full editor over it on a clip with
+      Playheads: no coloured dots on the notes (§241).
+- [ ] Narrow slots at the usual height: notes under the name for a short and a long name, with automation, with playheads,
+      with its own devices and a next action; an audio clip's waveform. Names along a row are on one line (§242).
