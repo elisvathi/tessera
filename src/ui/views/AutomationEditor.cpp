@@ -1490,7 +1490,7 @@ void appendLaneSettings(rack::ui::Menu* menu, EditorContext& ctx, LaneOwner owne
             }));
 }
 
-/// The modulators adding onto the lane's AUTO channel (DECISIONS §211), and a new one.
+/// The modulators adding onto the lane's AUTO channel (DECISIONS §211), each with what it can do.
 void appendLaneModulators(rack::ui::Menu* menu, EditorContext& ctx, LaneOwner owner, AutomationId id) {
     TesseraModule* m = ctx.module();
     const AutomationEnvelope* lane = m ? findLane(m->song(), owner, id) : nullptr;
@@ -1528,35 +1528,15 @@ void appendLaneModulators(rack::ui::Menu* menu, EditorContext& ctx, LaneOwner ow
         }));
     }
     menu->addChild(menus::separator());
-    if (!mods.empty()) {
-        auto* convert = menus::item(icons::kCurved, "Convert to points", "", [c, track, id] {
-            TesseraModule* m2 = c->module();
-            if (!m2)
-                return;
-            if (CommandPtr command = convertToPoints(m2->song(), track, id, convertEnd(m2->song())))
-                m2->perform(std::move(command));
-        });
-        convert->disabled = !convertToPoints(m->song(), track, id, convertEnd(m->song()));
-        menu->addChild(convert);
-    }
-    menu->addChild(menus::submenu(icons::kWobble, "Add a modulator", "", [c, track, channel](rack::ui::Menu* sub) {
-        for (ModulatorType type : {ModulatorType::Lfo, ModulatorType::Steps, ModulatorType::Random,
-                                   ModulatorType::Curve, ModulatorType::Ramp})
-            sub->addChild(menus::item(devices::modulatorInfo(type).name, "", [c, track, channel, type] {
-                TesseraModule* m2 = c->module();
-                if (!m2)
-                    return;
-                ModulatorId added;
-                CommandPtr command = addLaneModulator(m2->song(), track, channel, type, m2->ids(), &added);
-                if (!command) {
-                    c->toast("This track has " + std::to_string(kMaxTrackModulators) +
-                             " modulators, the most it can hold");
-                    return;
-                }
-                m2->perform(std::move(command));
-                deviceActions::showModulator(*c, added);
-            }));
-    }));
+    auto* convert = menus::item(icons::kCurved, "Convert to points", "", [c, track, id] {
+        TesseraModule* m2 = c->module();
+        if (!m2)
+            return;
+        if (CommandPtr command = convertToPoints(m2->song(), track, id, convertEnd(m2->song())))
+            m2->perform(std::move(command));
+    });
+    convert->disabled = !convertToPoints(m->song(), track, id, convertEnd(m->song()));
+    menu->addChild(convert);
 }
 
 /// The knobs in the rack that the lane turns.
@@ -1671,9 +1651,10 @@ void AutomationEditor::appendLaneMenu(rack::ui::Menu* menu, EditorContext& ctx, 
         }));
     if (owner.track.valid() && drivesOutput(*lane) && !masterLane) {
         size_t count = laneModulators(m->song(), owner.track, lane->outputIndex).size();
-        menu->addChild(
-            menus::submenu(icons::kDevices, "Modulators", count ? std::to_string(count) : "",
-                           [c, owner, id](rack::ui::Menu* sub) { appendLaneModulators(sub, *c, owner, id); }));
+        if (count > 0)
+            menu->addChild(
+                menus::submenu(icons::kDevices, "Modulators", std::to_string(count),
+                               [c, owner, id](rack::ui::Menu* sub) { appendLaneModulators(sub, *c, owner, id); }));
     }
     // The engine plays track lanes only; the master's lane moves its fader and nothing else.
     if (owner.track.valid() && !knob && !masterLane)

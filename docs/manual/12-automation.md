@@ -260,7 +260,7 @@ of the curve commands.
 | **Lane settings ▸ Voltage range** | Pick 0 to 10 V, −5 to 5 V, 0 to 5 V, −10 to 10 V or 0 to 1 V, or type any **Top** and **Bottom** (−12 to 12 V). The points keep their volts, and stop at the end of the range when they don't fit. A lane with no points sends 0 V. When 0 V is outside the range, as in 2 to 8 V, it sends the end nearest 0 V, and the menu says which. A thin line marks 0 V on the lane when it falls inside the range. |
 | **Lane settings ▸ Slew** | Smooths jumps, from Off to 100 ms. |
 | **Recording ▸** | What the lane records, and how. See [Recording automation](#recording-automation). |
-| **Modulators ▸** | Each modulator that moves the lane, **Convert to points** and **Add a modulator**. See [A lane moved by a modulator](#a-lane-moved-by-a-modulator). |
+| **Modulators ▸** | On a lane with modulators: each one that moves it, and **Convert to points**. See [A lane moved by a modulator](#a-lane-moved-by-a-modulator). |
 | **Mapped knobs ▸** | The knobs in the rack the lane turns, and **Map a knob: touch it in the rack**. See below. |
 | **Mute** | The lane stops sending. |
 | **Delete lane** | Removes the lane, and the modulators that move it. A modulator that also moves something else keeps that, and stops moving this lane's channel. |
@@ -327,13 +327,12 @@ The lane menu starts with the modulator's settings (**LFO settings**) and **Draw
   about two points a cycle. Then edit the points like any drawn lane. A modulator that
   doesn't follow the song (a free LFO set in Hz, or one that starts again with each note) can't be converted and
   stays.
-- **Add a modulator**: another one on the same lane, added onto it.
 
 **Delete lane** deletes the lane's modulators too, in the same undo step. A new lane takes an AUTO channel no
 modulator moves, so it starts still. (An older patch can have a modulator sent to an AUTO channel with no
 lane. A new lane takes that channel only when no other is free, and then shows the modulator as a chip.)
 
-![The lane menu's Modulators submenu: the LFO, Convert to points, Add a modulator](images/lane-modulator-menu.png)
+![The lane menu's Modulators submenu: the LFO and Convert to points](images/lane-modulator-menu.png)
 
 A modulator you made in the device strip can move a lane too: **CV out** in its settings lists the track's lanes. See
 [Sending a modulator out through a lane](13-devices.md#sending-a-modulator-out-through-a-lane).

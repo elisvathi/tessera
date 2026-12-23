@@ -3662,7 +3662,7 @@ modulator set doesn't grow (no new kinds, panes or modules).
   rest of the lane; Auto Out says what drives each jack ("drawn", "~ LFO 1", both).
 - **Lane menu**: Modulators on this lane (open, delete, or take off this lane when it moves more), **Convert to
   points** (samples lane plus modulators over the song, at least 16 bars, thins at 1%, deletes the modulators; clip
-  lanes on the channel stay out of it), **Add a modulator**.
+  lanes on the channel stay out of it), **Add a modulator** (gone in §251).
 - **One way to the patch**: CV out lists the track's lanes and New lane, and reaches a Rack knob only through a new
   lane. "Map to knobs" became **Map to settings**. Old songs keep any direct RackKnob route working and listed in
   Moves; nothing is converted on load.
@@ -4407,3 +4407,6 @@ Each task was done from start to end on notes, lanes, drum hits, the Curve modul
 - **A lane's row is 44 px tall** unless it was dragged. It was 1.2 times a track's row, and tracks got lower in §188, so
   the chip and the value under the name were cut at the bottom. In a row dragged lower they move up, and under 38 px
   they hide.
+- **The lane menu no longer adds a modulator** to a lane that exists (§211 had it). A lane is drawn, or a modulator
+  plays it: **+ Add automation › Modulator** makes the second kind. **Modulators ▸** shows only on a lane that has
+  some. Sending a modulator to a drawn lane is still possible from its own settings, with **CV out**.

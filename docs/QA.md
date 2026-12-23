@@ -1003,7 +1003,8 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
       drawing's heights.
 - [ ] Lane menu → Modulators on this lane: the LFO's submenu (Open its settings, Delete modulator), Convert to
       points: the lane gets points along the wave, the chip and the LFO go; the knob moves as before. Undo brings
-      the LFO back. Add a modulator → Random: a second chip; both add up.
+      the LFO back. A lane with no modulator has no Modulators item. Add a Random to
+      the track, CV out → the LFO's lane: a second chip; both add up.
 - [ ] A modulator that also moves a device setting: its lane submenu says Take it off this lane, which keeps the
       other move.
 - [ ] Modulator → LFO with Restart: Each note: a chip but no drawn wave; Convert to points is greyed out.
