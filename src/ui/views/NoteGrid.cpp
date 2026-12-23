@@ -6,6 +6,7 @@
 #include "../../model/NoteCurves.hpp"
 #include "../../model/Swing.hpp"
 #include "../editing/NoteCurveActions.hpp"
+#include "../editing/NoteCurveDraw.hpp"
 
 #include "../../model/Arrangement.hpp"
 #include "../../model/DeviceLookup.hpp"
@@ -244,8 +245,8 @@ void NoteGrid::addCurvePoint(Vec pos) {
     std::optional<float> unit;
     if (!line.any())
         unit = unitAt(*note, *curve, pos.y);
-    NoteList after =
-        noteCurves::addPoint(before, id, *curve, noteCurveActions::rest(ctx), Tick(std::llround(tick)), unit);
+    NoteList after = noteCurves::addPoint(before, id, *curve, noteCurveActions::rest(ctx), Tick(std::llround(tick)),
+                                          unit, ctx.state().pointKind);
     noteCurveActions::commit(ctx, "Add " + noteCurveActions::what(ctx) + " point", before, after);
     owner.pickAddedPoint(before, after, *curve);
     markPointAdded();
@@ -1559,7 +1560,7 @@ void NoteGrid::drawBends(NVGcontext* vg) {
         // Over the note's whole length, also where it rests on the note's own pitch, so it reads as one line.
         float width = x1 - x0;
         nvgBeginPath(vg);
-        draw::sampleSpan(x0, x1, 0, box.size.x, 1.5f, [&](float x, bool first) {
+        sampleNoteCurve(n.pitchExpr, x0, x1, 0, box.size.x, 1.5f, [&](float x, bool first) {
             float y = yAt(width > 0 ? (x - x0) / width : 0);
             first ? nvgMoveTo(vg, x, y) : nvgLineTo(vg, x, y);
         });
@@ -1581,7 +1582,8 @@ void NoteGrid::drawBends(NVGcontext* vg) {
             float room = draw::roomFor(x, i > 0 ? x0 + points[i - 1].pos * width : x - box.size.x,
                                        i + 1 < points.size() ? x0 + points[i + 1].pos * width : x + box.size.x);
             marks.add(Vec(x, float(pitch.bentPitchToY(n.pitch + double(p.value)))), room, picked ? c.select : line,
-                      picked ? draw::CurvePoints::Look::Picked : draw::CurvePoints::Look::Plain);
+                      picked ? draw::CurvePoints::Look::Picked : draw::CurvePoints::Look::Plain,
+                      p.curve == CurveType::Hold);
         }
     }
     marks.draw();
@@ -1601,7 +1603,7 @@ void NoteGrid::drawHoveredPoint(NVGcontext* vg, const BendHit& hit, expr::Curve 
     if (hit.point >= 0 && !hit.segment && size_t(hit.point) < points.size()) {
         const ExprPoint& p = points[size_t(hit.point)];
         draw::hotCurvePoint(vg, Vec(x0 + p.pos * width, float(yOf(*n, p.value))),
-                            owner.pointPicked(n->id, curve, p) ? c.select : c.text0, c.bg0);
+                            owner.pointPicked(n->id, curve, p) ? c.select : c.text0, c.bg0, p.curve == CurveType::Hold);
         return;
     }
     // On the line: the handle that bends the segment under the pointer.
@@ -1894,7 +1896,7 @@ void NoteGrid::drawCurveInside(NVGcontext* vg, const Note& n, Rect r, expr::Curv
         return r.getBottom() - 1.5f - x * (r.size.y - 3);
     };
     nvgBeginPath(vg);
-    draw::sampleSpan(r.pos.x, r.getRight(), 0, box.size.x, 3, [&](float x, bool first) {
+    sampleNoteCurve(points, r.pos.x, r.getRight(), 0, box.size.x, 3, [&](float x, bool first) {
         float y = yOf(expressionAt(points, (x - r.pos.x) / r.size.x, rest));
         if (first)
             nvgMoveTo(vg, x, y);

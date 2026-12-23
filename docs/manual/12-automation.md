@@ -85,15 +85,14 @@ of them.
 | **Quantize** (Q) | Moves the points onto the grid. |
 | **Reverse** | Plays it backwards. |
 | **Invert** | Turns the values upside down within the lane's range. |
-| **Hold**, **Straight**, **Curved** | How a point goes on to the next: holds, then jumps; goes in a straight line; or eases in and out. |
+| **Hold**, **Straight**, **Curved** | How a point goes on to the next: stays flat, then steps; goes in a straight line; or eases in and out. The button of the points you picked is lit. See [Steps](#steps). |
 | **Copy shape** (Ctrl+C) | Copies it as a shape. |
 | **Paste shape** (Ctrl+V) | Fits the copied shape into the part or points you picked, however long that is. Paste a one-bar wiggle into eight bars and it stretches. It works across lanes, and between song and clip lanes. |
 | **Clear** | Removes the points. In a part it leaves a straight line across it. |
 
 The buttons act on what is lit up: the picked points, or the picked part. With nothing picked, they act on the whole
 lane. Hold the mouse over a button to see it before you click: the lines it would change light up on the curve, and the
-text after the icons says it too ("Hold: 3 points"). The curve outside a part never moves: where the part starts and
-ends, the curve keeps its value.
+text after the icons says it too ("Hold: 3 points").
 
 ### Picking points
 
@@ -110,6 +109,20 @@ ends, the curve keeps its value.
 it. With neighbours picked, only the lines between them change: pick two points and click **Hold**, and the line from the
 first to the second holds. On the last point of a curve, the line that leads to it changes.
 
+### Steps
+
+A **Hold** point stays flat until the next point, and then the curve steps to it. Hold points are **square**; the others
+are round.
+
+![A lane with steps: each square point starts a flat line](images/curve-hold.png)
+
+- **One point is one step.** Drag it sideways to move the step in time, and up or down to change its height. The lines
+  beside it get longer or shorter.
+- **Click** the lane for the next step: a new point is of the same kind as the line you click on. On an empty curve,
+  click **Hold** first.
+- **Turn a curve into steps** with **Hold** and nothing picked. A step drawn with two points on top of each other becomes
+  one Hold point, and sounds the same.
+
 **Smooth** and **Simplify** need more than a point: they take the curve from the first picked point to the last, or
 around a single point. **Reverse** needs two points or more. The shapes go from the first picked point to the last.
 Dragging a picked point moves all of them.
@@ -121,11 +134,15 @@ A picked part has a box around its curve. Drag the box to change the part:
 | Drag | What it does |
 |---|---|
 | The **top** or **bottom** | Makes the part taller or flatter. The other side stays where it is. A curve that swings both above and below its rest (0 V, or the note) grows around that line instead, so a vibrato stays in tune. **Alt**: around the middle. |
-| A **side** | Stretches or squeezes the part in time. |
+| A **side** | Stretches or squeezes the points in the box in time. |
 | A **corner** | Both at once. |
 | **Ctrl + a top corner** | Tilts the part: one end gets taller or flatter, the other end stays. Use it to fade a movement in or out. |
-| The **inside** | Moves the part, sideways and up or down. |
+| The **inside** | Moves the points in the box, sideways and up or down. |
 | The **Scale** chip | Up makes the part taller, down flattens it, always toward where the lane rests. |
+
+The box moves the points in it, and only those. The lines to the points beside the box get longer or shorter, so no
+points are added. Points never pass each other: at the next point, the box stops. Around a plain piece of line, with no
+point in it, the box can raise or lower that piece, and it gets points at its two ends.
 
 Times snap to the grid; **Alt** is free. **Shift** or **Ctrl** gives fine values (on a top corner, Ctrl
 tilts). Each drag is one undo step. To pick another part
@@ -133,7 +150,8 @@ inside the box, click once first to let go of it (**Esc** does it too). On notes
 
 A point inside the box can still be dragged on its own.
 
-When the lane is narrow, the groups that don't fit go into a **⋯** menu.
+When the lane is narrow, the groups that don't fit go into a **⋯** menu. The tools, the shapes and the point types stay in
+view the longest.
 
 **Right-click** any curve for the same commands, right where you are: the five shapes, **Adjust ▸** (Smooth, Simplify,
 Quantize, Reverse, Invert), **Point type ▸** (Hold, Straight, Curved), then copy, paste and clear. The title says what

@@ -71,8 +71,8 @@ class CurvePoints {
 };
 /// The px from the point at `x` to the nearer of its neighbours at `before` and `after`.
 inline float roomFor(float x, float before, float after) { return std::min(x - before, after - x); }
-/// The point under the pointer: larger, with a dark edge.
-void hotCurvePoint(NVGcontext* vg, rack::math::Vec at, NVGcolor color, NVGcolor edge);
+/// The point under the pointer: larger, with a dark edge. `square`: it holds its value.
+void hotCurvePoint(NVGcontext* vg, rack::math::Vec at, NVGcolor color, NVGcolor edge, bool square);
 /// The hollow handle that bends a curve's segment.
 void bendHandle(NVGcontext* vg, rack::math::Vec at, NVGcolor color, NVGcolor inside);
 /// A small knob of `size` px: an open ring, filled up to `value` (0..1).

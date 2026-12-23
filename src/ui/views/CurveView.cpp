@@ -260,6 +260,7 @@ CurveView::CurveView(EditorContext& ctx, PianoRollView& owner)
     host.settle = [c] { AutomationEditor::keepShape(*c); };
     host.target = CurveTarget::Canvas;
     host.picked = [cv] { return cv->picked(); };
+    host.kind = [cv] { return cv->kind(); };
     host.hasPoints = [cv] { return cv->hasCurve(); };
     tools = new CurveToolbox(ctx, host);
     addChild(tools);
@@ -402,13 +403,7 @@ std::string CurveView::format(float v) {
 double CurveView::snap() { return std::clamp<double>(owner.snapStep(), 1, kPpq); }
 
 CurveType CurveView::kindAt(const std::vector<AutoPoint>& points, Tick t) {
-    const AutoPoint* before = nullptr;
-    for (const AutoPoint& p : points)
-        if (p.t <= t)
-            before = &p;
-    if (before)
-        return isStep(*before) ? CurveType::Hold : CurveType::Linear;
-    return stepped() ? CurveType::Hold : CurveType::Linear;
+    return curveEdits::kindAt(points, t, stepped() ? CurveType::Hold : ctx.state().pointKind);
 }
 
 std::string CurveView::deltaText(float delta) {

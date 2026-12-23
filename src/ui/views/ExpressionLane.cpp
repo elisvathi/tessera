@@ -9,6 +9,7 @@
 #include "../Theme.hpp"
 #include "../editing/CurveCanvas.hpp"
 #include "../editing/NoteCurveActions.hpp"
+#include "../editing/NoteCurveDraw.hpp"
 #include "../editing/NoteGestures.hpp"
 #include "../interaction/Navigation.hpp"
 #include "../widgets/CurveToolbox.hpp"
@@ -257,6 +258,7 @@ ExpressionLane::ExpressionLane(EditorContext& ctx, PianoRollView& owner)
     host.settle = [c] { AutomationEditor::keepShape(*c); };
     host.target = CurveTarget::Canvas;
     host.picked = [cv] { return cv->picked(); };
+    host.kind = [cv] { return cv->kind(); };
     host.hasPoints = [cv] { return cv->hasCurve(); };
     tools = new CurveToolbox(ctx, host);
     tools->visible = false;
@@ -474,7 +476,7 @@ std::unique_ptr<DragGesture> ExpressionLane::pointGesture(Hit hit, Vec pos, Modi
                 if (curve == expr::Curve::Pitch && mods.shift)
                     v = std::round(v);
                 hit.index = expr::addPoint(expr::points(n, curve), x1 > x0 ? (pos.x - x0) / (x1 - x0) : 0, v,
-                                           curveRest(owner.track(), curve));
+                                           curveRest(owner.track(), curve), ctx.state().pointKind);
             }
         return std::make_unique<CurveGesture>(owner, *this, hit.note, hit.index, CurveGesture::Mode::Move, pos, true,
                                               std::move(notes));
@@ -522,7 +524,7 @@ void ExpressionLane::addPointAt(Vec pos, bool wholeSemitones) {
             if (curve == expr::Curve::Pitch && wholeSemitones)
                 v = std::round(v);
             expr::addPoint(expr::points(n, curve), x1 > x0 ? (pos.x - x0) / (x1 - x0) : 0, v,
-                           curveRest(owner.track(), curve));
+                           curveRest(owner.track(), curve), ctx.state().pointKind);
         }
     owner.commit("Add " + curveName(owner.track(), curve, true) + " point", before, after);
     if (ctx.state().canvasPart.empty())
@@ -625,7 +627,8 @@ void ExpressionLane::drawHovered(NVGcontext* vg, NVGcolor color) {
         const ExprPoint& p = points[hit.index];
         if (hit.kind == Hit::Kind::Point) {
             draw::hotCurvePoint(vg, Vec(x0 + p.pos * width, yFor(p.value)),
-                                owner.pointPicked(n.id, curve, p) ? c.select : c.text0, c.bg0);
+                                owner.pointPicked(n.id, curve, p) ? c.select : c.text0, c.bg0,
+                                p.curve == CurveType::Hold);
         } else if (hit.index + 1 < points.size() && (points[hit.index + 1].pos - p.pos) * width >= kMinBendSpan) {
             float mid = (p.pos + points[hit.index + 1].pos) / 2;
             float value = expressionAt(points, mid, curveRest(owner.track(), curve));
@@ -723,7 +726,7 @@ void ExpressionLane::drawView(const DrawArgs& args) {
             // Filled from the rest line, as in an automation lane: it shows which side of 0 V the curve is on.
             float zero = yFor(rest), last = x0;
             nvgBeginPath(vg);
-            draw::sampleSpan(x0, x1, 0, box.size.x, kSampleStep, [&](float x, bool first) {
+            sampleNoteCurve(points, x0, x1, 0, box.size.x, kSampleStep, [&](float x, bool first) {
                 if (first)
                     nvgMoveTo(vg, x, zero);
                 nvgLineTo(vg, x, yAt(x));
@@ -735,7 +738,7 @@ void ExpressionLane::drawView(const DrawArgs& args) {
             nvgFill(vg);
         }
         nvgBeginPath(vg);
-        draw::sampleSpan(x0, x1, 0, box.size.x, kSampleStep, [&](float x, bool first) {
+        sampleNoteCurve(points, x0, x1, 0, box.size.x, kSampleStep, [&](float x, bool first) {
             float y = yAt(x);
             if (first)
                 nvgMoveTo(vg, x, y);
@@ -754,7 +757,8 @@ void ExpressionLane::drawView(const DrawArgs& args) {
             float room = draw::roomFor(x, i > 0 ? x0 + points[i - 1].pos * (x1 - x0) : x - box.size.x,
                                        i + 1 < points.size() ? x0 + points[i + 1].pos * (x1 - x0) : x + box.size.x);
             marks.add(Vec(x, yFor(points[i].value)), room, picked ? theme::colors().select : color,
-                      picked ? draw::CurvePoints::Look::Picked : draw::CurvePoints::Look::Plain);
+                      picked ? draw::CurvePoints::Look::Picked : draw::CurvePoints::Look::Plain,
+                      points[i].curve == CurveType::Hold);
         }
     }
     if (!focus.valid() && hoveredChange(ctx, CurveTarget::Notes))

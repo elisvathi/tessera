@@ -2,6 +2,7 @@
 
 #include "AutomationEdits.hpp"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -46,12 +47,20 @@ struct Reshape {
                endFactor == o.endFactor && offset == o.offset;
     }
 };
-/// Runs the drag on the part. Where the part leaves, the curve goes on straight from its edge; where it lands, it
-/// takes the place of what was there.
+/// Runs the drag on the points in the part. The lines to the points around it stretch or get shorter, so the curve
+/// stays in one piece and gets no new points. A part with no point in it is a bare piece of line: only its values
+/// change, and it gets points at its sides to do that.
 Points reshape(const Points& points, const Reshape& r, float rest);
-/// Runs the drag on the `selected` points only. `moved` gets their new indices.
+/// The same for the `selected` points only. They stop at the points that stay, so points never change places. `moved`
+/// gets their new indices.
 Points reshapePoints(const Points& points, const autoEdits::Selection& selected, const Reshape& r,
                      autoEdits::Selection* moved = nullptr);
+
+/// `r` as far as it can go in time before one of the `selected` points meets a point that stays. With none
+/// selected, the box itself (a bare piece of line) stays between the points around it.
+Reshape betweenNeighbours(const Points& points, const autoEdits::Selection& selected, const Reshape& r);
+/// The same for all the points in the part.
+Reshape withinCurve(const Points& points, const Reshape& r);
 
 /// The lowest and highest value of a curve over a span: what its box hugs.
 struct Extent {
@@ -171,6 +180,63 @@ struct Pick {
 /// at, so that is every picked point but the last of neighbours picked together: two neighbours mean the line between
 /// them. The curve's last point has no line of its own and stands for the one that leads to it.
 autoEdits::Selection lineStarts(const Points& points, const autoEdits::Selection& picked);
+/// Calls `line` with the first point of each line that is picked, out of `count` points. `on` says which points are
+/// picked, `time` when each one is. Points at one time (a jump) count as one place, whose line starts at the last of
+/// them. It takes no memory, so a toolbox can ask every frame.
+template <class Time, class On, class Line>
+void eachLine(size_t count, Time time, On on, Line line) {
+    struct Place {
+        size_t last = 0;
+        bool on = false;
+    };
+    auto placeAt = [&](size_t i) {
+        Place p{i, on(i)};
+        while (p.last + 1 < count && time(p.last + 1) == time(i))
+            p.on = on(++p.last) || p.on;
+        return p;
+    };
+    if (count == 0)
+        return;
+    std::optional<Place> before;
+    for (Place here = placeAt(0);;) {
+        bool last = here.last + 1 >= count;
+        Place next = last ? Place() : placeAt(here.last + 1);
+        if (here.on && !last && (!before || !before->on || next.on))
+            line(here.last);
+        else if (here.on && last && before)
+            line(before->last);
+        if (last)
+            return;
+        before = here;
+        here = next;
+    }
+}
+
+/// The one kind several lines have in common, if they do.
+class SharedKind {
+  public:
+    /// Counts one more line.
+    void add(CurveType kind) {
+        mixed = mixed || (first && *first != kind);
+        first = kind;
+    }
+    /// The kind they all have; nothing when they differ or there are none.
+    std::optional<CurveType> kind() const { return mixed ? std::nullopt : first; }
+
+  private:
+    std::optional<CurveType> first;
+    bool mixed = false;
+};
+
+/// The line kind Hold, Straight or Curved gives; none for the other changes.
+std::optional<CurveType> kindOf(Change change);
+/// The kind all the lines of what is picked have (of the whole curve with nothing picked), or nothing when they differ.
+std::optional<CurveType> kindOf(const Points& points, const Pick& pick);
+/// Sets the lines that start at `starts`. Hold also turns a jump made of two points into one point; `picked` follows.
+Points setKind(const Points& points, const autoEdits::Selection& starts, CurveType kind,
+               autoEdits::Selection* picked = nullptr);
+/// The kind a new point at `t` gets: that of the line it is put on, or `first` with no point before it.
+CurveType kindAt(const Points& points, Tick t, CurveType first);
 /// The span Smooth, Simplify and Copy take for picked points: from the first to the last, or around a single one to
 /// its neighbours.
 Part stretchOf(const Points& points, const autoEdits::Selection& picked);

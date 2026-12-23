@@ -203,6 +203,8 @@ class DragBox : public DragGesture {
         }
         if ((left || right) && !tilting)
             r.to = curveEdits::withEdge(r.from, left, base.tickAt(pos.x, mods.alt), base.bounds);
+        if (host.limit)
+            r = host.limit(r);
         host.show(r);
     }
     void commit() override {

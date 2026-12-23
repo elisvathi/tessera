@@ -46,8 +46,9 @@ NoteList editNotes(const NoteList& notes, const IdSet& picked, expr::Curve curve
 /// what was there. A stroke over a chord writes every note of it.
 NoteList strokeNotes(const NoteList& notes, const IdSet& picked, expr::Curve curve, float rest, const Points& stroke);
 /// Adds a point to one note's curve at clip tick `t`: at `unit`, or on the curve as it runs, keeping its shape. On a
-/// note with no curve yet its start stays at rest.
-NoteList addPoint(const NoteList& notes, NoteId id, expr::Curve curve, float rest, Tick t, std::optional<float> unit);
+/// note with no curve yet its start stays at rest, and its lines are of the kind `first`.
+NoteList addPoint(const NoteList& notes, NoteId id, expr::Curve curve, float rest, Tick t, std::optional<float> unit,
+                  CurveType first = CurveType::Linear);
 /// Removes the points of reached notes between `from` and `to`, keeping a note's first point (its start).
 NoteList erasePoints(const NoteList& notes, const IdSet& picked, expr::Curve curve, float rest, Tick from, Tick to);
 
@@ -67,6 +68,10 @@ Boxed boxed(const NoteList& notes, const IdSet& picked, Part part);
 /// rests, in its own units.
 curveEdits::Extent extentOn(const Note& note, expr::Curve curve, float restValue, Part slice);
 
+/// The kind all the picked lines have, for the lit button: those of the picked points, else those in `part` of the
+/// picked notes (none picked: of every note). Nothing when they differ.
+std::optional<CurveType> kindOf(const NoteList& notes, const IdSet& reach, expr::Curve curve, Part part,
+                                const std::vector<expr::PointRef>& picked);
 /// The picked points of one note, by index into its curve.
 autoEdits::Selection pickedOn(const Note& note, expr::Curve curve, const std::vector<expr::PointRef>& picked);
 /// Runs a toolbox change on exactly the picked points, each note's own (curveEdits::applyTo). `after`: where those

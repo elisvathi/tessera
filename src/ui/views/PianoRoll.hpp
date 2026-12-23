@@ -114,6 +114,8 @@ class PianoRollView : public EditorPane, public NoteTarget {
     /// Picks one curve point and lets go of a picked part. `toggle` (Shift) keeps the others, those in the part too,
     /// and takes the point out when it is one of them.
     void pickCurvePoint(const expr::PointRef& point, expr::Curve curve, bool toggle);
+    /// Picks these points of one note's curve, by index.
+    void pickCurvePoints(const Note& note, expr::Curve curve, const autoEdits::Selection& picked);
     /// Picks the points `after` has and `before` hasn't, just added, unless they are in a picked part already.
     void pickAddedPoint(const edits::NoteList& before, const edits::NoteList& after, expr::Curve curve);
     /// The picked points that still are on the notes' curve; none while a part is picked, which goes first.

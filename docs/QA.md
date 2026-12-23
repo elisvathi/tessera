@@ -1366,3 +1366,10 @@ Do these in the full editor of a Tessera whose panel is wide enough to show the 
 - [ ] Two notes with a Motion, clip on the TRACK side: switch to CLIP, then TRACK. Motion says "2 notes" on both sides and
       they move; one undo per switch. Delete the clip's own devices: still "2 notes" (§244).
 - [ ] A modulator's settings: the row of what it moves has a ⋯ with Remove modulation; Ctrl+Z brings it back (§244).
+- [ ] A step of two points on a flat curve, in a lane, a Curve modulator, a drum hit and a note: box it and drag it along
+      the line. The lines stretch, no points are added, and it stops at the next point. Drag it back: the point it met
+      stays where it is (§245).
+- [ ] The same curve, nothing picked, click Hold: each step is one square point, it sounds the same, and dragging the point
+      moves the step. The Hold button is lit; pick a Straight point and that one lights (§245).
+- [ ] An empty lane and a note with no curve: click Hold, then click a few times. The points are square and make steps
+      (§245).

@@ -120,9 +120,13 @@ void CurvePoints::draw() {
     }
 }
 
-void hotCurvePoint(NVGcontext* vg, rack::math::Vec at, NVGcolor color, NVGcolor edge) {
+void hotCurvePoint(NVGcontext* vg, rack::math::Vec at, NVGcolor color, NVGcolor edge, bool square) {
+    float r = theme::metrics::kCurvePointHot;
     nvgBeginPath(vg);
-    nvgCircle(vg, at.x, at.y, theme::metrics::kCurvePointHot);
+    if (square)
+        nvgRect(vg, at.x - r, at.y - r, 2 * r, 2 * r);
+    else
+        nvgCircle(vg, at.x, at.y, r);
     nvgFillColor(vg, color);
     nvgFill(vg);
     nvgStrokeColor(vg, edge);

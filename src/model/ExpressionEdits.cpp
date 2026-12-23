@@ -43,14 +43,16 @@ const std::vector<ExprPoint>& points(const Note& note, Curve c) {
     return points(const_cast<Note&>(note), c);
 }
 
-size_t addPoint(std::vector<ExprPoint>& curve, float pos, float value, float rest) {
+size_t addPoint(std::vector<ExprPoint>& curve, float pos, float value, float rest, CurveType first) {
     pos = std::clamp(pos, 0.f, 1.f);
     if (curve.empty() && pos > 0)
-        curve.push_back({0, rest, 0});
+        curve.push_back({0, rest, 0, first});
     auto at = std::upper_bound(curve.begin(), curve.end(), pos,
                                [](float p, const ExprPoint& point) { return p < point.pos; });
     size_t i = size_t(at - curve.begin());
-    curve.insert(at, {pos, value, 0});
+    ExprPoint added{pos, value, 0};
+    added.curve = i > 0 ? curve[i - 1].curve : first; // it splits that line, which keeps its kind
+    curve.insert(at, added);
     return i;
 }
 

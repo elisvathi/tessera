@@ -102,16 +102,17 @@ NoteList editNotes(const NoteList& notes, const IdSet& picked, expr::Curve curve
     return out;
 }
 
-NoteList addPoint(const NoteList& notes, NoteId id, expr::Curve curve, float rest, Tick t, std::optional<float> unit) {
+NoteList addPoint(const NoteList& notes, NoteId id, expr::Curve curve, float rest, Tick t, std::optional<float> unit,
+                  CurveType first) {
     const auto note = std::find_if(notes.begin(), notes.end(), [&](const Note& n) { return n.id == id; });
     if (note == notes.end() || t < note->start || t > note->end())
         return notes;
     NoteList out = editNotes(notes, IdSet{id}, curve, rest, Part{}, [&](const Points& points, Part whole) {
         Points out = points;
         if (out.empty() && t > whole.from)
-            autoEdits::addPoint(out, whole.from, rest);
+            autoEdits::addPoint(out, whole.from, rest, first);
         if (unit)
-            autoEdits::addPoint(out, t, *unit);
+            autoEdits::addPoint(out, t, *unit, curveEdits::kindAt(out, t, first));
         else
             autoEdits::insertOnCurve(out, t, rest);
         return out;
@@ -123,8 +124,9 @@ NoteList addPoint(const NoteList& notes, NoteId id, expr::Curve curve, float res
             std::vector<ExprPoint>& points = expr::points(n, curve);
             points = expr::points(*note, curve);
             if (points.empty())
-                expr::addPoint(points, 0, value, value);
-            expr::addPoint(points, float(double(t - n.start) / double(std::max<Tick>(1, n.length))), value, value);
+                expr::addPoint(points, 0, value, value, first);
+            expr::addPoint(points, float(double(t - n.start) / double(std::max<Tick>(1, n.length))), value, value,
+                           first);
         }
     return out;
 }
@@ -242,6 +244,26 @@ curveEdits::Extent extentOn(const Note& note, expr::Curve curve, float restValue
         if (p.pos >= from && p.pos <= to)
             e.add(toUnit(curve, p.value));
     return e;
+}
+
+std::optional<CurveType> kindOf(const NoteList& notes, const IdSet& reach, expr::Curve curve, Part part,
+                                const std::vector<expr::PointRef>& picked) {
+    curveEdits::SharedKind shared;
+    for (const Note& n : notes) {
+        const std::vector<ExprPoint>& points = expr::points(n, curve);
+        if (points.empty() || (picked.empty() && !reaches(reach, n.id)))
+            continue;
+        autoEdits::Selection own = picked.empty() ? autoEdits::Selection() : pickedOn(n, curve, picked);
+        double length = double(std::max<Tick>(1, n.length));
+        auto on = [&](size_t i) {
+            if (!picked.empty())
+                return own.count(i) > 0;
+            return part.empty() || part.contains(n.start + Tick(std::llround(double(points[i].pos) * length)));
+        };
+        curveEdits::eachLine(
+            points.size(), [&](size_t i) { return points[i].pos; }, on, [&](size_t i) { shared.add(points[i].curve); });
+    }
+    return shared.kind();
 }
 
 autoEdits::Selection pickedOn(const Note& note, expr::Curve curve, const std::vector<expr::PointRef>& picked) {

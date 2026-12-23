@@ -644,6 +644,8 @@ class BendGesture : public NoteGesture {
         if (grabbedPoint && pickGroup(hit))
             return;
         float rest = curveRest(view.track(), curve);
+        // The Bend tool has no point kinds to choose from: it always starts with straight lines.
+        CurveType kind = view.editingNoteCurve() ? view.context().state().pointKind : CurveType::Linear;
         IdSet ids = view.isSelected(hit.id) ? view.selectedIds() : IdSet{hit.id};
         double hitTick = 0;
         if (const Note* grabbed = findNote(before, hit.id))
@@ -662,7 +664,7 @@ class BendGesture : public NoteGesture {
                         index = int(i);
             }
             if (index < 0)
-                index = int(expr::addPoint(points, at, expressionAt(points, at, rest), rest));
+                index = int(expr::addPoint(points, at, expressionAt(points, at, rest), rest, kind));
             const ExprPoint& p = points[size_t(index)];
             bent.push_back({n.id, size_t(index), p.pos, p.value});
             if (n.id == hit.id) {

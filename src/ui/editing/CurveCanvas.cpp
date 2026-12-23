@@ -224,6 +224,8 @@ curveEdits::Part CurveCanvas::pickedStretch() {
     return part().empty() && s.size() > 1 ? curveEdits::stretchOf(points(), s) : part();
 }
 
+std::optional<CurveType> CurveCanvas::kind() { return curveEdits::kindOf(points(), {part(), pickedPoints()}); }
+
 CurvePicked CurveCanvas::picked() { return {!part().empty(), int(pickedPoints().size())}; }
 
 std::unique_ptr<DragGesture> CurveCanvas::pointPress(size_t point, Vec pos, Modifiers mods,
@@ -362,20 +364,20 @@ BoxDragHost CurveCanvas::boxHost() {
     CurveCanvas* self = this;
     curveEdits::Part was = part();
     Selection selected = pickedPoints();
-    bool whole = !was.empty(); // a picked part takes its edges along; picked points move alone
+    bool whole = !was.empty(); // a picked part, not picked points
+    if (whole)
+        selected = curveEdits::pointsIn(before, was);
     float at = rest();
     host.rest = at;
     host.restText = restText();
-    host.extent = whole ? curveEdits::extentOf(before, was, at) : curveEdits::extentOf(before, selected);
+    // With points in it the box changes only those; a bare piece of line is changed as a whole.
+    host.extent = selected.empty() ? curveEdits::extentOf(before, was, at) : curveEdits::extentOf(before, selected);
+    host.limit = [=](const curveEdits::Reshape& r) { return curveEdits::betweenNeighbours(before, selected, r); };
     auto apply = [=](const curveEdits::Reshape& r) {
-        Selection moved;
-        Points after =
-            whole ? curveEdits::reshape(before, r, at) : curveEdits::reshapePoints(before, selected, r, &moved);
-        if (whole) {
+        Points after = whole ? curveEdits::reshape(before, r, at) : curveEdits::reshapePoints(before, selected, r);
+        if (whole)
             self->part() = r.to;
-            moved = curveEdits::pointsIn(after, r.to);
-        }
-        return std::make_pair(after, moved);
+        return std::make_pair(after, selected.empty() ? curveEdits::pointsIn(after, r.to) : selected);
     };
     host.show = [=](const curveEdits::Reshape& r) {
         auto [after, moved] = apply(r);
@@ -387,6 +389,9 @@ BoxDragHost CurveCanvas::boxHost() {
         self->preview(std::nullopt);
         if (!(after == before))
             self->commit(after, verb + " " + self->noun() + (whole ? " part" : " points"));
+        // Next to other points the part would take them along in the next drag: the points it had stay picked instead.
+        if (whole && curveEdits::pointsIn(after, r.to) != moved)
+            self->part() = curveEdits::Part();
         self->setPickedPoints(moved);
     };
     host.cancel = [=] {

@@ -134,6 +134,8 @@ class AutomationEditor {
     static void pasteShape(EditorContext& ctx);
     /// What is picked on the lane being edited.
     static CurvePicked picked(EditorContext& ctx);
+    /// The kind of all the lines of what is picked there, for the lit button; nothing when they differ.
+    static std::optional<CurveType> pickedKind(EditorContext& ctx);
     /// The stretch of time picked there: the part, or from the first of several picked points to the last.
     static curveEdits::Part pickedStretch(EditorContext& ctx);
     /// Whether the lane being edited has points, or a part picked: the toolbox's Change buttons work.

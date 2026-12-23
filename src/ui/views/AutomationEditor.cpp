@@ -530,28 +530,36 @@ BoxDragHost AutomationEditor::boxHost(const LaneFrame& f) {
     AutoSelection was = ctx.state().autoSelection;
     const AutomationEnvelope* l = lane(f);
     float rest = l ? restOf(ctx, f.owner, *l) : 0;
-    bool whole = partOf(f) != nullptr; // a picked part takes its edges along; picked points move alone
+    bool whole = partOf(f) != nullptr; // a picked part, not picked points
     Selection selected = selection(f);
     host.rest = rest;
     host.restText = valueText(f, rest);
-    host.extent = whole ? curveEdits::extentOf(before, host.base.part, rest) : curveEdits::extentOf(before, selected);
+    if (whole)
+        selected = curveEdits::pointsIn(before, host.base.part);
+    // With points in it the box changes only those; a bare piece of line is changed as a whole.
+    host.extent =
+        selected.empty() ? curveEdits::extentOf(before, host.base.part, rest) : curveEdits::extentOf(before, selected);
+    host.limit = [=](const curveEdits::Reshape& r) { return curveEdits::betweenNeighbours(before, selected, r); };
     host.show = [=](const curveEdits::Reshape& r) {
         Selection moved;
         self->setPreview(frame, whole ? curveEdits::reshape(before, r, rest)
                                       : curveEdits::reshapePoints(before, selected, r, &moved));
-        if (whole)
+        if (whole) {
             self->pickPart(frame, r.to);
-        else
+            self->ctx.state().autoSelection.points = selected; // not the ones it passes over
+        } else {
             self->select(frame, moved);
+        }
     };
     host.keep = [=](const curveEdits::Reshape& r, const std::string& verb) {
         self->clearPreview();
-        Selection moved;
-        Points after =
-            whole ? curveEdits::reshape(before, r, rest) : curveEdits::reshapePoints(before, selected, r, &moved);
+        Points after = whole ? curveEdits::reshape(before, r, rest) : curveEdits::reshapePoints(before, selected, r);
         if (!(after == before))
             self->commit(frame, after, verb + (whole ? " automation part" : " automation points"),
-                         whole ? curveEdits::pointsIn(after, r.to) : moved);
+                         whole && selected.empty() ? curveEdits::pointsIn(after, r.to) : selected);
+        // Next to other points the part would take them along in the next drag: the points it had stay picked instead.
+        if (whole && !selected.empty() && curveEdits::pointsIn(after, r.to) != selected)
+            self->ctx.state().autoSelection.part = curveEdits::Part();
     };
     host.cancel = [=] {
         self->clearPreview();
@@ -594,6 +602,13 @@ void AutomationEditor::change(EditorContext& ctx, curveEdits::Change change, dou
     if (!sel.part.empty())
         picked = curveEdits::pointsIn(after, sel.part);
     ctx.state().autoSelection = AutoSelection{sel.owner, sel.lane, picked, sel.part};
+}
+
+std::optional<CurveType> AutomationEditor::pickedKind(EditorContext& ctx) {
+    TesseraModule* m = ctx.module();
+    const AutoSelection& sel = ctx.state().autoSelection;
+    const AutomationEnvelope* l = m ? laneAt(ctx, sel.owner, sel.lane) : nullptr;
+    return l ? curveEdits::kindOf(l->points, {sel.part, sel.points}) : std::nullopt;
 }
 
 curveEdits::Part AutomationEditor::pickedStretch(EditorContext& ctx) {
@@ -980,7 +995,7 @@ void AutomationEditor::addPointAt(const LaneFrame& f, Vec pos, bool free, bool o
     // Between two points closer than the grid the snapped place is taken: the new point goes where the click was.
     if (std::any_of(p.begin(), p.end(), [t](const AutoPoint& q) { return q.t == t; }))
         t = snapped(tickAt(f, pos.x), f, true);
-    CurveType curve = stepped(f) ? CurveType::Hold : CurveType::Linear;
+    CurveType curve = curveEdits::kindAt(p, t, stepped(f) ? CurveType::Hold : ctx.state().pointKind);
     size_t i = free || onLine ? autoEdits::insertOnCurve(p, t, restOf(ctx, f.owner, *l))
                               : autoEdits::addPoint(p, t, valueAt(f, pos.y), curve);
     commit(f, p, "Add automation point", {i});
@@ -1036,8 +1051,9 @@ void AutomationEditor::openPointMenu(const LaneFrame& f, size_t point) {
             pictures[c], curves[c], "", [current, curve] { return current == curve; },
             [this, frame, s, curve] {
                 const Points& now = points(frame);
-                commit(frame, autoEdits::setCurve(now, curveEdits::lineStarts(now, s), curve), "Set automation curve",
-                       s);
+                Selection picked = s;
+                Points after = curveEdits::setKind(now, curveEdits::lineStarts(now, s), curve, &picked);
+                commit(frame, after, "Set automation curve", picked);
             }));
     }
     menu->addChild(menus::separator());
@@ -1333,6 +1349,12 @@ CurveToolboxHost AutomationEditor::toolHost(EditorContext& ctx, LaneOwner owner,
     host.settle = on([c] { keepShape(*c); });
     host.picked = [c, owner, id] {
         return c->state().autoSelection.on(owner, id) ? AutomationEditor::picked(*c) : CurvePicked();
+    };
+    host.kind = [c, owner, id]() -> std::optional<CurveType> {
+        if (c->state().autoSelection.on(owner, id))
+            return AutomationEditor::pickedKind(*c);
+        const AutomationEnvelope* l = laneAt(*c, owner, id);
+        return l ? curveEdits::kindOf(l->points, {}) : std::nullopt;
     };
     host.hasPoints = [c, owner, id] {
         const AutomationEnvelope* l = laneAt(*c, owner, id);
@@ -1695,27 +1717,39 @@ void AutomationEditor::draw(NVGcontext* vg, const LaneFrame& f) {
     }
     NVGcolor own = !moved.empty() && p.empty() ? nvgTransRGBAf(color, 0.35f) : color;
 
-    // The curve, sampled every 2 px; the area under it (from the rest line) faintly filled.
-    float zero = yOf(f, waiting ? base : rest);
-    size_t cursor = 0;
-    nvgBeginPath(vg);
-    bool first = true;
-    for (float x = r.pos.x; x <= r.pos.x + r.size.x + 2; x += 2) {
-        float y = yOf(f, shown(tickAt(f, x), cursor));
-        if (first) {
-            nvgMoveTo(vg, x, zero);
-            first = false;
+    // The curve, sampled every 2 px, with a jump at its own place so it stands upright.
+    auto trace = [&](const std::function<void(float x, float y)>& to) {
+        size_t cursor = 0;
+        double left = tickAt(f, r.pos.x);
+        size_t next = size_t(
+            std::upper_bound(p.begin(), p.end(), left, [](double t, const AutoPoint& q) { return t < double(q.t); }) -
+            p.begin());
+        float lastJump = r.pos.x;
+        for (float x = r.pos.x; x <= r.pos.x + r.size.x + 2; x += 2) {
+            double t = tickAt(f, x);
+            for (; next < p.size() && double(p[next].t) <= t; next++) {
+                bool jump = next > 0 && (p[next - 1].curve == CurveType::Hold || p[next - 1].t == p[next].t);
+                float at = xOf(f, double(p[next].t));
+                if (!jump || at < lastJump + 1)
+                    continue;
+                lastJump = at;
+                to(at, yOf(f, shown(double(p[next].t) - 0.01, cursor)));
+                to(at, yOf(f, shown(double(p[next].t), cursor)));
+            }
+            to(x, yOf(f, shown(t, cursor)));
         }
-        nvgLineTo(vg, x, y);
-    }
+    };
+    // The area under it (from the rest line) faintly filled.
+    float zero = yOf(f, waiting ? base : rest);
+    nvgBeginPath(vg);
+    nvgMoveTo(vg, r.pos.x, zero);
+    trace([vg](float x, float y) { nvgLineTo(vg, x, y); });
     nvgLineTo(vg, r.pos.x + r.size.x + 2, zero);
     nvgClosePath(vg);
     nvgFillColor(vg, nvgTransRGBAf(own, 0.12f));
     nvgFill(vg);
 
-    cursor = 0;
     nvgBeginPath(vg);
-    first = true;
     if (waiting) {
         float y = yOf(f, restOf(ctx, f.owner, *l));
         for (float x = r.pos.x; x < r.pos.x + r.size.x; x += kDash + kDashGap) {
@@ -1723,11 +1757,11 @@ void AutomationEditor::draw(NVGcontext* vg, const LaneFrame& f) {
             nvgLineTo(vg, x + kDash, y);
         }
     } else {
-        for (float x = r.pos.x; x <= r.pos.x + r.size.x + 2; x += 2) {
-            float y = yOf(f, shown(tickAt(f, x), cursor));
+        bool first = true;
+        trace([vg, &first](float x, float y) {
             first ? nvgMoveTo(vg, x, y) : nvgLineTo(vg, x, y);
             first = false;
-        }
+        });
     }
     nvgStrokeColor(vg, own);
     nvgStrokeWidth(vg, 1.5f);
@@ -1767,7 +1801,8 @@ void AutomationEditor::draw(NVGcontext* vg, const LaneFrame& f) {
                          : pointColor,
                   hot      ? Look::Hot
                   : picked ? Look::Picked
-                           : Look::Plain);
+                           : Look::Plain,
+                  p[i].curve == CurveType::Hold);
     }
     marks.draw();
     // What is being recorded into this lane right now, in red, over the old curve.

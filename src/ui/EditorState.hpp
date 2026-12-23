@@ -356,6 +356,7 @@ struct EditorState {
     SlotCursor slotCursor;
     std::optional<std::pair<Tick, Tick>> revealSpan; // the timeline scrolls this into view, once
     bool clipLaneFocus = false;                      // the piano roll edits the clip lane in its lower pane
+    CurveType pointKind = CurveType::Linear;         // for the first points of an empty curve: the kind chosen on one
     std::optional<curveEdits::ShapeKind> armedShape; // the next drag across a lane places this shape
     std::optional<LiveCurveShape> liveShape;         // a shape with handles, until Keep; session only
     CurveReachHint reachHint;           // the curve button under the mouse, whose lines light up; session only

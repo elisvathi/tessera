@@ -28,7 +28,8 @@ const std::vector<ExprPoint>& points(const Note& note, Curve c);
 
 /// Adds a point and returns its index. On an empty curve a resting point is added at the note's start first,
 /// so the new point bends away from rest instead of moving the whole note.
-size_t addPoint(std::vector<ExprPoint>& curve, float pos, float value, float rest);
+/// The point keeps the kind of the line it splits; `first` is the kind of an empty curve's lines.
+size_t addPoint(std::vector<ExprPoint>& curve, float pos, float value, float rest, CurveType first = CurveType::Linear);
 /// Moves point `i`, keeping it between its neighbours so the order never changes.
 void movePoint(std::vector<ExprPoint>& curve, size_t i, float pos, float value);
 void removePoint(std::vector<ExprPoint>& curve, size_t i);

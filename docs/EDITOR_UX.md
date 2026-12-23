@@ -252,7 +252,8 @@ Per-note expression curves (Pitch, Timbre, Pressure):
   what to do next.
 - **What the curve buttons change** (docs/DECISIONS.md §238): the picked points, else the picked part, else the whole
   curve, on every curve. Click picks a point, Shift+click adds or takes one out (of a part too, which then becomes
-  points). Hold, Straight and Curved set the line after a point, or only the lines between neighbours. The mouse over a
+  points). Hold, Straight and Curved set the line after a point, or only the lines between neighbours; the picked
+  points' kind is lit, and Hold points are square (docs/DECISIONS.md §245). The mouse over a
   button lights up the lines it would change.
 - **Notes or curves is kept per clip** (docs/DECISIONS.md §239) while the patch is open. A clip not opened before shows
   its notes.
@@ -469,7 +470,8 @@ The same automation editing component is used in three places: track lanes in th
 - Rubber band selects points (also across stacked lanes). Range selection (`Alt+R`) selects all points in the time range, including on multiple lanes and tracks.
 - **The box** (around a picked part, or 2+ selected points; docs/DECISIONS.md §229): the top edge scales values from the
   bottom, the bottom edge from the top, the sides stretch time, the corners do both. Ctrl on a top corner tilts it
-  (fade in/out a modulation's depth). Alt+drag the top or bottom edge scales around the middle.
+  (fade in/out a modulation's depth). Alt+drag the top or bottom edge scales around the middle. The box changes the
+  points in it and adds none; the lines beside it stretch, and it stops at the next point (docs/DECISIONS.md §245).
 - Keyboard: Up/Down nudges values by 1% (Shift 0.1%), Left/Right nudges time by grid (Alt fine).
 - **Clipboard**: copy/paste points between lanes and between tracks; pasting into a lane with a different voltage range keeps normalized values (with an option to keep volts).
 - Functions in the lane menu: Thin (reduce points with tolerance), Quantize point times to grid, Smooth, Invert (flip around the center), Reverse, Randomize values, Set all to value, Clear.

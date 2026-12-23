@@ -45,6 +45,7 @@ struct CurveToolboxHost {
     std::function<void()> settle;                     // before another tool: a live shape becomes points
     std::function<CurvePicked()> picked;              // the picked part or points
     std::function<bool()> hasPoints;                  // the curve has points to change
+    std::function<std::optional<CurveType>()> kind;   // the kind of all the picked lines; nothing when they differ
     std::function<std::string()> title;               // optional: the edited curve's name, on a button after back
     std::function<void()> pickTitle;                  // that button: pick another curve
     bool hints = false;                               // says what to do next, in the room after the icons
@@ -84,8 +85,8 @@ void appendCurveTitle(rack::ui::Menu* menu, const CurveToolboxHost& host, const 
 void appendCurveTools(rack::ui::Menu* menu, EditorContext& ctx, const CurveToolboxHost& host, const CurveMenu& about);
 
 /// The curve toolbox (docs/design/CURVES.md): one strip of icons, the same in every curve editor. While a curve is
-/// being edited it takes the place of the editor's own tool strip. Groups that don't fit fold into a "more" menu,
-/// from the right, so the tools always show.
+/// being edited it takes the place of the editor's own tool strip. Groups that don't fit fold into a "more" menu.
+/// The tools always show, and the shapes and point kinds go last.
 class CurveToolbox : public rack::widget::Widget {
   public:
     CurveToolbox(EditorContext& ctx, CurveToolboxHost host);

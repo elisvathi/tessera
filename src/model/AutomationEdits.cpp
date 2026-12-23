@@ -236,6 +236,15 @@ Points deletePoints(const Points& points, const Selection& selected) {
 
 Points movePoints(const Points& points, const Selection& selected, Tick dt, float dv, Selection* moved) {
     Points out = points;
+    // Points keep their order: a moved one stops at the points that stay.
+    for (size_t i : selected) {
+        if (i >= points.size())
+            continue;
+        Tick low = i > 0 && selected.count(i - 1) == 0 ? points[i - 1].t : 0;
+        dt = std::max(dt, std::min<Tick>(0, low - points[i].t));
+        if (i + 1 < points.size() && selected.count(i + 1) == 0)
+            dt = std::min(dt, std::max<Tick>(0, points[i + 1].t - points[i].t));
+    }
     for (size_t i : selected) {
         if (i >= out.size())
             continue;

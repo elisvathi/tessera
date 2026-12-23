@@ -4318,3 +4318,25 @@ Each task was done from start to end on notes, lanes, drum hits, the Curve modul
   CLIP and back to TRACK repairs the clip.
 - **What a modulator moves has a ⋯ with "Remove modulation"**, not a ×. The × sat right under the ◂ that closes the settings,
   so closing them could remove the modulation instead.
+
+## 245. The box moves points, and Hold is a point you can see (23 Dec)
+
+- **The box made a gate.** It cut the curve at its two sides, carried that piece away and drew a straight line over the
+  hole. Moving a step to the middle of a line gave a small gate there, and four new points.
+- **It now moves the points in it**, in time and value, and the lines beside it stretch or get shorter. No new points. This
+  replaces the cut of §214 and §229 for the box on every curve: lanes, notes, drum hits and Curve modulators.
+- **Points keep their order.** The box and dragged points stop at the first point that stays. Lanes used to let a point
+  pass others; the other curves never did.
+- **After landing beside another point**, the box lets go of its part and the points it had stay picked, so the next drag
+  doesn't take the neighbour along.
+- **A plain piece of line has no points to move.** Raising or lowering it still makes a plateau, with points at its ends.
+- **Hold already did "flat, then a step"**, but on a step made of two points at one time it set the upright line between
+  them, which changed nothing. Points at one time now count as one place, and Hold turns the two into one point when the
+  line before them is level or held. Playback is the same. One point then moves the step.
+- **The name stays Hold.** It is the usual word for it, and the shape named Steps is something else.
+- **Hold points are square in every editor**, picked and hovered too. The button of the picked points' kind is lit, and
+  none is when they differ.
+- **A new point keeps the kind of the line it is put on.** On an empty curve the kind buttons choose it; Straight at
+  first. The Bend tool has no kind buttons, so it always draws straight glides.
+- **On a part, the kind buttons change the points in it** and add none at its sides.
+- **In a narrow toolbox the point kinds stay in view longer than the changes** (Smooth, Simplify and so on).

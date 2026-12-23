@@ -19,6 +19,9 @@ using namespace icons;
 constexpr float kGroupGap = 9; // room for the divider between groups
 /// The groups of curveTools, in order.
 enum GroupIndex : size_t { kToolGroup, kShapeGroup, kChangeGroup, kKindGroup, kClipboardGroup };
+/// Which groups get the room first in a narrow toolbox. The point kinds say what the points are, so they come before
+/// the one-off changes.
+constexpr GroupIndex kFitOrder[] = {kToolGroup, kShapeGroup, kKindGroup, kChangeGroup, kClipboardGroup};
 constexpr float kBackWidth = 46;
 constexpr float kTitleWidth = 82;
 constexpr float kHintGap = 14;
@@ -123,10 +126,25 @@ std::vector<std::vector<CurveTool>> curveTools(EditorContext& ctx, const CurveTo
     out.push_back(std::move(changes));
 
     std::vector<CurveTool> kinds;
-    add(kinds, kHold, "Hold", "Hold: a point keeps its value until the next one", change(Ch::Hold), nullptr, points);
-    add(kinds, kStraight, "Straight", "Straight: a straight line from a point to the next one", change(Ch::Straight),
-        nullptr, points);
-    add(kinds, kCurved, "Curved", "Curved: a point eases into the next one", change(Ch::Curved), nullptr, points);
+    // The kind shown and set. A curve with no points has the one its first points get, so steps can be clicked in one
+    // by one.
+    auto kindNow = [h, c, points]() -> std::optional<CurveType> {
+        std::optional<CurveType> kind = h.kind ? h.kind() : std::nullopt;
+        return kind || points() ? kind : c->state().pointKind;
+    };
+    auto setKind = [run = change, h, c, points](Ch ch) {
+        return [run = run(ch), h, c, points, ch] {
+            if (!points() && !(h.kind && h.kind()))
+                c->state().pointKind = *curveEdits::kindOf(ch);
+            run();
+        };
+    };
+    auto isKind = [kindNow](Ch ch) { return [kindNow, ch] { return kindNow() == curveEdits::kindOf(ch); }; };
+    add(kinds, kHold, "Hold", "Hold: flat until the next point, then a step. Its points are square", setKind(Ch::Hold),
+        isKind(Ch::Hold));
+    add(kinds, kStraight, "Straight", "Straight: a straight line from a point to the next one", setKind(Ch::Straight),
+        isKind(Ch::Straight));
+    add(kinds, kCurved, "Curved", "Curved: a point eases into the next one", setKind(Ch::Curved), isKind(Ch::Curved));
     kinds[0].reach = Ch::Hold;
     kinds[1].reach = Ch::Straight;
     kinds[2].reach = Ch::Curved;
@@ -299,12 +317,18 @@ void CurveToolbox::layout(float width, float size) {
     bool folding = needed > width;
     float limit = folding ? width - size - 2 : width;
     dividers.clear();
-    bool foldRest = false;
-    for (size_t gi = 0; gi < groups.size(); gi++) {
+    bool anyFolded = false;
+    float taken = x;
+    for (GroupIndex gi : kFitOrder) {
         Group& g = groups[gi];
         float groupWidth = float(g.items.size()) * (size + 1);
-        g.folded = gi > 0 && (foldRest || x + groupWidth > limit);
-        foldRest |= g.folded;
+        g.folded = gi != kToolGroup && taken + groupWidth > limit;
+        anyFolded |= g.folded;
+        if (!g.folded)
+            taken += groupWidth + kGroupGap;
+    }
+    for (size_t gi = 0; gi < groups.size(); gi++) {
+        Group& g = groups[gi];
         for (Item& item : g.items)
             item.button->visible = !g.folded;
         if (g.folded)
@@ -317,8 +341,8 @@ void CurveToolbox::layout(float width, float size) {
         }
         x += kGroupGap;
     }
-    moreButton->visible = foldRest;
-    if (foldRest) {
+    moreButton->visible = anyFolded;
+    if (anyFolded) {
         moreButton->box = rack::math::Rect(x - kGroupGap + 3, 0, size, size);
         x = moreButton->box.getRight() + kGroupGap;
     }

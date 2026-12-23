@@ -126,9 +126,11 @@ TEST_CASE("point edits: add, move with the selection following, delete, curve") 
     CHECK(p[1].value == 1.f); // clamped
     Selection moved;
     Points q = movePoints(p, {0}, 120, 0.1f, &moved);
-    CHECK(q[2].t == 220); // passed the point at 200
-    CHECK(moved == Selection{2});
-    CHECK(q[2].value == doctest::Approx(0.3f));
+    CHECK(q[0].t == 150); // stopped at the next point
+    CHECK(moved == Selection{0});
+    CHECK(q[0].value == doctest::Approx(0.3f));
+    CHECK(movePoints(p, {0, 1}, 120, 0)[1].t == 200); // together they stop together
+    CHECK(movePoints(p, {0, 1}, 120, 0)[0].t == 150);
     CHECK(deletePoints(p, {0, 2}).size() == 1);
     CHECK(setCurve(p, {1}, CurveType::Hold)[1].curve == CurveType::Hold);
 

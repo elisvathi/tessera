@@ -7,6 +7,7 @@
 #include "../../module/TesseraModule.hpp"
 #include "../Theme.hpp"
 #include "../editing/NoteCurveActions.hpp"
+#include "../editing/NoteCurveDraw.hpp"
 #include "../interaction/ClickOrDrag.hpp"
 #include "../interaction/Snap.hpp"
 #include "../widgets/Draw.hpp"
@@ -153,7 +154,7 @@ class StrokeNoteCurves : public CurveGesture {
         bool clicked = samples.size() == 1;
         if (clicked) {
             const auto& [t, s] = *samples.begin();
-            result = noteCurves::addPoint(before, s.id, curve, rest, t, s.unit);
+            result = noteCurves::addPoint(before, s.id, curve, rest, t, s.unit, view.context().state().pointKind);
         }
         if (result == before) {
             view.clearPreview();
@@ -735,6 +736,16 @@ BoxDragHost NoteGrid::curveBoxHost(expr::Curve curve) {
                 host.extent = noteCurves::extentOn(n, curve, restValue, slice);
     if (curve == expr::Curve::Pitch)
         host.snapValue = [](float change) { return std::round(change * kSemitones) / kSemitones; };
+    if (host.stretches)
+        host.limit = [=](const curveEdits::Reshape& r) {
+            curveEdits::Reshape out = r;
+            noteCurves::editNotes(before, reach, curve, rest, r.from, [&](const auto& p, auto slice) {
+                if (slice == r.from)
+                    out = curveEdits::withinCurve(p, r);
+                return p;
+            });
+            return out;
+        };
     auto apply = [=](const curveEdits::Reshape& r) {
         return noteCurves::editNotes(before, reach, curve, rest, r.from, [r, rest](const auto& p, auto slice) {
             curveEdits::Reshape on = r;
@@ -752,6 +763,17 @@ BoxDragHost NoteGrid::curveBoxHost(expr::Curve curve) {
         NoteList after = apply(r);
         view->clearPreview();
         noteCurveActions::commit(*c, verb + " " + noteCurveActions::what(*c), before, after);
+        // Next to other points the part would take them along in the next drag: the points it had stay picked instead.
+        for (size_t i = 0; host.stretches && i < std::min(before.size(), after.size()); i++) {
+            if (!noteCurves::reaches(reach, before[i].id) || before[i].id != after[i].id)
+                continue;
+            curveEdits::Points had = noteCurves::toCurve(before[i], curve), now = noteCurves::toCurve(after[i], curve);
+            autoEdits::Selection own = curveEdits::pointsIn(had, r.from);
+            if (own.empty() || had.size() != now.size() || curveEdits::pointsIn(now, r.to) == own)
+                continue;
+            c->state().noteCurve.part = curveEdits::Part();
+            view->pickCurvePoints(after[i], curve, own);
+        }
     };
     host.cancel = [=] {
         view->clearPreview();
@@ -898,7 +920,8 @@ void NoteGrid::drawNoteCurves(NVGcontext* vg) {
                 float room = draw::roomFor(x, i > 0 ? x0 + points[i - 1].pos * width : x - box.size.x,
                                            i + 1 < points.size() ? x0 + points[i + 1].pos * width : x + box.size.x);
                 marks.add(Vec(x, float(yOf(n, p.value))), room, picked ? c.select : line,
-                          picked ? draw::CurvePoints::Look::Picked : draw::CurvePoints::Look::Plain);
+                          picked ? draw::CurvePoints::Look::Picked : draw::CurvePoints::Look::Plain,
+                          p.curve == CurveType::Hold);
             }
         }
         marks.draw();
@@ -916,7 +939,7 @@ void NoteGrid::drawNoteCurves(NVGcontext* vg) {
             float x0 = float(t.tickToX(double(n.start))), x1 = float(t.tickToX(double(n.end())));
             float width = x1 - x0;
             // Over the note's whole length, also where the curve rests on the note: it reads as one line.
-            draw::sampleSpan(x0, x1, 0, box.size.x, 2, [&](float x, bool first) {
+            sampleNoteCurve(points, x0, x1, 0, box.size.x, 2, [&](float x, bool first) {
                 float y = float(yOf(n, expressionAt(points, width > 0 ? (x - x0) / width : 0, restValue)));
                 first ? nvgMoveTo(vg, x, y) : nvgLineTo(vg, x, y);
             });
@@ -976,7 +999,7 @@ void NoteGrid::drawCurveLines(NVGcontext* vg) {
                 continue;
             }
             float last = x0;
-            draw::sampleSpan(x0, x1, 0, box.size.x, 2, [&](float x, bool first) {
+            sampleNoteCurve(points, x0, x1, 0, box.size.x, 2, [&](float x, bool first) {
                 float pos = width > 0 ? (x - x0) / width : 0;
                 float value = expressionAt(points, pos, restValue);
                 if (shaped) {

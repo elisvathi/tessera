@@ -114,6 +114,8 @@ struct BoxDragHost {
     float rest = 0;            // where the curve rests: what Scale moves the values toward
     std::string restText;      // the same in words: "0.00 V", "the note"
     bool stretches = true; // one curve, whose points can move in time; else a drag inside only moves them up or down
+    /// The drag as far as the points can go in time before they meet the ones around the box; empty: anywhere.
+    std::function<curveEdits::Reshape(const curveEdits::Reshape&)> limit;
     std::function<float(float change)> snapValue;         // whole steps for a change of value; empty: free
     std::function<void(const curveEdits::Reshape&)> show; // previews the drag, its box included
     std::function<void(const curveEdits::Reshape&, const std::string& verb)> keep; // makes it one undo step

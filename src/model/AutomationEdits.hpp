@@ -98,7 +98,7 @@ size_t addPoint(Points& points, Tick t, float value, CurveType curve = CurveType
 /// A point on the existing curve, which keeps its shape (the new point takes the segment's curve).
 size_t insertOnCurve(Points& points, Tick t, float rest);
 Points deletePoints(const Points& points, const Selection& selected);
-/// Moves points by `dt` ticks and `dv` in value; times stop at 0, values at 0..1.
+/// Moves points by `dt` ticks and `dv` in value; times stop at 0 and at the points that stay, values at 0..1.
 Points movePoints(const Points& points, const Selection& selected, Tick dt, float dv, Selection* moved = nullptr);
 Points setValue(const Points& points, const Selection& selected, float value);
 Points setCurve(const Points& points, const Selection& selected, CurveType curve);

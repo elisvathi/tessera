@@ -282,6 +282,15 @@ void PianoRollView::pickAddedPoint(const NoteList& before, const NoteList& after
         }
 }
 
+void PianoRollView::pickCurvePoints(const Note& note, expr::Curve curve, const autoEdits::Selection& picked) {
+    curvePoints.clear();
+    pointsCurve = curve;
+    const std::vector<ExprPoint>& points = expr::points(note, curve);
+    for (size_t i : picked)
+        if (i < points.size())
+            curvePoints.push_back({note.id, points[i].pos, points[i].value});
+}
+
 std::vector<expr::PointRef> PianoRollView::pickedCurvePoints() {
     std::vector<expr::PointRef> out;
     std::optional<expr::Curve> curve = notesCurve();
@@ -607,6 +616,7 @@ PianoRollView::PianoRollView(EditorContext& ctx) : EditorPane(ctx, Pane::Detail)
     curve.shape = [c](curveEdits::ShapeKind kind) { AutomationEditor::placeShape(*c, kind); };
     curve.settle = [c] { AutomationEditor::keepShape(*c); };
     curve.picked = [c] { return AutomationEditor::picked(*c); };
+    curve.kind = [c] { return AutomationEditor::pickedKind(*c); };
     curve.hasPoints = [c] { return AutomationEditor::hasCurve(*c); };
     curveTools = new CurveToolbox(ctx, curve); // in the header only where the pane is too short for the strip
     curveTools->visible = false;
@@ -638,6 +648,12 @@ PianoRollView::PianoRollView(EditorContext& ctx) : EditorPane(ctx, Pane::Detail)
             for (const ExprPoint& p : expr::points(n, *curve))
                 in.points += pointLit(n, *curve, p);
         return in;
+    };
+    onNotes.kind = [this, c]() -> std::optional<CurveType> {
+        std::optional<expr::Curve> curve = notesCurve();
+        return curve ? noteCurves::kindOf(noteCurveActions::notes(*c), noteCurveActions::reached(*c), *curve,
+                                          c->state().noteCurve.part, pickedCurvePoints())
+                     : std::nullopt;
     };
     onNotes.hasPoints = [c] { return noteCurveActions::hasCurve(*c); };
     onNotes.title = [this] {

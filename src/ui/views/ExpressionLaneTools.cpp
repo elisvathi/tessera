@@ -145,7 +145,8 @@ class LaneStroke : public DragGesture {
             after = before;
             for (NoteId id : notesAt(before, pressTick))
                 if (noteCurves::reaches(reach, id))
-                    after = noteCurves::addPoint(after, id, lane.curve, rest, samples.begin()->first, pressUnit);
+                    after = noteCurves::addPoint(after, id, lane.curve, rest, samples.begin()->first, pressUnit,
+                                                 ctx.state().pointKind);
             name = "Add " + what + " point";
             markPointAdded();
         }
@@ -342,8 +343,8 @@ std::unique_ptr<DragGesture> ExpressionLane::toolGesture(Vec pos, Modifiers mods
 
 void ExpressionLane::addPointOn(NoteId note, double tick) {
     NoteList before = owner.committedNotes();
-    NoteList after =
-        noteCurves::addPoint(before, note, curve, noteCurveActions::rest(ctx), Tick(std::llround(tick)), std::nullopt);
+    NoteList after = noteCurves::addPoint(before, note, curve, noteCurveActions::rest(ctx), Tick(std::llround(tick)),
+                                          std::nullopt, ctx.state().pointKind);
     if (!(after == before))
         noteCurveActions::commit(ctx, "Add " + noteCurveActions::what(ctx) + " point", before, after);
     owner.pickAddedPoint(before, after, curve);
@@ -357,7 +358,8 @@ void ExpressionLane::addPointsAt(Vec pos) {
     NoteList before = owner.committedNotes(), after = before;
     for (NoteId id : notesAt(before, tick))
         if (noteCurves::reaches(reach, id))
-            after = noteCurves::addPoint(after, id, curve, noteCurveActions::rest(ctx), Tick(std::llround(tick)), unit);
+            after = noteCurves::addPoint(after, id, curve, noteCurveActions::rest(ctx), Tick(std::llround(tick)), unit,
+                                         ctx.state().pointKind);
     if (after == before)
         return;
     noteCurveActions::commit(ctx, "Add " + noteCurveActions::what(ctx) + " point", before, after);

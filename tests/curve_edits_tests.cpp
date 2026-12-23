@@ -46,14 +46,13 @@ TEST_CASE("curve edits: no edit moves the curve outside its part") {
             if (t < part.from || t > part.to)
                 CHECK(at(after, double(t)) == doctest::Approx(at(before, double(t))).epsilon(1e-4));
     }
+    // The box moves the points in the part and nothing past the points around them.
     for (float factor : {0.f, 0.5f, 2.f}) {
         Points after = reshape(before, Reshape{part, part, 0.5f, factor, factor}, 0.5f);
-        for (Tick t : {0, 300, 690, 2510, 3000, 3840})
+        CHECK(after.size() == before.size());
+        for (Tick t : {0, 2880, 3000, 3840})
             CHECK(at(after, double(t)) == doctest::Approx(at(before, double(t))).epsilon(1e-4));
     }
-    Points moved = reshape(before, Reshape{part, part, 0, 1, 1, 0.1f}, 0);
-    for (Tick t : {0, 300, 690, 2510, 3000, 3840})
-        CHECK(at(moved, double(t)) == doctest::Approx(at(before, double(t))).epsilon(1e-4));
 }
 
 TEST_CASE("curve edits: invert, scale and a move up change the part itself") {
@@ -72,63 +71,113 @@ TEST_CASE("curve edits: invert, scale and a move up change the part itself") {
     CHECK(at(reshape(line, Reshape{part, part, 0, 10, 10}, 0), 500) == doctest::Approx(1));
 }
 
-TEST_CASE("curve box: stretching and moving a part keeps its shape and the curve around it") {
-    // A peak from 200 to 400 on a flat line that ends higher.
-    Points curve = {pt(0, 0.2f), pt(200, 0.2f), pt(300, 0.8f), pt(400, 0.2f), pt(1000, 0.2f), pt(1200, 0.5f)};
-    Part part{200, 400};
-    auto sorted = [](const Points& p) {
-        return std::is_sorted(p.begin(), p.end(), [](const AutoPoint& a, const AutoPoint& b) { return a.t < b.t; });
-    };
+TEST_CASE("curve box: moving a part moves its points, and the lines around it stretch or get shorter") {
+    // A step down and a step up on straight lines, each made of two points at one time.
+    Points steps = {pt(0, 0.6f), pt(200, 0.6f), pt(200, 0.2f), pt(1000, 0.2f), pt(1000, 0.4f), pt(2000, 0.4f)};
+    Part part{850, 1150};
+    Points earlier = reshape(steps, Reshape{part, Part{450, 750}}, 0);
+    REQUIRE(earlier.size() == steps.size()); // no points at the sides of the box
+    CHECK(earlier[3].t == 600);
+    CHECK(earlier[4].t == 600);
+    for (Tick t : {250, 500, 599})
+        CHECK(at(earlier, double(t)) == doctest::Approx(0.2f)); // the lower line, shorter
+    for (Tick t : {600, 900, 1000, 1500})
+        CHECK(at(earlier, double(t)) == doctest::Approx(0.4f)); // the upper one, longer
 
-    Points longer = reshape(curve, Reshape{part, Part{200, 600}}, 0);
-    CHECK(sorted(longer));
-    CHECK(at(longer, 400) == doctest::Approx(0.8f)); // the peak, now in the middle of 200..600
-    CHECK(at(longer, 300) == doctest::Approx(0.5f));
-    CHECK(at(longer, 700) == doctest::Approx(0.2f));
-    CHECK(at(longer, 1100) == doctest::Approx(at(curve, 1100)));
+    // Up: the points in the box and nothing else.
+    Points up = reshape(steps, Reshape{part, part, 0, 1, 1, 0.1f}, 0);
+    REQUIRE(up.size() == steps.size());
+    CHECK(up[3].value == doctest::Approx(0.3f));
+    CHECK(up[2].value == doctest::Approx(0.2f));
 
-    // Shorter: from its new end the curve goes straight on to where the part ended.
-    Points shorter = reshape(curve, Reshape{part, Part{200, 300}}, 0);
-    CHECK(sorted(shorter));
-    CHECK(at(shorter, 250) == doctest::Approx(0.8f));
-    CHECK(at(shorter, 350) == doctest::Approx(0.2f));
-
-    // Moved past where it was, and moved a little, so old and new overlap.
-    for (Tick by : {Tick(400), Tick(50), Tick(-100)}) {
-        CAPTURE(by);
-        Points moved = reshape(curve, Reshape{part, Part{200 + by, 400 + by}}, 0);
-        CHECK(sorted(moved));
-        CHECK(at(moved, 300 + by) == doctest::Approx(0.8f));
-        CHECK(at(moved, 250 + by) == doctest::Approx(0.5f));
-        CHECK(at(moved, 150 + by) == doctest::Approx(0.2f)); // no peak left behind
-        CHECK(at(moved, 1100) == doctest::Approx(at(curve, 1100)));
-    }
-
-    // A ramp moved right: the curve holds where the ramp began, and does not jump before it.
-    Points ramp = {pt(0, 0), pt(100, 1)};
-    Points later = reshape(ramp, Reshape{Part{0, 100}, Part{40, 140}}, 0);
-    CHECK(at(later, 39) == doctest::Approx(0));
-    CHECK(at(later, 90) == doctest::Approx(0.5f));
-    CHECK(at(later, 140) == doctest::Approx(1));
-
-    CHECK(reshape(curve, Reshape{part, part}, 0) == curve);
+    // A peak made wider by its side.
+    Points peak = {pt(0, 0.2f), pt(200, 0.2f), pt(300, 0.8f), pt(400, 0.2f), pt(1000, 0.2f)};
+    Points wider = reshape(peak, Reshape{Part{200, 400}, Part{200, 600}}, 0);
+    CHECK(at(wider, 400) == doctest::Approx(0.8f));
+    CHECK(at(wider, 300) == doctest::Approx(0.5f));
+    CHECK(at(wider, 700) == doctest::Approx(0.2f));
+    CHECK(wider.size() == peak.size());
+    CHECK(reshape(peak, Reshape{part, part}, 0) == peak);
 }
 
-TEST_CASE("curve box: moving a part with a jump on its edge again and again never piles points up") {
-    Points curve = {pt(0, 0.5f), pt(200, 0.5f), pt(200, 0.8f), pt(400, 0.6f), pt(400, 0.1f), pt(1000, 0.1f)};
+TEST_CASE("curve box: the points in it stop at the points around it") {
+    Points p = {pt(0, 0), pt(100, 1), pt(300, 0.5f), pt(400, 0.6f), pt(500, 0)};
+    Part part{250, 450};
+    Reshape far{part, Part{0, 200}};
+    Reshape stopped = withinCurve(p, far);
+    CHECK(stopped.to == Part{50, 250}); // the point at 300 met the one at 100
+    Points moved = reshape(p, far, 0);
+    CHECK(moved[2].t == 100);
+    CHECK(moved[3].t == 200);
+    CHECK(moved == reshape(p, stopped, 0));
+    CHECK(withinCurve(p, Reshape{part, Part{900, 1100}}).to == Part{350, 550});
+    // A side dragged far stops too, and never turns points round.
+    Points stretched = reshape(p, Reshape{part, Part{250, 2000}}, 0);
+    CHECK(stretched[3].t <= 500);
+    CHECK(stretched[2].t <= stretched[3].t);
+    // Picked points stop at the ones between them that stay.
+    autoEdits::Selection after;
+    Points some = reshapePoints(p, {1, 3}, Reshape{Part{100, 400}, Part{1000, 1300}}, &after);
+    CHECK(some[1].t == 200);
+    CHECK(some[3].t == 500);
+    CHECK(after == autoEdits::Selection{1, 3});
+}
+
+TEST_CASE("curve box: a bare piece of line gets points only when its values change") {
+    Points line = {pt(0, 0.2f), pt(1000, 0.2f)};
     Part part{200, 400};
-    for (int i = 0; i < 6; i++) {
-        curve = reshape(curve, Reshape{part, part, 0, 1, 1, i % 2 ? 0.1f : -0.05f}, 0);
-        CHECK(at(curve, 100) == doctest::Approx(0.5f));
-        CHECK(at(curve, 700) == doctest::Approx(0.1f));
-        for (Tick t : {200, 400}) {
-            int here = 0;
-            for (const AutoPoint& p : curve)
-                here += p.t == t;
-            CHECK(here <= 2);
-        }
-    }
-    CHECK(at(curve, 300) == doctest::Approx(0.7f + 0.15f));
+    CHECK(reshape(line, Reshape{part, Part{500, 700}}, 0) == line);
+    // A corner dragged sideways scales by just about nothing: still no points.
+    CHECK(reshape(line, Reshape{part, Part{100, 400}, 0.2f, 1.0000001f, 1.3f}, 0) == line);
+    // The box of a bare piece stays between the points around it.
+    CHECK(withinCurve(line, Reshape{part, Part{900, 1100}}).to == Part{800, 1000});
+    CHECK(withinCurve(line, Reshape{part, Part{200, 1500}}).to == Part{200, 1000});
+    Points up = reshape(line, Reshape{part, part, 0, 1, 1, 0.3f}, 0);
+    CHECK(at(up, 300) == doctest::Approx(0.5f));
+    CHECK(at(up, 100) == doctest::Approx(0.2f));
+    CHECK(at(up, 600) == doctest::Approx(0.2f));
+}
+
+TEST_CASE("curve kinds: Hold turns a jump of two points into one step point") {
+    using S = autoEdits::Selection;
+    Points steps = {pt(0, 0.6f), pt(200, 0.6f), pt(200, 0.2f), pt(1000, 0.2f), pt(1000, 0.4f)};
+    // One jump, picked by its two points: one point stays, and it stays picked. The line after it is held up to the
+    // next jump, which so needs one point too.
+    S after;
+    Points one = applyTo(steps, {{}, {1, 2}}, Change::Hold, 0, 0, 1, &after);
+    REQUIRE(one.size() == 3);
+    CHECK(after == S{1});
+    CHECK(one[0].curve == CurveType::Hold);
+    CHECK(one[1].curve == CurveType::Hold);
+    // The whole curve: a point a step. Nothing sounds different.
+    Points all = applyTo(steps, {}, Change::Hold, 0, 0);
+    CHECK(all.size() == 3);
+    // A box around a jump does the same, with no points at its sides.
+    Points boxed = applyTo(steps, {Part{150, 250}, {}}, Change::Hold, 0, 0);
+    CHECK(boxed == one);
+    for (const Points& p : {one, all})
+        for (Tick t = 0; t < 1200; t += 50)
+            CHECK(at(p, double(t)) == doctest::Approx(at(steps, double(t))));
+    // Moving that one point moves the step.
+    Points moved = autoEdits::movePoints(all, {1}, 300, 0);
+    CHECK(at(moved, 499) == doctest::Approx(0.6f));
+    CHECK(at(moved, 500) == doctest::Approx(0.2f));
+    // A line that slopes into the jump keeps its slope and both points.
+    Points slope = {pt(0, 0), pt(200, 0.6f), pt(200, 0.2f), pt(400, 0.2f)};
+    CHECK(applyTo(slope, {{}, {2}}, Change::Hold, 0, 0).size() == 4);
+}
+
+TEST_CASE("curve kinds: the lit button and the kind of a new point") {
+    Points p = {pt(0, 0, CurveType::Hold), pt(100, 1, CurveType::Hold), pt(200, 0.5f), pt(300, 0)};
+    CHECK(kindOf(p, {{}, {0}}) == CurveType::Hold);
+    CHECK(kindOf(p, {{}, {2}}) == CurveType::Linear);
+    CHECK(!kindOf(p, {}).has_value()); // mixed
+    CHECK(!kindOf(Points{}, {}).has_value());
+    CHECK(kindOf(Points{pt(0, 0.5f, CurveType::Hold)}, {}) == CurveType::Hold);
+    CHECK(kindAt(p, 150, CurveType::Linear) == CurveType::Hold);
+    CHECK(kindAt(p, 250, CurveType::Hold) == CurveType::Linear);
+    CHECK(kindAt({}, 50, CurveType::Hold) == CurveType::Hold);
+    CHECK(applyTo({pt(0, 0.5f)}, {}, Change::Hold, 0, 0)[0].curve == CurveType::Hold);
 }
 
 TEST_CASE("curve box: a tilt runs from one factor to the other, and picked points move alone") {
@@ -143,9 +192,9 @@ TEST_CASE("curve box: a tilt runs from one factor to the other, and picked point
     REQUIRE(s.size() == 4);
     CHECK(s[0].value == doctest::Approx(0.5f));
     CHECK(s[2].t == 400);
-    CHECK(s[3].t == 500);
-    CHECK(s[2].value == doctest::Approx(0.3f)); // the point that was not picked stays
-    CHECK(moved == autoEdits::Selection{0, 1, 3});
+    CHECK(s[3].t == 400);
+    CHECK(s[3].value == doctest::Approx(0.3f)); // the point that was not picked stays, and stops the others
+    CHECK(moved == autoEdits::Selection{0, 1, 2});
 }
 
 TEST_CASE("curve box: it hugs the curve, and a live shape as far as it swings") {
@@ -665,8 +714,9 @@ TEST_CASE("curve picks: Hold sets the line after one point, and only the lines b
     CHECK(hold({{}, {0, 1, 3}}) == S{0, 3});
     CHECK(hold({{}, {4}}) == S{3}); // the last point: the line that leads to it
     CHECK(hold({{}, {3, 4}}) == S{3});
-    CHECK(hold({{}, {}}) == S{0, 1, 2, 3});         // nothing picked: the whole curve
+    CHECK(hold({{}, {}}) == S{0, 1, 2, 3, 4});      // nothing picked: the whole curve, and what comes after it
     CHECK(hold({{kPpq, 3 * kPpq}, {}}) == S{1, 2}); // a part
+    CHECK(hold({{kPpq - 50, kPpq + 50}, {}}) == S{1}); // around one point: the line after it
     CHECK(hold({{}, {9}}).empty());                 // a pick an undo left behind
 }
 

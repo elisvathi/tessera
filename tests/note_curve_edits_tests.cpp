@@ -195,6 +195,31 @@ TEST_CASE("note curve edits: a moved or resized note keeps its curve in time") {
     CHECK(timbreAt(longer, 960 + 480) == doctest::Approx(0.9f));
 }
 
+TEST_CASE("note curve edits: the lit point type is the one all picked lines share, and a new point keeps the line's") {
+    Note a = note(1, 0, 960, 60), b = note(2, 0, 960, 64), flat = note(3, 0, 960, 67);
+    a.timbreExpr = {{0, 0.1f, 0, CurveType::Hold}, {0.5f, 0.6f, 0, CurveType::Hold}, {1, 0.2f, 0}};
+    b.timbreExpr = {{0, 0.1f, 0, CurveType::Hold}, {0.5f, 0.6f, 0}, {1, 0.2f, 0}};
+    NoteList notes = {a, b, flat};
+    CHECK(kindOf(notes, {a.id}, kTimbre, Part{}, {}) == CurveType::Hold);
+    CHECK(!kindOf(notes, {}, kTimbre, Part{}, {}).has_value());
+    CHECK(kindOf(notes, {}, kTimbre, Part{0, 200}, {}) == CurveType::Hold);
+    CHECK(kindOf(notes, {}, kTimbre, Part{}, {{b.id, 0.5f, 0.6f}}) == CurveType::Linear);
+    CHECK(!kindOf(notes, {flat.id}, kTimbre, Part{}, {}).has_value());
+
+    NoteList added = addPoint(notes, a.id, kTimbre, 0, 240, 0.9f);
+    REQUIRE(added[0].timbreExpr.size() == 4);
+    CHECK(added[0].timbreExpr[1].curve == CurveType::Hold);
+    added = addPoint(notes, flat.id, kTimbre, 0, 480, 0.9f, CurveType::Hold);
+    REQUIRE(added[2].timbreExpr.size() == 2);
+    CHECK(added[2].timbreExpr[0].curve == CurveType::Hold);
+    CHECK(added[2].timbreExpr[1].curve == CurveType::Hold);
+    // A click on a flat note's line: a point that changes nothing yet, of the chosen kind.
+    added = addPoint(notes, flat.id, kTimbre, 0, 480, std::nullopt, CurveType::Hold);
+    REQUIRE(added[2].timbreExpr.size() == 2);
+    CHECK(added[2].timbreExpr[0].curve == CurveType::Hold);
+    CHECK(added[2].timbreExpr[1].curve == CurveType::Hold);
+}
+
 TEST_CASE("performance: curve edits on 400 notes with curves fit inside a frame") {
     // A 4-bar clip with a six-note chord on every 16th (384 notes, plus a few), each with a five-point curve.
     NoteList notes;
@@ -221,6 +246,13 @@ TEST_CASE("performance: curve edits on 400 notes with curves fit inside a frame"
         CAPTURE(curveEdits::changeName(change));
         worst = std::max(worst, ms);
     }
+    // The toolbox asks for the kind of the picked lines every frame, once for each of its three kind buttons.
+    double asked = msOf([&] {
+        for (int i = 0; i < 300; i++)
+            (void)kindOf(notes, {}, kTimbre, Part{0, 16000}, {});
+    });
+    MESSAGE("lit kind buttons, per frame: " << asked / 100 << " ms");
+    CHECK(asked / 100 < 10); // about 0.1 ms in the plugin (see below)
     // A stroke's preview and a Scale drag run on every mouse move.
     Points stroke;
     for (int i = 0; i <= 200; i++)

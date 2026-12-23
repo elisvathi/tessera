@@ -82,6 +82,8 @@ class CurveCanvas {
     void startShape(const curveEdits::LiveShape& shape);
     /// What is picked: the part, or how many points.
     CurvePicked picked();
+    /// The kind of all the lines of what is picked, for the lit button; nothing when they differ.
+    std::optional<CurveType> kind();
     /// The stretch of time picked: the part, or from the first of several picked points to the last.
     curveEdits::Part pickedStretch();
     /// Whether the Change buttons have anything to act on.
