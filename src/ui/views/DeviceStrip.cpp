@@ -30,6 +30,7 @@ namespace {
 
 constexpr float kSectionWidth = 178;       // an open song or track section
 constexpr float kDeviceSectionWidth = 146; // a device's modulators, inside its block
+constexpr float kSettingsGap = 2;          // from an open modulator's settings to the device's pictures
 constexpr float kRail = 26;                // a folded section
 constexpr float kSwitchWidth = 26;         // the TRACK | CLIP switch
 constexpr float kRailTop = 18;             // a rail's top when its word doesn't fit: its icon
@@ -1313,7 +1314,9 @@ void DeviceStrip::layoutParts() {
         revealedModulator = opened;
         for (const Part& p : parts)
             if (p.kind == Kind::Settings && !p.fixed) {
-                float right = p.rect.getRight() + kLeftGap - box.size.x, left = p.rect.pos.x - chainLeft - kLeftGap;
+                // On a device the rows they stand beside stay in view too.
+                float start = p.rect.pos.x - (p.device >= 0 ? kDeviceSectionWidth : 0);
+                float right = p.rect.getRight() + kLeftGap - box.size.x, left = start - chainLeft - kLeftGap;
                 if (right > 0 || left < 0)
                     scrollX = std::max(0.f, scrollX + (left < 0 ? left : std::min(right, left)));
             }
@@ -1724,6 +1727,12 @@ float DeviceStrip::layoutCard(const Device& d, int index, float x, float top, NV
         float cx = x + (modsShown ? kDeviceSectionWidth : 0);
         if (modsShown)
             layoutDeviceSection(d, index, x, below, cardHeight - mx::kDeviceCardHeader);
+        // The open modulator's settings stand right beside its row; the device's own pictures move over for them.
+        if (const Modulator* open = modsShown ? openOn(d.id) : nullptr) {
+            float tall = cardHeight - mx::kDeviceCardHeader, wide = ModulatorPopover::widthFor(*open, tall);
+            parts.push_back({Kind::Settings, Rect(cx, below, wide, tall), index, -1, open->id.value});
+            cx += wide + kSettingsGap;
+        }
         float right = cx;
         if (onPattern(d))
             right = layoutPattern(d, index, cx, top, tint);
@@ -1764,16 +1773,16 @@ float DeviceStrip::layoutCard(const Device& d, int index, float x, float top, NV
         parts.push_back({Kind::Caption, Rect(hx + 6, by, rx - 6 - (hx + 6), mx::kDeviceButton), index, -1, d.id.value});
     parts.push_back({Kind::CardHeader, Rect(x, top, width, mx::kDeviceCardHeader), index, -1, d.id.value});
     parts.push_back({Kind::Card, card, index, -1, d.id.value});
-    // The open modulator's settings, against the block's right edge: opening them moves nothing on the block.
+    return card.getRight();
+}
+
+const Modulator* DeviceStrip::openOn(DeviceId id) const {
+    TesseraModule* m = ctx.module();
     ModulatorPlace place;
-    const Modulator* open = ctx.state().openModulator
-                                ? findModulator(ctx.module()->song(), ModulatorId(ctx.state().openModulator), &place)
+    const Modulator* open = m && ctx.state().openModulator
+                                ? findModulator(m->song(), ModulatorId(ctx.state().openModulator), &place)
                                 : nullptr;
-    if (!open || place.level != ModLevel::Device || place.device != d.id)
-        return card.getRight();
-    float w = ModulatorPopover::widthFor(*open, cardHeight);
-    parts.push_back({Kind::Settings, Rect(card.getRight() + 2, top, w, cardHeight), index, -1, open->id.value});
-    return card.getRight() + 2 + w;
+    return open && place.level == ModLevel::Device && place.device == id ? open : nullptr;
 }
 
 const Device* DeviceStrip::cardDevice(int index) {
@@ -2408,14 +2417,16 @@ void DeviceStrip::click(Vec pos, int button, Modifiers mods) {
         selectInStrip(Kind::ModulatorRow, hit->id, hit->section, mods);
         if (mods.ctrl || mods.shift)
             break; // adding to the selection leaves the settings as they are
-        // A second click closes what the first one opened: the settings, or a Curve's drawing.
+        // A second click closes what the first one opened: the settings, and a Curve's drawing with them.
         ModulatorId id(hit->id);
-        if (deviceActions::curveShown(ctx, id))
-            ctx.state().lowerLane = 0;
-        else if (ctx.state().openModulator == hit->id)
+        bool drawing = deviceActions::curveShown(ctx, id);
+        if (drawing || ctx.state().openModulator == hit->id) {
             ctx.state().openModulator = 0;
-        else
+            if (drawing)
+                ctx.state().lowerLane = 0;
+        } else {
             deviceActions::openModulatorSettings(ctx, id);
+        }
         break;
     }
     case Kind::ModulatorMap:
@@ -3029,6 +3040,8 @@ void DeviceStrip::drawCard(NVGcontext* vg, const Part& cardPart) {
     if (d.type == DeviceType::Playheads && d.playheads.empty() && !cardFolded(d.id)) {
         draw::TextStyle hint{theme::fonts::ui(), theme::metrics::kTextUi, c.text2, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
         float hx = r.pos.x + (deviceModsShown(d.id) ? kDeviceSectionWidth : 0) + 10;
+        if (const Modulator* open = deviceModsShown(d.id) ? openOn(d.id) : nullptr)
+            hx += ModulatorPopover::widthFor(*open, cardHeight - mx::kDeviceCardHeader) + kSettingsGap;
         draw::text(vg, hint, hx, (r.pos.y + mx::kDeviceCardHeader + r.getBottom()) / 2,
                    "Add a playhead with + to read the clip");
     }

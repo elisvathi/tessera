@@ -529,9 +529,8 @@ void openModulatorSettings(EditorContext& ctx, ModulatorId id) {
     const Modulator* mod = m ? findModulator(m->song(), id) : nullptr;
     if (!mod)
         return;
-    bool curve = mod->type == ModulatorType::Curve;
-    ctx.state().openModulator = curve ? 0 : id.value;
-    if (curve)
+    ctx.state().openModulator = id.value;
+    if (mod->type == ModulatorType::Curve)
         showCurve(ctx, id);
 }
 

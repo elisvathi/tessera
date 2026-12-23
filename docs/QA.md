@@ -646,10 +646,11 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
       opens in the lower pane, and the item reads "~" once a curve moves it.
 - [ ] Right-click the shown playhead's segment on the ruler: Modulate, automate its start… / its length… open the
       knob menu for Region start and length; Follow the clip's loop puts the segment back on the loop.
-- [ ] Click a Curve modulator's row: its drawing opens in the lower pane and nothing opens in the strip; click again: the
-      note lane comes back. The pane's top row shows Moves ▾ with what it moves; its menu sets a further setting's amount
-      (one undo step), removes a setting, starts mapping (Map to settings), and opens CV out…. A new Curve from + Add
-      does the same. Other modulators still open their settings beside their section (§247).
+- [ ] Click a Curve modulator's row: its settings open right beside it and its drawing in the lower pane; click again: both
+      close and the note lane comes back. The pane's top row shows Moves ▾ with what it moves; its menu sets a further
+      setting's amount (one undo step), removes a setting, starts mapping (Map to settings), and opens CV out….
+- [ ] On a device with two modulators, click one, then the other: the settings stand between the rows and the device's
+      pictures, never after them. In a narrow pane the row you clicked stays in view (§250).
 - [ ] Timeline on a track with playheads: each clip shows one band per playhead, with a block wherever it
       is over a note; too short for bands, the paths show instead (1x forward: a ramp per pass; backward falls;
       ping-pong zigzags). An off playhead is faint. A stretched or offset clip draws them as it plays them. Launcher slots show the
@@ -1378,6 +1379,6 @@ Do these in the full editor of a Tessera whose panel is wide enough to show the 
       (§245).
 - [ ] Motion with Pitch −2: In key on, the moved note says "−2 key steps"; off, "−2 st". A short note shows the number alone,
       and the marker at the edge fits its text (§246).
-- [ ] A track with no lanes, parts or sends has no arrow, and its name lines up with the others. Add automation from the
-      inspector's Track tab: the lane opens and the arrow comes. Fold it, click **Edit curve**: it opens with its toolbox.
-      Delete the lane: the arrow goes (§248).
+- [ ] A track with no lanes, parts or sends shows a small curve before its name; the names line up. Click it, add a lane:
+      the lane opens, the arrow comes, and **+ Add automation** stands under the lane. Fold the track and click **Edit
+      curve** on the inspector's Track tab: the lane opens with its toolbox. Delete the lane: the curve is back (§248).

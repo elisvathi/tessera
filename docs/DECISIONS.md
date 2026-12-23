@@ -4272,7 +4272,7 @@ Each task was done from start to end on notes, lanes, drum hits, the Curve modul
 - **A device's own modulators are behind its wave button**, closed until asked for. The rail that stood on every card
   cost 28 px each to say "nothing here". The number on the button says how many there are.
 - **A modulator's settings lie on their side.** `ModulatorPopover` fills columns of three rows, then lists what it moves,
-  so the strip never grows for them. They open beside the section or the device, never over the notes, and the strip
+  so the strip never grows for them. They open beside the section or the rows (§250), never over the notes, and the strip
   scrolls to them.
 - **The strip grows only for the Pattern grid**, to 142 px for four note rows and 11 px for each more, up to eight. It
   counts the notes in the clips. Notes heard while playing thin the rows instead: the pane must not jump during a take.
@@ -4348,25 +4348,22 @@ Each task was done from start to end on notes, lanes, drum hits, the Curve modul
 - The label now says "−2 key steps". Semitones stay for a Motion without In key. "Steps" alone is the Time setting's word
   on that label. On a short note only the number shows.
 
-## 247. A Curve opens only its drawing (23 Dec)
+## 247. A Curve's Moves menu sets the amounts too (23 Dec)
 
-- Clicking a Curve modulator opened its drawing and a settings panel beside its device. The panel had no settings for a
-  Curve, only what it moves, Map to settings and CV out, which the drawing's **Moves ▾** has too. It pushed the devices
-  aside and the user asked twice why it was there. This undoes that part of §191.
-- **Moves ▾ now has everything the panel had**: the amount of each further setting is a slider there, so the Curve still
-  has the same options as the others. The first setting follows the drawing, so it has no amount.
-- The other modulators keep their panel: it is the only place for their settings.
+- **Moves ▾** over a Curve's drawing has what its settings have: the amount of each further setting is a slider there,
+  then **Map to settings** and **CV out…**. The first setting follows the drawing, so it has no amount.
 
-## 248. No row of icons under a track (23 Dec)
+## 248. One button adds automation (23 Dec)
 
-- The row of icons that added a lane (§227) stood under every open track, used or not. It cost 24 px a track, and people
-  add a lane far less often than they look at one. The user saw little value in it. It is gone.
-- **Adding automation is in two places that are already there**: the track menu, and an **Automation** section on the
-  inspector's Track tab, the same as the one on the Clip tab. That section also lists the track's lanes, and **Edit
-  curve** opens one, even under a folded track.
-- **The menu starts with what is used most**: volume, pan, a knob. The empty lane is last.
-- **A track with nothing under it has no arrow**: there is nothing to open. The arrow's room stays, so the names line up
-  and don't move when the first lane comes.
+- The row of icons that added a lane (§227) put six unlabelled icons under every open track. The user saw little value
+  in it. Taking it away with nothing in its place was wrong too: then no track showed how to add automation.
+- **"+ Add automation" is one row with words** under an open track's lanes. It opens the menu.
+- **A track with nothing under it has the automation icon where the arrow goes.** An arrow there would open an empty
+  space; this goes straight to the menu, so a new track shows how to start. The first lane turns it into the arrow. Both
+  are as wide, so the names line up.
+- **The menu starts with what is used most**: volume, pan, a knob. The empty lane is last. The track menu and an
+  **Automation** section on the inspector's Track tab open the same one. That section also lists the track's lanes, and
+  **Edit curve** opens one, even under a folded track.
 
 ## 249. The shortcut sheet grows with the window (23 Dec)
 
@@ -4384,3 +4381,13 @@ Each task was done from start to end on notes, lanes, drum hits, the Curve modul
 - **No search field on the sheet**: Find (Ctrl+P) already lists every command with its key. The sheet names that key,
   and it works from there.
 - **Cost**: the layout is worked out once per window size; a frame draws only the blocks in view.
+
+## 250. A modulator's settings open beside its row (23 Dec)
+
+- On a device they opened after the block's right edge (§240), so that nothing on the block moved. The row that opens
+  them is at the block's left edge, up to 600 px away, with the device's own pictures between the two. It was not clear
+  what they belonged to.
+- **They now stand right beside the rows, inside the block**, and the pictures move over. The title row keeps its left
+  side. The panel is as tall as the rows, so its settings take two rows and more columns.
+- **Opening them scrolls no further than the rows**: the row you clicked stays in view.
+- A track's, a clip's and the song's settings already stood beside their section.

@@ -79,8 +79,8 @@ Velocity · 3 modulators"; clicking it opens the strip. The in-panel editor star
   opens the modulator's settings in a column beside its section (DECISIONS §163; it used to be a **popover** over the notes): its settings, the Steps editor for Steps, and its "Moves"
   list (target, amount, ×), with "Map to settings" and "CV out ▾" (a lane of the track, a new lane, or a Rack
   knob through a new lane: everything that leaves Tessera goes through a lane, DECISIONS §211).
-  Right-click a row: rename, remove. A Curve opens only its drawing in the lower pane, whose top row has its settings
-  (DECISIONS §247).
+  Right-click a row: rename, remove. The column stands right beside the rows; in a device the pictures move over for it
+  (DECISIONS §250). A Curve also opens its drawing in the lower pane.
 - **Mapping:** click a modulator's ↗; the pane header shows "Mapping LFO 1 · drag a lit knob up
   or down" in its colour, the knobs it may reach light up and the others dim (a device modulator lights only its
   own device). Drag a lit knob to set the amount (up positive, down negative); a click adds +50%. Esc or a click

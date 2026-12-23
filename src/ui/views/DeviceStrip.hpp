@@ -213,6 +213,8 @@ class DeviceStrip : public InteractiveView {
     void toggleCardFold(DeviceId id);
     /// Whether the device shows its own modulators, and showing or hiding them. Hiding closes their settings too.
     bool deviceModsShown(DeviceId id) const;
+    /// The modulator of this device whose settings are open, or nullptr.
+    const Modulator* openOn(DeviceId id) const;
     void toggleDeviceMods(DeviceId id);
     /// Moves a device one place left (-1) or right (1) in its chain.
     void moveCard(DeviceId id, int way);

@@ -8,10 +8,10 @@
 
 namespace tessera {
 
-/// A modulator's settings, opened from its row in the device strip: a panel right of the row's section or device, in
-/// room the strip makes for it (docs/DECISIONS.md §163, §240). It is as low as the strip, so everything flows sideways:
-/// the modulator's settings (and the Steps editor for Steps), then what it moves and how far, with Map to settings and
-/// CV out.
+/// A modulator's settings, opened from its row in the device strip: a panel right beside the rows, in room
+/// the strip or the device makes for it (docs/DECISIONS.md §163, §250). It is as low as the strip, so everything flows
+/// sideways: the modulator's settings (and the Steps editor for Steps), then what it moves and how far, with Map to
+/// settings and CV out.
 class ModulatorPopover : public InteractiveView {
   public:
     explicit ModulatorPopover(EditorContext& ctx) : InteractiveView(ctx) {}
