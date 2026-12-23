@@ -4252,3 +4252,27 @@ Each task was done from start to end on notes, lanes, drum hits, the Curve modul
 - **The mode belongs to the clip**, with the curve that was up and where its toolbox was (`ClipView`). A clip not opened
   before shows its notes, with the note tool that was in use.
 - **Not saved with the patch.** A patch always opens on notes, so the first pencil stroke draws a note.
+
+## 240. Devices are low, flat blocks with a title row (23 Dec)
+
+- **The complaint.** The strip was 216 px tall, with round cards, pill tags and a glow: bigger and softer than anything
+  else in the editor. It is now 105 px, built from the same flat blocks, small boxes and thin lines as the rest. This
+  replaces the look of §154, §163, §167 and §196, not what they do.
+- **A device is three rows** (`theme::metrics::kDevice…`): a title row of 22 px, a band of pictures of 42 px, and its
+  settings in a row of 25 px. The pictures stay: they are what makes a chain readable at a glance.
+- **Every action is in sight.** Smaller must not mean hidden, so nothing waits for a hover: grip dots, power, name, the
+  wave button (its own modulators), the dice where it applies, ⋯ and ×. Fold lives on a double-click of the title and in
+  the menu. ⋯ and a right-click open the same menu, with every action, its icon and its key.
+- **× deletes at once** and the message has an Undo button. Asking first would slow down every delete to protect the
+  rare wrong one.
+- **Boxes hold still.** A box is as wide as its longest value, so a drag never moves its neighbours.
+- **A caption gives way to controls.** What the device does, in words, fills what is left of the title row. The other
+  pictures' captions are tooltips on the pictures.
+- **A device's own modulators are behind its wave button**, closed until asked for. The rail that stood on every card
+  cost 28 px each to say "nothing here". The number on the button says how many there are.
+- **A modulator's settings lie on their side.** `ModulatorPopover` fills columns of three rows, then lists what it moves,
+  so the strip never grows for them. They open beside the section or the device, never over the notes, and the strip
+  scrolls to them.
+- **The strip grows only for the Pattern grid**, to 142 px for four note rows and 11 px for each more, up to eight. It
+  counts the notes in the clips. Notes heard while playing thin the rows instead: the pane must not jump during a take.
+- **The upright bars on the left stay** (§167), with square corners. Words or icons, all of them the same.

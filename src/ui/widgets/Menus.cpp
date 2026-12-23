@@ -595,6 +595,15 @@ rack::ui::MenuEntry* swatches(std::function<bool(uint32_t)> isCurrent, std::func
     return s;
 }
 
+rack::ui::MenuOverlay* openMenu() {
+    for (auto it = APP->scene->children.rbegin(); it != APP->scene->children.rend(); ++it) {
+        auto* overlay = dynamic_cast<rack::ui::MenuOverlay*>(*it);
+        if (overlay && overlay->isVisible() && *it != APP->scene->browser)
+            return overlay;
+    }
+    return nullptr;
+}
+
 bool handleKey(rack::ui::MenuOverlay* overlay, int key) {
     PopupMenu* menu = overlay ? innermost(overlay) : nullptr;
     if (!menu)

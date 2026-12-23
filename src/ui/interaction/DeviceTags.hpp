@@ -35,7 +35,7 @@ struct TagSpec {
     float step = 1;
 };
 
-/// One picture on a card: its width and the tags on it, the first one tinted.
+/// One picture of a device: the least width its drawing needs, and the tags under it, the first one tinted.
 struct TileSpec {
     float width;
     std::vector<TagSpec> tags;

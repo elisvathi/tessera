@@ -29,18 +29,6 @@ namespace tessera {
 
 namespace {
 
-/// The menu showing on top of Rack, if any. Rack's module browser is a menu overlay that stays in the scene while
-/// hidden (and plugins such as Leviathan's Deepcache replace it with their own), so only visible overlays count
-/// and the browser never does: deleting it crashes Rack.
-rack::ui::MenuOverlay* openMenu() {
-    for (auto it = APP->scene->children.rbegin(); it != APP->scene->children.rend(); ++it) {
-        auto* overlay = dynamic_cast<rack::ui::MenuOverlay*>(*it);
-        if (overlay && overlay->isVisible() && *it != APP->scene->browser)
-            return overlay;
-    }
-    return nullptr;
-}
-
 bool isModifierKey(int key) {
     switch (key) {
     case GLFW_KEY_LEFT_SHIFT:
@@ -65,14 +53,14 @@ bool EditorHost::handleKey(const rack::widget::Widget::KeyBaseEvent& e) {
         return false;
     // The editor has the keyboard even while one of its dropdowns is open: Esc closes the dropdown, not the editor.
     if (e.key == GLFW_KEY_ESCAPE && e.action == GLFW_PRESS) {
-        if (rack::ui::MenuOverlay* menu = openMenu()) {
+        if (rack::ui::MenuOverlay* menu = menus::openMenu()) {
             menu->requestDelete();
             return true;
         }
     }
     // An open menu takes the arrow keys and Enter.
     if (e.action == GLFW_PRESS || e.action == GLFW_REPEAT)
-        if (rack::ui::MenuOverlay* menu = openMenu(); menu && menus::handleKey(menu, e.key))
+        if (rack::ui::MenuOverlay* menu = menus::openMenu(); menu && menus::handleKey(menu, e.key))
             return true;
     // Any key closes the help.
     if (ctx.showHelp) {
@@ -148,7 +136,7 @@ bool EditorHost::handleKey(const rack::widget::Widget::KeyBaseEvent& e) {
 }
 
 void EditorHost::followMouse() {
-    if (!ctx.module() || ctx.dragging || openMenu())
+    if (!ctx.module() || ctx.dragging || menus::openMenu())
         return;
     // How far the mouse goes before it takes the keys back: a nudge on the desk isn't a choice.
     constexpr float kTakesKeys = 24;

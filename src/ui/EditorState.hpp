@@ -297,11 +297,11 @@ struct EditorState {
     // The device strip, session only: IDs, so nothing points into the song across frames.
     uint64_t openModulator = 0; // ModulatorId whose settings are open beside its section
     // The strip's modulator sections (docs/DECISIONS.md §163, §167): open, or folded to a rail. SONG and TRACK start
-    // folded; a device's section starts open when it has modulators; `deviceModsOpen` holds the ones set by hand.
+    // folded. A device shows its own modulators once its wave button is pressed (`deviceModsOpen`).
     bool songModsOpen = false, trackModsOpen = false;
     bool songModsOpenNarrow = false, trackModsOpenNarrow = false; // the same in a narrow strip
     std::map<uint64_t, bool> deviceModsOpen;                      // saved with the patch, like `foldedDevices`
-    std::set<uint64_t> foldedDevices; // cards folded to a rail, by DeviceId value (docs/DECISIONS.md §196)
+    std::set<uint64_t> foldedDevices; // folded to their title row, by DeviceId value (docs/DECISIONS.md §196)
     // What is selected in the strip, to copy, paste, duplicate or delete (docs/DECISIONS.md §163): cards (DeviceIds),
     // modulator rows (ModulatorIds) and whole sections (the strip's section keys).
     std::vector<uint64_t> stripDevices, stripModulators, stripSections;

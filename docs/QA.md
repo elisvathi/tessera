@@ -1340,3 +1340,19 @@ Do these in the full editor of a Tessera whose panel is wide enough to show the 
 - [ ] The same on one note of a chord: the other notes never change.
 - [ ] Open a clip, press N (curves), then open another clip: it shows its notes, and Draw draws notes. Go back to the
       first clip: its curves are up again. Reload the patch: both open on their notes.
+
+## Device blocks, 23 Dec (docs/DECISIONS.md §240)
+- [ ] Every device type in one chain: the pictures, boxes and captions fit their block. Drag each setting to its longest
+      value: no box or neighbour moves.
+- [ ] Title row: power switches it off and on, the wave button shows and hides its modulators, ⋯ and a right-click open the
+      same menu, × deletes with an Undo in the message. Undo there does nothing once something else was changed.
+- [ ] Double-click a title: it folds to the title row, and again opens it. Save, reopen: still folded.
+- [ ] Drag a title across the chain: a line shows where it lands; Ctrl+drag copies. Move left and right in the menu.
+- [ ] Click a modulator in the song's, the track's and a device's own list: its settings open beside it, in columns, and
+      the strip scrolls to them. Steps shows its bars. One that moves four settings: the wheel scrolls its list.
+- [ ] Map an LFO: the settings it can reach light up, also steps of the Pattern grid; Esc ends it.
+- [ ] Arpeggiator on Pattern with chords of 3, 5 and 8 notes: the strip grows a little, all rows show. Playing a bigger chord
+      live doesn't change its height.
+- [ ] Playheads: tabs, frame and "Melody only", the dashed slot. A playhead's own device folds, opens and deletes.
+- [ ] The panel editor, a narrow and a low pane: nothing overlaps, the row scrolls sideways, words give way to icons
+      together.

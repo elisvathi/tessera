@@ -68,11 +68,14 @@ uint32_t freshRoll();
 /// was on "New every play", which fixes those switches to what was baked.
 void offerKeepRoll(EditorContext& ctx, std::string text, uint32_t roll, const std::vector<TrackId>& tracks);
 
-/// A device's menu; `top`, when set, adds items first (the strip's Copy, Paste, Duplicate and Delete).
-void openDeviceMenu(EditorContext& ctx, DeviceId device, std::function<void(rack::ui::Menu*)> top = nullptr);
+/// A device's menu. The strip adds its own groups: `view` after the switch (Fold), `edit` at the end (Copy, Paste,
+/// Duplicate, Move left and right, Delete).
+void openDeviceMenu(EditorContext& ctx, DeviceId device, std::function<void(rack::ui::Menu*)> view,
+                    std::function<void(rack::ui::Menu*)> edit);
 /// Performs a device or modulator edit; `done` is its toast. When the edit emptied a clip's own chain, the clip plays
-/// through its track's devices again (docs/DECISIONS.md §189), and the toast says so.
-void performChainEdit(EditorContext& ctx, CommandPtr command, const std::string& done = "");
+/// through its track's devices again (docs/DECISIONS.md §189), and the toast says so. With `offerUndo` the toast has
+/// an Undo button.
+void performChainEdit(EditorContext& ctx, CommandPtr command, const std::string& done = "", bool offerUndo = false);
 void openKnobMenu(EditorContext& ctx, const ParamRef& ref);
 /// "Drift per pass" on a motion knob: a Steps modulator on its track, set to Per pass and mapped four steps up the
 /// knob, either rising then falling back (`bounce`) or rising then starting again. One undo step.

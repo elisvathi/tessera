@@ -6,15 +6,15 @@
 
 #include <string>
 
-/// The pictures on the device cards (docs/DEVICES.md §1.1): each shows one idea with a few bold shapes on a dark
-/// screen, grey outlines for notes going in and the card's colour for notes coming out. The strip caches each
+/// The pictures on the device blocks (docs/DEVICES.md §1.1): each shows one idea with a few flat shapes on a dark
+/// band, grey outlines for notes going in and the device's colour for notes coming out. The strip caches each
 /// picture in a framebuffer and calls this only when its values change.
 namespace tessera::tiles {
 
-/// Draws picture `tile` of a `type` card in a `width` × kDeviceTile box at the origin: its screen, its drawing for
-/// the values `v`, in `tint`, and `caption` along its bottom.
-void drawTile(NVGcontext* vg, DeviceType type, int tile, const tags::Values& v, float width, NVGcolor tint,
-              const std::string& caption);
+/// Draws picture `tile` of a `type` device in a flat dark `width` × `height` band at the origin, for the values `v`, in
+/// `tint`. The drawing scales to the band's height.
+void drawTile(NVGcontext* vg, DeviceType type, int tile, const tags::Values& v, float width, float height,
+              NVGcolor tint);
 
 /// Draws a value as a tag or a panel chip reads it, starting at `x` on the line `cy`: stacked fractions, a small unit
 /// and a small T or D. Returns its width; with `draw` false it only measures.

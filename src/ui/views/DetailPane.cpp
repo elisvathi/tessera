@@ -146,7 +146,7 @@ void DetailPane::layout() {
     // Audio tracks have no notes for devices to change.
     bool devices = ctx.module() && !audioTrack();
     float stripHeight = devices ? strip->wantedHeight() : 0;
-    shortPane = room < DeviceStrip::kOpenHeight + DeviceStrip::kMinNotes;
+    shortPane = room < strip->openHeight() + DeviceStrip::kMinNotes;
     // Open with too little room left for the notes, the devices take the whole pane: the Devices button then
     // switches between devices and notes.
     ctx.devicesFillPane = false;
@@ -164,8 +164,7 @@ void DetailPane::layout() {
     // The open modulator's settings sit right of its section, inside the strip (docs/DECISIONS.md §163): the strip
     // made room for them. Settings on a card that scrolled under the part left of the chain are cut there.
     std::optional<rack::math::Rect> settings;
-    if (devices && deviceActions::stripOpen(ctx) && stripHeight >= DeviceStrip::kMinOpenHeight &&
-        popover->wantedHeight() > 0)
+    if (devices && deviceActions::stripOpen(ctx) && stripHeight >= DeviceStrip::kMinOpenHeight && popover->isOpen())
         settings = strip->settingsRect();
     popover->visible = false;
     if (settings) {

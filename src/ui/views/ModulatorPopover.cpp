@@ -19,9 +19,12 @@ using Kind = ModulatorPopover::Part::Kind;
 namespace {
 
 constexpr float kPad = 8;
-constexpr float kHeader = 26;
-constexpr float kRow = 22;
-constexpr float kSteps = 56;
+constexpr float kHeader = 24;
+constexpr float kRow = 21;
+constexpr float kSettingWidth = 128; // a column of settings
+constexpr float kStepsWidth = 200;   // the Steps bars
+constexpr float kMovesWidth = 244;   // what it moves
+constexpr float kColumnGap = 6;
 constexpr float kBarWidth = 50;   // a route's amount bar: -100% at its left, +100% at its right
 constexpr float kSettingPx = 200; // dragging a setting this far turns it end to end
 
@@ -159,11 +162,8 @@ std::vector<float> stepsOf(const Modulator& m, int* count) {
 
 namespace {
 
-/// Whether a part sits in the header, which never scrolls.
-bool inHeader(ModulatorPopover::Part::Kind k) {
-    using K = ModulatorPopover::Part::Kind;
-    return k == K::Close || k == K::DiceRoll || k == K::DiceFixed || k == K::DiceNew;
-}
+/// How many rows fit under the header in a column `height` tall.
+int rowsIn(float height) { return std::max(2, int((height - kHeader - 1) / kRow)); }
 
 /// Whether a modulator plays by chance, so its header shows the dice: Random, and an LFO with a random shape.
 bool rollsDice(const Modulator& m) {
@@ -184,11 +184,12 @@ const Modulator* ModulatorPopover::modulator(ModulatorPlace* place) {
                                           : nullptr;
 }
 
-float ModulatorPopover::wantedHeight() {
-    if (!modulator() || !deviceActions::stripOpen(ctx))
-        return 0;
-    layoutParts();
-    return height;
+float ModulatorPopover::widthFor(const Modulator& mod, float height) {
+    int rows = rowsIn(height), shown = 0;
+    for (int k = 0; k < int(devices::modulatorInfo(mod.type).params.size()); k++)
+        shown += settingShown(mod, k);
+    float w = 2 * kPad + float((shown + rows - 1) / rows) * (kSettingWidth + kColumnGap) + kMovesWidth;
+    return w + (mod.type == ModulatorType::Steps ? kStepsWidth + kColumnGap : 0);
 }
 
 void ModulatorPopover::layoutParts() {
@@ -196,69 +197,62 @@ void ModulatorPopover::layoutParts() {
     const Modulator* mod = modulator();
     if (!mod)
         return;
-    float w = kWidth;
-    parts.push_back({Kind::Close, Rect(w - 26, 5, 18, 18)});
+    float w = box.size.x, y0 = kHeader + 1;
+    parts.push_back({Kind::Close, Rect(w - 23, 3, 18, 18)});
     // A random modulator has the dice in its header, as random devices do (docs/DECISIONS.md §163).
     if (rollsDice(*mod)) {
-        float r = w - 32;
-        parts.push_back({Kind::DiceNew, Rect(r - 34, 4, 34, 20)});
-        parts.push_back({Kind::DiceFixed, Rect(r - 64, 4, 30, 20)});
-        parts.push_back({Kind::DiceRoll, Rect(r - 88, 4, 20, 20)});
+        float r = w - 28;
+        parts.push_back({Kind::DiceNew, Rect(r - 32, 3, 32, 18)});
+        parts.push_back({Kind::DiceFixed, Rect(r - 62, 3, 30, 18)});
+        parts.push_back({Kind::DiceRoll, Rect(r - 83, 3, 18, 18)});
     }
-    float y = kHeader + 2;
-    int n = int(devices::modulatorInfo(mod->type).params.size());
-    // Two columns, so the popover stays short enough to sit over the notes.
-    float cw = (w - 2 * kPad - 4) / 2;
-    int column = 0;
-    for (int k = 0; k < n; k++) {
+    // Everything flows sideways, column after column, so it all shows in the strip's few rows.
+    int rows = rowsIn(box.size.y), row = 0;
+    float x = kPad;
+    for (int k = 0; k < int(devices::modulatorInfo(mod->type).params.size()); k++) {
         if (!settingShown(*mod, k))
             continue;
-        parts.push_back({Kind::Setting, Rect(kPad + float(column) * (cw + 4), y, cw, kRow - 2), k});
-        if (++column == 2) {
-            column = 0;
-            y += kRow;
+        parts.push_back({Kind::Setting, Rect(x, y0 + float(row) * kRow, kSettingWidth, kRow - 3), k});
+        if (++row == rows) {
+            row = 0;
+            x += kSettingWidth + kColumnGap;
         }
     }
-    if (column > 0)
-        y += kRow;
+    if (row > 0)
+        x += kSettingWidth + kColumnGap;
     if (mod->type == ModulatorType::Steps) {
-        parts.push_back({Kind::StepBars, Rect(kPad, y + 4, w - 2 * kPad, kSteps)});
-        y += kSteps + 8;
+        parts.push_back({Kind::StepBars, Rect(x, y0, kStepsWidth, box.size.y - y0 - 5)});
+        x += kStepsWidth + kColumnGap;
     }
-    y += 6;
-    movesTitleY = y;
-    y += 18;
+    // What it moves: a row each, over the two buttons in the last row. More than fit scroll.
+    movesX = x;
+    movesBottom = y0 + float(rows - 1) * kRow;
+    float buttons = movesBottom;
+    parts.push_back({Kind::Map, Rect(x, buttons, 116, kRow - 3)});
+    parts.push_back({Kind::CvOut, Rect(x + 116 + 4, buttons, 74, kRow - 3)});
+    mostScroll = std::max(0.f, float(mod->routes.size()) * kRow - (movesBottom - y0));
+    scroll = std::clamp(scroll, 0.f, mostScroll);
+    float right = x + kMovesWidth - 2;
     for (size_t r = 0; r < mod->routes.size(); r++) {
-        float right = w - kPad;
-        parts.push_back({Kind::RouteRemove, Rect(right - 16, y + 3, 16, 16), int(r)});
-        parts.push_back({Kind::RouteAmount, Rect(right - 16 - 44 - kBarWidth, y + 4, kBarWidth, 14), int(r)});
-        y += kRow;
+        float y = y0 + float(r) * kRow - scroll;
+        if (y < y0 - 1 || y + kRow > movesBottom + 1)
+            continue;
+        parts.push_back({Kind::RouteRemove, Rect(right - 16, y + 1, 16, 16), int(r)});
+        parts.push_back({Kind::RouteAmount, Rect(right - 16 - 42 - kBarWidth, y + 2, kBarWidth, 14), int(r)});
     }
-    if (mod->routes.empty())
-        y += kRow;
-    parts.push_back({Kind::Map, Rect(kPad, y + 4, 118, 22)});
-    parts.push_back({Kind::CvOut, Rect(kPad + 122, y + 4, 86, 22)});
-    height = y + 4 + 22 + kPad;
-    // Below the header everything scrolls together.
-    scroll = std::clamp(scroll, 0.f, std::max(0.f, height - box.size.y));
-    for (Part& p : parts)
-        if (!inHeader(p.kind))
-            p.rect.pos.y -= scroll;
-    movesTitleY -= scroll;
 }
 
 void ModulatorPopover::wheel(Vec pos, Vec delta, Modifiers mods) {
-    scroll = std::clamp(scroll - delta.y, 0.f, std::max(0.f, height - box.size.y));
+    // A row a notch, so no row is ever cut in half.
+    float way = std::fabs(delta.y) > std::fabs(delta.x) ? delta.y : 0;
+    if (way != 0)
+        scroll = std::clamp(scroll + (way > 0 ? -kRow : kRow), 0.f, mostScroll);
 }
 
 const ModulatorPopover::Part* ModulatorPopover::partAt(Vec pos) const {
-    for (const Part& p : parts) {
-        // Content scrolled under the header can't be clicked.
-        if (!inHeader(p.kind) && pos.y < kHeader)
-            continue;
+    for (const Part& p : parts)
         if (p.rect.contains(pos))
             return &p;
-    }
     return nullptr;
 }
 
@@ -392,15 +386,15 @@ void ModulatorPopover::drawView(const DrawArgs& args) {
     Rect panel(Vec(), box.size);
     nvgSave(vg);
     nvgIntersectScissor(vg, clipLeft, 0, std::max(0.f, box.size.x - clipLeft - clipRight), box.size.y);
-    // A column beside its section: a stripe in the modulator's colour on its left edge.
-    draw::roundedRect(vg, panel, 6, c.bg2);
+    // Beside its section: a stripe in the modulator's colour on its left edge.
+    draw::roundedRect(vg, panel, theme::metrics::kDeviceCardRadius, theme::deviceColors().card);
     nvgBeginPath(vg);
     nvgRect(vg, 0, 0, 2, box.size.y);
     nvgFillColor(vg, color);
     nvgFill(vg);
 
     // Header: colour, name, what it is and what it reaches.
-    float hy = kHeader / 2 + 2;
+    float hy = kHeader / 2;
     nvgBeginPath(vg);
     nvgCircle(vg, kPad + 5, hy, 4.5f);
     nvgFillColor(vg, color);
@@ -415,40 +409,29 @@ void ModulatorPopover::drawView(const DrawArgs& args) {
                                                          : "on " + deviceActions::whereName(song, place);
     draw::text(vg, sub, x, hy,
                draw::ellipsize(vg, sub, std::string(devices::modulatorInfo(mod->type).name) + " · " + reach,
-                               kWidth - x - (rollsDice(*mod) ? 122 : 30)));
+                               box.size.x - x - (rollsDice(*mod) ? 118 : 30)));
 
     draw::TextStyle label{theme::fonts::ui(), theme::metrics::kTextUi, c.text1, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
     draw::TextStyle value{theme::fonts::mono(), 10.5f, c.text0, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE};
-    draw::TextStyle head{theme::fonts::uiStrong(), 9.5f, c.text2, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE,
-                         theme::metrics::kPanelLabelSpacing};
-    nvgSave(vg);
-    nvgIntersectScissor(vg, 0, kHeader, box.size.x, box.size.y - kHeader);
+    // A line between its settings and what they move.
+    if (movesX > kPad) {
+        nvgBeginPath(vg);
+        nvgRect(vg, movesX - kColumnGap / 2 - 0.5f, kHeader + 2, 1, box.size.y - kHeader - 7);
+        nvgFillColor(vg, c.line0);
+        nvgFill(vg);
+    }
     for (size_t i = 0; i < parts.size(); i++) {
         const Part& p = parts[i];
         bool hot = int(i) == hovered;
         Vec mid = p.rect.getCenter();
-        if (inHeader(p.kind))
-            continue; // in the header, which never scrolls
         switch (p.kind) {
-        case Kind::Close:
-            if (hot)
-                draw::roundedRect(vg, p.rect, 3, c.line0);
-            nvgBeginPath(vg);
-            nvgMoveTo(vg, mid.x - 4, mid.y - 4);
-            nvgLineTo(vg, mid.x + 4, mid.y + 4);
-            nvgMoveTo(vg, mid.x + 4, mid.y - 4);
-            nvgLineTo(vg, mid.x - 4, mid.y + 4);
-            nvgStrokeColor(vg, c.text1);
-            nvgStrokeWidth(vg, 1.3f);
-            nvgStroke(vg);
-            break;
         case Kind::Setting: {
             const devices::ParamInfo* info = devices::paramInfo(mod->type, p.index);
             if (!info || size_t(p.index) >= mod->params.size())
                 break;
             float v = settingPreview && settingPreview->first == p.index ? settingPreview->second
                                                                          : mod->params[size_t(p.index)];
-            draw::roundedRect(vg, p.rect, 3, hot ? c.line0 : c.bg2);
+            draw::roundedRect(vg, p.rect, 3, hot ? c.line1 : c.bg2);
             std::string name = settingLabel(*mod, p.index, info->name);
             std::string text = devices::format(*info, v);
             if (info->kind == devices::ParamInfo::Kind::Choice) {
@@ -482,22 +465,22 @@ void ModulatorPopover::drawView(const DrawArgs& args) {
             const Modulation& route = mod->routes[size_t(p.index)];
             float amount = amountPreview && amountPreview->first == p.index ? amountPreview->second : route.amount;
             float rowY = mid.y;
-            draw::text(vg, label, kPad + 2, rowY,
-                       draw::ellipsize(vg, label, deviceActions::targetName(song, route), p.rect.pos.x - kPad - 8));
+            draw::text(vg, label, movesX + 4, rowY,
+                       draw::ellipsize(vg, label, deviceActions::targetName(song, route), p.rect.pos.x - movesX - 10));
             if (p.index == mods::drawnRoute(*mod)) {
                 // Drawn in this setting's own values: nothing to scale.
-                draw::text(vg, value, p.rect.getRight() + 40, rowY, "as drawn");
+                draw::text(vg, value, p.rect.getRight() + 39, rowY, "as drawn");
                 break;
             }
             Rect track(p.rect.pos.x, rowY - 3, p.rect.size.x, 6);
-            draw::roundedRect(vg, track, 3, hot ? c.line1 : c.line0);
+            draw::roundedRect(vg, track, 3, hot ? c.line2 : c.line1);
             float zero = track.getCenter().x;
             float end = zero + amount * kBarWidth / 2;
             draw::roundedRect(vg, Rect(std::min(zero, end), track.pos.y, std::max(2.f, std::fabs(end - zero)), 6), 3,
                               color);
             char text[16];
             snprintf(text, sizeof(text), "%+.0f%%", double(amount) * 100);
-            draw::text(vg, value, p.rect.getRight() + 40, rowY, text);
+            draw::text(vg, value, p.rect.getRight() + 39, rowY, text);
             break;
         }
         case Kind::RouteRemove:
@@ -514,7 +497,7 @@ void ModulatorPopover::drawView(const DrawArgs& args) {
             break;
         case Kind::Map:
         case Kind::CvOut: {
-            draw::roundedRect(vg, p.rect, 4, hot ? c.line0 : c.bg2);
+            draw::roundedRect(vg, p.rect, 3, hot ? c.line1 : c.bg2);
             draw::TextStyle button{theme::fonts::ui(), theme::metrics::kTextUi, c.text0,
                                    NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
             float tx = p.rect.pos.x + 9;
@@ -543,20 +526,20 @@ void ModulatorPopover::drawView(const DrawArgs& args) {
             }
             break;
         }
+        default:
+            break;
         }
     }
-    draw::text(vg, head, kPad + 2, movesTitleY + 8, "MOVES");
     if (mod->routes.empty()) {
         draw::TextStyle hint{theme::fonts::ui(), theme::metrics::kTextUi, c.text2, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
-        draw::text(vg, hint, kPad + 2, movesTitleY + 18 + kRow / 2, "Nothing yet: map it to knobs, or send it out");
+        draw::text(vg, hint, movesX + 4, kHeader + 1 + (kRow - 3) / 2,
+                   draw::ellipsize(vg, hint, "Moves nothing yet: map it, or send it out", kMovesWidth - 6));
     }
-    nvgRestore(vg);
-    // More below: a fade at the cut edge says the wheel scrolls.
-    if (scroll < height - box.size.y - 1) {
-        nvgBeginPath(vg);
-        nvgRect(vg, 1, box.size.y - 18, box.size.x - 2, 17);
-        nvgFillPaint(vg, nvgLinearGradient(vg, 0, box.size.y - 18, 0, box.size.y - 1, nvgTransRGBAf(c.bg2, 0), c.bg2));
-        nvgFill(vg);
+    // More rows than fit: a slim bar shows where in the list this is.
+    if (mostScroll > 0) {
+        float from = kHeader + 1, all = movesBottom - from - 2, shown = all / (all + mostScroll);
+        draw::roundedRect(vg, Rect(movesX + kMovesWidth, from + all * scroll / (all + mostScroll), 2.5f, all * shown),
+                          1.2f, c.line2);
     }
     for (size_t i = 0; i < parts.size(); i++) {
         const Part& p = parts[i];

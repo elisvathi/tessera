@@ -84,6 +84,11 @@ rack::ui::MenuItem* dot(const std::string& text, uint32_t color, bool checked, s
 /// The sixteen track colours as swatches, the current one ringed.
 rack::ui::MenuEntry* swatches(std::function<bool(uint32_t)> isCurrent, std::function<void(uint32_t)> pick);
 
+/// The menu showing on top of Rack, if any. Rack's module browser is a menu overlay that stays in the scene while
+/// hidden (and plugins such as Leviathan's Deepcache replace it with their own), so only visible overlays count
+/// and the browser never does: deleting it crashes Rack.
+rack::ui::MenuOverlay* openMenu();
+
 /// Moves through the open menu with the arrow keys, Enter and Home / End. False when the key means nothing to it.
 bool handleKey(rack::ui::MenuOverlay* overlay, int key);
 

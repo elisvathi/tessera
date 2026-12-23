@@ -8,18 +8,20 @@
 
 namespace tessera {
 
-/// A modulator's settings, opened from its row in the device strip: a column right of the row's section, in room the
-/// strip makes for it (docs/DECISIONS.md §163). The modulator's settings (and the Steps editor for Steps), then
-/// "Moves": what it turns and how far, with Map to settings and CV out. It scrolls when the strip is shorter.
+/// A modulator's settings, opened from its row in the device strip: a panel right of the row's section or device, in
+/// room the strip makes for it (docs/DECISIONS.md §163, §240). It is as low as the strip, so everything flows sideways:
+/// the modulator's settings (and the Steps editor for Steps), then what it moves and how far, with Map to settings and
+/// CV out.
 class ModulatorPopover : public InteractiveView {
   public:
     explicit ModulatorPopover(EditorContext& ctx) : InteractiveView(ctx) {}
 
-    static constexpr float kWidth = 270;
+    /// How wide the settings of `mod` are in a strip `height` tall.
+    static float widthFor(const Modulator& mod, float height);
     /// How much of its left and right edge to hide: the parts of the strip it sits in that scrolled out of sight.
     float clipLeft = 0, clipRight = 0;
-    /// The height its content needs (0 when nothing is open).
-    float wantedHeight();
+    /// Whether a modulator is open.
+    bool isOpen() { return modulator() != nullptr; }
 
     struct Part {
         enum class Kind {
@@ -64,8 +66,8 @@ class ModulatorPopover : public InteractiveView {
 
     std::vector<Part> parts;
     int hovered = -1;
-    float movesTitleY = 0, height = 0;
-    float scroll = 0; // when the pane is too short for all of it
+    float movesX = 0, movesBottom = 0; // where the list of what it moves starts, and ends above its buttons
+    float scroll = 0, mostScroll = 0;  // that list, when it is longer than its room
 };
 
 } // namespace tessera

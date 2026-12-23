@@ -130,7 +130,7 @@ std::string paramName(const Song& song, const ParamRef& ref) {
     std::string owner;
     if (ref.kind == ParamRef::Kind::Device) {
         if (const Device* d = findDevice(song, DeviceId(ref.owner)))
-            owner = d->name;
+            owner = d->name.empty() ? devices::deviceInfo(d->type).name : d->name;
     } else if (ref.kind == ParamRef::Kind::Playhead) {
         if (const Playhead* p = findPlayhead(song, PlayheadId(ref.owner)))
             owner = p->name;
@@ -163,7 +163,7 @@ std::string whereName(const Song& song, const ModulatorPlace& place) {
     case ModLevel::Device:
     default: {
         const Device* d = findDevice(song, place.device);
-        return d ? d->name : "device";
+        return d ? (d->name.empty() ? devices::deviceInfo(d->type).name : d->name) : "device";
     }
     }
 }
@@ -644,7 +644,8 @@ void openPlayheadMenu(EditorContext& ctx, PlayheadId id) {
     }));
 }
 
-void openDeviceMenu(EditorContext& ctx, DeviceId id, std::function<void(rack::ui::Menu*)> top) {
+void openDeviceMenu(EditorContext& ctx, DeviceId id, std::function<void(rack::ui::Menu*)> view,
+                    std::function<void(rack::ui::Menu*)> edit) {
     TesseraModule* m = moduleOf(ctx);
     TrackId trackId;
     const Device* d = m ? findDevice(m->song(), id, &trackId) : nullptr;
@@ -659,12 +660,17 @@ void openDeviceMenu(EditorContext& ctx, DeviceId id, std::function<void(rack::ui
         if (TesseraModule* mod = c->module())
             mod->perform(renameDevice(mod->song(), id, name));
     }));
-    if (top) {
-        top(menu);
-        if (d->type == DeviceType::Playheads)
-            menu->addChild(menus::separator());
-    }
+    bool on = d->on;
+    menu->addChild(menus::item(icons::kPower, on ? "Switch off" : "Switch on", "", [c, id, on] {
+        if (TesseraModule* mod = c->module())
+            mod->perform(setDeviceOn(mod->song(), id, !on));
+    }));
+    ChainOwner chain = ownerOf(m->song(), id);
+    menu->addChild(menus::item(icons::kWobble, "Add a modulator to this device…", "",
+                               [c, chain, id] { openModulatorBrowser(*c, chain, id); }));
+    view(menu);
     if (d->type == DeviceType::Playheads) {
+        menu->addChild(menus::separator());
         // The settings every playhead shares, set once.
         const devices::TypeInfo& info = devices::deviceInfo(DeviceType::Playheads);
         for (int k = 0; k < int(info.params.size()); k++) {
@@ -686,18 +692,15 @@ void openDeviceMenu(EditorContext& ctx, DeviceId id, std::function<void(rack::ui
                             }));
                 }));
         }
-        menu->addChild(menus::separator());
     }
-    menu->addChild(menus::item(icons::kDuplicate, "Duplicate", "Ctrl+D", [c, id] {
-        if (TesseraModule* mod = c->module())
-            mod->perform(duplicateDevice(mod->song(), id, mod->ids()));
-    }));
+    menu->addChild(menus::separator());
     menu->addChild(menus::item(icons::kReset, "Reset all settings", "", [c, id] {
         TesseraModule* mod = c->module();
         const Device* dev = mod ? findDevice(mod->song(), id) : nullptr;
         if (!dev)
             return;
-        auto all = std::make_unique<CompoundCommand>("Reset " + dev->name);
+        auto all = std::make_unique<CompoundCommand>(
+            "Reset " + whereName(mod->song(), {ModLevel::Device, TrackId(), dev->id, ClipId()}));
         const devices::TypeInfo& info = devices::deviceInfo(dev->type);
         for (size_t k = 0; k < info.params.size(); k++)
             all->add(setParam(mod->song(), {ParamRef::Kind::Device, id.value, uint16_t(k)},
@@ -717,17 +720,11 @@ void openDeviceMenu(EditorContext& ctx, DeviceId id, std::function<void(rack::ui
                     mod->perform(setDeviceDrumLanes(mod->song(), id, !affect));
             }));
     }
-    ChainOwner chain = ownerOf(m->song(), id);
-    menu->addChild(menus::item(icons::kAdd, "Add a modulator to this device…", "",
-                               [c, chain, id] { openModulatorBrowser(*c, chain, id); }));
     menu->addChild(menus::separator());
-    menu->addChild(menus::item(icons::kDelete, "Delete", "Delete", [c, id] {
-        if (TesseraModule* mod = c->module())
-            performChainEdit(*c, removeDevice(mod->song(), id));
-    }));
+    edit(menu);
 }
 
-void performChainEdit(EditorContext& ctx, CommandPtr command, const std::string& done) {
+void performChainEdit(EditorContext& ctx, CommandPtr command, const std::string& done, bool offerUndo) {
     TesseraModule* m = ctx.module();
     if (!m || !command)
         return;
@@ -743,8 +740,18 @@ void performChainEdit(EditorContext& ctx, CommandPtr command, const std::string&
                     " plays through the track's devices again";
             break;
         }
-    if (!text.empty())
+    if (text.empty())
+        return;
+    if (!offerUndo) {
         ctx.toast(text);
+        return;
+    }
+    // Only while it is still the last edit: the button never undoes something else.
+    int at = APP->history->actionIndex;
+    ctx.toast(text, "Undo", [at] {
+        if (APP->history->actionIndex == at)
+            APP->history->undo();
+    });
 }
 
 void addDrift(EditorContext& ctx, const ParamRef& ref, bool bounce) {

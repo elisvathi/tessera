@@ -188,8 +188,8 @@ class TagPanelWidget : public rack::widget::OpaqueWidget {
                                         nvgRGBAf(0, 0, 0, 0)));
         nvgFill(vg);
         NVGcolor face = nvgLerpRGBA(c.bg1, c.bg2, 0.4f);
-        draw::roundedRect(vg, all, 12, face);
-        draw::roundedRectStroke(vg, all, 12, c.line2, 1);
+        draw::roundedRect(vg, all, 6, face);
+        draw::roundedRectStroke(vg, all, 6, c.line2, 1);
 
         // Title: a dot in the card's colour and the setting's name.
         nvgBeginPath(vg);
@@ -588,7 +588,7 @@ class TagPanelWidget : public rack::widget::OpaqueWidget {
             break;
         }
         NVGcolor fill = current ? nvgTransRGBAf(spec.tint, 0.2f) : hot || lit ? nvgLerpRGBA(c.bg2, c.line2, 0.4f) : c.bg2;
-        float radius = ch.kind == Chip::Sign ? 6 : 7;
+        constexpr float radius = theme::metrics::kDeviceTagRadius;
         draw::roundedRect(vg, ch.rect, radius, fill);
         if (current || hot || lit)
             draw::roundedRectStroke(vg, ch.rect, radius, current ? spec.tint : c.line2, 1);
@@ -622,10 +622,15 @@ class TagPanelWidget : public rack::widget::OpaqueWidget {
             draw::TextStyle t{theme::fonts::ui(), 12, current ? c.text0 : c.text1, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE};
             draw::text(vg, t, mid.x, mid.y, ch.label);
         } else {
-            float wv = tiles::drawValue(vg, 0, 0, ch.label, 12, c.text0, false);
+            // A long name gets smaller to fit, so none is cut.
+            float size = 12, room = ch.rect.size.x - 8, wv = tiles::drawValue(vg, 0, 0, ch.label, size, c.text0, false);
+            if (wv > room) {
+                size = std::max(9.5f, size * room / wv);
+                wv = tiles::drawValue(vg, 0, 0, ch.label, size, c.text0, false);
+            }
             nvgSave(vg);
             nvgIntersectScissor(vg, ch.rect.pos.x + 2, ch.rect.pos.y, ch.rect.size.x - 4, ch.rect.size.y);
-            tiles::drawValue(vg, mid.x - std::min(wv, ch.rect.size.x - 6) / 2, mid.y, ch.label, 12, c.text0);
+            tiles::drawValue(vg, mid.x - std::min(wv, ch.rect.size.x - 6) / 2, mid.y, ch.label, size, c.text0);
             nvgRestore(vg);
         }
         nvgRestore(vg);
@@ -649,8 +654,8 @@ void PanelField::draw(const DrawArgs& args) {
     NVGcontext* vg = args.vg;
     const theme::Palette& c = theme::colors();
     Rect r(Vec(), box.size);
-    draw::roundedRect(vg, r, 8, c.bg0);
-    draw::roundedRectStroke(vg, r, 8, tint, 1);
+    draw::roundedRect(vg, r, 4, c.bg0);
+    draw::roundedRectStroke(vg, r, 4, tint, 1);
     draw::TextStyle style{theme::fonts::ui(), 13, c.text0, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
     float x = 10;
     if (text.empty()) {

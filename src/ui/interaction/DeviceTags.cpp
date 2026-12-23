@@ -35,79 +35,82 @@ constexpr double kSixteenth = double(kPpq) / 4;
 std::vector<TileSpec> buildTiles(DeviceType type) {
     switch (type) {
     case DeviceType::Playheads:
-        return {{196, {{ph::kDirection, F::Direction}, {ph::kRate, F::Rate}}},
-                {200, {{ph::kSpeedCurve, F::Curve}, {ph::kSpeedOver, F::Length, "Over"}}},
-                {170, {{ph::kTimeOffset, F::Length}}},
-                {196, {{ph::kRepeatSize, F::Length}, {ph::kRepeatTimes, F::Number, "×"}, {ph::kCurve, F::Curve}}}};
+        return {{120, {{ph::kDirection, F::Direction}, {ph::kRate, F::Rate}}},
+                {120, {{ph::kSpeedCurve, F::Curve}, {ph::kSpeedOver, F::Length, "Over"}}},
+                {100, {{ph::kTimeOffset, F::Length}}},
+                {130, {{ph::kRepeatSize, F::Length}, {ph::kRepeatTimes, F::Number, "×"}, {ph::kCurve, F::Curve}}}};
     case DeviceType::Transpose:
-        return {{240, {{dk::kSemitones, F::Number}, {dk::kOctaves, F::Number}, {dk::kKeySteps, F::Number}}}};
+        return {{130, {{dk::kSemitones, F::Number}, {dk::kOctaves, F::Number}, {dk::kKeySteps, F::Number}}}};
     case DeviceType::Scale:
-        return {{300,
+        return {{160,
                  {{dk::kKeyFrom, F::Plain, "Key"},
                   {dk::kRoot, F::Plain},
                   {dk::kScale, F::Plain},
                   {dk::kOffKey, F::Plain, "Off key"}}}};
     case DeviceType::Chord:
-        return {{330,
+        return {{180,
                  {{dk::kChord, F::Plain},
                   {dk::kInversion, F::Number, "Inv"},
                   {dk::kVoicing, F::Plain},
                   {dk::kStrum, F::Number, "Strum"},
                   {dk::kInKey, F::Toggle}}}};
     case DeviceType::NoteLength:
-        return {{220,
+        return {{130,
                  {{dk::kMode, F::Plain},
                   {dk::kScaleBy, F::Number, "", 5},
                   {dk::kLength, F::Length},
                   {dk::kOverlap, F::Number, "Overlap"}}}};
     case DeviceType::Arpeggiator:
-        return {{250, {{dk::kPattern, F::Plain}, {dk::kArpOctaves, F::Number, "Oct"}, {dk::kHold, F::Toggle}}},
-                {280,
+        return {{132, {{dk::kPattern, F::Plain}, {dk::kArpOctaves, F::Number, "Oct"}, {dk::kHold, F::Toggle}}},
+                {164,
                  {{dk::kRate, F::Length},
                   {dk::kGate, F::Number, "Gate", 5},
                   {dk::kSwing, F::Number, "Swing"},
                   {dk::kArpVelocity, F::Plain}}}};
     case DeviceType::NoteRepeat:
-        return {{240,
+        return {{140,
                  {{dk::kRepeatRate, F::Length},
                   {dk::kRepeatGate, F::Number, "Gate", 5},
                   {dk::kRepeatDecay, F::Number, "Decay"}}}};
     case DeviceType::Echo:
-        return {{340,
+        return {{196,
                  {{dk::kTime, F::Length},
                   {dk::kRepeats, F::Number, "×"},
                   {dk::kDecay, F::Number, "Decay"},
                   {dk::kEchoPitch, F::Number, "Pitch"},
                   {dk::kEchoGate, F::Number, "Gate", 5}}}};
     case DeviceType::Velocity:
-        return {{300,
+        return {{150,
                  {{dk::kCurve, F::Number, "Curve"},
                   {dk::kMin, F::Number, "Min"},
                   {dk::kMax, F::Number, "Max"},
                   {dk::kRandom, F::Number, "Random"}}}};
     case DeviceType::Humanize:
-        return {{280,
+        return {{150,
                  {{dk::kHumanizeTiming, F::Number, "Timing"},
                   {dk::kHumanizeVelocity, F::Number, "Velocity"},
                   {dk::kHumanizeLength, F::Number, "Length"}}}};
     case DeviceType::Random:
-        return {{260,
-                 {{dk::kRandomPitch, F::Number, "Pitch"}, {dk::kRandomInKey, F::Toggle}, {dk::kDrop, F::Number, "Drop"}}}};
+        return {
+            {140,
+             {{dk::kRandomPitch, F::Number, "Pitch"}, {dk::kRandomInKey, F::Toggle}, {dk::kDrop, F::Number, "Drop"}}}};
     case DeviceType::Groove:
-        return {{210, {{dk::kGrooveSwing, F::Number, "Swing"}, {dk::kGrooveGrid, F::Plain, "Grid"}}}};
+        return {{120, {{dk::kGrooveSwing, F::Number, "Swing"}, {dk::kGrooveGrid, F::Plain, "Grid"}}}};
     case DeviceType::NoteFilter:
-        return {{310,
-                 {{dk::kLowest, F::Number, "From"},
-                  {dk::kHighest, F::Number, "To"},
-                  {dk::kMinVelocity, F::Number, "Vel ≥"},
-                  {dk::kMaxVelocity, F::Number, "Vel ≤"}}},
-                {230, {{dk::kEvery, F::Number, "Every"}, {dk::kOffset, F::Number, "From"}, {dk::kChannel, F::Channels, "Ch"}}}};
+        return {
+            {170,
+             {{dk::kLowest, F::Number, "From"},
+              {dk::kHighest, F::Number, "To"},
+              {dk::kMinVelocity, F::Number, "Vel ≥"},
+              {dk::kMaxVelocity, F::Number, "Vel ≤"}}},
+            {130,
+             {{dk::kEvery, F::Number, "Every"}, {dk::kOffset, F::Number, "From"}, {dk::kChannel, F::Channels, "Ch"}}}};
     case DeviceType::Motion:
-        return {{260,
+        return {{150,
                  {{dk::kMotionPitch, F::Number, "Pitch"},
                   {dk::kMotionTime, F::Number, "Time"},
                   {dk::kMotionInKey, F::Toggle}}},
-                {230, {{dk::kMotionLength, F::Number, "Length", 10}, {dk::kMotionVelocity, F::Number, "Velocity"}}}};
+                {130, {{dk::kMotionLength, F::Number, "Length", 10}, {dk::kMotionVelocity, F::Number, "Velocity"}}}};
     }
     return {};
 }

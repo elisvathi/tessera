@@ -116,6 +116,7 @@ inline constexpr const char* kMute = "M3 8L6 8L10 4.5L10 15.5L6 12L3 12Z|M13 8L1
 inline constexpr const char* kVolume =
     "M3 8L6 8L10 4.5L10 15.5L6 12L3 12Z|M13 7.5C14.5 9 14.5 11 13 12.5|M15.3 5.5C18 8 18 12 15.3 14.5";
 inline constexpr const char* kPan = "M3 10L17 10|M6 7L3 10L6 13|M14 7L17 10L14 13|O10 10 1.9";
+inline constexpr const char* kPower = "M6.6 5.4C1.8 8.4 3.4 16.6 10 16.6C16.6 16.6 18.2 8.4 13.4 5.4|M10 2.8L10 9.6";
 inline constexpr const char* kStop = "M5.5 5.5L14.5 5.5L14.5 14.5L5.5 14.5Z";
 inline constexpr const char* kLength =
     "M3 5L3 15|M17 5L17 15|M5.5 10L14.5 10|M8 7.5L5.5 10L8 12.5|M12 7.5L14.5 10L12 12.5";
