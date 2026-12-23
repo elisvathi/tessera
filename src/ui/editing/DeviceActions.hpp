@@ -101,8 +101,11 @@ std::string directionText(const Playhead& p);
 void drawCurveIcon(NVGcontext* vg, rack::math::Rect r, int index, NVGcolor color, float width);
 /// Shows a Curve modulator's shape in the piano roll's lower pane.
 void showCurve(EditorContext& ctx, ModulatorId id);
+/// Opens where a modulator is set: its settings beside its section, or for a Curve its drawing in the lower pane, whose
+/// top row has everything a Curve sets.
+void openModulatorSettings(EditorContext& ctx, ModulatorId id);
 /// Opens a modulator's settings beside its section in the device strip, selecting its track and opening the strip
-/// (a lane's modulator chip). A Curve also shows its drawing in the lower pane.
+/// (a lane's modulator chip). For a Curve, its drawing opens instead.
 void showModulator(EditorContext& ctx, ModulatorId id);
 /// Whether the lower pane shows Curve modulator `id` now.
 bool curveShown(EditorContext& ctx, ModulatorId id);

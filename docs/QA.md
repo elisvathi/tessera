@@ -646,10 +646,10 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
       opens in the lower pane, and the item reads "~" once a curve moves it.
 - [ ] Right-click the shown playhead's segment on the ruler: Modulate, automate its start… / its length… open the
       knob menu for Region start and length; Follow the clip's loop puts the segment back on the loop.
-- [ ] Click a Curve modulator's row: its settings open beside its section and its drawing in the lower pane; click
-      again: both close and the note lane comes back.
-      The pane's top row shows Moves ▾ with what it moves; its menu removes a setting, starts mapping (Map to more
-      knobs), and opens CV out…. A new Curve from + Add opens the pane only. Other modulators still open their popover.
+- [ ] Click a Curve modulator's row: its drawing opens in the lower pane and nothing opens in the strip; click again: the
+      note lane comes back. The pane's top row shows Moves ▾ with what it moves; its menu sets a further setting's amount
+      (one undo step), removes a setting, starts mapping (Map to settings), and opens CV out…. A new Curve from + Add
+      does the same. Other modulators still open their settings beside their section (§247).
 - [ ] Timeline on a track with playheads: each clip shows one band per playhead, with a block wherever it
       is over a note; too short for bands, the paths show instead (1x forward: a ramp per pass; backward falls;
       ping-pong zigzags). An off playhead is faint. A stretched or offset clip draws them as it plays them. Launcher slots show the

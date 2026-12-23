@@ -56,6 +56,51 @@ std::vector<float> stepsOf(const devices::ParamInfo& info) {
     return out;
 }
 
+/// How far a Curve moves one of its further settings, -100% to +100%.
+struct RouteAmountQuantity : rack::Quantity {
+    float amount = 0;
+
+    float getValue() override { return amount; }
+    void setValue(float value) override { amount = std::clamp(value, -1.f, 1.f); }
+    float getMinValue() override { return -1; }
+    float getMaxValue() override { return 1; }
+    float getDefaultValue() override { return 0.5f; } // what mapping gives a setting
+    std::string getLabel() override { return "Amount"; }
+    std::string getDisplayValueString() override { return rack::string::f("%+.0f%%", double(amount) * 100); }
+};
+
+/// That amount in the Moves menu: one undo step on release; a double-click puts it back to +50%.
+struct RouteAmountSlider : rack::ui::Slider {
+    EditorContext& ctx;
+    ModulatorId id;
+    int index;
+    RouteAmountQuantity value;
+
+    RouteAmountSlider(EditorContext& ctx, ModulatorId id, int index) : ctx(ctx), id(id), index(index) {
+        TesseraModule* m = ctx.module();
+        const Modulator* mod = m ? findModulator(m->song(), id) : nullptr;
+        if (mod && size_t(index) < mod->routes.size())
+            value.amount = mod->routes[size_t(index)].amount;
+        quantity = &value;
+        box.size.x = 200;
+    }
+    /// Stores the amount shown, if it changed.
+    void commit() {
+        TesseraModule* m = ctx.module();
+        const Modulator* mod = m ? findModulator(m->song(), id) : nullptr;
+        if (mod && size_t(index) < mod->routes.size() && mod->routes[size_t(index)].amount != value.amount)
+            m->perform(setRouteAmount(m->song(), id, index, value.amount));
+    }
+    void onDragEnd(const DragEndEvent& e) override {
+        Slider::onDragEnd(e);
+        commit();
+    }
+    void onDoubleClick(const DoubleClickEvent& e) override {
+        Slider::onDoubleClick(e);
+        commit();
+    }
+};
+
 /// Whether a point holds until the next one (drawn as a square) rather than going straight or curved to it.
 bool isStep(const AutoPoint& p) { return p.curve == CurveType::Hold; }
 
@@ -873,8 +918,13 @@ void CurveView::openMovesMenu() {
             amount = text;
         }
         int index = int(r);
+        bool asDrawn = int(r) == drawn;
         menu->addChild(menus::submenu(deviceActions::targetName(m->song(), mod->routes[r]), amount,
-                                      [c, id, index](rack::ui::Menu* sub) {
+                                      [c, id, index, asDrawn](rack::ui::Menu* sub) {
+                                          if (!asDrawn) {
+                                              sub->addChild(new RouteAmountSlider(*c, id, index));
+                                              sub->addChild(menus::separator());
+                                          }
                                           sub->addChild(menus::item(icons::kDelete, "Remove", "", [c, id, index] {
                                               if (TesseraModule* mm = c->module())
                                                   mm->perform(removeRoute(mm->song(), id, index));
@@ -882,7 +932,7 @@ void CurveView::openMovesMenu() {
                                       }));
     }
     menu->addChild(menus::separator());
-    menu->addChild(menus::item(icons::kTurnKnob, "Map to more knobs", "", [c, id] {
+    menu->addChild(menus::item(icons::kTurnKnob, "Map to settings", "", [c, id] {
         c->mappingModulator = id.value;
         c->state().openModulator = 0;
     }));

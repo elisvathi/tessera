@@ -128,11 +128,8 @@ class StepsDrag : public DragGesture {
     Rect area;
 };
 
-/// An LFO shows the one rate that applies: the synced length while Sync is on, else hertz. A Curve shows no
-/// settings: its length and segment are set over its drawing in the lower pane.
+/// An LFO shows the one rate that applies: the synced length while Sync is on, else hertz.
 bool settingShown(const Modulator& m, int index) {
-    if (m.type == ModulatorType::Curve)
-        return false;
     if (m.type != ModulatorType::Lfo || m.params.size() <= size_t(mods::knob::kSyncedRate))
         return true;
     bool synced = m.params[size_t(mods::knob::kSync)] >= 0.5f;

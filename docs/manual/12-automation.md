@@ -291,8 +291,8 @@ oscillator's knob.
 1. Right-click the row of icons under the track, choose **Modulator**, then **LFO**, **Steps**, **Random**,
    **Curve** or **Ramp**.
 2. The new lane is named after the modulator ("LFO") and takes the first free AUTO channel, so it plays on that jack
-   of Track Out, Drum Out and Auto Out. The modulator's settings open in the device strip. A Curve also opens its
-   drawing in the lower pane.
+   of Track Out, Drum Out and Auto Out. The modulator's settings open in the device strip; a Curve opens its
+   drawing in the lower pane instead.
 3. To have the lane turn a knob in the rack too, choose **Mapped knobs ▸ Map a knob: touch it in the
    rack** in its lane menu. See
    [Turning knobs without cables](#turning-knobs-without-cables).

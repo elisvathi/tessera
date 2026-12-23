@@ -663,10 +663,10 @@ narrower.
 A synced **LFO** follows the song's bars. With **Restart: Free** it keeps going when the song loop jumps back, so a
 16-bar wave in a 4-bar loop takes four passes to go round once. **Each bar** starts it again on every bar.
 
-**Curve** opens its drawing in the piano roll's lower pane, and the same settings as every modulator (what it
-moves with each amount, **Map to settings**, **CV out**): click its row (click it again to close both and put the notes
-back), or pick it in the lower pane's menu under **Curves**. What it moves is also under **Moves ▾** in the pane's top
-row. It plays the part of the drawing its segment marks, from when its track's clip starts, round and round
+**Curve** opens its drawing in the piano roll's lower pane: click its row (click it again to put the notes back), or
+pick it in the lower pane's menu under **Curves**. It has no settings panel in the strip: the pane's top row has them
+all. **Length** sets how long the drawing is. **Moves ▾** lists what it moves, each with its amount and **Remove**, then
+**Map to settings** and **CV out…**. It plays the part of the drawing its segment marks, from when its track's clip starts, round and round
 (a song modulator counts from the song's start). The pane works as described under [Curves](#playheads) above. For a
 wave that runs at its own speed in Hz, use an **LFO**. The dashed line means "no change": above it moves the setting
 up, below it down. Up and down are the values of the first setting it moves, which it turns all the way (its row
@@ -695,7 +695,7 @@ small upright fader up or down. While the track is armed and recording, a drag r
 
 ### Connecting a modulator to settings
 
-1. Open its section, then click the modulator's **↗** (or **Map to settings** in its settings).
+1. Open its section, then click the modulator's **↗** (or **Map to settings** in its settings; for a Curve, under **Moves ▾**).
 2. The settings it can reach light up in its colour; the others fade. A message says "Mapping LFO · click a lit setting: LFO
    moves it by 50%".
 3. **Click a lit setting** and the modulator moves it by +50%. Or **drag** it up for a positive amount, down for a

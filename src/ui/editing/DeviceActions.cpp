@@ -193,9 +193,7 @@ void addModulatorTo(EditorContext& ctx, const ModulatorPlace& place, ModulatorTy
     m->perform(std::move(command));
     ctx.state().mixerOpen = false;
     setStripOpen(ctx, true);
-    ctx.state().openModulator = added.value;
-    if (type == ModulatorType::Curve)
-        showCurve(ctx, added);
+    openModulatorSettings(ctx, added);
 }
 
 void openDeviceBrowser(EditorContext& ctx, ChainOwner owner, int index) {
@@ -327,10 +325,7 @@ void openModulatorBrowser(EditorContext& ctx, ChainOwner owner, DeviceId device,
         }
         mod->perform(std::move(command));
         setStripOpen(*c, true);
-        // Every modulator opens its settings; a Curve also opens its drawing in the lower pane.
-        c->state().openModulator = added.value;
-        if (type == ModulatorType::Curve)
-            showCurve(*c, added);
+        openModulatorSettings(*c, added);
     };
     openSearchList(itemsOf<ModulatorType>(kModulatorTypeCount, pick), options);
 }
@@ -411,9 +406,7 @@ void openModulatorBrowserAt(EditorContext& ctx, ModulatorPlace place) {
             c->state().deviceModsOpen[place.device.value] = true;
         else
             c->state().trackModsOpen = true;
-        c->state().openModulator = added.value;
-        if (type == ModulatorType::Curve)
-            showCurve(*c, added);
+        openModulatorSettings(*c, added);
     };
     openSearchList(itemsOf<ModulatorType>(kModulatorTypeCount, pick), options);
 }
@@ -531,6 +524,17 @@ void showCurve(EditorContext& ctx, ModulatorId id) {
     ctx.state().lowerLane = kCurveLane;
 }
 
+void openModulatorSettings(EditorContext& ctx, ModulatorId id) {
+    TesseraModule* m = moduleOf(ctx);
+    const Modulator* mod = m ? findModulator(m->song(), id) : nullptr;
+    if (!mod)
+        return;
+    bool curve = mod->type == ModulatorType::Curve;
+    ctx.state().openModulator = curve ? 0 : id.value;
+    if (curve)
+        showCurve(ctx, id);
+}
+
 void showModulator(EditorContext& ctx, ModulatorId id) {
     TesseraModule* m = moduleOf(ctx);
     ModulatorPlace place;
@@ -542,9 +546,7 @@ void showModulator(EditorContext& ctx, ModulatorId id) {
     if (ctx.state().maximized == Pane::Top)
         ctx.state().maximized.reset();
     setStripOpen(ctx, true);
-    ctx.state().openModulator = id.value;
-    if (mod->type == ModulatorType::Curve)
-        showCurve(ctx, id);
+    openModulatorSettings(ctx, id);
 }
 
 bool curveShown(EditorContext& ctx, ModulatorId id) {

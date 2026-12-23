@@ -4347,3 +4347,12 @@ Each task was done from start to end on notes, lanes, drum hits, the Curve modul
   and the rows of a folded piano roll all count −2, so the label looked wrong.
 - The label now says "−2 key steps". Semitones stay for a Motion without In key. "Steps" alone is the Time setting's word
   on that label. On a short note only the number shows.
+
+## 247. A Curve opens only its drawing (23 Dec)
+
+- Clicking a Curve modulator opened its drawing and a settings panel beside its device. The panel had no settings for a
+  Curve, only what it moves, Map to settings and CV out, which the drawing's **Moves ▾** has too. It pushed the devices
+  aside and the user asked twice why it was there. This undoes that part of §191.
+- **Moves ▾ now has everything the panel had**: the amount of each further setting is a slider there, so the Curve still
+  has the same options as the others. The first setting follows the drawing, so it has no amount.
+- The other modulators keep their panel: it is the only place for their settings.

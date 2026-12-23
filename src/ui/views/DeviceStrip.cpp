@@ -2408,19 +2408,14 @@ void DeviceStrip::click(Vec pos, int button, Modifiers mods) {
         selectInStrip(Kind::ModulatorRow, hit->id, hit->section, mods);
         if (mods.ctrl || mods.shift)
             break; // adding to the selection leaves the settings as they are
-        // A Curve opens the same settings beside its section as every modulator, and its drawing in the lower pane
-        // under the notes it moves; a second click closes both (DECISIONS §191).
-        const Modulator* mod = findModulator(m->song(), ModulatorId(hit->id));
-        if (mod && mod->type == ModulatorType::Curve) {
-            bool open = ctx.state().openModulator == hit->id || deviceActions::curveShown(ctx, mod->id);
-            ctx.state().openModulator = open ? 0 : hit->id;
-            if (open && deviceActions::curveShown(ctx, mod->id))
-                ctx.state().lowerLane = 0;
-            else if (!open)
-                deviceActions::showCurve(ctx, mod->id);
-            break;
-        }
-        ctx.state().openModulator = ctx.state().openModulator == hit->id ? 0 : hit->id;
+        // A second click closes what the first one opened: the settings, or a Curve's drawing.
+        ModulatorId id(hit->id);
+        if (deviceActions::curveShown(ctx, id))
+            ctx.state().lowerLane = 0;
+        else if (ctx.state().openModulator == hit->id)
+            ctx.state().openModulator = 0;
+        else
+            deviceActions::openModulatorSettings(ctx, id);
         break;
     }
     case Kind::ModulatorMap:
