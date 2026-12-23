@@ -774,6 +774,8 @@ void ArrangerLanes::click(Vec pos, int button, Modifiers mods) {
         automation.click(*frame, pos, button, mods);
         return;
     }
+    if (row >= 0 && owner.rows[size_t(row)].kind == TrackRow::Kind::AddLane)
+        return; // the button is in the header
     Hit hit = hitTest(pos);
     Tick at = snapTick(time().xToTick(pos.x), mods.alt, {});
     if (button == GLFW_MOUSE_BUTTON_RIGHT) {

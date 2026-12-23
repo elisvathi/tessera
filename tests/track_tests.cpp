@@ -134,16 +134,17 @@ TEST_CASE("grouping gathers tracks, moving into and out of groups, ungrouping") 
     CHECK_FALSE(rows[3].inGroup);
     CHECK(buildTrackRows(song, {g.value}).size() == 3);
 
-    // Open automation: the track's lanes; inside a group they stay in it.
+    // Open automation: the track's lanes, then an add row; inside a group they stay in it.
     AutomationEnvelope lane;
     lane.id = song.newId<AutomationId>();
     song.tracks[0].automation.push_back(lane);
     auto open = buildTrackRows(song, {}, {song.tracks[0].id.value});
-    REQUIRE(open.size() == 6);
+    REQUIRE(open.size() == 7);
     CHECK(open[2].kind == TrackRow::Kind::Lane);
     CHECK(open[2].lane == lane.id);
     CHECK(open[2].inGroup);
-    CHECK(open[3].isTrack());
+    CHECK(open[3].kind == TrackRow::Kind::AddLane);
+    CHECK(buildTrackRows(song, {}, {song.tracks[1].id.value}).size() == 5); // nothing under it: no add row
     song.tracks[0].automation.clear();
 
     // The Master row comes last, after the groups; its lanes follow it when open.
@@ -333,10 +334,10 @@ TEST_CASE("mix rows: a track opens to its parts, its sends and what it receives;
     CHECK(mixChildren(song, spec, a, SendFrom::ofLane(1)) == std::vector<TrackId>{d});
     CHECK(mixChildren(song, spec, d) == std::vector<TrackId>{a, a, b});
 
-    // A open: lane 0, lane 1 (folded), then A's own send.
+    // A open: lane 0, lane 1 (folded), then A's own send, then the add row.
     spec.open.insert({a.value, 0});
     auto rows = buildTrackRows(song, {}, {}, false, &spec);
-    REQUIRE(rows.size() == 7);
+    REQUIRE(rows.size() == 8);
     CHECK(rows[1].kind == TrackRow::Kind::Mix);
     CHECK(rows[1].mix == TrackRow::Mix::Part);
     CHECK(rows[1].from == SendFrom::ofLane(0));
@@ -350,7 +351,7 @@ TEST_CASE("mix rows: a track opens to its parts, its sends and what it receives;
     // Lane 1 open: its send one step further in, right under it.
     spec.open.insert({a.value, SendFrom::ofLane(1).key()});
     rows = buildTrackRows(song, {}, {}, false, &spec);
-    REQUIRE(rows.size() == 8);
+    REQUIRE(rows.size() == 9);
     CHECK(rows[3].mix == TrackRow::Mix::Send);
     CHECK(rows[3].from == SendFrom::ofLane(1));
     CHECK(rows[3].depth == 2);
@@ -358,12 +359,12 @@ TEST_CASE("mix rows: a track opens to its parts, its sends and what it receives;
     // D open: one row per send it receives, from whole tracks and parts.
     spec.open.insert({d.value, 0});
     rows = buildTrackRows(song, {}, {}, false, &spec);
-    REQUIRE(rows.size() == 11);
-    CHECK(rows[8].mix == TrackRow::Mix::Receive);
-    CHECK(rows[8].track == d);
-    CHECK(rows[8].other == a);
-    CHECK(rows[8].from == SendFrom::ofLane(1));
-    CHECK(rows[10].other == b);
+    REQUIRE(rows.size() == 13);
+    CHECK(rows[9].mix == TrackRow::Mix::Receive);
+    CHECK(rows[9].track == d);
+    CHECK(rows[9].other == a);
+    CHECK(rows[9].from == SendFrom::ofLane(1));
+    CHECK(rows[11].other == b);
 }
 
 TEST_CASE("one arrow: a track opens to its own lanes, then its parts with their lanes, then sends with theirs") {
@@ -394,7 +395,7 @@ TEST_CASE("one arrow: a track opens to its own lanes, then its parts with their 
     spec.open.insert({a.value, 0});
     auto rows = buildTrackRows(song, {}, {}, false, &spec);
     auto laneAt = [&](size_t i) { return rows[i].kind == TrackRow::Kind::Lane ? rows[i].lane : AutomationId(); };
-    REQUIRE(rows.size() == 4 + 6);
+    REQUIRE(rows.size() == 4 + 7);
     CHECK(laneAt(1) == own);
     CHECK(laneAt(2) == gonePart);
     CHECK(rows[3].from == SendFrom::ofLane(0));
@@ -405,7 +406,7 @@ TEST_CASE("one arrow: a track opens to its own lanes, then its parts with their 
 
     spec.open.insert({a.value, SendFrom::ofLane(1).key()});
     rows = buildTrackRows(song, {}, {}, false, &spec);
-    REQUIRE(rows.size() == 4 + 9);
+    REQUIRE(rows.size() == 4 + 10);
     CHECK(rows[4].from == SendFrom::ofLane(1));
     CHECK(laneAt(5) == partLevel);
     CHECK(rows[5].depth == 2);

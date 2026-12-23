@@ -22,8 +22,9 @@ tempo changes, see [Tempo changes](06-timeline.md#tempo-changes)).
 
 ## Adding a track lane
 
-Right-click the track's name and choose **Add automation lane ▸**. Or click the track, and in the inspector's **Track**
-tab, under **Automation**, click **Add automation**. Both have the same choices:
+On a track with no lanes yet, click the small curve before its name. On a track with lanes, click **+ Add automation**
+under them. The track menu (**Add automation lane ▸**) and the inspector's **Track** tab (**Add automation**) open the
+same choices:
 
 - **Volume (the fader)** and **Pan**, on tracks with sound: the lane moves the track's own fader or pan. See
   [The mixer](18-mixer.md#automating-the-fader-and-pan).
@@ -37,7 +38,7 @@ tab, under **Automation**, click **Add automation**. Both have the same choices:
   the song. See [A lane moved by a modulator](#a-lane-moved-by-a-modulator).
 - **Empty lane (draw it)**: takes the first free AUTO channel.
 
-The lane opens under the track. The arrow (▸) before the track's name shows and hides its lanes; so does **Show lanes,
+The lane opens under the track. The small curve becomes an arrow (▸), which shows and hides the lanes; so does **Show lanes,
 parts and sends** in the track menu. The track's own lanes come first. A lane that moves a part's level or pan sits
 under that part, and a send's lane under that send. To edit a lane of a track you folded, click **Edit curve** beside its
 name in the inspector.
@@ -265,8 +266,8 @@ then the lane's own:
 
 ## Turning knobs without cables
 
-A track lane can turn up to four knobs anywhere in the rack. The quickest way: right-click the track and choose
-**Add automation lane ▸ Automate a knob: touch it in the rack**. It makes a lane, and the knob you touch is mapped to it, names it, and is what it
+A track lane can turn up to four knobs anywhere in the rack. The quickest way: click **+ Add automation** and
+choose **Automate a knob: touch it in the rack**. It makes a lane, and the knob you touch is mapped to it, names it, and is what it
 records. To map a knob to a lane you already have:
 
 1. In the lane menu, choose **Mapped knobs ▸ Map a knob: touch it in the rack** (**Map another knob** for a second
@@ -288,11 +289,11 @@ A lane can move by itself, in time with the song, instead of following points yo
 For example: a slow LFO on a filter's cutoff, or three lanes with LFOs of different lengths, each turning one
 oscillator's knob.
 
-1. Right-click the track, choose **Add automation lane ▸ Modulator**, then **LFO**, **Steps**, **Random**,
+1. Click **+ Add automation**, choose **Modulator**, then **LFO**, **Steps**, **Random**,
    **Curve** or **Ramp**.
 2. The new lane is named after the modulator ("LFO") and takes the first free AUTO channel, so it plays on that jack
-   of Track Out, Drum Out and Auto Out. The modulator's settings open in the device strip; a Curve opens its
-   drawing in the lower pane instead.
+   of Track Out, Drum Out and Auto Out. The modulator's settings open in the device strip. A Curve also opens its
+   drawing in the lower pane.
 3. To have the lane turn a knob in the rack too, choose **Mapped knobs ▸ Map a knob: touch it in the
    rack** in its lane menu. See
    [Turning knobs without cables](#turning-knobs-without-cables).

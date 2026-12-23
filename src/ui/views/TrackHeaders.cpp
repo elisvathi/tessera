@@ -74,6 +74,7 @@ constexpr float kMixMinLevel = 36;  // a mix row's level, shortest before the pa
 constexpr float kWidthEdge = 4;     // the column's right edge: drag to widen it
 constexpr float kMinHeaderWidth = 100, kMaxHeaderWidth = 400;
 constexpr float kMixIndent = 14; // a part's sends sit this much further in than the part
+constexpr float kAddAutomationWidth = 15; // that arrow's place on a track with nothing under it
 constexpr float kMixArrow = 11;  // a mix fold's arrow, before its dots
 constexpr float kMixDot = 4;     // one dot per row a mix fold hides, three to a line, two lines at most
 constexpr int kMixDotsShown = 6; // more rows than this show five dots and a "+"
@@ -217,6 +218,15 @@ void drawFoldArrow(NVGcontext* vg, float x, float cy, bool folded, NVGcolor colo
     nvgClosePath(vg);
     nvgFillColor(vg, color);
     nvgFill(vg);
+}
+
+/// The button that adds automation to a track with nothing under it: the automation icon, quiet until hovered.
+void drawAddAutomation(NVGcontext* vg, Rect r, bool hot) {
+    const theme::Palette& c = theme::colors();
+    if (hot)
+        draw::roundedRect(vg, r, theme::metrics::kRadiusItem, c.bg2);
+    draw::linePaths(vg, icons::kAutomation, Rect(r.getCenter().x - 6.5f, r.getCenter().y - 6.5f, 13, 13),
+                    hot ? c.text0 : c.text2);
 }
 
 void drawSmallButton(NVGcontext* vg, Rect r, const char* label, bool on, bool hover, NVGcolor onColor) {
@@ -427,6 +437,10 @@ TrackHeaders::Hit TrackHeaders::hitTest(Vec pos) {
         hit.part = pos.x < kFoldZone ? Part::Fold : nameRect(hit.row).contains(pos) ? Part::Name : Part::Body;
         return hit;
     }
+    if (row.kind == TrackRow::Kind::AddLane) {
+        hit.part = Part::AddLane;
+        return hit;
+    }
     if (row.kind == TrackRow::Kind::Mix) {
         MixGeometry g = mixGeometry(hit.row, top, h);
         hit.part = g.fold.contains(pos)                    ? Part::MixFold
@@ -454,8 +468,8 @@ TrackHeaders::Hit TrackHeaders::hitTest(Vec pos) {
     const Track* level = ctx.module() ? ctx.module()->song().findTrack(row.track) : nullptr;
     if (pos.y >= top + h - kEdgeZone)
         hit.part = Part::Edge;
-    else if (!mixDots(row).empty() && trackMixFold(hit.row, top, h).contains(pos))
-        hit.part = Part::MixFold;
+    else if (trackMixFold(hit.row, top, h).contains(pos))
+        hit.part = mixDots(row).empty() ? Part::AddLane : Part::MixFold;
     else if (level && levelRect(*level, hit.row, top, h).contains(pos))
         hit.part = Part::Level;
     else if (level && panRect(*level, hit.row, top, h).grow(Vec(2, 2)).contains(pos))
@@ -817,8 +831,8 @@ std::unique_ptr<DragGesture> TrackHeaders::startGesture(Vec pos, int button, Mod
     }
     if (hit.row >= 0 && hit.row < int(owner.rows.size()) && owner.rows[size_t(hit.row)].kind == TrackRow::Kind::Master)
         return nullptr;
-    if (hit.row < 0 || hit.part == Part::Fold || hit.part == Part::Arm || hit.part == Part::Mute ||
-        hit.part == Part::Solo || hit.part == Part::Automation || hit.part == Part::Output ||
+    if (hit.row < 0 || hit.part == Part::Fold || hit.part == Part::AddLane || hit.part == Part::Arm ||
+        hit.part == Part::Mute || hit.part == Part::Solo || hit.part == Part::Automation || hit.part == Part::Output ||
         hit.part == Part::MixFold || hit.part == Part::MixMute || hit.part == Part::MixSolo || hit.part == Part::From)
         return nullptr;
     const TrackRow& row = owner.rows[size_t(hit.row)];
@@ -924,6 +938,12 @@ void TrackHeaders::click(Vec pos, int button, Modifiers mods) {
     const TrackRow& row = owner.rows[size_t(hit.row)];
     if (hit.part == Part::MixFold && button == GLFW_MOUSE_BUTTON_LEFT) {
         toggleMix(row.track, row.kind == TrackRow::Kind::Mix ? row.from : SendFrom());
+        return;
+    }
+    if (hit.part == Part::AddLane && (button == GLFW_MOUSE_BUTTON_LEFT || row.kind == TrackRow::Kind::AddLane)) {
+        rack::ui::Menu* menu = menus::open();
+        menu->addChild(menus::label("Add automation"));
+        trackActions::appendAddLaneItems(menu, ctx, row.track, LaneOwner::ofTrack(row.track));
         return;
     }
     if (row.kind == TrackRow::Kind::Mix) {
@@ -1115,8 +1135,9 @@ CursorShape TrackHeaders::hoverCursor(Vec pos, Modifiers mods) {
             tip.enter();
         }
     }
-    if (hover.part == Part::AddRow || hover.part == Part::Output || hover.part == Part::MixFold ||
-        hover.part == Part::MixMute || hover.part == Part::MixSolo || hover.part == Part::From)
+    if (hover.part == Part::AddRow || hover.part == Part::AddLane || hover.part == Part::Output ||
+        hover.part == Part::MixFold || hover.part == Part::MixMute || hover.part == Part::MixSolo ||
+        hover.part == Part::From)
         return CursorShape::Hand;
     if (hover.part == Part::Level || hover.part == Part::MasterLevel || hover.part == Part::MixLevel ||
         hover.part == Part::WidthEdge)
@@ -1131,6 +1152,8 @@ std::string TrackHeaders::tipFor(const Hit& hit) {
         std::vector<AddButton> adds = trackButtons();
         return hit.button >= 0 && hit.button < int(adds.size()) ? adds[size_t(hit.button)].tooltip : "";
     }
+    if (hit.part == Part::AddLane)
+        return "Add automation: volume, pan, a knob, a MIDI control or a modulator";
     if (hit.part == Part::WidthEdge)
         return "Drag to make the track headers wider or narrower; double-click for the usual width";
     if (hit.part == Part::MasterLevel && ctx.module())
@@ -1246,6 +1269,9 @@ void TrackHeaders::drawView(const DrawArgs& args) {
             break;
         case TrackRow::Kind::Lane:
             drawLaneRow(vg, int(i), top, h);
+            break;
+        case TrackRow::Kind::AddLane:
+            drawAddLaneRow(vg, int(i), top, h);
             break;
         case TrackRow::Kind::Mix:
             drawMixRow(vg, int(i), top, h);
@@ -1520,6 +1546,19 @@ void TrackHeaders::drawLaneRow(NVGcontext* vg, int index, float top, float h) {
     nvgFill(vg);
 }
 
+void TrackHeaders::drawAddLaneRow(NVGcontext* vg, int index, float top, float h) {
+    const theme::Palette& c = theme::colors();
+    bool hot = hover.row == index && !hasGesture();
+    nvgBeginPath(vg);
+    nvgRect(vg, 0, top, box.size.x, h - 1);
+    nvgFillColor(vg, hot ? c.bg2 : nvgLerpRGBA(c.bg1, c.bg0, 0.5f));
+    nvgFill(vg);
+    float x = indentOf(owner.rows[size_t(index)]) + kIndent + 6, cy = top + (h - 1) / 2;
+    draw::linePaths(vg, icons::kAdd, Rect(x, cy - 5.5f, 11, 11), hot ? c.text0 : c.text2);
+    draw::TextStyle text = addText(hot ? c.text0 : c.text1);
+    draw::text(vg, text, x + 17, cy, draw::ellipsize(vg, text, "Add automation", box.size.x - x - 23));
+}
+
 void TrackHeaders::drawTrackRow(NVGcontext* vg, int index, float top, float h) {
     const theme::Palette& c = theme::colors();
     TesseraModule* m = ctx.module();
@@ -1556,6 +1595,8 @@ void TrackHeaders::drawTrackRow(NVGcontext* vg, int index, float top, float h) {
     if (std::vector<TrackId> dots = mixDots(row); !dots.empty())
         drawMixFold(vg, trackMixFold(index, top, h), ctx.state().openMix.count({t.id.value, 0}) > 0, dots,
                     hovered && hover.part == Part::MixFold);
+    else
+        drawAddAutomation(vg, trackMixFold(index, top, h), hovered && hover.part == Part::AddLane);
     if (t.type == TrackType::Drum)
         drawDrumMark(vg, nameRect(index).pos.x - kDrumMarkWidth, y, c.text2);
 
@@ -1635,10 +1676,10 @@ Rect TrackHeaders::trackMixFold(int row, float top, float h) {
     const TrackRow& r = owner.rows[size_t(row)];
     if (r.kind != TrackRow::Kind::Track)
         return Rect();
-    // Its room is kept on a track with nothing under it, so the names line up and stay put when a lane is added.
+    // A track with nothing under it has the button that adds automation here, as wide, so the names line up.
     std::vector<TrackId> dots = mixDots(r);
     float x = indentOf(r) + (compact() ? kTileWidthCompact : kTileWidth) + 4;
-    return Rect(x, lineY(top, h) - 8, mixFoldWidth(dots.size()), 16);
+    return Rect(x, lineY(top, h) - 8, std::max(kAddAutomationWidth, mixFoldWidth(dots.size())), 16);
 }
 
 TrackHeaders::MixGeometry TrackHeaders::mixGeometry(int index, float top, float h) {

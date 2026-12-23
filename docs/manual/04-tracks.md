@@ -22,8 +22,10 @@ Each track has a header row on the left:
 
 - **The colour tile** with the track number. A drum track also shows a small drum.
 - **The arrow** (▸ after the number): opens everything under the track, in one place. First the track's own
-  automation lanes, then its parts (each drum lane or input), then its sends and the sends it receives. A part has its own arrow for its lanes and sends. Next to each arrow, one dot per row it
-  would open. A track with nothing under it has no arrow. See
+  automation lanes, then its parts (each drum lane or input), then its sends, the sends it receives, and
+  **+ Add automation**. A part has its own arrow for its lanes and sends. Next to each arrow, one dot per row it
+  would open. A track with nothing under it has a small curve there instead: click it to add
+  automation. See
   [The mixer](18-mixer.md#parts-and-sends-in-the-track-rows).
 - **The name.** Double-click it to rename. Enter keeps the new name, Esc cancels.
 - **Where it comes from**, in small grey words with an arrow in the source's colour: **← Bass** on a track that plays

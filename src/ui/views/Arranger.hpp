@@ -39,6 +39,7 @@ class ArrangerView : public EditorPane {
     static constexpr double kMixRowHeight = 24;
 
     static constexpr double kGroupRowHeight = 26;
+    static constexpr double kAddLaneRowHeight = 22;
     static constexpr double kMinStackRow = 28; // a track with stacked clips grows so each sub-row keeps this
 
     /// Stores the track rows' heights (after a vertical zoom) in the view state.

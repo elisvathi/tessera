@@ -284,7 +284,7 @@ its mixer strip; a send glows with what it sends (its track or part, scaled by t
 
 Right-click a fader, a level bar or a pan knob and choose **Automate in the timeline**. The track gets a **Volume**
 (or **Pan**) lane, starting at the control's value, and its lanes open in the timeline. You can also add one
-from the track menu (**Add automation lane ▸**) or the inspector's **Track** tab.
+with **+ Add automation** under the track.
 
 - Draw the lane like any other: its scale reads in dB (from **-inf** up to **+6 dB**) or in pan.
 - While the song plays, the fader, the level bar and the pan knob follow the lane, in the mixer and in the track

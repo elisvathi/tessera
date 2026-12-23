@@ -65,8 +65,9 @@ class TrackHeaders : public InteractiveView {
         AddRow,
         Empty,
         LaneMute,
+        AddLane,   // "+ Add automation": under an open track, or in the arrow's place on one with nothing under it
         LaneState, // the mark that says whether the lane records: not a button
-        Level, // an audio track's level bar: its fader and meter in one (docs/design/AUDIO_MIXER.md §7.5)
+        Level,     // an audio track's level bar: its fader and meter in one (docs/design/AUDIO_MIXER.md §7.5)
         Pan,
         Master,       // the Master row, outside its level bar
         MasterLevel,  // the Master row's level bar
@@ -108,6 +109,8 @@ class TrackHeaders : public InteractiveView {
     void drawGroupRow(NVGcontext* vg, int row, float top, float height);
     /// An automation lane's header: name, output, value now, mute.
     void drawLaneRow(NVGcontext* vg, int row, float top, float height);
+    /// The "+ Add automation" row under an open track.
+    void drawAddLaneRow(NVGcontext* vg, int row, float top, float height);
     void drawAddRow(NVGcontext* vg);
     /// One icon of the row under the tracks: what it adds.
     struct AddButton {

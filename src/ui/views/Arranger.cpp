@@ -446,6 +446,9 @@ void ArrangerView::syncFromState() {
                                   ? std::max(state.laneHeight(row.lane), kEditedLaneMinHeight) + double(kStrip)
                                   : state.laneHeight(row.lane));
             break;
+        case TrackRow::Kind::AddLane:
+            heights.push_back(kAddLaneRowHeight);
+            break;
         case TrackRow::Kind::Mix:
             heights.push_back(kMixRowHeight);
             break;
