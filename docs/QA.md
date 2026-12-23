@@ -997,6 +997,7 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 - [ ] Click the LFO lane's name, then its wave: the LFO's settings open, no toolbox, no point, and no row moves.
       Right-click both: the menu starts with LFO settings and Draw points, and the rows stay where they are, as on a
       lane with a drawing. The inspector's Track tab has Settings for it, Edit curve for the others (§251).
+- [ ] A new lane's row shows its name, chip and value whole. Drag its bottom edge up: they are never cut, then they hide.
 - [ ] Choose Draw points and draw two points on that lane: the wave rides on top of the line. LFO Bipolar on: it swings around the line.
 - [ ] Modulator → Curve: its drawing opens in the lower pane; the lane rests in the middle and the knob follows the
       drawing's heights.

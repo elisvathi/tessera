@@ -289,10 +289,11 @@ struct EditorState {
         auto it = trackHeights.find(id.value);
         return it == trackHeights.end() ? kDefaultTrackHeight : it->second;
     }
+    static constexpr double kDefaultLaneHeight = 44; // for lanes never resized: the name, then its chips and value
     /// How tall an automation lane's row is.
     double laneHeight(AutomationId id) const {
         auto it = laneHeights.find(id.value);
-        return it == laneHeights.end() ? kDefaultTrackHeight * 1.2 : it->second;
+        return it == laneHeights.end() ? kDefaultLaneHeight : it->second;
     }
     // The device strip, session only: IDs, so nothing points into the song across frames.
     uint64_t openModulator = 0; // ModulatorId whose settings are open beside its section

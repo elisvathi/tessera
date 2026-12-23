@@ -4404,3 +4404,6 @@ Each task was done from start to end on notes, lanes, drum hits, the Curve modul
 - **A right-click never opens the toolbox**, on any lane, and neither do a chip or **M**. The toolbox makes the lane
   taller, so the rows moved under the menu that had just opened. A shape picked in the menu still opens it, for its
   handles.
+- **A lane's row is 44 px tall** unless it was dragged. It was 1.2 times a track's row, and tracks got lower in §188, so
+  the chip and the value under the name were cut at the bottom. In a row dragged lower they move up, and under 38 px
+  they hide.

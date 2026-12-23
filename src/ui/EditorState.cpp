@@ -159,7 +159,7 @@ void viewsFromJson(const json_t* j, EditorState& s) {
     forEach(get(j, "laneHeights"), [&](const json_t* p) {
         int64_t id = intAt(p, 0, 0);
         if (id > 0)
-            s.laneHeights[uint64_t(id)] = numberAt(p, 1, EditorState::kDefaultTrackHeight);
+            s.laneHeights[uint64_t(id)] = numberAt(p, 1, EditorState::kDefaultLaneHeight);
     });
     forEach(get(j, "noteCurveRows"), [&](const json_t* p) {
         int64_t id = intAt(p, 0, 0), curve = intAt(p, 1, -1);

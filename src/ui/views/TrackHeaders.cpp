@@ -62,6 +62,8 @@ constexpr float kFoldZone = 22;
 constexpr float kCompactHeight = 24;
 constexpr float kExpandedHeight = 96;
 constexpr float kRowTopPad = 6;
+constexpr float kLaneDetailMinHeight = 38; // a lane's row from here has room for its chips and value
+constexpr float kLaneMappedMinHeight = 56; // and from here for the knob it turns
 constexpr float kAddIcon = 20; // a button of the row that adds a track
 constexpr float kAddRowHeight = 28;
 constexpr float kLevelBarH = 6;
@@ -1463,7 +1465,7 @@ void TrackHeaders::drawLaneRow(NVGcontext* vg, int index, float top, float h) {
     float x = indent + 8;
     draw::text(vg, name, x, y, draw::ellipsize(vg, name, lane->name, arm.pos.x - x - 6));
     std::vector<ModulatorId> modulators;
-    if (h >= 34) {
+    if (h >= kLaneDetailMinHeight) {
         // The output it drives and the value now, in volts; for a knob lane, the knob's value.
         double now = m->playheadTicks();
         draw::TextStyle detail{theme::fonts::mono(), theme::metrics::kTextRuler, c.text2,
@@ -1508,7 +1510,7 @@ void TrackHeaders::drawLaneRow(NVGcontext* vg, int index, float top, float h) {
             text = missing;
             detail.color = c.queue;
         }
-        float detailY = top + kRowTopPad + kButtonH + 12;
+        float detailY = std::min(top + kRowTopPad + kButtonH + 12, top + h - 10); // whole in a row dragged lower
         if (modulators.empty()) {
             draw::text(vg, detail, x, detailY, draw::ellipsize(vg, detail, text, box.size.x - x - 6));
         } else {
@@ -1534,7 +1536,7 @@ void TrackHeaders::drawLaneRow(NVGcontext* vg, int index, float top, float h) {
             draw::text(vg, detail, cx + 2, detailY, draw::ellipsize(vg, detail, text, box.size.x - cx - 8));
         }
     }
-    if (h >= 50 && !lane->paramTarget.valid()) {
+    if (h >= kLaneMappedMinHeight && !lane->paramTarget.valid()) {
         // What it is mapped to, or that it is waiting for a knob.
         std::string mapped;
         if (m->learningLane() == lane->id)
