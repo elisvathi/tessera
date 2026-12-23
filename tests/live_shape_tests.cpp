@@ -1,7 +1,10 @@
 #include "doctest.h"
 
 #include "../src/engine/Snapshot.hpp"
+#include "../src/model/AutomationEdits.hpp"
 #include "../src/model/DeviceCommands.hpp"
+#include "../src/model/DeviceLookup.hpp"
+#include "../src/model/DeviceTypes.hpp"
 #include "../src/model/LiveShapes.hpp"
 #include "../src/model/NoteCurveEdits.hpp"
 #include "../src/model/Serialize.hpp"
@@ -134,4 +137,45 @@ TEST_CASE("performance: playing a live shape on 500 notes costs a drag step well
 #if defined(NDEBUG) && !defined(__SANITIZE_ADDRESS__)
     CHECK(best < 8);
 #endif
+}
+
+TEST_CASE("a pan and a setting that goes below zero rest in the middle, so Scale and Fade work both ways") {
+    Song song = shapeSong();
+    AutomationEnvelope pan;
+    pan.drive = LaneDrive::Pan;
+    pan.rangeMin = 0;
+    pan.rangeMax = 1;
+    CHECK(laneRest(song, pan) == 0.5f);
+    CHECK(evaluate(pan, 0) == 0.5f); // no points: the centre, not hard left
+
+    // Transpose's Semitones run both ways; an Arpeggiator's Gate only goes up.
+    NextId ids = [&song] { return song.newId<DeviceId>().value; };
+    auto laneOn = [&](DeviceType type, const std::string& setting) {
+        addDevice(song, song.tracks[0].id, type, -1, ids)->apply(song);
+        const Device& d = song.tracks[0].devices.back();
+        const std::vector<devices::ParamInfo>& params = devices::deviceInfo(type).params;
+        int at = 0;
+        while (params[size_t(at)].name != setting)
+            at++;
+        ParamRef ref{ParamRef::Kind::Device, d.id.value, uint16_t(at)};
+        return makeKnobLane(song.newId<AutomationId>(), ref, setting, 0.5f, false, 0);
+    };
+    CHECK(laneRest(song, laneOn(DeviceType::Transpose, "Semitones")) == doctest::Approx(0.5f));
+    CHECK(laneRest(song, laneOn(DeviceType::Arpeggiator, "Gate")) == 0.f);
+
+    AutomationEnvelope both = song.tracks[0].automation[0];
+    both.rangeMin = -5;
+    both.rangeMax = 5;
+    CHECK(laneRest(song, both) == 0.5f);
+
+    // Scaling twice as tall around that line moves both sides.
+    curveEdits::Points swing = {{0, 0.4f, CurveType::Linear, 0}, {kPpq, 0.6f, CurveType::Linear, 0}};
+    curveEdits::Reshape twice;
+    twice.from = twice.to = {0, 2 * kPpq};
+    twice.anchor = laneRest(song, pan);
+    twice.startFactor = twice.endFactor = 2;
+    curveEdits::Points after = curveEdits::reshape(swing, twice, twice.anchor);
+    CHECK(after.front().value == doctest::Approx(0.3f));
+    size_t cursor = 0;
+    CHECK(evaluateAt(after, kPpq, cursor, 0.5f) == doctest::Approx(0.7f));
 }

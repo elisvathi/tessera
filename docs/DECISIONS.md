@@ -4436,3 +4436,13 @@ Each task was done from start to end on notes, lanes, drum hits, the Curve modul
 - "Volume (the fader)", "Automate a knob: touch it in the rack", "Empty lane (draw it)" and others explained themselves
   in the menu. The user asked for plain names. They are **Volume**, **Automate a knob…**, **Empty lane** now. What to do
   next is said after the click, by the message that was there already.
+
+## 255. A pan rests in the centre, and a cached drawing ends at its edges while a pane is dragged (23 Dec)
+
+- Scale, Fade and the box's top and bottom work around where a lane rests. That was where 0 V falls in its range. A pan
+  and a device setting have no volts: their range is 0 to 1, so they rested at the bottom, hard left. Scaling a pan that
+  swings around the centre then moved it one way only.
+- **A pan rests at 0.5 (`restValue`), and a setting that goes below and above zero at its 0 (`laneRest`)**, on screen and in
+  playback. So a Pan lane with no points plays the centre now, not hard left.
+- **`CachedLayer` cuts its drawing off at its own edges.** A texture did that by itself, but while a size changes the
+  layer draws straight to the screen (§168), and a clip that starts left of the timeline showed over the track headers.

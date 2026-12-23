@@ -114,16 +114,7 @@ void setStripOpen(EditorContext& ctx, bool open) {
     ctx.state().stripOpenedFor = open && t ? t->id.value : 0;
 }
 
-const devices::ParamInfo* infoOf(const Song& song, const ParamRef& ref) {
-    if (ref.kind == ParamRef::Kind::Device) {
-        const Device* d = findDevice(song, DeviceId(ref.owner));
-        return d ? devices::paramInfo(d->type, ref.param) : nullptr;
-    }
-    if (ref.kind == ParamRef::Kind::Playhead)
-        return findPlayhead(song, PlayheadId(ref.owner)) ? devices::playheadParamInfo(ref.param) : nullptr;
-    const Modulator* m = findModulator(song, ModulatorId(ref.owner));
-    return m ? devices::paramInfo(m->type, ref.param) : nullptr;
-}
+const devices::ParamInfo* infoOf(const Song& song, const ParamRef& ref) { return settingInfo(song, ref); }
 
 std::string paramName(const Song& song, const ParamRef& ref) {
     const devices::ParamInfo* p = infoOf(song, ref);

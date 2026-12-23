@@ -377,4 +377,20 @@ int pruneRoutes(Song& song) {
     return removed;
 }
 
+const devices::ParamInfo* settingInfo(const Song& song, const ParamRef& ref) {
+    if (ref.kind == ParamRef::Kind::Device) {
+        const Device* d = findDevice(song, DeviceId(ref.owner));
+        return d ? devices::paramInfo(d->type, ref.param) : nullptr;
+    }
+    if (ref.kind == ParamRef::Kind::Playhead)
+        return findPlayhead(song, PlayheadId(ref.owner)) ? devices::playheadParamInfo(ref.param) : nullptr;
+    const Modulator* m = findModulator(song, ModulatorId(ref.owner));
+    return m ? devices::paramInfo(m->type, ref.param) : nullptr;
+}
+
+float laneRest(const Song& song, const AutomationEnvelope& lane) {
+    const devices::ParamInfo* info = lane.paramTarget.valid() ? settingInfo(song, lane.paramTarget) : nullptr;
+    return info && info->bipolar() ? devices::normalize(*info, 0) : restValue(lane);
+}
+
 } // namespace tessera

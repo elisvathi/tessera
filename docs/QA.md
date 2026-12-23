@@ -994,6 +994,10 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
       Play: the knob sweeps its whole range, once a bar.
 - [ ] The lane header shows a "~ LFO" chip before "AUTO n · volts": click it, the strip opens on that LFO. Change
       its Rate to 4 bars: the wave drawn across the lane follows. No "Click to add a point" hint over the wave.
+- [ ] A Pan lane with a wobble around the centre: pick a part, drag Scale and the box's top and bottom: both sides move and
+      the centre stays. The same on a lane of Transpose's Semitones, and on a lane from -5 to 5 V (§255).
+- [ ] Scroll the timeline until a long clip starts left of it, then drag the clips pane's edge, the header's edge and the
+      divider between the panes: no clip or note shows outside its own pane during the drag (§255).
 - [ ] Click the LFO lane's name, then its wave: the LFO's settings open, no toolbox, no point, and no row moves.
       Right-click both: the menu starts with LFO settings and Draw points, and the rows stay where they are, as on a
       lane with a drawing. The inspector's Track tab has Settings for it, Edit curve for the others (§251).

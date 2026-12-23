@@ -445,7 +445,8 @@ void AutomationEditor::storeLane(EditorContext& ctx, LaneOwner owner, const Auto
 
 float AutomationEditor::restOf(EditorContext& ctx, LaneOwner owner, const AutomationEnvelope& lane) {
     const std::optional<PendingLane>& pending = ctx.state().pendingLane;
-    return lane.points.empty() && pending && pending->is(owner, lane.id) ? pending->now : restValue(lane);
+    return lane.points.empty() && pending && pending->is(owner, lane.id) ? pending->now
+                                                                         : laneRest(ctx.module()->song(), lane);
 }
 
 const AutomationEnvelope* AutomationEditor::lane(const LaneFrame& f) const {
@@ -1697,7 +1698,7 @@ void AutomationEditor::draw(NVGcontext* vg, const LaneFrame& f) {
     const theme::Palette& c = theme::colors();
     const Points& p = points(f);
     Rect r = f.rect;
-    float rest = restValue(*l);
+    float rest = laneRest(ctx.module()->song(), *l);
     NVGcolor color = l->mute ? c.text2 : f.color;
 
     nvgSave(vg);

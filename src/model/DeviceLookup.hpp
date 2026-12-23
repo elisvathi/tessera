@@ -8,6 +8,10 @@
 /// (docs/DEVICES.md §1.2). Shared by the commands, the song's repair on load, and the engine's snapshot.
 namespace tessera {
 
+namespace devices {
+struct ParamInfo;
+}
+
 /// Where a modulator lives: the song, a track, a clip's own chain, or a device in a track's or a clip's chain.
 struct ModulatorPlace {
     ModLevel level = ModLevel::Song;
@@ -55,6 +59,11 @@ const Modulator* findModulator(const Song& song, ModulatorId id, ModulatorPlace*
 Playhead* findPlayhead(Song& song, PlayheadId id, TrackId* track = nullptr, DeviceId* device = nullptr);
 const Playhead* findPlayhead(const Song& song, PlayheadId id, TrackId* track = nullptr, DeviceId* device = nullptr);
 
+/// What a device, playhead or modulator setting is (its name, range and unit), or nullptr when it is gone.
+const devices::ParamInfo* settingInfo(const Song& song, const ParamRef& ref);
+/// The value (0..1) a lane rests at: restValue(), or 0 for a device setting that goes below and above 0. Curves on the
+/// lane scale and fade around it.
+float laneRest(const Song& song, const AutomationEnvelope& lane);
 
 /// The list a device sits in: its track's chain, or a playhead's branch (then `playhead` says whose).
 std::vector<Device>* chainOf(Song& song, DeviceId id, PlayheadId* playhead = nullptr);

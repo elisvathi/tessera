@@ -1,6 +1,7 @@
 #include "LiveShapes.hpp"
 
 #include "DeviceCommands.hpp"
+#include "DeviceLookup.hpp"
 #include "NoteCurveEdits.hpp"
 #include "NoteCurves.hpp"
 #include "Ties.hpp"
@@ -43,7 +44,7 @@ CommandPtr bakeOnLane(const Song& song, const LiveCurveShape& live, const Pendin
     if (!lane && !isPending)
         return nullptr;
     AutomationEnvelope next = lane ? *lane : pending->lane;
-    float rest = next.points.empty() && isPending ? pending->now : restValue(next);
+    float rest = next.points.empty() && isPending ? pending->now : laneRest(song, next);
     curveEdits::Points points = curveEdits::bakeShape(next.points, live.shape, rest);
     if (points == next.points)
         return nullptr;

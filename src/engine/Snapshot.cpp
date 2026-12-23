@@ -188,14 +188,17 @@ void sortEvents(std::vector<NoteEvent>& events) {
                      [](const NoteEvent& a, const NoteEvent& b) { return a.start < b.start; });
 }
 
-std::vector<KnobLanePlayback> flattenKnobLanes(const std::vector<AutomationEnvelope>& lanes, bool ofClip) {
+/// The lanes that turn device settings, ready for the engine. `song` says where an empty lane rests; a clip's empty
+/// lanes don't play, so a clip needs none.
+std::vector<KnobLanePlayback> flattenKnobLanes(const Song* song, const std::vector<AutomationEnvelope>& lanes,
+                                               bool ofClip) {
     std::vector<KnobLanePlayback> out;
     for (const AutomationEnvelope& l : lanes) {
         if (l.mute || !l.paramTarget.valid() || int(out.size()) >= kMaxKnobLanes || leavesAlone(l, ofClip))
             continue;
         KnobLanePlayback p;
         p.target = l.paramTarget;
-        p.rest = restValue(l);
+        p.rest = song ? laneRest(*song, l) : restValue(l);
         p.combine = l.combine;
         p.points = l.points;
         out.push_back(std::move(p));
@@ -288,7 +291,7 @@ ClipPlayback flattenClip(const Clip& clip, const Track& track, float swing, Tick
         out.loopEnd = std::max(out.loopEnd, laneLoopsEnd(clip));
 
     out.lanes = flattenLanes(clip.automation, true);
-    out.knobLanes = flattenKnobLanes(clip.automation, true);
+    out.knobLanes = flattenKnobLanes(nullptr, clip.automation, true);
     // Playheads read the piano roll as a canvas: every note where it is written, the loop's edges don't cut it.
     // The clip plays through the playheads then, so its own loop never reads this list.
     bool canvas = activePlayheads(track) != nullptr;
@@ -452,7 +455,7 @@ std::shared_ptr<const TrackPlayback> buildTrack(const Song& song, const Track& t
 
     tp->lanes =
         flattenLanes(track.automation, false, [&](int channel) { return channelModulated(song, track.id, channel); });
-    tp->knobLanes = flattenKnobLanes(track.automation, false);
+    tp->knobLanes = flattenKnobLanes(&song, track.automation, false);
     tp->autoChannels = channelsOf(tp->lanes);
     tp->voiceLanes = playsIntoVoices(tp->lanes);
     tp->noteCurveCount = 0;

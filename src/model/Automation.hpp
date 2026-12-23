@@ -125,8 +125,11 @@ inline float sameVolts(float value, float lo, float hi, float bottom, float top)
     return std::clamp((lo + value * (hi - lo) - bottom) / (top - bottom), 0.f, 1.f);
 }
 
-/// The value a lane rests at with no points: where 0 V (or 0 BPM on the tempo lane) falls in its range.
-inline float restValue(const AutomationEnvelope& lane) { return restInRange(lane.rangeMin, lane.rangeMax); }
+/// The value a lane rests at with no points: where 0 V (or 0 BPM on the tempo lane) falls in its range, or the centre
+/// for a pan. A lane on a device setting: laneRest() (DeviceLookup.hpp), which knows the setting.
+inline float restValue(const AutomationEnvelope& lane) {
+    return lane.drive == LaneDrive::Pan ? 0.5f : restInRange(lane.rangeMin, lane.rangeMax);
+}
 
 /// Where a segment of `curve` with `tension` is at `x` (0..1 across the segment), also 0..1. Tension -1..1 bends
 /// it: positive pushes the curve toward the end value early (above a rising line).
