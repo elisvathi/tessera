@@ -254,6 +254,10 @@ void EditorWindow::onHoverScroll(const HoverScrollEvent& e) {
         e.consume(this);
         return;
     }
+    if (scrollHelp(e.scrollDelta.y)) {
+        e.consume(this);
+        return;
+    }
     OpaqueWidget::onHoverScroll(e);
     if (!e.isConsumed())
         e.consume(this);

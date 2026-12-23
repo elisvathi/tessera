@@ -6,6 +6,7 @@
 #include "../src/model/Json.hpp"
 #include "../src/ui/EditorState.hpp"
 #include "../src/ui/interaction/NoteBars.hpp"
+#include "../src/ui/interaction/ShortcutSheet.hpp"
 #include "../src/ui/interaction/Shortcuts.hpp"
 
 #include <GLFW/glfw3.h>
@@ -458,6 +459,49 @@ TEST_CASE("keymap: every shortcut has a name to show") {
             INFO(info.label);
             CHECK(chordLabel(chord).find('?') == std::string::npos);
         }
+}
+
+TEST_CASE("the shortcut sheet shows every key and fits the window with the biggest text it can") {
+    std::vector<shortcutSheet::Block> blocks = shortcutSheet::blocks();
+    // Every action's first key is on the sheet, in some row.
+    std::multiset<std::string> caps;
+    for (const shortcutSheet::Block& block : blocks)
+        for (const shortcutSheet::Row& row : block.rows) {
+            INFO(row.label);
+            CHECK_FALSE(row.keys.empty());
+            for (const shortcutSheet::Token& token : row.keys)
+                if (token.cap)
+                    caps.insert(token.text);
+        }
+    for (const ActionInfo& info : actionTable())
+        if (!info.chords.empty()) {
+            INFO(info.label);
+            CHECK(caps.count(keyLabel(info.chords.front())) > 0);
+        }
+    // One block per group: no title twice.
+    std::set<std::string> titles;
+    for (const shortcutSheet::Block& block : blocks)
+        CHECK(titles.insert(block.title).second);
+
+    auto fits = [&](float w, float h) {
+        shortcutSheet::Layout l = shortcutSheet::layout(blocks, w, h);
+        const shortcutSheet::Metrics m;
+        CHECK(l.column.size() == blocks.size());
+        CHECK((float(l.columns) * (m.column + m.gap) - m.gap) * l.scale <= w + 1);
+        std::vector<float> used(size_t(l.columns), 0.f);
+        for (size_t i = 0; i < blocks.size(); i++)
+            used[size_t(l.column[i])] += m.height(blocks[i]) * l.scale;
+        for (float u : used)
+            CHECK(u <= l.height + 1);
+        return l;
+    };
+    shortcutSheet::Layout wide = fits(3345, 1254), usual = fits(1512, 898), small = fits(700, 300);
+    CHECK(wide.height <= 1254);
+    CHECK(wide.scale > 1.3f);
+    CHECK(usual.height <= 898);
+    CHECK(usual.scale >= 1);
+    CHECK(small.scale == 1); // it scrolls rather than shrink
+    CHECK(small.height > 300);
 }
 
 TEST_CASE("keymap: the clips panel's keys win there and nowhere else") {

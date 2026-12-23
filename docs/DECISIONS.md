@@ -4367,3 +4367,20 @@ Each task was done from start to end on notes, lanes, drum hits, the Curve modul
 - **The menu starts with what is used most**: volume, pan, a knob. The empty lane is last.
 - **A track with nothing under it has no arrow**: there is nothing to open. The arrow's room stays, so the names line up
   and don't move when the first lane comes.
+
+## 249. The shortcut sheet grows with the window (23 Dec)
+
+- The "?" screen flowed every shortcut into columns of 11 px text, as tall as the window. On a wide screen that was two
+  narrow columns with most of the screen empty, too small to read.
+- **The sheet takes the biggest text (1 to 1.5 times the usual) with which everything shows at once**, and as many columns
+  as that needs. A group is never split over two columns. A window too small for that scrolls, with text no smaller.
+- **Keys are drawn as key caps**, in a line down the right of each column.
+- **A pair of keys shares a row**: "Nudge ← →", "Octave up / down". That makes the list a third shorter. The rows have
+  shorter words than the tooltips where those explain more than the sheet needs.
+- **The groups never move.** The keys of the pane under the mouse used to come first, so the same key was in another
+  place each time. A key that works in one pane only now has that pane's name beside it.
+- **Edit was one group of 40.** The keys that move and change notes and clips are now their own group. Showing takes,
+  drum lanes and the key's rows went from View to Views, and View is now called Zoom and grid.
+- **No search field on the sheet**: Find (Ctrl+P) already lists every command with its key. The sheet names that key,
+  and it works from there.
+- **Cost**: the layout is worked out once per window size; a frame draws only the blocks in view.

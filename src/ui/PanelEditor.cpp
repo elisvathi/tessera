@@ -283,6 +283,10 @@ void PanelEditor::onSelectKey(const SelectKeyEvent& e) {
 }
 
 void PanelEditor::onHoverScroll(const HoverScrollEvent& e) {
+    if (scrollHelp(e.scrollDelta.y)) {
+        e.consume(this);
+        return;
+    }
     OpaqueWidget::onHoverScroll(e);
     if (!e.isConsumed())
         e.consume(this);

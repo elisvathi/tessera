@@ -1,6 +1,6 @@
 # 15. Keyboard shortcuts
 
-Press **?** (Shift+/) in the editor to see this list on screen. On a Mac, use **Cmd** for **Ctrl** and **Option**
+Press **?** (Shift+/) in the editor to see the shortcuts on screen. On a Mac, use **Cmd** for **Ctrl** and **Option**
 for **Alt**.
 
 Keys act on the pane under the mouse, or the one **Tab** or a view key moved them to. Keys marked *song pane*, *notes
@@ -37,6 +37,9 @@ Press a view's key again to go back to where you were.
 | Tab | Next pane |
 | Shift+Tab | Full size, or restore the panes |
 | Ctrl+P | Find a clip, track, command, device or automation |
+| Ctrl+Shift+F | Fold to the key's rows (*notes pane*) |
+| G | Drum lanes / keys (*notes pane*) |
+| Alt+T | Show or hide an audio clip's takes (*audio editor*) |
 
 ## Clips
 
@@ -65,7 +68,7 @@ In the *clips panel*:
 | Ctrl+K | Keyboard play |
 | Alt+A | Hear notes while editing |
 
-## Editing
+## Edit
 
 | Key | What it does |
 |---|---|
@@ -80,8 +83,17 @@ In the *clips panel*:
 | Ctrl+I | Invert the selection |
 | Ctrl+E | Split |
 | Ctrl+J | Glue |
-| J | Tie the selected notes; again: untie, keeping the glide (*notes pane*) |
 | Ctrl+U | Make unique |
+| Ctrl+Shift+Delete | Delete time: the range closes up (*song pane*) |
+| Shift+Delete | Delete parts of an audio clip and close the gap (*audio editor*) |
+| Ctrl+Shift+I | Insert silence as long as the range (*song pane*) |
+| Ctrl+B | Bounce the selected track to a new track |
+
+## Notes and clips
+
+| Key | What it does |
+|---|---|
+| J | Tie the selected notes; again: untie, keeping the glide (*notes pane*) |
 | Q | Quantize |
 | Shift+Q | Quantize… (settings) |
 | Up / Down | Transpose (a key step with scale snap) |
@@ -94,20 +106,23 @@ In the *clips panel*:
 | Ctrl+Alt+Shift+Up / Down | Velocity +1% / −1% |
 | Alt+Left / Right / Up / Down | Select the next note in that direction |
 | Ctrl+Shift+T | Transform box on / off (*notes pane*) |
-| Ctrl+Shift+Delete | Delete time: the range closes up (*song pane*) |
-| Shift+Delete | Delete parts of an audio clip and close the gap (*audio editor*) |
-| Alt+T | Show or hide an audio clip's takes (*audio editor*) |
 | Q / Shift+Q | Quantize hits with warp markers / its settings (*audio editor, or selected audio clips*) |
 | Up / Down | The selected parts of an audio clip use the take above or below (*audio editor, takes showing*) |
-| Ctrl+Shift+I | Insert silence as long as the range (*song pane*) |
+
+## Curves
+
+While a curve's toolbox shows:
+
+| Key | What it does |
+|---|---|
 | Q | Quantize the curve's points to the grid (*any curve while its toolbox shows: a lane, the notes, a Curve modulator, a zoomed drum hit*) |
 | Ctrl+C / Ctrl+V | Copy a shape / paste it into the part or the picked notes (*a curve's toolbox*) |
 | Delete | Clear the curve on the part or the picked notes; notes stay (*a curve on the notes*) |
-| Delete | Clear the picked part, or the picked points (*a Curve modulator, a zoomed drum hit*) |
 | Esc | Let go of the part, then back to the notes (*a curve on the notes*) |
+| Delete | Clear the picked part, or the picked points (*a Curve modulator, a zoomed drum hit*) |
 | Esc | Drop a live shape, let go of the part, then back to the stems (*a zoomed drum hit*) |
 
-## View
+## Zoom and grid
 
 | Key | What it does |
 |---|---|
@@ -122,10 +137,6 @@ In the *clips panel*:
 | Ctrl+1 / Ctrl+2 | Finer / coarser grid (of the pane under the mouse: the song pane has its own) |
 | Ctrl+3 | Triplet grid |
 | Ctrl+4 | Snap on / off |
-| Ctrl+Shift+F | Fold to the key's rows (*notes pane*) |
-| Ctrl+B | Bounce the selected track to a new track |
-| Ctrl+Alt+E | Export audio |
-| G | Drum lanes / keys (*notes pane*) |
 
 ## Tracks
 
@@ -146,6 +157,7 @@ In the *clips panel*:
 |---|---|
 | ? (Shift+/) | Shortcut help |
 | Ctrl+Shift+E | Export MIDI… |
+| Ctrl+Alt+E | Export audio |
 | Ctrl+Shift+O | Import audio… |
 | Esc | Cancel a drag, clear the selection; then Esc twice closes the editor |
 

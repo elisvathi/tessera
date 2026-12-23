@@ -192,11 +192,11 @@ const char* iconOf(const ActionInfo& info) {
         break;
     }
     std::string group = info.group;
-    return group == "Transport" ? icons::kTime
-           : group == "Tools"   ? icons::kDraw
-           : group == "View"    ? icons::kView
-           : group == "Tracks"  ? icons::kLanes
-                                : icons::kEdit;
+    return group == "Transport"                           ? icons::kTime
+           : group == "Tools"                             ? icons::kDraw
+           : group == "Views" || group == "Zoom and grid" ? icons::kView
+           : group == "Tracks"                            ? icons::kLanes
+                                                          : icons::kEdit;
 }
 
 /// Whether a command makes sense picked from a list: not a key to hold, not one that acts at the mouse, and not the

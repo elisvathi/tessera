@@ -32,8 +32,6 @@ std::vector<ActionInfo> buildTable() {
         {Ac::CaptureMidi, "Transport", "Capture what was just played as a clip", {C("r", Ctl | S)}},
         {Ac::ToggleLoop, "Transport", "Loop on / off", {C("l")}},
         {Ac::LoopToSelection, "Transport", "Set loop to selection", {C("l", Ctl)}},
-        {Ac::DeleteTime, "Edit", "Delete time (the range closes up)", {K(GLFW_KEY_DELETE, Ctl | S)}, Sc::TopPane},
-        {Ac::InsertSilence, "Edit", "Insert silence (as long as the range)", {C("i", Ctl | S)}, Sc::TopPane},
         {Ac::ToggleFollow, "Transport", "Follow playhead", {C("f", Ctl)}},
         {Ac::Fill, "Transport", "Fill (hold)", {Hold(K(GLFW_KEY_F1))}},
 
@@ -82,66 +80,68 @@ std::vector<ActionInfo> buildTable() {
          "Delete parts of a clip and close the gap",
          {K(GLFW_KEY_DELETE, S)},
          Sc::DetailPane},
-        {Ac::ToggleTakes, "View", "Show or hide an audio clip's takes", {C("t", A)}, Sc::DetailPane},
+        {Ac::DeleteTime, "Edit", "Delete time (the range closes up)", {K(GLFW_KEY_DELETE, Ctl | S)}, Sc::TopPane},
+        {Ac::InsertSilence, "Edit", "Insert silence (as long as the range)", {C("i", Ctl | S)}, Sc::TopPane},
+        {Ac::ToggleTakes, "Views", "Show or hide an audio clip's takes", {C("t", A)}, Sc::DetailPane},
         {Ac::SelectAll, "Edit", "Select all", {C("a", Ctl)}},
         {Ac::SelectNone, "Edit", "Select none", {C("a", Ctl | S)}},
         {Ac::SelectInvert, "Edit", "Invert selection", {C("i", Ctl)}},
         {Ac::Split, "Edit", "Split", {C("e", Ctl)}},
         {Ac::Glue, "Edit", "Glue", {C("j", Ctl)}},
         {Ac::Tie,
-         "Edit",
+         "Notes and clips",
          "Tie notes: the next one plays on with no new gate (again: untie, keeping the glide)",
          {C("j")},
          Sc::DetailPane},
         {Ac::MakeUnique, "Edit", "Make unique", {C("u", Ctl)}},
         {Ac::Bounce, "Edit", "Bounce the selected track to a new track", {C("b", Ctl)}},
-        {Ac::Quantize, "Edit", "Quantize", {C("q")}},
-        {Ac::QuantizeDialog, "Edit", "Quantize…", {C("q", S)}},
+        {Ac::Quantize, "Notes and clips", "Quantize", {C("q")}},
+        {Ac::QuantizeDialog, "Notes and clips", "Quantize…", {C("q", S)}},
         {Ac::TransposeUp,
-         "Edit",
+         "Notes and clips",
          "Transpose up (a key step with scale snap); on a device setting, its next value",
          {K(GLFW_KEY_UP)}},
         {Ac::TransposeDown,
-         "Edit",
+         "Notes and clips",
          "Transpose down (a key step with scale snap); on a device setting, its value before",
          {K(GLFW_KEY_DOWN)}},
-        {Ac::OctaveUp, "Edit", "Octave up", {K(GLFW_KEY_UP, S)}},
-        {Ac::OctaveDown, "Edit", "Octave down", {K(GLFW_KEY_DOWN, S)}},
-        {Ac::NudgeLeft, "Edit", "Nudge left", {K(GLFW_KEY_LEFT)}},
-        {Ac::NudgeRight, "Edit", "Nudge right", {K(GLFW_KEY_RIGHT)}},
-        {Ac::NudgeFineLeft, "Edit", "Nudge left (fine)", {K(GLFW_KEY_LEFT, Ctl | A)}},
-        {Ac::NudgeFineRight, "Edit", "Nudge right (fine)", {K(GLFW_KEY_RIGHT, Ctl | A)}},
-        {Ac::NudgeBarLeft, "Edit", "Nudge left one bar", {K(GLFW_KEY_LEFT, S)}},
-        {Ac::NudgeBarRight, "Edit", "Nudge right one bar", {K(GLFW_KEY_RIGHT, S)}},
-        {Ac::LengthShorter, "Edit", "Shorter by one grid step", {K(GLFW_KEY_LEFT, S | A)}},
-        {Ac::LengthLonger, "Edit", "Longer by one grid step", {K(GLFW_KEY_RIGHT, S | A)}},
-        {Ac::VelocityUp, "Edit", "Velocity +5%", {K(GLFW_KEY_UP, Ctl | A)}},
-        {Ac::VelocityDown, "Edit", "Velocity −5%", {K(GLFW_KEY_DOWN, Ctl | A)}},
-        {Ac::VelocityUpFine, "Edit", "Velocity +1%", {K(GLFW_KEY_UP, Ctl | A | S)}},
-        {Ac::VelocityDownFine, "Edit", "Velocity −1%", {K(GLFW_KEY_DOWN, Ctl | A | S)}},
-        {Ac::CycleLeft, "Edit", "Select previous note", {K(GLFW_KEY_LEFT, A)}},
-        {Ac::CycleRight, "Edit", "Select next note", {K(GLFW_KEY_RIGHT, A)}},
-        {Ac::CycleUp, "Edit", "Select note above", {K(GLFW_KEY_UP, A)}},
-        {Ac::CycleDown, "Edit", "Select note below", {K(GLFW_KEY_DOWN, A)}},
-        {Ac::TransformBox, "Edit", "Transform box", {C("t", Ctl | S)}, Sc::DetailPane},
+        {Ac::OctaveUp, "Notes and clips", "Octave up", {K(GLFW_KEY_UP, S)}},
+        {Ac::OctaveDown, "Notes and clips", "Octave down", {K(GLFW_KEY_DOWN, S)}},
+        {Ac::NudgeLeft, "Notes and clips", "Nudge left", {K(GLFW_KEY_LEFT)}},
+        {Ac::NudgeRight, "Notes and clips", "Nudge right", {K(GLFW_KEY_RIGHT)}},
+        {Ac::NudgeFineLeft, "Notes and clips", "Nudge left (fine)", {K(GLFW_KEY_LEFT, Ctl | A)}},
+        {Ac::NudgeFineRight, "Notes and clips", "Nudge right (fine)", {K(GLFW_KEY_RIGHT, Ctl | A)}},
+        {Ac::NudgeBarLeft, "Notes and clips", "Nudge left one bar", {K(GLFW_KEY_LEFT, S)}},
+        {Ac::NudgeBarRight, "Notes and clips", "Nudge right one bar", {K(GLFW_KEY_RIGHT, S)}},
+        {Ac::LengthShorter, "Notes and clips", "Shorter by one grid step", {K(GLFW_KEY_LEFT, S | A)}},
+        {Ac::LengthLonger, "Notes and clips", "Longer by one grid step", {K(GLFW_KEY_RIGHT, S | A)}},
+        {Ac::VelocityUp, "Notes and clips", "Velocity +5%", {K(GLFW_KEY_UP, Ctl | A)}},
+        {Ac::VelocityDown, "Notes and clips", "Velocity −5%", {K(GLFW_KEY_DOWN, Ctl | A)}},
+        {Ac::VelocityUpFine, "Notes and clips", "Velocity +1%", {K(GLFW_KEY_UP, Ctl | A | S)}},
+        {Ac::VelocityDownFine, "Notes and clips", "Velocity −1%", {K(GLFW_KEY_DOWN, Ctl | A | S)}},
+        {Ac::CycleLeft, "Notes and clips", "Select previous note", {K(GLFW_KEY_LEFT, A)}},
+        {Ac::CycleRight, "Notes and clips", "Select next note", {K(GLFW_KEY_RIGHT, A)}},
+        {Ac::CycleUp, "Notes and clips", "Select note above", {K(GLFW_KEY_UP, A)}},
+        {Ac::CycleDown, "Notes and clips", "Select note below", {K(GLFW_KEY_DOWN, A)}},
+        {Ac::TransformBox, "Notes and clips", "Transform box", {C("t", Ctl | S)}, Sc::DetailPane},
 
-        {Ac::ZoomToFit, "View", "Zoom to fit", {C("f")}},
-        {Ac::ZoomToSelection, "View", "Zoom to selection", {C("z")}},
-        {Ac::ZoomIn, "View", "Zoom in", {C("="), C("=", S), K(GLFW_KEY_KP_ADD)}},
-        {Ac::ZoomOut, "View", "Zoom out", {C("-"), K(GLFW_KEY_KP_SUBTRACT)}},
-        {Ac::ZoomBack, "View", "Previous zoom", {C("[", Ctl)}},
-        {Ac::ZoomForward, "View", "Next zoom", {C("]", Ctl)}},
-        {Ac::GoToStart, "View", "Go to start", {K(GLFW_KEY_HOME)}},
-        {Ac::GoToEnd, "View", "Go to end", {K(GLFW_KEY_END)}},
-        {Ac::PageLeft, "View", "Scroll one screen left", {K(GLFW_KEY_PAGE_UP)}},
-        {Ac::PageRight, "View", "Scroll one screen right", {K(GLFW_KEY_PAGE_DOWN)}},
-        {Ac::FitAllTracks, "View", "Fit all tracks", {C("f", S)}, Sc::TopPane},
-        {Ac::GridNarrower, "View", "Narrower grid", {C("1", Ctl)}},
-        {Ac::GridWider, "View", "Wider grid", {C("2", Ctl)}},
-        {Ac::GridTriplet, "View", "Triplet grid", {C("3", Ctl)}},
-        {Ac::SnapToggle, "View", "Snap on / off", {C("4", Ctl)}},
-        {Ac::ScaleFold, "View", "Scale fold (only rows of the key)", {C("f", Ctl | S)}, Sc::DetailPane},
-        {Ac::ToggleDrumView, "View", "Drum lanes / keys", {C("g")}, Sc::DetailPane},
+        {Ac::ZoomToFit, "Zoom and grid", "Zoom to fit", {C("f")}},
+        {Ac::ZoomToSelection, "Zoom and grid", "Zoom to selection", {C("z")}},
+        {Ac::ZoomIn, "Zoom and grid", "Zoom in", {C("="), C("=", S), K(GLFW_KEY_KP_ADD)}},
+        {Ac::ZoomOut, "Zoom and grid", "Zoom out", {C("-"), K(GLFW_KEY_KP_SUBTRACT)}},
+        {Ac::ZoomBack, "Zoom and grid", "Previous zoom", {C("[", Ctl)}},
+        {Ac::ZoomForward, "Zoom and grid", "Next zoom", {C("]", Ctl)}},
+        {Ac::GoToStart, "Zoom and grid", "Go to start", {K(GLFW_KEY_HOME)}},
+        {Ac::GoToEnd, "Zoom and grid", "Go to end", {K(GLFW_KEY_END)}},
+        {Ac::PageLeft, "Zoom and grid", "Scroll one screen left", {K(GLFW_KEY_PAGE_UP)}},
+        {Ac::PageRight, "Zoom and grid", "Scroll one screen right", {K(GLFW_KEY_PAGE_DOWN)}},
+        {Ac::FitAllTracks, "Zoom and grid", "Fit all tracks", {C("f", S)}, Sc::TopPane},
+        {Ac::GridNarrower, "Zoom and grid", "Narrower grid", {C("1", Ctl)}},
+        {Ac::GridWider, "Zoom and grid", "Wider grid", {C("2", Ctl)}},
+        {Ac::GridTriplet, "Zoom and grid", "Triplet grid", {C("3", Ctl)}},
+        {Ac::SnapToggle, "Zoom and grid", "Snap on / off", {C("4", Ctl)}},
+        {Ac::ScaleFold, "Views", "Scale fold (only rows of the key)", {C("f", Ctl | S)}, Sc::DetailPane},
+        {Ac::ToggleDrumView, "Views", "Drum lanes / keys", {C("g")}, Sc::DetailPane},
 
         {Ac::AddInstrumentTrack, "Tracks", "Add instrument track", {C("t", Ctl)}},
         {Ac::AddDrumTrack, "Tracks", "Add drum track", {C("t", Ctl | S)}, Sc::TopPane},
@@ -298,26 +298,27 @@ std::vector<KeyConflict> keyConflicts() {
     return out;
 }
 
+std::string modifierName(int bit) {
+#ifdef ARCH_MAC
+    return bit == kModCtrl ? "⌘" : bit == kModAlt ? "⌥" : "⇧";
+#else
+    return bit == kModCtrl ? "Ctrl" : bit == kModAlt ? "Alt" : "Shift";
+#endif
+}
+
+std::string keyLabel(const KeyChord& c) { return keyName(c); }
+
 std::string chordLabel(const KeyChord& c) {
 #ifdef ARCH_MAC
-    std::string s;
-    if (c.mods & kModCtrl)
-        s += "⌘";
-    if (c.mods & kModAlt)
-        s += "⌥";
-    if (c.mods & kModShift)
-        s += "⇧";
-    return s + keyName(c);
+    const char* between = "";
 #else
-    std::string s;
-    if (c.mods & kModCtrl)
-        s += "Ctrl+";
-    if (c.mods & kModAlt)
-        s += "Alt+";
-    if (c.mods & kModShift)
-        s += "Shift+";
-    return s + keyName(c);
+    const char* between = "+";
 #endif
+    std::string s;
+    for (int bit : {kModCtrl, kModAlt, kModShift})
+        if (c.mods & bit)
+            s += modifierName(bit) + between;
+    return s + keyName(c);
 }
 
 std::string shortcutLabel(Action action) {

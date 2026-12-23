@@ -3,6 +3,7 @@
 #include "EditorContext.hpp"
 #include "editing/LivePlay.hpp"
 #include "interaction/Shortcuts.hpp"
+#include "views/ShortcutSheetView.hpp"
 #include "views/Sources.hpp"
 
 #include <rack.hpp>
@@ -61,6 +62,11 @@ class EditorHost {
     void drawReadout(NVGcontext* vg, rack::math::Vec bounds);
     void drawToast(NVGcontext* vg, rack::math::Vec bounds);
     void drawHelp(NVGcontext* vg, rack::math::Vec bounds);
+    /// Scrolls the shortcut sheet by a turn of the wheel. Returns true when it shows, so nothing under it scrolls.
+    bool scrollHelp(float pixels);
+    /// A key while the shortcut sheet shows: in a small window the arrows and Page keys scroll it, any
+    /// other key closes it.
+    bool handleHelpKey(const rack::widget::Widget::KeyBaseEvent& e);
 
     /// The song timeline, for loop and marker actions that work on every surface.
     ArrangerSource song;
@@ -68,7 +74,7 @@ class EditorHost {
     KeyboardPlay keyboard;
 
   private:
-    Scope helpPlace = Scope::Everywhere; // where the keys went when the help opened
+    ShortcutSheetView shortcutSheet; // the "?" sheet
     /// Shows a view and gives it the keys.
     void showView(EditorView view);
     /// Whether a view shows with the keys on it, so its key goes back.

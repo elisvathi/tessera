@@ -1233,7 +1233,9 @@ Do these in the full editor of a Tessera whose panel is wide enough to show the 
 - [ ] F, Ctrl+[, Page Down, Home: the view glides. Click a note during a glide: that note is picked.
 - [ ] Ctrl+P, type part of a clip, a track, a command, a device, a lane: Enter opens it in the right place. In the
       in-panel editor too, with the mouse over it.
-- [ ] ? over the notes, the timeline and the clips panel: that place's keys come first.
+- [ ] ? at 1600x1000 and on a wide screen: every group shows at once, the text is easy to read, nothing overlaps or is
+      cut. In the in-panel editor and a small window: the wheel and arrows scroll it. Esc, ? or a click closes it; Ctrl+P
+      opens Find from it (§249).
 - [ ] Every icon in the top bar, the lower pane's bar, the folded bars and the row under the tracks has a tooltip.
 - [ ] Narrow the window to 760 px: nothing in the top bar overlaps. Plaster: every icon is clear.
 - [ ] An audio track's **Add automation lane ▸**: Volume and Pan add their lane; the knob waits for a touch only when

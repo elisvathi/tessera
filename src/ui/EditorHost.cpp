@@ -62,12 +62,8 @@ bool EditorHost::handleKey(const rack::widget::Widget::KeyBaseEvent& e) {
     if (e.action == GLFW_PRESS || e.action == GLFW_REPEAT)
         if (rack::ui::MenuOverlay* menu = menus::openMenu(); menu && menus::handleKey(menu, e.key))
             return true;
-    // Any key closes the help.
-    if (ctx.showHelp) {
-        if (e.action == GLFW_PRESS)
-            ctx.showHelp = false;
+    if (handleHelpKey(e))
         return true;
-    }
     ctx.mods = Modifiers::fromGlfw(e.mods);
     if (isModifierKey(e.key)) {
         // Shift / Alt / Ctrl pressed or released mid-drag change the gesture at once (EDITOR_UX §2).
@@ -650,114 +646,48 @@ void EditorHost::drawReadout(NVGcontext* vg, rack::math::Vec bounds) {
 }
 
 void EditorHost::drawHelp(NVGcontext* vg, rack::math::Vec bounds) {
-    if (!ctx.showHelp) {
-        helpPlace = keyPlace();
-        return;
-    }
-    const theme::Palette& c = theme::colors();
-    nvgBeginPath(vg);
-    nvgRect(vg, 0, 0, bounds.x, bounds.y);
-    nvgFillColor(vg, nvgTransRGBAf(c.bg0, 0.95f));
-    nvgFill(vg);
+    if (ctx.showHelp)
+        shortcutSheet.draw(vg, bounds);
+    else
+        shortcutSheet.reset();
+}
 
-    // First the keys that work only where the keys were going, then the groups in table order, each a heading and
-    // "label .... keys" rows, flowed into as many columns as fit.
-    struct Row {
-        std::string label, keys;
-        bool heading;
-    };
-    std::vector<Row> rows;
-    auto addRow = [&](const ActionInfo& info) {
-        std::string keys;
-        for (const KeyChord& chord : info.chords)
-            keys += (keys.empty() ? "" : " / ") + chordLabel(chord) + (chord.hold ? " (hold)" : "");
-        rows.push_back({info.label, keys, false});
-    };
-    auto isHere = [&](const ActionInfo& info) {
-        return info.scope != Scope::Everywhere && !info.chords.empty() && worksIn(info.scope, helpPlace);
-    };
-    static const std::pair<Scope, const char*> kPlaces[] = {{Scope::Clips, "In the clips panel"},
-                                                            {Scope::TopPane, "In the tracks and timeline"},
-                                                            {Scope::DetailPane, "In the clip editor"}};
-    for (const auto& [scope, name] : kPlaces) {
-        size_t before = rows.size();
-        for (const ActionInfo& info : actionTable()) {
-            if (info.scope != scope || !isHere(info))
-                continue;
-            // The clips panel's own keys win there over the song pane's.
-            bool taken = std::any_of(info.chords.begin(), info.chords.end(), [&](const KeyChord& chord) {
-                return std::any_of(actionTable().begin(), actionTable().end(), [&](const ActionInfo& other) {
-                    return scope != Scope::Clips && other.scope == Scope::Clips && isHere(other) &&
-                           std::find(other.chords.begin(), other.chords.end(), chord) != other.chords.end();
-                });
-            });
-            if (taken)
-                continue;
-            if (rows.size() == before)
-                rows.push_back({name, "", true});
-            addRow(info);
-        }
-    }
-    // Each group once, in the order groups first appear in the table.
-    std::vector<std::string> groups;
-    for (const ActionInfo& info : actionTable())
-        if (std::find(groups.begin(), groups.end(), info.group) == groups.end())
-            groups.push_back(info.group);
-    for (const std::string& group : groups) {
-        size_t before = rows.size();
-        for (const ActionInfo& info : actionTable()) {
-            if (info.chords.empty() || info.group != group || isHere(info))
-                continue;
-            if (rows.size() == before)
-                rows.push_back({group, "", true});
-            addRow(info);
-        }
-    }
-    static const char* const kMouse[][2] = {
-        {"Bypass snap while dragging", "Alt"},
-        {"One axis, or fine values", "Shift + drag"},
-        {"Fine values on a shape's handles", "Ctrl/Cmd + drag"},
-        {"Duplicate what you drag", "Ctrl/Cmd + drag"},
-        {"Add to / toggle in the selection", "Shift / Ctrl/Cmd + click"},
-        {"Velocity of a note", "Alt + drag it"},
-        {"Audio clip gain back to 0 dB", "Double-click its level line"},
-        {"Open, or create", "Double-click"},
-        {"Cancel a drag", "Esc"},
-    };
-    rows.push_back({"Mouse", "", true});
-    for (const auto& m : kMouse)
-        rows.push_back({m[0], m[1], false});
+bool EditorHost::scrollHelp(float pixels) {
+    if (ctx.showHelp)
+        shortcutSheet.scroll(-pixels);
+    return ctx.showHelp;
+}
 
-    const float rowH = 16.5f, colW = 300, top = 60, margin = 24;
-    int perColumn = std::max(4, int((bounds.y - top - margin) / rowH));
-    int columns = int((rows.size() + size_t(perColumn) - 1) / size_t(perColumn));
-    float total = float(columns) * colW;
-    float left = std::max(margin, (bounds.x - total) / 2);
-    draw::TextStyle title{theme::fonts::uiStrong(), 18, c.text0, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
-    draw::text(vg, title, left, 32, "Shortcuts");
-    draw::TextStyle hint{theme::fonts::ui(), theme::metrics::kTextUi, c.text2, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE};
-    draw::text(vg, hint, std::min(bounds.x - margin, left + total - 16), 32, "Press any key or click to close");
-    draw::TextStyle heading{theme::fonts::uiStrong(), theme::metrics::kTextRuler, c.accent,
-                            NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, theme::metrics::kPanelLabelSpacing};
-    draw::TextStyle label{theme::fonts::ui(), theme::metrics::kTextUi, c.text1, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
-    draw::TextStyle keys{theme::fonts::mono(), theme::metrics::kTextUi, c.text0, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE};
-    for (size_t i = 0; i < rows.size(); i++) {
-        float x = left + float(i / size_t(perColumn)) * colW;
-        float y = top + float(i % size_t(perColumn)) * rowH;
-        if (x + colW > bounds.x + colW / 2)
-            break; // narrower than all the columns: the rest is cut off rather than overlapping
-        const Row& r = rows[i];
-        if (r.heading) {
-            std::string upper = r.label;
-            for (char& ch : upper)
-                ch = char(std::toupper(static_cast<unsigned char>(ch)));
-            draw::text(vg, heading, x, y + 3, upper);
-            continue;
-        }
-        float keyWidth = std::min(130.f, draw::textWidth(vg, keys, r.keys));
-        draw::text(vg, keys, x + colW - 16, y, draw::ellipsize(vg, keys, r.keys, 130));
-        draw::text(vg, label, x, y, draw::ellipsize(vg, label, r.label, colW - 28 - keyWidth));
+bool EditorHost::handleHelpKey(const rack::widget::Widget::KeyBaseEvent& e) {
+    if (!ctx.showHelp)
+        return false;
+    constexpr float kStep = 60, kPage = 400;
+    if (e.action == GLFW_RELEASE || isModifierKey(e.key))
+        return true;
+    int key = shortcutSheet.scrolls() ? e.key : GLFW_KEY_UNKNOWN;
+    switch (key) {
+    case GLFW_KEY_UP:
+        scrollHelp(kStep);
+        return true;
+    case GLFW_KEY_DOWN:
+        scrollHelp(-kStep);
+        return true;
+    case GLFW_KEY_PAGE_UP:
+        scrollHelp(kPage);
+        return true;
+    case GLFW_KEY_PAGE_DOWN:
+        scrollHelp(-kPage);
+        return true;
+    default:
+        break;
     }
+    if (e.action != GLFW_PRESS)
+        return true;
+    ctx.showHelp = false;
+    // The sheet names the key that finds a command, so that key works from here.
+    if (findAction({e.key, e.keyName, Modifiers::fromGlfw(e.mods).bits()}, keyPlace()) == Action::FindAnything)
+        runAction(Action::FindAnything);
+    return true;
 }
 
 void EditorHost::drawToast(NVGcontext* vg, rack::math::Vec bounds) {

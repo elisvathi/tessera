@@ -209,10 +209,12 @@ each playhead reads its own part of the clip, so there is no one place to follow
 
 ## Help
 
-Press **?** (Shift+/) in the editor to see every shortcut on one screen, or click the **?** in the top bar. The keys that work
-where you are come first. Any key or click closes it.
+Press **?** (Shift+/) in the editor to see every shortcut on one sheet, or click the **?** in the top bar. The groups are always in
+the same place, and the text grows with the window. Small words beside a shortcut (**song pane**, **notes pane**) name
+the only pane it works in. In a small window, scroll with the wheel or the arrow keys. Any other key, or a click,
+closes the sheet. To look up a command by name instead, press **Ctrl+P**.
 
-![The shortcut help screen](images/help-overlay.png)
+![The shortcut sheet](images/help-overlay.png)
 
 Every button shows a tooltip after half a second, with its key in brackets.
 

@@ -198,5 +198,9 @@ std::string shortcutLabel(Action action);
 /// "Loop  (L)": a tooltip with the action's shortcut, or just `text` when it has none.
 std::string withShortcut(const std::string& text, Action action);
 std::string chordLabel(const KeyChord& chord);
+/// The chord's key alone, without the keys held down with it: "Z", "Delete".
+std::string keyLabel(const KeyChord& chord);
+/// What one modifier bit is called on this computer: "Ctrl", or "⌘" on macOS.
+std::string modifierName(int bit);
 
 } // namespace tessera
