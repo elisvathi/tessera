@@ -257,7 +257,7 @@ Transform arpeggiate() {
 }
 
 Transform connect() {
-    return {"Connect", {grid("Rate", 2)}, [](const Context& c, const std::vector<double>& v) {
+    return {"Fill gaps", {grid("Rate", 2)}, [](const Context& c, const std::vector<double>& v) {
                 return tf::connect(c.notes, c.ids, c.scale, gridTicks(v[0]), c.newId);
             }};
 }
@@ -422,7 +422,7 @@ std::vector<Entry> entries(PianoRollView& view) {
         {"Timing", "Glue", nullptr, tf::glue},
         {"Pitch", "Transpose", transpose, nullptr},
         {"Pitch", "Arpeggiate", arpeggiate, nullptr},
-        {"Pitch", "Connect", connect, nullptr},
+        {"Pitch", "Fill gaps", connect, nullptr},
         {"Pitch", "Invert", [v] { return invert(contextOf(*v)); }, nullptr},
         {"Pitch", "Reverse", nullptr, tf::reverse},
         {"Pitch", "Retrograde", nullptr, tf::retrograde},

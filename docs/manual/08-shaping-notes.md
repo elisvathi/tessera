@@ -288,7 +288,7 @@ keeps it as one undo step; **Cancel** (or Esc) leaves the notes alone.
 | | **Glue** | Joins touching notes of the same pitch. |
 | Pitch | **Transpose…** | Moves notes by semitones or key steps. |
 | | **Arpeggiate…** | Turns held chords into an arpeggio: pattern, rate, gate and octaves. |
-| | **Connect…** | Fills the gaps between notes with passing notes in the key. |
+| | **Fill gaps…** | Fills the gaps between notes with new notes that step from one to the next in the key: C, a gap and G in C major become C, D, E, F, G. **Rate** sets how long each new note is. To join two notes without a new gate, tie them instead (see [Ties and glides](#ties-and-glides)). |
 | | **Invert…** | Flips pitches upside down around a centre note. |
 | | **Reverse** | Plays the notes backwards in time. |
 | | **Retrograde** | Reverses the order of the pitches but keeps the rhythm. |

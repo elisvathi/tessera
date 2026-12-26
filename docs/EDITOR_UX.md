@@ -316,7 +316,7 @@ Menu: `Notes` in the toolbar's `⋯`, and the right-click menu on selected notes
 | **Chop** | split each note into N parts or at a grid; optional velocity ramp across parts |
 | **Glue** | join touching notes of the same pitch |
 | **Arpeggiate** | render chords into an arpeggio: pattern (up, down, up-down, random, as played), rate, gate, octaves |
-| **Strum / Span / Connect** | fill gaps between notes with passing notes in scale |
+| **Strum / Span / Fill gaps** | fill gaps between notes with passing notes in scale |
 | **Reverse / Invert / Retrograde** | time-reverse; pitch-invert around a pivot (scale-aware) |
 | **Transpose** | semitones or scale degrees; "fit to scale" (moves out-of-scale notes to nearest scale note) |
 | **Scale velocity / length** | percent, or set to fixed |

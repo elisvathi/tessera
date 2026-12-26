@@ -4506,3 +4506,8 @@ Each task was done from start to end on notes, lanes, drum hits, the Curve modul
   tie finds another note or shows an empty dot, as before.
 - The engine's voices, export and bounce look up the partner by the same rule.
 - J on two notes whose tie goes to a third moves it to the selected one; before, it untied.
+
+## 260. Connect is called Fill gaps (26 Dec)
+
+- The user took **Connect** for a way to tie notes. It adds notes in the gaps, stepping through the key, so it is now
+  called **Fill gaps…**. What it does has not changed.

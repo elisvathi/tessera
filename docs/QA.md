@@ -998,6 +998,8 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
       the centre stays. The same on a lane of Transpose's Semitones, and on a lane from -5 to 5 V (§255).
 - [ ] Scroll the timeline until a long clip starts left of it, then drag the clips pane's edge, the header's edge and the
       divider between the panes: no clip or note shows outside its own pane during the drag (§255).
+- [ ] Change notes ▸ Pitch ▸ Fill gaps… on two notes with a gap: notes step from one to the other in the key. Undo is one
+      step, named after it (§260).
 - [ ] A chord (C4, E4), then G4 right after it. Select C4 and G4, J: the line goes from C4 to G4, and one voice glides
       while E4's gate ends. Move G4 up and down: the tie stays on C4, also during the drag. Select E4 and G4, J: the tie
       moves to E4. J again unties. Save, load: the same (§259).
