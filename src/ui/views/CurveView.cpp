@@ -652,6 +652,8 @@ std::unique_ptr<DragGesture> CurveView::startGesture(Vec pos, int button, Modifi
 bool CurveView::handleAction(Action action) {
     if (!hasCurve())
         return false;
+    if (runCurveShortcut(ctx, tools->actions(), action))
+        return true;
     bool part = !ctx.state().canvasPart.empty();
     switch (action) {
     case Action::Delete:
@@ -1206,8 +1208,9 @@ void CurveView::drawCurve(NVGcontext* vg, NVGcolor color, const CurveDrawing& d,
             if (!prev || isStep(*prev)) {
                 nvgLineTo(vg, xOf(t), yOf(prev ? prev->value : firstValue));
             } else if (prev->curve != CurveType::Linear || prev->tension != 0) {
-                for (int k = 1; k < 24; k++) {
-                    double u = double(prev->t) + (t - double(prev->t)) * k / 24;
+                const int pieces = std::clamp(int(xOf(t) - xOf(double(prev->t))), 2, 24);
+                for (int k = 1; k < pieces; k++) {
+                    double u = double(prev->t) + (t - double(prev->t)) * k / pieces;
                     if (u > a)
                         nvgLineTo(vg, xOf(u), yOf(mods::drawnAt(drawn, u)));
                 }

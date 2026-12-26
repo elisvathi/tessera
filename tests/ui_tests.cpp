@@ -453,6 +453,22 @@ TEST_CASE("keymap: no shortcut takes another one's key, or one Rack keeps") {
     CHECK(found.size() == meant.size()); // none of the pairs above is out of date
 }
 
+TEST_CASE("keymap: the digits are the curve tools, whatever the keyboard writes on them") {
+    const Action digits[] = {Action::CurveInvert,   Action::CurveWobble, Action::CurveRamp, Action::CurveSwell,
+                             Action::CurveSteps,    Action::CurveJitter, Action::CurveFade, Action::CurveSmooth,
+                             Action::CurveSimplify, Action::CurveReverse};
+    for (int k = 0; k < 10; k++)
+        for (Scope place : {Scope::TopPane, Scope::DetailPane}) {
+            CHECK(findAction({GLFW_KEY_0 + k, std::to_string(k), 0}, place) == digits[k]);
+            CHECK(findAction({GLFW_KEY_0 + k, "&", 0}, place) == digits[k]); // AZERTY: digits need Shift
+            CHECK(shortcutLabel(digits[k]) == std::to_string(k));
+            CHECK(isCurveAction(digits[k]));
+            CHECK_FALSE(repeatsWhileHeld(digits[k])); // Invert would flicker
+        }
+    CHECK(findAction({GLFW_KEY_1, "1", kModCtrl}, Scope::DetailPane) == Action::GridNarrower);
+    CHECK_FALSE(isCurveAction(Action::Quantize));
+}
+
 TEST_CASE("keymap: every shortcut has a name to show") {
     for (const ActionInfo& info : actionTable())
         for (const KeyChord& chord : info.chords) {

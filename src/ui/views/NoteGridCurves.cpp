@@ -939,7 +939,8 @@ void NoteGrid::drawNoteCurves(NVGcontext* vg) {
             float x0 = float(t.tickToX(double(n.start))), x1 = float(t.tickToX(double(n.end())));
             float width = x1 - x0;
             // Over the note's whole length, also where the curve rests on the note: it reads as one line.
-            sampleNoteCurve(points, x0, x1, 0, box.size.x, 2, [&](float x, bool first) {
+            float step = noteCurveStep(2, width, points, nullptr, 0);
+            sampleNoteCurve(points, x0, x1, 0, box.size.x, step, [&](float x, bool first) {
                 float y = float(yOf(n, expressionAt(points, width > 0 ? (x - x0) / width : 0, restValue)));
                 first ? nvgMoveTo(vg, x, y) : nvgLineTo(vg, x, y);
             });
@@ -970,6 +971,8 @@ void NoteGrid::drawCurveLines(NVGcontext* vg) {
     IdSet reached = noteCurveActions::reached(ctx);
     const EditorState& state = ctx.state();
     const LiveCurveShape* live = state.liveShape && state.liveShape->noteCurve == curve ? &*state.liveShape : nullptr;
+    float partWidth =
+        live ? float(t.tickToX(double(live->shape.part.to)) - t.tickToX(double(live->shape.part.from))) : 0;
     double right = t.right();
     // One path per kind of note, so a clip full of curves costs a few strokes a frame (DESIGN §18). Resting: nothing
     // drawn on it yet, so a flat line shows where a curve would start from.
@@ -999,7 +1002,8 @@ void NoteGrid::drawCurveLines(NVGcontext* vg) {
                 continue;
             }
             float last = x0;
-            sampleNoteCurve(points, x0, x1, 0, box.size.x, 2, [&](float x, bool first) {
+            float step = noteCurveStep(2, width, points, shaped ? &live->shape : nullptr, partWidth);
+            sampleNoteCurve(points, x0, x1, 0, box.size.x, step, [&](float x, bool first) {
                 float pos = width > 0 ? (x - x0) / width : 0;
                 float value = expressionAt(points, pos, restValue);
                 if (shaped) {

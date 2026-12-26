@@ -449,11 +449,12 @@ TEST_CASE("shapes: steps jump at each step, the speed handle counts, and a new k
     CHECK(rateText(ShapeKind::Steps, 4) == "4 steps");
     CHECK(rateText(ShapeKind::Wobble, 1) == "1 cycle");
     CHECK(rateText(ShapeKind::Wobble, 4.3) == "4.3 cycles");
-    CHECK(snapRate(ShapeKind::Wobble, 4.31, true) == doctest::Approx(4.3));
-    CHECK(snapRate(ShapeKind::Wobble, 4.31, false) == 4);
-    CHECK(snapRate(ShapeKind::Steps, 4.31, true) == 4);
-    CHECK(snapRate(ShapeKind::Steps, 0, false) == 2);
-    CHECK(snapRate(ShapeKind::Wobble, 900, true) == 64);
+    const Part bar{0, 4 * kPpq};
+    CHECK(snapRate(ShapeKind::Wobble, 4.31, true, bar) == doctest::Approx(4.3));
+    CHECK(snapRate(ShapeKind::Wobble, 4.31, false, bar) == 4);
+    CHECK(snapRate(ShapeKind::Steps, 4.31, true, bar) == 4);
+    CHECK(snapRate(ShapeKind::Steps, 0, false, bar) == 2);
+    CHECK(snapRate(ShapeKind::Wobble, 900, true, bar) == 64);
     LiveShape wobble = placeShape(ShapeKind::Wobble, Part{0, 3840}, 1);
     wobble.depth = -0.3f;
     wobble.fadeOut = 500;
@@ -468,6 +469,38 @@ TEST_CASE("shapes: steps jump at each step, the speed handle counts, and a new k
     CHECK(bakeShape(flat, a, 0) == bakeShape(flat, b, 0));
 }
 
+TEST_CASE("shapes: a longer part takes more cycles, and the speed handle gets to them in a short drag") {
+    const Part bar{0, 4 * kPpq}, phrase{0, 64 * kPpq}, song{0, 4000 * kPpq};
+    CHECK(maxRate(bar) == 64);
+    CHECK(maxRate(phrase) == 1024);
+    CHECK(maxRate({0, 32 * kPpq}) == 512);
+    CHECK(maxRate(song) == 1024);
+    CHECK(maxRate({0, kPpq / 4}) == 64);
+    CHECK(snapRate(ShapeKind::Jitter, 5000, false, phrase) == 1024);
+    CHECK(snapRate(ShapeKind::Wobble, 300.4, true, phrase) == 300); // tenths only where they are heard
+
+    CHECK(draggedRate(4, 2) == doctest::Approx(6));
+    CHECK(draggedRate(4, -3) == doctest::Approx(1));
+    CHECK(draggedRate(16, 5) == doctest::Approx(32));
+    CHECK(draggedRate(16, 30) == doctest::Approx(1024));
+    CHECK(draggedRate(draggedRate(4, 25), -25) == doctest::Approx(4)); // back where it was
+    for (double steps = 0; steps < 40; steps += 0.25)
+        CHECK(draggedRate(2, steps + 0.25) > draggedRate(2, steps));
+
+    // 512 cycles on eight bars: every one is there after Keep, and a part made too short for them has fewer.
+    LiveShape s = placeShape(ShapeKind::Wobble, Part{0, 32 * kPpq}, 1);
+    s.rate = 512;
+    s.fadeIn = 0;
+    Points baked = bakeShape({}, s, 0.5f);
+    int crossings = 0;
+    for (size_t i = 1; i < baked.size(); i++)
+        crossings += (baked[i].value > 0.5f) != (baked[i - 1].value > 0.5f);
+    CHECK(crossings >= 1022);
+    CHECK(crossings <= 1026);
+    CHECK(onNewPart(s, bar).rate == 64);
+    CHECK(onNewPart(s, Part{0, 48 * kPpq}).rate == 512);
+}
+
 TEST_CASE("performance: keeping a fast wobble on a long part fits inside a frame") {
     Points base;
     for (int i = 0; i < 2000; i++)
@@ -480,6 +513,18 @@ TEST_CASE("performance: keeping a fast wobble on a long part fits inside a frame
     MESSAGE("keeping a 64-cycle wobble over 2,000 points: " << ms << " ms, " << baked.size() << " points");
 #if defined(NDEBUG) && !defined(__SANITIZE_ADDRESS__)
     // Once, on Keep: one 60 fps frame. Measured 22 Dec at -O3: 5 ms on a quiet machine, 7 to 9 ms under load.
+    CHECK(ms < 16);
+#endif
+}
+
+TEST_CASE("performance: the fastest wobble there is can be dragged, and heard, without a stutter") {
+    LiveShape s = placeShape(ShapeKind::Wobble, Part{0, 64 * kPpq}, 1);
+    s.rate = 1024;
+    auto start = std::chrono::steady_clock::now();
+    Points baked = bakeShape({}, s, 0.5f);
+    double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    MESSAGE("keeping a 1,024-cycle wobble: " << ms << " ms, " << baked.size() << " points");
+#if defined(NDEBUG) && !defined(__SANITIZE_ADDRESS__)
     CHECK(ms < 16);
 #endif
 }

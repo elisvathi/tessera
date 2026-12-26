@@ -77,6 +77,17 @@ enum class Action {
     CycleUp,
     CycleDown,
     TransformBox,
+    // The curve being edited (widgets/CurveToolbox)
+    CurveWobble,
+    CurveRamp,
+    CurveSwell,
+    CurveSteps,
+    CurveJitter,
+    CurveFade,
+    CurveSmooth,
+    CurveSimplify,
+    CurveReverse,
+    CurveInvert,
     // View
     ZoomToFit,
     ZoomToSelection,
@@ -190,9 +201,12 @@ struct KeyConflict {
 /// take another one's key.
 std::vector<KeyConflict> keyConflicts();
 
-/// Whether holding the key down does the action again and again. Views and the transport act once per press: held,
-/// they would flicker back and forth.
+/// Whether holding the key down does the action again and again. Views, the transport and the curve tools act once per
+/// press: held, they would flicker back and forth.
 bool repeatsWhileHeld(Action action);
+
+/// Whether an action is one of the curve toolbox's: it goes to the curve being edited, wherever in the pane that is.
+bool isCurveAction(Action action);
 
 /// "Ctrl+Shift+Z", or "⌘⇧Z" on macOS. Empty when the action has no binding.
 std::string shortcutLabel(Action action);

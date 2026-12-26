@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <set>
 #include <unordered_map>
 
 namespace tessera::ties {
@@ -20,6 +21,12 @@ namespace {
 /// starts and before `b` ends.
 bool canContinue(const Note& a, const Note& b, Tick reach) {
     return !a.muted && a.channel == b.channel && a.start < b.start && a.end() >= b.start - reach && a.end() < b.end();
+}
+
+/// Whether `a` suits tied note `b` better than `other` does: nearer to the pitch its tie asks for.
+bool nearer(const Note& a, const Note& other, const Note& b) {
+    int want = b.pitch + b.tieStep;
+    return std::abs(a.pitch - want) < std::abs(other.pitch - want);
 }
 
 /// Adds `offset(t)` (semitones, at tick t) to a pitch curve across a note of [start, start + length) over
@@ -217,7 +224,7 @@ std::vector<int> partners(const NoteList& notes, Tick loopStart, Tick loopEnd) {
         for (size_t j = 0; j < notes.size(); j++) {
             if (j == i || taken[j] || !canContinue(notes[j], b, 0))
                 continue;
-            if (best < 0 || std::abs(notes[j].pitch - b.pitch) < std::abs(notes[size_t(best)].pitch - b.pitch))
+            if (best < 0 || nearer(notes[j], notes[size_t(best)], b))
                 best = int(j);
         }
         if (best < 0 && loopEnd > loopStart && b.start == loopStart)
@@ -226,7 +233,7 @@ std::vector<int> partners(const NoteList& notes, Tick loopStart, Tick loopEnd) {
                 if (j == i || taken[j] || a.muted || a.channel != b.channel || a.start < loopStart ||
                     a.start >= loopEnd || a.end() < loopEnd)
                     continue;
-                if (best < 0 || std::abs(a.pitch - b.pitch) < std::abs(notes[size_t(best)].pitch - b.pitch))
+                if (best < 0 || nearer(a, notes[size_t(best)], b))
                     best = int(j);
             }
         if (best >= 0) {
@@ -267,28 +274,60 @@ double pitchAt(const Glide& g, double t) {
     return g.p0 + (g.p1 - g.p0) * shaped(g.shape, x);
 }
 
+NoteList keepPartners(const NoteList& was, NoteList now) {
+    if (std::none_of(was.begin(), was.end(), [](const Note& n) { return n.tied; }))
+        return now;
+    std::vector<int> before = partners(was), after = partners(now);
+    std::unordered_map<NoteId, size_t> at;
+    for (size_t i = 0; i < now.size(); i++)
+        at[now[i].id] = i;
+    std::vector<std::pair<size_t, size_t>> kept; // tied note, the note it continues
+    bool moved = false;
+    for (size_t i = 0; i < was.size(); i++) {
+        if (before[i] < 0)
+            continue;
+        auto b = at.find(was[i].id), a = at.find(was[size_t(before[i])].id);
+        if (a == at.end() || b == at.end())
+            continue;
+        const Note& tied = now[b->second];
+        if (!tied.tied || tied.tieStep != was[i].tieStep || !canContinue(now[a->second], tied, 0))
+            continue;
+        kept.push_back({b->second, a->second});
+        moved = moved || after[b->second] != int(a->second);
+    }
+    // All of them, not only those that moved: a tie before another in the list could still take its note.
+    if (moved)
+        for (auto [b, a] : kept)
+            now[b].tieStep = int8_t(now[a].pitch - now[b].pitch);
+    return now;
+}
+
 NoteList tie(const NoteList& notes, const IdSet& ids, IdSet* tiedIds) {
     NoteList out = notes;
     std::sort(out.begin(), out.end(), noteOrder);
     size_t chosen = 0;
     for (const Note& n : out)
         chosen += ids.count(n.id);
-    // Notes already continued by a tie that stays are not free.
+    // Notes already continued by a tie that stays are not free. A tie inside the selection stays too.
     std::vector<int> before = partners(out);
     std::vector<char> taken(out.size(), 0);
-    for (size_t i = 0; i < out.size(); i++)
-        if (before[i] >= 0 && !ids.count(out[i].id))
+    for (size_t i = 0; i < out.size(); i++) {
+        if (before[i] >= 0 && ids.count(out[i].id) && chosen > 1 && !ids.count(out[size_t(before[i])].id))
+            before[i] = -1; // tied to a note that is not selected: it goes to one that is
+        if (before[i] >= 0)
             taken[size_t(before[i])] = 1;
+    }
+    std::set<Tick> joints;
     for (size_t i = 0; i < out.size(); i++) {
         Note& b = out[i];
         if (!ids.count(b.id) || b.muted)
             continue;
-        int best = -1;
-        for (size_t j = 0; j < out.size(); j++) {
+        int best = before[i];
+        for (size_t j = 0; before[i] < 0 && j < out.size(); j++) {
             const Note& a = out[j];
             if (j == i || taken[j] || !canContinue(a, b, kTieReach) || (chosen > 1 && !ids.count(a.id)))
                 continue;
-            if (best < 0 || std::abs(a.pitch - b.pitch) < std::abs(out[size_t(best)].pitch - b.pitch))
+            if (best < 0 || nearer(a, out[size_t(best)], b))
                 best = int(j);
         }
         if (best < 0)
@@ -299,11 +338,17 @@ NoteList tie(const NoteList& notes, const IdSet& ids, IdSet* tiedIds) {
         if (a.length != oldLength)
             expr::keepInTime(a, oldStart, oldLength);
         b.tied = true;
+        b.tieStep = int8_t(a.pitch - b.pitch);
         takeBackGlide(a, b);
         taken[size_t(best)] = 1;
+        joints.insert(b.start);
         if (tiedIds)
             tiedIds->insert(b.id);
     }
+    // The other ties of the same chord hold on to their notes, or one of them could take the note just tied.
+    for (size_t i = 0; i < out.size(); i++)
+        if (before[i] >= 0 && !ids.count(out[i].id) && joints.count(out[i].start))
+            out[i].tieStep = int8_t(out[size_t(before[i])].pitch - out[i].pitch);
     return out;
 }
 
@@ -319,6 +364,7 @@ NoteList untie(const NoteList& notes, const IdSet& ids, bool keepGlide) {
             glideIntoCurves(out[size_t(p[i])], b);
         }
         b.tied = false;
+        b.tieStep = 0;
         b.glideBefore = b.glideAfter = 0;
         b.glideShape = 0;
     }
@@ -336,7 +382,8 @@ NoteList glidesAsCurves(const NoteList& notes) {
     return out;
 }
 
-NoteList oneLine(const NoteList& was, const NoteList& now) {
+NoteList oneLine(const NoteList& was, const NoteList& edited) {
+    NoteList now = keepPartners(was, edited);
     bool had = anyGlide(was);
     if (!had && !anyGlide(now))
         return now;
@@ -437,6 +484,20 @@ NoteList tieHandovers(const NoteList& notes) {
     return out;
 }
 
+namespace {
+
+/// For each tied note, the note it continues.
+std::unordered_map<NoteId, NoteId> partnerIds(const NoteList& notes) {
+    std::unordered_map<NoteId, NoteId> out;
+    std::vector<int> p = partners(notes);
+    for (size_t i = 0; i < notes.size(); i++)
+        if (p[i] >= 0)
+            out[notes[i].id] = notes[size_t(p[i])].id;
+    return out;
+}
+
+} // namespace
+
 bool allTied(const NoteList& notes, const IdSet& ids) {
     bool any = false;
     for (const Note& n : notes)
@@ -444,11 +505,9 @@ bool allTied(const NoteList& notes, const IdSet& ids) {
     if (!any)
         return false;
     IdSet tied;
-    tie(notes, ids, &tied);
-    for (const Note& n : notes)
-        if (tied.count(n.id) && !n.tied)
-            return false;
-    return true;
+    NoteList after = tie(notes, ids, &tied);
+    std::unordered_map<NoteId, NoteId> now = partnerIds(notes), then = partnerIds(after);
+    return std::all_of(tied.begin(), tied.end(), [&](NoteId id) { return now.count(id) && now[id] == then[id]; });
 }
 
 } // namespace tessera::ties

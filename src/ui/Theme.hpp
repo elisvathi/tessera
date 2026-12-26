@@ -340,6 +340,7 @@ constexpr float kCurveBeadCrowded = 1.1f;
 constexpr float kCurveRing = 3.25f;
 constexpr float kCurvePointHot = 4;
 constexpr float kCurvePointPicked = 3.5f;
+constexpr float kCurveCrowd = 3;              // px: points closer than this, one after another, are not drawn
 constexpr float kCurveBeadRoom = 0.2f;        // a bead's most, of the gap to the nearest point
 constexpr float kCurveRingRoom = 0.36f;       // and a ring's
 constexpr float kCurveNear = 20;              // px from the pointer within which the rings are open

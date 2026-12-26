@@ -541,6 +541,8 @@ Shortcuts are active only while the editor overlay is focused. They are defined 
 | Views | Clips / Timeline / Notes / Devices / Mixer; the same key again goes back to where the user was (DECISIONS §224) | F2 / F6 / F3 / F4 / F5 |
 | | Find: clips, tracks, commands, devices, automation (DECISIONS §226) | Ctrl/Cmd+P |
 | | Notes pane: the notes, or the curves on them (DECISIONS §228) | N |
+| Curves | Wobble / Ramp / Swell / Steps / Jitter / Fade, in the curve being edited (DECISIONS §258) | 1 / 2 / 3 / 4 / 5 / 6 |
+| | Smooth / Simplify / Reverse / Invert | 7 / 8 / 9 / 0 |
 | Clips panel | Move from clip to clip | Arrows |
 | | Launch the selected clip; stop the track on an empty slot | Enter |
 | | Delete / duplicate the slot's clip | Delete, Ctrl/Cmd+D |

@@ -700,21 +700,24 @@ std::vector<Played> trackPlayed(const Song& song, const Track& t, const Options&
 }
 
 /// For each of `notes` (sorted by start), the earlier note its tie continues, or -1: on the same channel, starting
-/// before it and still sounding at its start, the nearest in pitch, each continued once (as ties::partners).
-template <typename N, typename Tied>
-std::vector<int> tiePartners(const std::vector<N>& notes, Tied tied) {
+/// before it and still sounding at its start, the nearest to its tie's step from its pitch, each continued once (as
+/// ties::partners). `stepOf` gives a note's Note::tieStep, or nothing when it isn't tied.
+template <typename N, typename StepOf>
+std::vector<int> tiePartners(const std::vector<N>& notes, StepOf stepOf) {
     std::vector<int> out(notes.size(), -1);
     std::vector<char> taken(notes.size(), 0);
     for (size_t i = 0; i < notes.size(); i++) {
-        if (!tied(notes[i]))
+        std::optional<int> step = stepOf(notes[i]);
+        if (!step)
             continue;
         const N& b = notes[i];
+        int want = b.pitch + *step;
         int best = -1;
         for (size_t j = 0; j < notes.size() && notes[j].start < b.start; j++) {
             const N& a = notes[j];
             if (taken[j] || a.channel != b.channel || a.end < b.start - 0.5 || a.end >= b.end)
                 continue;
-            if (best < 0 || std::abs(a.pitch - b.pitch) < std::abs(notes[size_t(best)].pitch - b.pitch))
+            if (best < 0 || std::abs(a.pitch - want) < std::abs(notes[size_t(best)].pitch - want))
                 best = int(j);
         }
         if (best >= 0) {
@@ -818,7 +821,9 @@ void mergeTies(std::vector<Played>& notes, const std::vector<int>& partners, Tic
 
 /// Writes ties the way the options ask: overlapping, or (with MPE) merged into one note with bend.
 void writeTies(std::vector<Played>& notes, const Options& o) {
-    std::vector<int> partners = tiePartners(notes, [](const Played& n) { return n.source && n.source->tied; });
+    std::vector<int> partners = tiePartners(notes, [](const Played& n) {
+        return n.source && n.source->tied ? std::optional<int>(n.source->tieStep) : std::nullopt;
+    });
     if (std::all_of(partners.begin(), partners.end(), [](int p) { return p < 0; }))
         return;
     if (o.ties == TieMode::Bend && o.expressions == ExpressionMode::Mpe) {
@@ -1329,7 +1334,8 @@ smf::File renderClip(const Song& song, const Options& o, const Context& ctx, Tra
 }
 
 void overlapTies(std::vector<ExportNote>& notes, bool glides) {
-    std::vector<int> partners = tiePartners(notes, [](const ExportNote& n) { return n.tied; });
+    std::vector<int> partners =
+        tiePartners(notes, [](const ExportNote& n) { return n.tied ? std::optional<int>(n.tieStep) : std::nullopt; });
     for (size_t i = 0; glides && i < notes.size(); i++) {
         int p = partners[i];
         if (p < 0)
@@ -1366,6 +1372,7 @@ std::vector<ExportNote> trackNotes(const Song& song, TrackId track, const Option
             n.pressureExpr = p.source->pressureExpr;
             n.curves = p.source->curves;
             n.tied = p.source->tied;
+            n.tieStep = p.source->tieStep;
             n.glideBefore = p.source->glideBefore;
             n.glideAfter = p.source->glideAfter;
             n.glideShape = p.source->glideShape;

@@ -52,7 +52,7 @@ TEST_CASE("shapes memory: the speed is per beat, the steps are a count, and both
     memory.remember(live, Setting::Rate);
     CHECK(next(memory, ShapeKind::Wobble, 2).shape.rate == 6);
     CHECK(next(memory, ShapeKind::Wobble, 4).shape.rate == 12);
-    CHECK(next(memory, ShapeKind::Wobble, 400).shape.rate == 64);
+    CHECK(next(memory, ShapeKind::Wobble, 400).shape.rate == 1024);
     LiveCurveShape steps = placed(ShapeKind::Steps, 2);
     steps.shape.rate = 7;
     memory.remember(steps, Setting::Rate);

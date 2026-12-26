@@ -239,7 +239,7 @@ moves on, as when you play legato on a mono synth. The pitch can jump, or glide 
 
 | To do this | Do this |
 |---|---|
-| Tie notes | Select them and press **J** (or right-click → **Tie to the note before**). One note ties to the note before it; several tie to one another, so a selection becomes one line. Notes up to a 1/16 apart close up; a note that overlaps the next is trimmed. |
+| Tie notes | Select them and press **J** (or right-click → **Tie to the note before**). One note ties to the note before it. Several tie to one another, and only to one another: to tie a note to one note of a chord, select just those two. Notes up to a 1/16 apart close up; a note that overlaps the next is trimmed. |
 | Make a glide | Drag the dot on the joint sideways. The glide opens evenly on both sides. |
 | Set where the glide starts and ends | Select the tie. Drag the handle at the start (inside the first note) or at the end (inside the second). They snap to the grid; hold **Alt** for any place. |
 | Bend the glide | Drag its hollow middle handle up or down (a slow or fast start). |
@@ -249,7 +249,9 @@ moves on, as when you play legato on a mono synth. The pitch can jump, or glide 
 
 - A tie is drawn as a dot on the joint, with a straight line for a jump or the glide's curve. Two notes of the same
   pitch show a small arc: they play as one long note.
-- In a chord, each tied note continues the note before it nearest in pitch, so a chord can glide into the next.
+- With one note or whole chords selected, each note ties to the note before it nearest in pitch, so a chord can glide
+  into the next. The tie then stays on that note, also when you move either of them up or down.
+- To move a tie to another note of the chord, select that note and the tied one, and press **J**.
 - A tied note needs a note on its channel that ends where it starts (or overlaps it). If you drag them apart, the
   tie shows as an empty dot and the note plays as a normal note again.
 - One line moves the pitch of tied notes. A glide is a quick way to draw that line across the joint, and while it is

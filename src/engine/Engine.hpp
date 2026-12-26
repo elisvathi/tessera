@@ -441,6 +441,7 @@ class Engine {
             uint8_t lane;           // the playhead that read it, for its branch; 0 = none
             bool tied = false;      // continues the note before it (only a note's first hit)
             uint8_t lowerLater = 0; // NoteEvent::lowerLater
+            int8_t tieStep = 0;     // Note::tieStep
         };
         std::array<PendingHit, kMaxPendingHits> pending{};
         /// How far ahead the playheads have read the launched clip (ticks since it started): they read a control

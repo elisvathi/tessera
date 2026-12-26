@@ -697,6 +697,8 @@ double ArrangerView::tickUnderMouse() {
 
 bool ArrangerView::handleAction(Action action) {
     TesseraModule* m = ctx.module();
+    if (isCurveAction(action))
+        return lanes->automationAction(action); // the lane whose toolbox shows, also after a click elsewhere
     if (ctx.state().songTarget == SongTarget::Slots && panel->visible && panel->handleAction(action))
         return true;
     if (ctx.state().songTarget == SongTarget::Clips && lanes->clipAction(action))

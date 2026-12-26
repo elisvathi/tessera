@@ -1572,7 +1572,10 @@ void NoteGrid::drawBends(NVGcontext* vg) {
         // Over the note's whole length, also where it rests on the note's own pitch, so it reads as one line.
         float width = x1 - x0;
         nvgBeginPath(vg);
-        sampleNoteCurve(n.pitchExpr, x0, x1, 0, box.size.x, 1.5f, [&](float x, bool first) {
+        float partWidth =
+            shaped ? float(t.tickToX(double(live->shape.part.to)) - t.tickToX(double(live->shape.part.from))) : 0;
+        float step = noteCurveStep(1.5f, width, n.pitchExpr, shaped ? &live->shape : nullptr, partWidth);
+        sampleNoteCurve(n.pitchExpr, x0, x1, 0, box.size.x, step, [&](float x, bool first) {
             float y = yAt(width > 0 ? (x - x0) / width : 0);
             first ? nvgMoveTo(vg, x, y) : nvgLineTo(vg, x, y);
         });

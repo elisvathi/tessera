@@ -1406,8 +1406,10 @@ void TesseraModule::hearLiveShape() {
     double now = rack::system::getTime();
     if (editorState.liveShape && now < hearAgainAt)
         return;
-    hearAgainAt = now + kHearSeconds;
     publishSnapshot(ChangeSet());
+    // A shape of a thousand cycles takes a while to work out: never more than a quarter of the time goes to it.
+    double done = rack::system::getTime();
+    hearAgainAt = done + std::max(kHearSeconds, 3 * (done - now));
 }
 
 void TesseraModule::perform(CommandPtr command, std::optional<NoteSelection> selectionAfter) {

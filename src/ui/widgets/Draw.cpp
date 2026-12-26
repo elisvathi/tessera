@@ -82,8 +82,31 @@ void CurvePoints::outline(const Point& p, float radius) {
         nvgCircle(vg, p.at.x, p.at.y, radius);
 }
 
+float CurvePoints::crowding(size_t i) const {
+    constexpr size_t kBeside = 3;
+    constexpr float kAlone = 1e6f; // not INFINITY: Rack builds with unsafe float math
+    size_t from = i > kBeside ? i - kBeside : 0, to = std::min(points.size() - 1, i + kBeside);
+    if (to - from <= kBeside)
+        to = std::min(points.size() - 1, from + 2 * kBeside);
+    if (to - from <= kBeside)
+        return kAlone;
+    for (size_t k = from; k < to; k++)
+        if (points[k + 1].at.x <= points[k].at.x)
+            return kAlone;
+    return (points[to].at.x - points[from].at.x) / float(to - from);
+}
+
 void CurvePoints::draw() {
     using namespace theme::metrics;
+    // Points too close to tell apart would only cover the line they are on: they show when you zoom in.
+    std::vector<Point> shown;
+    std::vector<float> spacing;
+    for (size_t i = 0; i < points.size(); i++)
+        if (float space = crowding(i); space >= kCurveCrowd || points[i].look == Look::Hot) {
+            shown.push_back(points[i]);
+            spacing.push_back(space);
+        }
+    points = std::move(shown);
     auto beadOf = [](const Point& p) { return std::clamp(p.room * kCurveBeadRoom, kCurveBeadCrowded, kCurveBead); };
     auto same = [](NVGcolor a, NVGcolor b) { return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a; };
     for (size_t i = 0; i < points.size();) {
@@ -107,11 +130,13 @@ void CurvePoints::draw() {
         nvgStrokeWidth(vg, 1.4f * p.near);
         nvgStroke(vg);
     }
-    for (const Point& p : points) {
+    for (size_t i = 0; i < points.size(); i++) {
+        const Point& p = points[i];
         if (p.look == Look::Plain)
             continue;
         nvgBeginPath(vg);
-        outline(p, p.look == Look::Hot ? kCurvePointHot : kCurvePointPicked);
+        outline(p, p.look == Look::Hot ? kCurvePointHot
+                                       : std::clamp(spacing[i] * kCurveBeadRoom, kCurveBeadCrowded, kCurvePointPicked));
         nvgFillColor(vg, p.color);
         nvgFill(vg);
         nvgStrokeColor(vg, inside);

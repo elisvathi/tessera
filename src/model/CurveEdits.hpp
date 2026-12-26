@@ -116,8 +116,14 @@ bool swapsShape(ShapeKind live, ShapeKind next);
 std::string rateText(ShapeKind kind, double rate);
 /// Its number alone: "6", or "6.3".
 std::string rateNumber(double rate);
-/// `rate` as the shape can have it: whole numbers, or tenths of a cycle for a Wobble when `fine`; within its limits.
-double snapRate(ShapeKind kind, double rate, bool fine);
+/// `rate` as the shape can have it on `part`: whole numbers, or tenths of a cycle for a slower Wobble when `fine`;
+/// from its lowest to `maxRate`.
+double snapRate(ShapeKind kind, double rate, bool fine, Part part);
+/// The most cycles, steps or changes a shape has on `part`: 16 a beat, never under 64, and 1024 at most.
+double maxRate(Part part);
+/// Where dragging the speed handle by `steps` takes it from `start`: one more per step while it is slow, then twice as
+/// fast every few steps, so hundreds are as near as ten.
+double draggedRate(double start, double steps);
 
 /// A shape placed on a part and still live: its handles move it until it is kept as points. It lives in the editor,
 /// never in the song, so moving a handle changes nothing that plays.
@@ -144,7 +150,7 @@ Part withEdge(Part part, bool from, Tick at, Part bounds);
 /// `part` moved by `by` ticks, its length kept, stopping at `bounds`.
 Part movedPart(Part part, Tick by, Part bounds);
 /// The shape stretched or moved onto another part: depth and speed stay, and its fades shrink only when they no
-/// longer fit.
+/// longer fit, its speed only when the part is too short for it.
 LiveShape onNewPart(LiveShape shape, Part part);
 /// The same shape, another kind: the part, fades and depth stay; the speed starts again.
 LiveShape changeShape(const LiveShape& shape, ShapeKind kind);

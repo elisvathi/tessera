@@ -1437,6 +1437,11 @@ void PianoRollView::select(IdSet ids) { ctx.state().selection = NoteSelection{so
 
 // ---- Editing ------------------------------------------------------------------------------------------------
 
+void PianoRollView::setPreview(NoteList notes) {
+    // Ties stay on their notes during the drag, as they will once it is done.
+    preview = ties::keepPartners(committedNotes(), std::move(notes));
+}
+
 void PianoRollView::toggleTie() {
     IdSet ids = selectedIds();
     if (ids.empty() || drumMode())
@@ -1772,8 +1777,13 @@ bool PianoRollView::handleAction(Action action) {
         return true;
     if (ctx.state().clipLaneFocus && clipLane->visible && clipLane->handleAction(action))
         return true;
+    // With no other curve open here, a Curve modulator's drawing takes the toolbox's keys without a click in it first.
+    if (isCurveAction(action) && !editingNoteCurve())
+        return curveView->visible && curveView->handleAction(action);
     // While the curve on the notes is edited, the editing keys act on it: they never move, cut or delete notes.
     if (editingNoteCurve()) {
+        if (runCurveShortcut(ctx, noteCurveTools->actions(), action))
+            return true;
         bool picked = !ctx.state().noteCurve.part.empty() || !selectedIds().empty() || !pickedCurvePoints().empty();
         switch (action) {
         case Action::Quantize:

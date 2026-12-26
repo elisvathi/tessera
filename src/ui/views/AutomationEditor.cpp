@@ -1133,6 +1133,8 @@ bool AutomationEditor::handleAction(Action action, double grid, double pasteAt) 
     const AutomationEnvelope* l = laneAt(ctx, sel.owner, sel.lane);
     if (!l)
         return false;
+    if (runCurveShortcut(ctx, toolHost(ctx, sel.owner, sel.lane, grid), action))
+        return true;
     LaneFrame f;
     f.owner = sel.owner;
     f.lane = sel.lane;
@@ -1761,7 +1763,32 @@ void AutomationEditor::draw(NVGcontext* vg, const LaneFrame& f) {
                 to(at, yOf(f, shown(double(p[next].t) - 0.01, cursor)));
                 to(at, yOf(f, shown(double(p[next].t), cursor)));
             }
-            to(x, yOf(f, shown(t, cursor)));
+            // Where the curve turns faster than that, its lowest and highest value in the 2 px: single samples would
+            // draw a slower wave that isn't there.
+            constexpr int kInside = 16;
+            double wide = tickAt(f, x + 2) - t;
+            size_t ahead = next;
+            while (ahead < p.size() && double(p[ahead].t) <= t + wide)
+                ahead++;
+            bool inLive = live && t + wide > double(live->shape.part.from) && t < double(live->shape.part.to);
+            double turns = inLive && curveEdits::shapeHasRate(live->shape.kind)
+                               ? live->shape.rate * wide / double(live->shape.part.to - live->shape.part.from)
+                               : 0;
+            if (ahead - next < 2 && turns < 0.2) {
+                to(x, yOf(f, shown(t, cursor)));
+                continue;
+            }
+            float low = 2, high = -1; // outside 0..1
+            int lowAt = 0, highAt = 0;
+            for (int k = 0; k < kInside; k++) {
+                float v = shown(t + wide * k / kInside, cursor);
+                if (v < low)
+                    low = v, lowAt = k;
+                if (v > high)
+                    high = v, highAt = k;
+            }
+            to(x, yOf(f, lowAt < highAt ? low : high));
+            to(x + 1, yOf(f, lowAt < highAt ? high : low));
         }
     };
     // The area under it (from the rest line) faintly filled.

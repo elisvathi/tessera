@@ -998,6 +998,15 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
       the centre stays. The same on a lane of Transpose's Semitones, and on a lane from -5 to 5 V (§255).
 - [ ] Scroll the timeline until a long clip starts left of it, then drag the clips pane's edge, the header's edge and the
       divider between the panes: no clip or note shows outside its own pane during the drag (§255).
+- [ ] A chord (C4, E4), then G4 right after it. Select C4 and G4, J: the line goes from C4 to G4, and one voice glides
+      while E4's gate ends. Move G4 up and down: the tie stays on C4, also during the drag. Select E4 and G4, J: the tie
+      moves to E4. J again unties. Save, load: the same (§259).
+- [ ] A lane, a part of 16 bars, Wobble: drag the speed chip up. It passes 64 and stops at 1024; the number fits its chip.
+      Ctrl+drag changes it one by one. Drag the box down to one bar: the chip says 64. Keep: the drawing doesn't change
+      (§258).
+- [ ] With a part picked, press 1, 2, 3, 4, 5: the shape changes, one at a time, with the same part and depth. Enter keeps
+      it; 6 fades it; 7, 8, 9 and 0 smooth, simplify, reverse and invert. The same in a track's lane, a clip's lane, the
+      curves on notes, a Curve modulator and a zoomed drum hit. With no curve open the keys do nothing (§258).
 - [ ] Copy a few notes from the middle of a timeline clip, click an empty track, Ctrl+V with the mouse over the song pane,
       then again over the piano roll on another empty track: a clip like the first one appears at the same place, with
       the notes at the same time. Undo removes it in one step (§256).

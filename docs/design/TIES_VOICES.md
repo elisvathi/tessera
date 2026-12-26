@@ -8,7 +8,7 @@ A tie joins a note to the one before it: the gate stays high and the envelope is
 
 - **On the note.** `Note::tied` means "this note continues the note before it".
 - **Its partner** is the note on the same note channel that starts earlier and ends where the tied note starts, or
-  overlaps it. With several, the one nearest in pitch; each note continues at most one. `ties::partners()` is the
+  overlaps it. With several, the one nearest to `Note::tieStep` from its pitch (DECISIONS §259); each note continues at most one. `ties::partners()` is the
   one rule, used by the editor, the snapshot, export and the tests.
 - **No partner** (the notes were dragged apart): the tie is drawn broken (a dim open dot) and the note plays as a
   normal note.

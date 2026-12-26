@@ -170,6 +170,19 @@ TEST_CASE("engine: chords tie note by note to the nearest pitch") {
         CHECK(r.semis(v) - before[v] == doctest::Approx(before[v] == 4 ? 1 : 2));
 }
 
+TEST_CASE("engine: a tie takes over the voice of the note it was tied to, not the nearest pitch") {
+    // C4 and E4, then G4 tied to C4.
+    Song song = songOf({{0, 480, 60}, {0, 480, 64}, {480, 480, 67, true}}, 1920, 2);
+    song.clips.begin()->second.notes[2].tieStep = -7;
+    Rig rig(song);
+    rig.runTo(240 * kSamplesPerTick);
+    int low = rig.semis(0) == doctest::Approx(0) ? 0 : 1;
+    CHECK(rig.semis(low) == doctest::Approx(0));
+    CHECK(rig.highUntil(700 * kSamplesPerTick, low));
+    CHECK(rig.semis(low) == doctest::Approx(7));
+    CHECK_FALSE(rig.gate(1 - low));
+}
+
 TEST_CASE("VoiceAllocator: Reuse puts a pitch back on the voice that played it last") {
     VoiceAllocator v;
     v.setPolyphony(4);

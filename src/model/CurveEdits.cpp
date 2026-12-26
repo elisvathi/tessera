@@ -504,7 +504,12 @@ constexpr float kBakeTolerance = 0.004f;
 // stay within 1%; the quarter cycle at each end and the swings under a fade use the rest.
 constexpr float kWobbleWhole = 0.12f;
 constexpr float kWobbleShare = 0.035f;
-constexpr int kMaxRate = 64;
+// A cycle per 1/64 note is as fast as a control needs. A short part still takes 64, and a very long one stops where
+// Keep would make thousands of points.
+constexpr double kMaxRatePerBeat = 16, kMinMaxRate = 64, kMaxRate = 1024;
+constexpr double kDenseCycles = 128;    // a faster wobble is sampled half as finely: Keep and dragging stay quick
+constexpr double kMaxTenths = 100;      // from here on a tenth of a cycle makes no difference
+constexpr double kRateDoublesAfter = 5; // steps of a drag
 
 /// A repeatable random value in -1..1 for Jitter's change number `k`.
 float jitterValue(uint32_t seed, int k) {
@@ -573,9 +578,21 @@ std::string rateNumber(double rate) {
     return text;
 }
 
-double snapRate(ShapeKind kind, double rate, bool fine) {
-    double steps = fine && kind == ShapeKind::Wobble ? 10 : 1;
-    return std::clamp(std::round(rate * steps) / steps, double(minRate(kind)), double(kMaxRate));
+double maxRate(Part part) {
+    return std::clamp(std::floor(double(part.to - part.from) / double(kPpq) * kMaxRatePerBeat), kMinMaxRate, kMaxRate);
+}
+
+double snapRate(ShapeKind kind, double rate, bool fine, Part part) {
+    double steps = fine && kind == ShapeKind::Wobble && rate < kMaxTenths ? 10 : 1;
+    return std::clamp(std::round(rate * steps) / steps, double(minRate(kind)), maxRate(part));
+}
+
+double draggedRate(double start, double steps) {
+    // Even steps up to `bend`, then doubling: there both grow at the same pace, so the drag has no kink.
+    const double bend = kRateDoublesAfter / std::log(2.0);
+    double at = start <= bend ? start : bend + kRateDoublesAfter * std::log2(start / bend);
+    at += steps;
+    return at <= bend ? at : bend * std::exp2((at - bend) / kRateDoublesAfter);
 }
 
 std::string rateText(ShapeKind kind, double rate) {
@@ -623,6 +640,7 @@ LiveShape onNewPart(LiveShape s, Part part) {
     Tick length = std::max<Tick>(0, part.to - part.from);
     s.fadeIn = std::min(s.fadeIn, length);
     s.fadeOut = std::min(s.fadeOut, length - s.fadeIn);
+    s.rate = std::min(s.rate, maxRate(part));
     return s;
 }
 
@@ -642,7 +660,7 @@ float shapeAt(const LiveShape& s, double t, float value) {
     if (s.part.empty() || t < double(s.part.from) || t > double(s.part.to))
         return 0;
     double u = (t - double(s.part.from)) / double(s.part.to - s.part.from);
-    double cycles = snapRate(s.kind, s.rate, true);
+    double cycles = snapRate(s.kind, s.rate, true, s.part);
     int rate = int(cycles); // whole for all but Wobble
     double depth = (shapeHasFades(s.kind) ? envelope(s, t) : 1) * double(s.depth);
     // Wobble and Jitter swing both ways around the curve. Where it runs too near an end of the range for that, they
@@ -735,9 +753,9 @@ Points bakeShapeIn(const Points& points, const LiveShape& s, float rest, Part wi
         auto value = [&](double t) { return withShape(s, t, evaluateAt(base, t, cursor, rest), rest); };
         // Samples dense enough for the shape, plus the corners it and the curve under it have, then the fewest
         // points that stay near them.
-        double cycles = snapRate(s.kind, s.rate, true);
+        double cycles = snapRate(s.kind, s.rate, true, s.part);
         int rate = int(cycles);
-        int count = s.kind == ShapeKind::Wobble   ? int(std::ceil(32 * cycles))
+        int count = s.kind == ShapeKind::Wobble   ? int(std::ceil((cycles > kDenseCycles ? 16 : 32) * cycles))
                     : s.kind == ShapeKind::Jitter ? 8 * rate
                     : s.kind == ShapeKind::Steps  ? 8 * rate
                                                   : 192;

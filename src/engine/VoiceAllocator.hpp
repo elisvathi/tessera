@@ -173,8 +173,9 @@ class VoiceAllocator {
     }
 
     /// The voice a tied note of channel `part` starting at `startTick` continues, or -1: in its block, a voice whose
-    /// note started before it and still sounds at its start (or ended on this very sample), the nearest in pitch.
-    int continued(int8_t pitch, uint8_t part, double startTick, double hair) const {
+    /// note started before it and still sounds at its start (or ended on this very sample), the nearest to
+    /// `pitch`: its own, moved by its Note::tieStep.
+    int continued(int pitch, uint8_t part, double startTick, double hair) const {
         const Block& block = blocks[blockFor(part)];
         int best = -1;
         for (int v = block.start; v < block.start + block.size; v++) {

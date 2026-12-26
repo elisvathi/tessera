@@ -2,6 +2,7 @@
 
 #include "../../model/CurveEdits.hpp"
 #include "../EditorContext.hpp"
+#include "../interaction/Shortcuts.hpp"
 #include "ToolButton.hpp"
 
 #include <functional>
@@ -21,6 +22,7 @@ struct CurveTool {
     std::function<bool()> active;  // lit while true
     std::function<bool()> enabled; // greyed out and inert while false
     std::optional<curveEdits::Change> reach = std::nullopt; // lights up what this change would reach, while hovered
+    std::optional<Action> key = std::nullopt;               // the action whose shortcut presses it
 };
 
 /// What is picked on the curve a toolbox works on.
@@ -61,6 +63,10 @@ std::optional<curveEdits::Change> hoveredChange(EditorContext& ctx, CurveTarget 
 /// The curve tools a host offers, in groups: the tools, the shapes, the changes, the point kinds, and copy, paste and
 /// clear. The toolbox and every curve's right-click menu are made from this one list.
 std::vector<std::vector<CurveTool>> curveTools(EditorContext& ctx, const CurveToolboxHost& host);
+
+/// Presses the curve tool whose shortcut is `action`, as a click on its button would: greyed out, it does nothing.
+/// False when no tool has that shortcut. Every curve editor asks this first with the keys it gets.
+bool runCurveShortcut(EditorContext& ctx, const CurveToolboxHost& host, Action action);
 
 /// Where a shape goes when nothing is picked: `pick` picks it, `name` says it ("this bar").
 struct ShapeSpot {

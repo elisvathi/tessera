@@ -126,6 +126,18 @@ std::vector<ActionInfo> buildTable() {
         {Ac::CycleDown, "Notes and clips", "Select note below", {K(GLFW_KEY_DOWN, A)}},
         {Ac::TransformBox, "Notes and clips", "Transform box", {C("t", Ctl | S)}, Sc::DetailPane},
 
+        // The digits follow the curve toolbox from left to right. By key code: some keyboards type them with Shift.
+        {Ac::CurveWobble, "Curves", "Wobble", {K(GLFW_KEY_1)}},
+        {Ac::CurveRamp, "Curves", "Ramp", {K(GLFW_KEY_2)}},
+        {Ac::CurveSwell, "Curves", "Swell", {K(GLFW_KEY_3)}},
+        {Ac::CurveSteps, "Curves", "Steps", {K(GLFW_KEY_4)}},
+        {Ac::CurveJitter, "Curves", "Jitter", {K(GLFW_KEY_5)}},
+        {Ac::CurveFade, "Curves", "Fade", {K(GLFW_KEY_6)}},
+        {Ac::CurveSmooth, "Curves", "Smooth", {K(GLFW_KEY_7)}},
+        {Ac::CurveSimplify, "Curves", "Simplify", {K(GLFW_KEY_8)}},
+        {Ac::CurveReverse, "Curves", "Reverse", {K(GLFW_KEY_9)}},
+        {Ac::CurveInvert, "Curves", "Invert", {K(GLFW_KEY_0)}},
+
         {Ac::ZoomToFit, "Zoom and grid", "Zoom to fit", {C("f")}},
         {Ac::ZoomToSelection, "Zoom and grid", "Zoom to selection", {C("z")}},
         {Ac::ZoomIn, "Zoom and grid", "Zoom in", {C("="), C("=", S), K(GLFW_KEY_KP_ADD)}},
@@ -175,6 +187,8 @@ std::string keyName(const KeyChord& c) {
             ch = char(toupper(static_cast<unsigned char>(ch)));
         return s;
     }
+    if (c.key >= GLFW_KEY_0 && c.key <= GLFW_KEY_9)
+        return std::string(1, char('0' + c.key - GLFW_KEY_0));
     switch (c.key) {
     case GLFW_KEY_SPACE:
         return "Space";
@@ -266,8 +280,11 @@ std::optional<Action> findAction(const KeyInput& input, Scope place) {
 
 bool repeatsWhileHeld(Action action) {
     std::string group = actionInfo(action).group;
-    return group != "Views" && group != "Transport" && group != "General" && action != Action::LaunchClip;
+    return group != "Views" && group != "Transport" && group != "General" && group != "Curves" &&
+           action != Action::LaunchClip;
 }
+
+bool isCurveAction(Action action) { return std::string(actionInfo(action).group) == "Curves"; }
 
 const std::vector<RackKey>& rackKeys() {
     static const std::vector<RackKey> keys = {

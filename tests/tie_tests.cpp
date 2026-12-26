@@ -273,3 +273,55 @@ TEST_CASE("Ties: an edit of written-out glides is one step, and undo gives the t
     command->revert(song);
     CHECK(song.clips[clip.id].notes == clip.notes);
 }
+
+TEST_CASE("Ties: two selected notes of a chord tie to each other, not to the nearest pitch") {
+    // C4 and E4, then G4: E4 is nearer to G4, but the user selects C4 and G4.
+    const NoteList chord = {note(1, 0, Q, 60), note(2, 0, Q, 64), note(3, Q, Q, 67)};
+    NoteList tied = tie(chord, {NoteId(1), NoteId(3)});
+    CHECK(byId(tied, 3).tied);
+    CHECK(partners(tied)[2] == 0);
+    CHECK(allTied(tied, {NoteId(1), NoteId(3)}));
+    CHECK(allTied(tied, {NoteId(3)})); // J on the tied note alone still unties
+    CHECK_FALSE(byId(untie(tied, {NoteId(3)}, false), 3).tied);
+    // Selecting the other pair moves the tie instead of untying it.
+    CHECK_FALSE(allTied(tied, {NoteId(2), NoteId(3)}));
+    CHECK(partners(tie(tied, {NoteId(2), NoteId(3)}))[2] == 1);
+
+    // It stays on that note when the two move apart in pitch, together with a chord or alone, and after a save.
+    NoteList moved = tied;
+    moved[2].pitch = 71;
+    CHECK(partners(moved)[2] == 1); // on its own the rule would now pick E4
+    CHECK(partners(oneLine(tied, moved))[2] == 0);
+    moved = tied;
+    for (Note& n : moved)
+        n.pitch = int8_t(n.pitch + 5);
+    CHECK(oneLine(tied, moved) == moved);
+    CHECK(partners(moved)[2] == 0);
+    // Taken away from it, the tie is free to find another.
+    moved = tied;
+    moved[0].length = Q / 2;
+    CHECK(partners(oneLine(tied, moved))[2] == 1);
+}
+
+TEST_CASE("Ties: a chosen tie leaves the other ties of the chord where they were") {
+    // D4 is tied on from E4 by the nearest-pitch rule; then C4 and G4 are tied by hand.
+    NoteList chords = {note(1, 0, Q, 60), note(2, 0, Q, 64), note(3, 0, Q, 72), note(4, Q, Q, 65, true),
+                       note(5, Q, Q, 67)};
+    CHECK(partners(chords)[3] == 1);
+    NoteList out = tie(chords, {NoteId(3), NoteId(5)});
+    CHECK(partners(out)[3] == 1);
+    CHECK(partners(out)[4] == 2);
+    // A selection that already is tied, note by note, unties as a whole.
+    IdSet all = {NoteId(2), NoteId(3), NoteId(4), NoteId(5)};
+    CHECK(allTied(out, all));
+}
+
+TEST_CASE("Ties: the note a tie was made with is saved and loaded, and an old file keeps the nearest pitch") {
+    Clip clip;
+    clip.id = ClipId(3);
+    clip.notes = tie({note(1, 0, Q, 60), note(2, 0, Q, 64), note(3, Q, Q, 67)}, {NoteId(1), NoteId(3)});
+    json_t* j = clipToJson(clip);
+    CHECK(clipFromJson(j).notes == clip.notes);
+    json_decref(j);
+    CHECK(partners({note(1, 0, Q, 60), note(2, 0, Q, 64), note(3, Q, Q, 67, true)})[2] == 1);
+}

@@ -200,10 +200,10 @@ const char* iconOf(const ActionInfo& info) {
                                                           : icons::kEdit;
 }
 
-/// Whether a command makes sense picked from a list: not a key to hold, not one that acts at the mouse, and not the
-/// small steps the arrow keys make.
+/// Whether a command makes sense picked from a list: not a key to hold, not one that acts at the mouse, not one that
+/// needs an open curve, and not the small steps the arrow keys make.
 bool listed(const ActionInfo& info) {
-    if (info.chords.empty() || info.chords.front().hold || info.scope == Scope::Clips)
+    if (isCurveAction(info.action) || info.chords.empty() || info.chords.front().hold || info.scope == Scope::Clips)
         return false;
     switch (info.action) {
     case Action::FindAnything:

@@ -120,6 +120,21 @@ std::vector<std::vector<CurveTool>> curveTools(EditorContext& ctx, const CurveTo
     add(changes, kInvert, "Invert", "Invert: turns values upside down within the range", change(Ch::Invert), nullptr,
         points);
     changes[3].right = shortcutLabel(Action::Quantize);
+    // The shortcut in the button's tooltip, in the menus, and for runCurveShortcut.
+    auto giveKey = [](CurveTool& t, Action key) {
+        t.key = key;
+        t.tooltip = withShortcut(t.tooltip, key);
+        t.right = shortcutLabel(key);
+    };
+    static constexpr Action kShapeKeys[] = {Action::CurveWobble, Action::CurveRamp, Action::CurveSwell,
+                                            Action::CurveSteps, Action::CurveJitter};
+    for (size_t i = 0; i < 5; i++)
+        giveKey(out[kShapeGroup][i], kShapeKeys[i]);
+    giveKey(changes[0], Action::CurveFade);
+    giveKey(changes[1], Action::CurveSmooth);
+    giveKey(changes[2], Action::CurveSimplify);
+    giveKey(changes[4], Action::CurveReverse);
+    giveKey(changes[5], Action::CurveInvert);
     static constexpr Ch kReaches[] = {Ch::Smooth, Ch::Simplify, Ch::Quantize, Ch::Reverse, Ch::Invert};
     for (size_t i = 0; i < 5; i++)
         changes[i + 1].reach = kReaches[i]; // Fade, the first, places a shape
@@ -173,6 +188,20 @@ std::vector<std::vector<CurveTool>> curveTools(EditorContext& ctx, const CurveTo
     out.push_back(std::move(shape));
 
     return out;
+}
+
+bool runCurveShortcut(EditorContext& ctx, const CurveToolboxHost& host, Action action) {
+    if (!isCurveAction(action))
+        return false;
+    for (const std::vector<CurveTool>& group : curveTools(ctx, host))
+        for (const CurveTool& tool : group)
+            if (tool.key == action) {
+                // Not in the middle of a drag, which works on the curve as it was.
+                if (!ctx.dragging && (!tool.enabled || tool.enabled()))
+                    tool.action();
+                return true;
+            }
+    return false;
 }
 
 namespace {

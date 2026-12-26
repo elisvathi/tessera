@@ -60,7 +60,8 @@ void ShapeMemory::applyOwn(LiveCurveShape& live) const {
     s.falling = mine.falling && curveEdits::shapeHasDirection(s.kind);
     if (!mine.rate || !curveEdits::shapeHasRate(s.kind))
         return;
-    s.rate = curveEdits::snapRate(s.kind, *mine.rate * (s.kind == ShapeKind::Steps ? 1 : beatsOf(s)), mine.tenths);
+    s.rate =
+        curveEdits::snapRate(s.kind, *mine.rate * (s.kind == ShapeKind::Steps ? 1 : beatsOf(s)), mine.tenths, s.part);
 }
 
 void ShapeMemory::apply(LiveCurveShape& live) const {

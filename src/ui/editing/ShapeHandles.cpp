@@ -21,7 +21,7 @@ namespace {
 using Grip = ShapeHandles::Grip;
 constexpr float kFineFactor = 0.1f; // Ctrl or Shift: fine values
 constexpr float kFineLetGo = 12;    // px the mouse moves after Ctrl or Shift is let go before the drag is coarse again
-constexpr float kRateStepPx = 16;   // px up or to the right per cycle, step or change
+constexpr float kRateStepPx = 16;   // px up or to the right per step of the speed (curveEdits::draggedRate)
 constexpr float kScaleChipPx = 80;  // px up that double the part's height
 constexpr float kAxisSlopPx = 6;    // a move in time stays level until the mouse goes this far up or down
 constexpr float kSwings = 0.1f;     // a curve this much of its height past its rest, both ways, swings around it
@@ -82,8 +82,9 @@ class DragLive : public DragGesture {
         case Grip::Rate: {
             double by = double(pos.x - press.x + press.y - pos.y) / kRateStepPx;
             // A speed in tenths stays until the drag asks for another.
-            if (fine || std::fabs(by) >= 0.5)
-                s.rate = curveEdits::snapRate(s.kind, start.rate + by, fine);
+            double rate = curveEdits::draggedRate(start.rate, by);
+            if (fine || std::fabs(rate - start.rate) >= 0.5)
+                s.rate = curveEdits::snapRate(s.kind, rate, fine, s.part);
             break;
         }
         case Grip::From:

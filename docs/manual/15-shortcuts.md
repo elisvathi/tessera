@@ -116,6 +116,11 @@ While a curve's toolbox shows:
 
 | Key | What it does |
 |---|---|
+| 1 / 2 / 3 / 4 / 5 | Wobble / Ramp / Swell / Steps / Jitter, on the picked part or notes; while a shape is live, change it to this one |
+| 6 | Fade |
+| 7 / 8 | Smooth / Simplify |
+| 9 / 0 | Reverse / Invert |
+| Enter / Esc | Keep / discard the live shape |
 | Q | Quantize the curve's points to the grid (*any curve while its toolbox shows: a lane, the notes, a Curve modulator, a zoomed drum hit*) |
 | Ctrl+C / Ctrl+V | Copy a shape / paste it into the part or the picked notes (*a curve's toolbox*) |
 | Delete | Clear the curve on the part or the picked notes; notes stay (*a curve on the notes*) |

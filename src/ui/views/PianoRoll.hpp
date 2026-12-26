@@ -157,7 +157,7 @@ class PianoRollView : public EditorPane, public NoteTarget {
     const edits::NoteList& pitchLines();
     /// notes() with the glides still on their ties, for the ties' handles.
     const edits::NoteList& tiedNotes();
-    void setPreview(edits::NoteList notes) override { preview = std::move(notes); }
+    void setPreview(edits::NoteList notes) override;
     void clearPreview() override { preview.reset(); }
 
     // ---- Selection ----

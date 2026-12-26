@@ -352,6 +352,8 @@ json_t* noteToJson(const Note& n) {
         set(extras, "motion", idJson(n.motion));
     if (n.tied) {
         json_t* tie = json_object();
+        if (n.tieStep)
+            setInt(tie, "step", n.tieStep);
         if (n.glideBefore)
             setInt(tie, "before", n.glideBefore);
         if (n.glideAfter)
@@ -404,6 +406,7 @@ bool noteFromJson(const json_t* arr, Note& n) {
         n.motion = readId<DeviceId>(get(extras, "motion"));
         if (const json_t* tie = get(extras, "tie"); json_is_object(tie)) {
             n.tied = true;
+            n.tieStep = int8_t(std::clamp<Tick>(getInt(tie, "step", 0), -127, 127));
             n.glideBefore = std::max<Tick>(0, getInt(tie, "before", 0));
             n.glideAfter = std::max<Tick>(0, getInt(tie, "after", 0));
             n.glideShape = std::clamp(getFloat(tie, "shape", 0), -1.f, 1.f);

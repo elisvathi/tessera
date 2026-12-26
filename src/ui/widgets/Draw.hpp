@@ -61,6 +61,9 @@ class CurvePoints {
         bool square;
     };
 
+    /// The px between points around point `i` when it stands in a crowd, as on a fast wobble; a huge number otherwise.
+    /// Two points on one place (a step) and points of different notes are no crowd.
+    float crowding(size_t i) const;
     /// Adds the point's outline, `radius` px wide, to the current path.
     void outline(const Point& p, float radius);
 

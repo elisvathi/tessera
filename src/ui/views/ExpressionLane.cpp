@@ -567,6 +567,8 @@ void ExpressionLane::wheel(Vec pos, Vec delta, Modifiers mods) {
 bool ExpressionLane::handleAction(Action action) {
     if (!focus.valid())
         return false;
+    if (runCurveShortcut(ctx, tools->actions(), action))
+        return true;
     switch (action) {
     case Action::Delete:
         if (!ctx.state().canvasPart.empty() || !canvas->pickedPoints().empty())
@@ -722,11 +724,14 @@ void ExpressionLane::drawView(const DrawArgs& args) {
                                                                           noteCurves::toUnit(curve, value), restUnit));
             return yFor(value);
         };
+        float partWidth =
+            shaped ? float(t.tickToX(double(live->shape.part.to)) - t.tickToX(double(live->shape.part.from))) : 0;
+        float step = noteCurveStep(kSampleStep, x1 - x0, points, shaped ? &live->shape : nullptr, partWidth);
         if (!points.empty() || shaped) {
             // Filled from the rest line, as in an automation lane: it shows which side of 0 V the curve is on.
             float zero = yFor(rest), last = x0;
             nvgBeginPath(vg);
-            sampleNoteCurve(points, x0, x1, 0, box.size.x, kSampleStep, [&](float x, bool first) {
+            sampleNoteCurve(points, x0, x1, 0, box.size.x, step, [&](float x, bool first) {
                 if (first)
                     nvgMoveTo(vg, x, zero);
                 nvgLineTo(vg, x, yAt(x));
@@ -738,7 +743,7 @@ void ExpressionLane::drawView(const DrawArgs& args) {
             nvgFill(vg);
         }
         nvgBeginPath(vg);
-        sampleNoteCurve(points, x0, x1, 0, box.size.x, kSampleStep, [&](float x, bool first) {
+        sampleNoteCurve(points, x0, x1, 0, box.size.x, step, [&](float x, bool first) {
             float y = yAt(x);
             if (first)
                 nvgMoveTo(vg, x, y);

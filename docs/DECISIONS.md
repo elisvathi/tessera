@@ -4475,3 +4475,34 @@ Each task was done from start to end on notes, lanes, drum hits, the Curve modul
   what it plays goes to the nearest point inside (`seekTickAt`) instead of being ignored.
 - A clip that is only in the clips panel says why it has no playhead, with **Place on timeline**. This replaces "Nothing
   happens" in §61.
+
+## 258. More cycles on long parts, and number keys for the curve tools (26 Dec)
+
+- A shape stopped at 64 cycles, steps or changes, however long its part: on 16 bars that is one a beat. **The limit now
+  grows with the part**: 16 a beat (a cycle per 1/64 note), never under 64, and 1,024 at most. Keep makes two points a
+  cycle, so 1,024 is about 2,000 points. Making a part shorter lowers a speed that no longer fits.
+- **The speed handle speeds up as it is dragged** (`curveEdits::draggedRate`): one more per 16 px up to about 7, then
+  double every 80 px. At one per 16 px, 1,024 would have been a drag of ten screens. Ctrl still moves a tenth as far.
+- **A fast curve is drawn as the band it fills.** Lines were sampled every 2 px, which drew a 1,024-cycle wobble as a
+  slow one; where the curve turns faster than that, the drawing takes its lowest and highest value there. Points under
+  3 px apart are not drawn, picked or not: they hid the line. They show when you zoom in.
+- **The curve tools have keys**: 1 to 5 the shapes, 6 Fade, 7 Smooth, 8 Simplify, 9 Reverse, 0 Invert, in the toolbox's
+  order. Quantize keeps Q. Digits were free, and letters are not: W, R, S and J mean other things.
+- A key is a click on its button (`runCurveShortcut`), so it works the same in every curve editor, and a greyed-out
+  button's key does nothing. The keys are on the tooltips, in the menus and on the shortcut sheet.
+- They go by the key's place, not by what it types: on a French keyboard the digits need Shift.
+- Held down, a key acts once: Invert would flicker. The keys are not in Find, which has no curve to act on.
+
+## 259. A tie stays on the note it was made with (26 Dec)
+
+- The user selected two notes and pressed J, and the tie went to a third. The tie command did pick the selected note,
+  but a tie was only a mark on the later note, and its partner was looked up again each time as the nearest in pitch
+  (§176). In a chord that was often another note.
+- **`Note::tieStep` says which note**: how many semitones it is from the tied one. The partner is the note nearest that
+  pitch. It is a step and not an ID, so copies of the two notes stay tied to each other. 0 is the old rule, so songs
+  saved before play the same.
+- **An edit keeps ties on their notes** (`ties::keepPartners`, part of every note edit and of a drag's preview): when a
+  transposed note would make the rule pick another partner, the steps are set again. When the two no longer meet, the
+  tie finds another note or shows an empty dot, as before.
+- The engine's voices, export and bounce look up the partner by the same rule.
+- J on two notes whose tie goes to a third moves it to the selected one; before, it untied.

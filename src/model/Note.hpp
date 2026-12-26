@@ -77,7 +77,10 @@ struct Note {
     // Continues the note before it with no new gate (docs/design/TIES_VOICES.md). The glide is the pitch line
     // across the joint: it starts `glideBefore` ticks before this note (inside the earlier one) and arrives
     // `glideAfter` ticks into it; both 0 = the pitch jumps. `glideShape` bends it, -1..1.
+    // Of the notes it could continue, it takes the one nearest `tieStep` semitones from its own pitch: in a chord, the
+    // note it was tied to. 0 = nearest in pitch.
     bool tied = false;
+    int8_t tieStep = 0;
     Tick glideBefore = 0, glideAfter = 0;
     float glideShape = 0;
 
@@ -97,8 +100,8 @@ struct Note {
                releaseVelocity == o.releaseVelocity && microOffset == o.microOffset && muted == o.muted &&
                colorTag == o.colorTag && channel == o.channel && ops == o.ops && pitchExpr == o.pitchExpr &&
                timbreExpr == o.timbreExpr && pressureExpr == o.pressureExpr && sameCurves(curves, o.curves) &&
-               motion == o.motion && tied == o.tied && glideBefore == o.glideBefore && glideAfter == o.glideAfter &&
-               glideShape == o.glideShape;
+               motion == o.motion && tied == o.tied && tieStep == o.tieStep && glideBefore == o.glideBefore &&
+               glideAfter == o.glideAfter && glideShape == o.glideShape;
     }
 };
 

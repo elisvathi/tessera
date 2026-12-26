@@ -90,6 +90,7 @@ struct ExportNote {
     bool tied = false;
     Tick glideBefore = 0, glideAfter = 0;
     float glideShape = 0;
+    int8_t tieStep = 0;
 };
 /// The overlap a tie is written with: the earlier note ends this long after the tied one starts.
 constexpr Tick kTieOverlap = kPpq / 32;

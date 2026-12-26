@@ -80,13 +80,13 @@ of them.
 | **Draw** (D) | Draw freehand. The line becomes a few clean points when you let go. **Shift** draws a straight line. |
 | **Line** | A straight line from where you press to where you let go. |
 | **Erase** (E) | Sweep across points to remove them. |
-| **Fade** | Fades what is in the part in and out, with handles (see [Fade](#fade)). |
-| **Wobble**, **Ramp**, **Swell**, **Steps**, **Jitter** | Put a shape on the part, with handles (see [Shapes](#shapes)). |
-| **Smooth** | Rounds sharp corners into curves and evens out small wiggles. A wave keeps its height. |
-| **Simplify** | Fewer points, same shape. A recorded lane often has hundreds of points. |
+| **Fade** (6) | Fades what is in the part in and out, with handles (see [Fade](#fade)). |
+| **Wobble** (1), **Ramp** (2), **Swell** (3), **Steps** (4), **Jitter** (5) | Put a shape on the part, with handles (see [Shapes](#shapes)). |
+| **Smooth** (7) | Rounds sharp corners into curves and evens out small wiggles. A wave keeps its height. |
+| **Simplify** (8) | Fewer points, same shape. A recorded lane often has hundreds of points. |
 | **Quantize** (Q) | Moves the points onto the grid. |
-| **Reverse** | Plays it backwards. |
-| **Invert** | Turns the values upside down within the lane's range. |
+| **Reverse** (9) | Plays it backwards. |
+| **Invert** (0) | Turns the values upside down within the lane's range. |
 | **Hold**, **Straight**, **Curved** | How a point goes on to the next: stays flat, then steps; goes in a straight line; or eases in and out. The button of the points you picked is lit. See [Steps](#steps). |
 | **Copy shape** (Ctrl+C) | Copies it as a shape. |
 | **Paste shape** (Ctrl+V) | Fits the copied shape into the part or points you picked, however long that is. Paste a one-bar wiggle into eight bars and it stretches. It works across lanes, and between song and clip lanes. |
@@ -95,6 +95,10 @@ of them.
 The buttons act on what is lit up: the picked points, or the picked part. With nothing picked, they act on the whole
 lane. Hold the mouse over a button to see it before you click: the lines it would change light up on the curve, and the
 text after the icons says it too ("Hold: 3 points").
+
+The key in brackets does what a click on the button does. The number keys follow the row of icons: **1** to **5** are the
+shapes. So you can pick a part, press **1** for a wobble, press **5** to try a jitter in its place, and press **Enter** to
+keep it.
 
 ### Picking points
 
@@ -188,7 +192,8 @@ chorus, a few random wanders.
 - The chip with the **up-down arrow** is the depth: how far the shape moves, in volts. Drag it up or down.
   Below zero the shape goes the other way.
 - The chip with the **shape's own icon** is its speed: how many cycles, steps or changes. Drag it up or to the right for
-  more.
+  more. The further you drag, the faster it grows, so a short drag gets to hundreds. A longer part takes more: 64 on up
+  to four beats, 256 on four bars of 4/4, and at most 1,024.
 - **Ramp** and **Steps** have a **flip** button beside **Depth**. A rising ramp starts on the curve and ends at its full
   depth. A falling one starts at its full depth and comes back to the curve. The next one starts the way you left it.
 - **Jitter** has a **dice** chip: each click gives another random movement with the same depth and speed. Every new
@@ -197,7 +202,7 @@ chorus, a few random wanders.
 - The two **round dots** on the box are the fades. Drag the left one in to fade the shape in, the right one to fade it
   out. The dashed line shows how it grows and shrinks. They snap to the grid; **Alt** is free.
 - Hold **Ctrl** (or **Shift**) while you drag a chip, a dot or a side for fine control: it moves a tenth as far, and times
-  leave the grid. A Wobble's speed then goes in tenths of a cycle, such as 4.3.
+  leave the grid. A Wobble's speed then goes in tenths of a cycle, such as 4.3 (whole cycles from 100 up).
 - **The next shape starts the way you last set that kind**: its depth, speed and fades, in every patch, also after you
   restart Rack. The speed is kept per beat, so a wobble sounds as fast on a longer part (Steps keep their count). The
   fades keep their share of the part. The notes' pitch, their other curves, and lanes each keep their own settings, so a

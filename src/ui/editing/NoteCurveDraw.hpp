@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../../model/CurveEdits.hpp"
 #include "../../model/Note.hpp"
 #include "../widgets/Draw.hpp"
 #include <vector>
@@ -27,6 +28,17 @@ void sampleNoteCurve(const std::vector<ExprPoint>& points, float x0, float x1, f
         }
         plot(x, first);
     });
+}
+
+/// The px between samples that shows a note's curve as it is: `usual`, or less where it turns faster than that. The
+/// note is `width` px wide and holds `points`; `live` is the shape on it, or null, whose part is `partWidth` px wide.
+inline float noteCurveStep(float usual, float width, const std::vector<ExprPoint>& points,
+                           const curveEdits::LiveShape* live, float partWidth) {
+    constexpr float kFinest = 0.5f, kPerTurn = 8;
+    float turn = points.empty() ? width : 2 * width / float(points.size());
+    if (live && curveEdits::shapeHasRate(live->kind) && live->rate > 0)
+        turn = std::min(turn, partWidth / float(live->rate));
+    return std::clamp(turn / kPerTurn, kFinest, usual);
 }
 
 } // namespace tessera
