@@ -1416,3 +1416,11 @@ Do these in the full editor of a Tessera whose panel is wide enough to show the 
 - [ ] A track with no lanes, parts or sends shows a small curve before its name; the names line up. Click it, add a lane:
       the lane opens, the arrow comes, and **+ Add automation** stands under the lane. Fold the track and click **Edit
       curve** on the inspector's Track tab: the lane opens with its toolbox. Delete the lane: the curve is back (§248).
+
+## Loading without a window, 22 Dec (issue 25)
+
+Rack as a plugin loads the patch before it has a window. `Rack -h` does the same, so this needs no DAW.
+
+- [ ] Before each release: from Rack's folder, run `./Rack -h -u <a test user folder with the new build> <patch>` on a
+      patch with a Roll, a Track Out, a Drum Out and an Auto Out. It prints "Press enter to exit" and does not crash.
+- [ ] In a DAW: a project with a Roll, saved, closed and opened again. Rack loads, and its window opens.

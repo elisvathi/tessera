@@ -3,6 +3,11 @@
 What is new in each version of Tessera. The
 [user manual](https://github.com/elisvathi/tessera/blob/main/docs/manual/README.md) explains every feature in full.
 
+## 2.1.2
+
+- **Fixed a crash when a DAW reopens a project** with a Roll in it, while Rack runs as a plugin. Projects saved with
+  2.1.0 or 2.1.1 are not damaged: they open again with this version.
+
 ## 2.1.0
 
 The biggest release so far. Tessera now plays audio as well as notes, mixes every track, and can read one clip with
