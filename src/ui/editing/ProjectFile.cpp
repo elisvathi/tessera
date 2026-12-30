@@ -4,6 +4,7 @@
 
 #include "../../audio/ProjectBundle.hpp"
 #include "../../model/DawImport.hpp"
+#include "../../model/OpenFile.hpp"
 #include "../../model/Serialize.hpp"
 #include "../../model/Zip.hpp"
 #include "../../module/TesseraModule.hpp"
@@ -16,7 +17,6 @@
 
 #include <osdialog.h>
 
-#include <fstream>
 #include <iterator>
 #include <memory>
 
@@ -93,7 +93,12 @@ void open(TesseraModule* m, Say say) {
             return;
         }
     } else {
-        loaded = json_load_file(path.c_str(), 0, &error);
+        std::string text;
+        if (!readWholeFile(path, text)) {
+            say("Couldn't open " + name, true);
+            return;
+        }
+        loaded = json_loadb(text.data(), text.size(), 0, &error);
         if (!loaded) {
             say("Couldn't read " + name + ": " + error.text, true);
             return;
@@ -243,8 +248,8 @@ void importDawProject(TesseraModule* m, Say say) {
     std::string projectFolder = rack::system::getDirectory(path);
     bool started = m->startFileJob(
         [job, path, firstId, projectFolder](std::atomic<float>& progress) {
-            std::ifstream in(path, std::ios::binary);
-            std::string archive((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            std::string archive;
+            readWholeFile(path, archive);
             std::vector<zip::Entry> entries = zip::list(archive);
             auto find = [&](const std::string& n) -> const zip::Entry* {
                 for (const zip::Entry& e : entries)
@@ -281,9 +286,7 @@ void importDawProject(TesseraModule* m, Say say) {
                 std::string dir = rack::system::join(job->folder, std::to_string(i));
                 rack::system::createDirectories(dir);
                 std::string out = rack::system::join(dir, rack::system::getFilename(f.path));
-                std::ofstream file(out, std::ios::binary);
-                file.write(data.data(), std::streamsize(data.size()));
-                if (file.good())
+                if (writeWholeFile(out, data))
                     job->files[f.source.value] = out;
             }
             return true;

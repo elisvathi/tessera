@@ -1,5 +1,7 @@
 #include "FlacWriter.hpp"
 
+#include "../model/OpenFile.hpp"
+
 #include <algorithm>
 #include <cmath>
 
@@ -86,7 +88,7 @@ FlacWriter::~FlacWriter() {
 bool FlacWriter::open(const std::string& path, int ch, int rate) {
     channels = std::clamp(ch, 1, 2);
     sampleRate = rate;
-    file = std::fopen(path.c_str(), "wb");
+    file = openFile(path, "wb");
     if (!file)
         return false;
     block.assign(size_t(channels), {});

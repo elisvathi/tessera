@@ -2,6 +2,7 @@
 
 #include "../../model/DawProject.hpp"
 #include "../../model/DeviceCommands.hpp"
+#include "../../model/OpenFile.hpp"
 #include "../../model/Render.hpp"
 #include "../../module/TesseraModule.hpp"
 #include "../widgets/SettingsPanel.hpp"
@@ -367,24 +368,15 @@ void openDawProject(EditorContext& ctx) {
         std::map<uint64_t, std::string> paths = dawproject::audioPaths(mod->song());
         std::string folder = mod->song().audioSources.empty() ? "" : mod->audioStorage();
         for (const AudioSource& s : mod->song().audioSources) {
-            std::FILE* in = std::fopen(rack::system::join(folder, s.file).c_str(), "rb");
-            if (!in)
-                continue;
             std::string data;
-            char chunk[65536];
-            size_t n;
-            while ((n = std::fread(chunk, 1, sizeof chunk, in)) > 0)
-                data.append(chunk, n);
-            std::fclose(in);
+            if (!readWholeFile(rack::system::join(folder, s.file), data))
+                continue;
             audio.push_back({paths[s.id.value], std::move(data)});
         }
         uint32_t roll = deviceActions::freshRoll();
         std::string bytes = dawproject::build(songRolled(mod->song(), roll), options, contextOf(mod),
                                               mod->model->plugin->version, audio);
-        FILE* f = std::fopen(path.c_str(), "wb");
-        bool ok = f && std::fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size();
-        if (f)
-            ok &= std::fclose(f) == 0;
+        bool ok = writeWholeFile(path, bytes);
         size_t tracks = 0;
         std::vector<TrackId> all;
         for (const Track& t : mod->song().tracks) {

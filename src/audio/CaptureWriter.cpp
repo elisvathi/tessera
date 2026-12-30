@@ -1,5 +1,6 @@
 #include "CaptureWriter.hpp"
 
+#include "Filesystem.hpp"
 #include "FlacWriter.hpp"
 
 #include <dr_wav.h>
@@ -132,7 +133,11 @@ bool CaptureWriter::drain(Job& job) {
             f.channels = 2;
             f.sampleRate = drwav_uint32(std::lround(job.sampleRate));
             f.bitsPerSample = job.format == Format::Float32 ? 32 : 24;
+#ifdef _WIN32
+            job.open = drwav_init_file_write_w(&job.wav, fs::u8path(job.path).wstring().c_str(), &f, nullptr);
+#else
             job.open = drwav_init_file_write(&job.wav, job.path.c_str(), &f, nullptr);
+#endif
             if (!job.open)
                 job.failed = true;
         }
@@ -206,7 +211,8 @@ void CaptureWriter::run() {
                     job->flac.close();
                 else if (job->open)
                     drwav_uninit(&job->wav);
-                std::remove(job->path.c_str());
+                std::error_code ec;
+                fs::remove(fs::u8path(job->path), ec);
                 jobs.erase(std::find_if(jobs.begin(), jobs.end(), [&](const auto& j) { return j.get() == job; }));
                 continue;
             }

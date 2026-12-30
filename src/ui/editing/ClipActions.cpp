@@ -15,6 +15,7 @@
 #include "../../model/DeviceLookup.hpp"
 #include "../../model/DrumKit.hpp"
 #include "../../model/LauncherCommands.hpp"
+#include "../../model/OpenFile.hpp"
 #include "../../model/Serialize.hpp"
 #include "../../model/TrackColors.hpp"
 #include "../../module/TesseraModule.hpp"
@@ -491,7 +492,10 @@ void exportClip(EditorContext& ctx, ClipId clip) {
     if (!rack::string::endsWith(path, kClipFileExtension))
         path += kClipFileExtension;
     json_t* fileJ = clipFileToJson(*c);
-    if (json_dump_file(fileJ, path.c_str(), JSON_INDENT(2)) != 0)
+    char* dumped = json_dumps(fileJ, JSON_INDENT(2));
+    bool saved = dumped && writeWholeFile(path, dumped);
+    std::free(dumped);
+    if (!saved)
         WARN("Tessera: could not write clip file %s", path.c_str());
     json_decref(fileJ);
 }
@@ -502,7 +506,8 @@ void importClip(EditorContext& ctx, TrackId track, int slot) {
     if (path.empty() || !m)
         return;
     json_error_t error;
-    json_t* fileJ = json_load_file(path.c_str(), 0, &error);
+    std::string text;
+    json_t* fileJ = readWholeFile(path, text) ? json_loadb(text.data(), text.size(), 0, &error) : nullptr;
     std::optional<Clip> clip = fileJ ? clipFileFromJson(fileJ) : std::nullopt;
     if (fileJ)
         json_decref(fileJ);

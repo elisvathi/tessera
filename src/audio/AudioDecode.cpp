@@ -1,5 +1,8 @@
 #include "AudioDecode.hpp"
 
+#include "../model/OpenFile.hpp"
+#include "Filesystem.hpp"
+
 #include <dr_flac.h>
 #include <dr_mp3.h>
 #include <dr_wav.h>
@@ -45,7 +48,11 @@ class WavReader final : public Reader {
   public:
     /// Opens `path`; check `ok`.
     explicit WavReader(const std::string& path) {
+#ifdef _WIN32
+        ok = drwav_init_file_with_metadata_w(&wav, fs::u8path(path).wstring().c_str(), 0, nullptr);
+#else
         ok = drwav_init_file_with_metadata(&wav, path.c_str(), 0, nullptr);
+#endif
         if (!ok)
             return;
         channels = int(wav.channels);
@@ -70,7 +77,12 @@ class WavReader final : public Reader {
 class FlacReader final : public Reader {
   public:
     /// Opens `path`; check `ok()`.
-    explicit FlacReader(const std::string& path) : flac(drflac_open_file(path.c_str(), nullptr)) {
+    explicit FlacReader(const std::string& path) {
+#ifdef _WIN32
+        flac = drflac_open_file_w(fs::u8path(path).wstring().c_str(), nullptr);
+#else
+        flac = drflac_open_file(path.c_str(), nullptr);
+#endif
         if (!flac)
             return;
         channels = int(flac->channels);
@@ -95,7 +107,11 @@ class Mp3Reader final : public Reader {
   public:
     /// Opens `path`; check `ok`.
     explicit Mp3Reader(const std::string& path) {
+#ifdef _WIN32
+        ok = drmp3_init_file_w(&mp3, fs::u8path(path).wstring().c_str(), nullptr);
+#else
         ok = drmp3_init_file(&mp3, path.c_str(), nullptr);
+#endif
         if (!ok)
             return;
         channels = int(mp3.channels);
@@ -122,7 +138,7 @@ class Mp3Reader final : public Reader {
 
 /// The first four bytes of a file, to tell formats apart when the extension lies. Empty if unreadable.
 std::string magicOf(const std::string& path) {
-    std::FILE* f = std::fopen(path.c_str(), "rb");
+    std::FILE* f = openFile(path, "rb");
     if (!f)
         return "";
     char buf[4] = {};
@@ -254,7 +270,7 @@ DecodeError decodeAudio(const std::string& path, DecodedAudio& out, const Decode
 }
 
 uint64_t hashFile(const std::string& path) {
-    std::FILE* f = std::fopen(path.c_str(), "rb");
+    std::FILE* f = openFile(path, "rb");
     if (!f)
         return 0;
     // FNV-1a over the bytes, then mixed with the length: quick, and plenty to tell files apart.

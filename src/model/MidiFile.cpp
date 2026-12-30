@@ -1,5 +1,7 @@
 #include "MidiFile.hpp"
 
+#include "OpenFile.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -151,7 +153,7 @@ std::vector<uint8_t> write(const File& file) {
 
 bool writeFile(const File& file, const std::string& path) {
     std::vector<uint8_t> bytes = write(file);
-    FILE* f = std::fopen(path.c_str(), "wb");
+    FILE* f = openFile(path, "wb");
     if (!f)
         return false;
     bool ok = std::fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size();

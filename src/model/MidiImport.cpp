@@ -2,13 +2,13 @@
 
 #include "DrumKit.hpp"
 #include "MidiFile.hpp"
+#include "OpenFile.hpp"
 #include "Ties.hpp"
 #include "TrackColors.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <deque>
-#include <fstream>
 #include <functional>
 #include <iterator>
 #include <map>
@@ -237,11 +237,10 @@ bool read(const std::vector<uint8_t>& bytes, Imported& out) {
 }
 
 bool readFile(const std::string& path, Imported& out) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in)
+    std::string text;
+    if (!readWholeFile(path, text))
         return false;
-    std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    return read(bytes, out);
+    return read(std::vector<uint8_t>(text.begin(), text.end()), out);
 }
 
 size_t noteCount(const Imported& in, int part) {
