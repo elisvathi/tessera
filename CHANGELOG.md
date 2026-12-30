@@ -3,7 +3,7 @@
 What is new in each version of Tessera. The
 [user manual](https://github.com/elisvathi/tessera/blob/main/docs/manual/README.md) explains every feature in full.
 
-## Next version
+## 2.1.3
 
 ### Curves
 
