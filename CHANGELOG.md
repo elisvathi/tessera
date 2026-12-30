@@ -3,6 +3,45 @@
 What is new in each version of Tessera. The
 [user manual](https://github.com/elisvathi/tessera/blob/main/docs/manual/README.md) explains every feature in full.
 
+## Next version
+
+### Curves
+
+- **One curve toolbox** in every curve editor: automation lanes, note curves, the Curve modulator and drum hits. Pick a
+  part, then scale, stretch, tilt or move it, smooth it, simplify it, reverse it, or fade it.
+- **Shapes** (wobble, ramp, swell, steps and jitter) with handles for depth and speed. You hear a shape before you keep
+  it.
+- **Note curves:** up to eight named curves inside each note, sent per voice from Auto Out.
+- A tie's glide and the note's pitch curve are now one line.
+
+### Automation
+
+- **Clips have their own automation**, with a Record switch and knob mapping.
+- **Modulators on lanes:** add an LFO or any other modulator to a lane, or start a lane from one.
+
+### Timing
+
+- **Tempo changes:** a Tempo lane on the timeline.
+- **Time signature changes** anywhere on the timeline.
+- **Quintuplets and septuplets** in the snap grid, the note devices and the modulators, and more playhead speeds.
+
+### The editor
+
+- **Find** (Ctrl+P) reaches any track, clip or command. Each view has a key, and the shortcuts have a new sheet.
+- The Inspector has Note, Clip and Track tabs, menus have icons, and devices take less room.
+- **Notes paste at their original time** on another track.
+- A tie stays on the note it was made with.
+- More drum kits.
+
+### Fixed
+
+- **Windows: files with letters like ö in their name or folder** now open, and takes, renders and exports are written
+  there too.
+- **Level sliders no longer jump to 0 dB** from far away, so small levels can be set on the short sliders in the track
+  headers.
+- A synced LFO on Restart Free no longer jumps back when the song loops.
+- A device setting that an old song didn't have loads at its default.
+
 ## 2.1.2
 
 - **Fixed a crash when a DAW reopens a project** with a Roll in it, while Rack runs as a plugin. Projects saved with

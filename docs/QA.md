@@ -1424,3 +1424,11 @@ Rack as a plugin loads the patch before it has a window. `Rack -h` does the same
 - [ ] Before each release: from Rack's folder, run `./Rack -h -u <a test user folder with the new build> <patch>` on a
       patch with a Roll, a Track Out, a Drum Out and an Auto Out. It prints "Press enter to exit" and does not crash.
 - [ ] In a DAW: a project with a Roll, saved, closed and opened again. Rack loads, and its window opens.
+
+## Level sliders and file names, 30 Dec (docs/DECISIONS.md §262, §263)
+
+- [ ] Open a drum track with inputs in the track headers: drag an input's short slider slowly past 0 dB. It catches for
+      about a pixel, and -1 dB can be set. Shift: finer, with no long hold at 0 dB. The same on a mixer fader, a send
+      row and the inspector's Volume.
+- [ ] Windows: drop `Slöer.wav`, `.flac` and `.mp3` from a folder called `Zoë`. Save the project there, record a take,
+      export MIDI, a DAWproject and audio there, and import a clip file and a MIDI file from there.

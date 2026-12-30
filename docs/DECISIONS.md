@@ -4511,3 +4511,26 @@ Each task was done from start to end on notes, lanes, drum hits, the Curve modul
 
 - The user took **Connect** for a way to tie notes. It adds notes in the gaps, stepping through the key, so it is now
   called **Fill gaps…**. What it does has not changed.
+
+## 261. A setting an old file didn't have keeps its default (30 Dec)
+
+- When a list of lengths grows, a loaded song's choices are found again by name (§156, §204). Settings the file didn't
+  have were filled in with today's defaults first, and then moved as if they were places on the old list: an Echo saved
+  without a Time loaded at 1/64.
+- The loader now counts the settings each device, playhead and modulator had in the file, and moves only those.
+
+## 262. Every file opens by its UTF-8 name on Windows (30 Dec, issue 27)
+
+- Windows reads a plain `fopen` path in the computer's own code page, so a name with an ö failed. That was not only
+  imports: with such a letter in the user's folder name, takes, renders and exports could not be written either.
+- **`openFile` (src/model/OpenFile.hpp) or ghc::filesystem opens every file.** The audio decoders use their wide-path
+  functions on Windows. Don't call `std::fopen` or `std::ifstream` with a path.
+
+## 263. Level sliders catch less at 0 dB (30 Dec)
+
+- The catch at 0 dB was 6 px each way whatever the slider's length. On a 55 px slider in a track header that is a
+  fifth of it, so levels near 0 dB could not be set; in a fine drag (Shift) it took 60 px of mouse to get out.
+- **`catches` (src/ui/interaction/Detent.hpp)**: 2% of the travel each way, at most 6 px, and a tenth of that in a fine
+  drag. The mixer, the track headers and the inspector share it. A pan's catch at the centre shrinks in a fine drag too.
+- **The fader's curve stays** (0 dB at three quarters, fourth power below). Volume lanes save fader positions, so a new
+  curve would change the sound of saved songs unless they are converted.
