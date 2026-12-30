@@ -55,7 +55,7 @@ class CurvePoints {
   private:
     struct Point {
         rack::math::Vec at;
-        float room, near; // near: 0 far from the pointer, 1 beside it
+        float room, nearby; // nearby: 0 far from the pointer, 1 beside it
         NVGcolor color;
         Look look;
         bool square;

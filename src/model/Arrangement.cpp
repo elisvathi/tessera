@@ -170,7 +170,7 @@ std::optional<double> clipTimeAt(const Clip& clip, const ArrangerClip& a, double
     return double(span.start) + std::fmod(u - double(span.end), L);
 }
 
-std::optional<double> songTickAt(const Clip& clip, const ArrangerClip& a, double u, double near,
+std::optional<double> songTickAt(const Clip& clip, const ArrangerClip& a, double u, double nearby,
                                  const std::vector<DrumLane>* lanes) {
     ClipSpan span = clipSpan(clip, lanes);
     if (span.length() <= 0 || u < double(span.start) || u >= double(span.end))
@@ -186,7 +186,7 @@ std::optional<double> songTickAt(const Clip& clip, const ArrangerClip& a, double
         return firstSeam + double(pass - 1) * period + (u - double(span.start)) * s;
     };
     int pass = 0;
-    double rel = near - double(a.position);
+    double rel = nearby - double(a.position);
     if (span.looping && std::isfinite(rel) && rel >= firstSeam && rel < double(a.length))
         pass = 1 + int(std::floor((rel - firstSeam) / period));
     double t = inPass(pass);
@@ -207,11 +207,11 @@ std::optional<double> shownTimeAt(const Clip& clip, const ArrangerClip& a, doubl
     return double(a.offset) + rel / stretchOf(a);
 }
 
-double seekTickAt(const Clip& clip, const ArrangerClip& a, double u, double near, const std::vector<DrumLane>* lanes) {
+double seekTickAt(const Clip& clip, const ArrangerClip& a, double u, double nearby, const std::vector<DrumLane>* lanes) {
     ClipSpan span = clipSpan(clip, lanes);
     if (span.looping)
         u = std::clamp(u, double(span.start), double(std::max(span.start, span.end - 1)));
-    if (std::optional<double> song = songTickAt(clip, a, u, near, lanes))
+    if (std::optional<double> song = songTickAt(clip, a, u, nearby, lanes))
         return *song;
     double offset = span.looping ? double(normalizeOffset(clip, a.offset, lanes)) : double(a.offset);
     double last = double(std::max<Tick>(0, a.length - 1));

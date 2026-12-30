@@ -460,7 +460,7 @@ std::vector<int64_t> findTransients(const std::vector<std::vector<float>>& chann
     float lift = 1.8f - 0.8f * std::clamp(sensitivity, 0.f, 1.f);
     int around = std::max(1, int(std::lround(0.1 / curve.hop)));
     int apart = std::max(1, int(std::lround(0.06 / curve.hop)));
-    int near = std::max(1, int(std::lround(0.02 / curve.hop)));
+    int nearby = std::max(1, int(std::lround(0.02 / curve.hop)));
     int last = -apart;
     double sum = 0;
     int lo = 0, hi = -1;
@@ -473,7 +473,7 @@ std::vector<int64_t> findTransients(const std::vector<std::vector<float>>& chann
         if (x[size_t(i)] < top * floorShare || x[size_t(i)] < mean * lift || i - last < apart)
             continue;
         bool peak = true;
-        for (int k = std::max(0, i - near); k <= std::min(int(x.size()) - 1, i + near) && peak; k++)
+        for (int k = std::max(0, i - nearby); k <= std::min(int(x.size()) - 1, i + nearby) && peak; k++)
             peak = x[size_t(k)] <= x[size_t(i)] && (k >= i || x[size_t(k)] < x[size_t(i)]);
         if (!peak)
             continue;

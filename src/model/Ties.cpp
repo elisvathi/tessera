@@ -99,11 +99,11 @@ void takeBackGlide(Note& a, Note& b) {
         g.shape = (lo + hi) / 2;
     }
     // Only a line that really is a glide: a curve someone drew stays theirs.
-    double near = std::max(0.1, 0.03 * std::abs(b.pitch - a.pitch));
+    double nearby = std::max(0.1, 0.03 * std::abs(b.pitch - a.pitch));
     constexpr int kChecks = 16;
     for (int k = 0; k <= kChecks; k++) {
         double t = double(from) + double(to - from) * k / kChecks;
-        if (std::abs(curvePitch(t < double(b.start) ? a : b, t) - pitchAt(g, t)) > near)
+        if (std::abs(curvePitch(t < double(b.start) ? a : b, t) - pitchAt(g, t)) > nearby)
             return;
     }
     a.pitchExpr.erase(std::remove_if(a.pitchExpr.begin(), a.pitchExpr.end(),

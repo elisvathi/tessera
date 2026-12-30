@@ -358,21 +358,21 @@ ShapeHandles::Grip ShapeHandles::frameAt(Vec pos) const {
         return Grip::None;
     using namespace theme::metrics;
     float l = band.pos.x, r = band.getRight(), t = band.pos.y, b = band.getBottom();
-    auto near = [&](float x, float y) {
+    auto nearby = [&](float x, float y) {
         return std::fabs(pos.x - x) <= kCurveBoxHit && std::fabs(pos.y - y) <= kCurveBoxHit;
     };
     const std::tuple<float, float, Grip> corners[] = {
         {l, t, Grip::TopLeft}, {r, t, Grip::TopRight}, {l, b, Grip::BottomLeft}, {r, b, Grip::BottomRight}};
     for (const auto& [x, y, grip] : corners)
-        if (near(x, y))
+        if (nearby(x, y))
             return grip;
-    if (sidesHaveSquares() && near(l, (t + b) / 2))
+    if (sidesHaveSquares() && nearby(l, (t + b) / 2))
         return Grip::From;
-    if (sidesHaveSquares() && near(r, (t + b) / 2))
+    if (sidesHaveSquares() && nearby(r, (t + b) / 2))
         return Grip::To;
-    if (topHasSquares() && near((l + r) / 2, t))
+    if (topHasSquares() && nearby((l + r) / 2, t))
         return Grip::Top;
-    if (topHasSquares() && near((l + r) / 2, b))
+    if (topHasSquares() && nearby((l + r) / 2, b))
         return Grip::Bottom;
     float in = std::min(kPartEdgeHit, band.size.x / 4);
     if (pos.y < t || pos.y > b)

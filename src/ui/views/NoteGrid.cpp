@@ -295,24 +295,24 @@ noteGestures::BoxHandle NoteGrid::boxHandleAt(Vec pos) {
         return H::None;
     float l = f.pos.x, r = f.pos.x + f.size.x, t = f.pos.y, b = f.pos.y + f.size.y;
     float cx = (l + r) / 2, cy = (t + b) / 2;
-    auto near = [&](float x, float y) {
+    auto nearby = [&](float x, float y) {
         return std::fabs(pos.x - x) <= kHandleHit && std::fabs(pos.y - y) <= kHandleHit;
     };
-    if (near(l, t))
+    if (nearby(l, t))
         return H::TopLeft;
-    if (near(r, t))
+    if (nearby(r, t))
         return H::TopRight;
-    if (near(l, b))
+    if (nearby(l, b))
         return H::BottomLeft;
-    if (near(r, b))
+    if (nearby(r, b))
         return H::BottomRight;
-    if (near(l, cy))
+    if (nearby(l, cy))
         return H::Left;
-    if (near(r, cy))
+    if (nearby(r, cy))
         return H::Right;
-    if (near(cx, t))
+    if (nearby(cx, t))
         return H::Top;
-    if (near(cx, b))
+    if (nearby(cx, b))
         return H::Bottom;
     return H::None;
 }
@@ -1685,23 +1685,23 @@ std::optional<std::pair<NoteId, noteGestures::GlideGrab>> NoteGrid::tieAt(Vec po
     if (owner.editingNoteCurve() && !anyTie)
         return std::nullopt; // the line has its own points there
     constexpr float kReach = 6;
-    auto near = [&](Vec p) { return std::hypot(p.x - pos.x, p.y - pos.y) <= kReach; };
+    auto nearby = [&](Vec p) { return std::hypot(p.x - pos.x, p.y - pos.y) <= kReach; };
     for (const TieMark& m : tieMarks()) {
         if (m.broken || m.samePitch) {
-            if (anyTie && near(m.joint))
+            if (anyTie && nearby(m.joint))
                 return std::make_pair(m.tied, G::Joint);
             continue;
         }
         if (m.shown && m.glides) {
-            if (near(m.start))
+            if (nearby(m.start))
                 return std::make_pair(m.tied, G::Start);
-            if (near(m.end))
+            if (nearby(m.end))
                 return std::make_pair(m.tied, G::End);
-            if (near(m.middle))
+            if (nearby(m.middle))
                 return std::make_pair(m.tied, G::Shape);
             continue;
         }
-        if (near(m.joint))
+        if (nearby(m.joint))
             return std::make_pair(m.tied, G::Joint);
     }
     return std::nullopt;

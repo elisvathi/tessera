@@ -67,12 +67,12 @@ CurvePoints::CurvePoints(NVGcontext* vg, std::optional<rack::math::Vec> mouse, N
 
 void CurvePoints::add(rack::math::Vec at, float room, NVGcolor color, Look look, bool square) {
     using namespace theme::metrics;
-    float near = 0;
+    float nearby = 0;
     if (mouse) {
         float t = std::clamp((kCurveFar - at.minus(*mouse).norm()) / (kCurveFar - kCurveNear), 0.f, 1.f);
-        near = t * t * (3 - 2 * t);
+        nearby = t * t * (3 - 2 * t);
     }
-    points.push_back({at, room, near, color, look, square});
+    points.push_back({at, room, nearby, color, look, square});
 }
 
 void CurvePoints::outline(const Point& p, float radius) {
@@ -113,21 +113,21 @@ void CurvePoints::draw() {
         NVGcolor color = points[i].color;
         nvgBeginPath(vg);
         for (; i < points.size() && same(points[i].color, color); i++)
-            if (points[i].look == Look::Plain && points[i].near <= 0)
+            if (points[i].look == Look::Plain && points[i].nearby <= 0)
                 outline(points[i], beadOf(points[i]));
         nvgFillColor(vg, color);
         nvgFill(vg);
     }
     for (const Point& p : points) {
-        if (p.look != Look::Plain || p.near <= 0)
+        if (p.look != Look::Plain || p.nearby <= 0)
             continue;
         float bead = beadOf(p), ring = std::max(bead, std::min(p.room * kCurveRingRoom, kCurveRing));
         nvgBeginPath(vg);
-        outline(p, bead + (ring - bead) * p.near);
-        nvgFillColor(vg, nvgLerpRGBA(p.color, nvgTransRGBAf(inside, p.color.a), p.near));
+        outline(p, bead + (ring - bead) * p.nearby);
+        nvgFillColor(vg, nvgLerpRGBA(p.color, nvgTransRGBAf(inside, p.color.a), p.nearby));
         nvgFill(vg);
         nvgStrokeColor(vg, p.color);
-        nvgStrokeWidth(vg, 1.4f * p.near);
+        nvgStrokeWidth(vg, 1.4f * p.nearby);
         nvgStroke(vg);
     }
     for (size_t i = 0; i < points.size(); i++) {
