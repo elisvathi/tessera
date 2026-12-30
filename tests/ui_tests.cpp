@@ -5,6 +5,7 @@
 
 #include "../src/model/Json.hpp"
 #include "../src/ui/EditorState.hpp"
+#include "../src/ui/interaction/Detent.hpp"
 #include "../src/ui/interaction/NoteBars.hpp"
 #include "../src/ui/interaction/ShortcutSheet.hpp"
 #include "../src/ui/interaction/Shortcuts.hpp"
@@ -894,4 +895,16 @@ TEST_CASE("Inspector sections: folds are remembered in the patch") {
     CHECK_FALSE(back.inspector.sectionOpen("Playback", true));
     CHECK(back.inspector.sectionOpen("Devices", false));
     CHECK(back.inspector.sectionOpen("Content", true));
+}
+
+TEST_CASE("a level slider catches at 0 dB in a small share of its travel, and less in a fine drag") {
+    float zero = kZeroDbFaderPos;
+    // A 55 px slider in a track header: one pixel off 0 dB is already free, so small levels can be set.
+    CHECK(catches(zero + 0.9f / 55, zero, 55, 1));
+    CHECK_FALSE(catches(zero + 1.2f / 55, zero, 55, 1));
+    // A long fader never holds for more than 6 px.
+    CHECK(catches(zero + 5.f / 600, zero, 600, 1));
+    CHECK_FALSE(catches(zero + 7.f / 600, zero, 600, 1));
+    // Fine: a tenth of it.
+    CHECK_FALSE(catches(zero + 0.2f / 55, zero, 55, 0.1f));
 }

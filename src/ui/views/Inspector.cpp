@@ -21,6 +21,7 @@
 #include "../editing/SendActions.hpp"
 #include "../editing/TrackActions.hpp"
 #include "../interaction/ClickOrDrag.hpp"
+#include "../interaction/Detent.hpp"
 #include "../widgets/Draw.hpp"
 #include "../widgets/Icons.hpp"
 #include "../widgets/MenuTextField.hpp"
@@ -49,7 +50,6 @@ constexpr float kGap = 6; // under a section's last row
 constexpr float kPassHeight = 18;
 constexpr float kChartHeight = 46;
 constexpr float kSwitchW = 28, kSwitchH = 16;
-constexpr float kBarSnapPx = 5;
 constexpr double kSpreadPx = 80; // dragging Spread this far doubles (or halves) the distance from the mean
 constexpr double kChaosPx = 200; // dragging Chaos this far scatters by the field's whole range
 
@@ -143,7 +143,7 @@ class BarDrag : public DragGesture {
     void update(Vec pos, Modifiers mods) override {
         float scale = mods.shift || mods.ctrl ? 0.1f : 1.f;
         now = std::clamp(spec.start + (pos.x - press.x) / spec.width * scale, 0.f, 1.f);
-        if (!mods.alt && std::fabs(now - spec.detent) * spec.width < kBarSnapPx * scale)
+        if (!mods.alt && catches(now, spec.detent, spec.width, scale))
             now = spec.detent;
         held = {spec.key, now, spec.text(now)};
         spec.preview(now);

@@ -10,6 +10,7 @@
 #include "../editing/SendActions.hpp"
 #include "../editing/Sources.hpp"
 #include "../editing/TrackActions.hpp"
+#include "../interaction/Detent.hpp"
 #include "../widgets/Draw.hpp"
 #include "../widgets/EditTools.hpp"
 #include "../widgets/Icons.hpp"
@@ -36,7 +37,6 @@ constexpr float kKnobStripWidth = 62;
 constexpr float kKnobLaneWidth = 50;
 constexpr float kMinZoom = 0.6f, kMaxZoom = 2.f; // how far the strips narrow and widen
 constexpr float kKnobTravel = 140; // px of drag across a level knob's whole range
-constexpr float kFaderSnapPx = 6;  // the soft detent at 0 dB
 constexpr float kSendRow = 16;     // a send's row: the receiving track's name over a thin level bar
 constexpr float kSendsLabel = 10;  // the small "SENDS" over the rows
 constexpr float kDotRow = 10;      // a row of send dots, when the rows don't fit
@@ -189,7 +189,7 @@ class FaderGesture : public DragGesture {
         float scale = mods.shift || mods.ctrl ? kFine : 1.f;
         float p = MixerPane::faderPos(startDb) - (pos.y - press.y) / travel * scale;
         float db = MixerPane::faderDb(std::clamp(p, 0.f, 1.f));
-        if (!mods.alt && std::abs(MixerPane::faderPos(db) - kZeroDbPos) * travel < kFaderSnapPx)
+        if (!mods.alt && catches(p, kZeroDbPos, travel, scale))
             db = 0;
         now = db;
         TesseraModule* m = ctx.module();
@@ -264,7 +264,7 @@ class LaneFaderGesture : public DragGesture {
         float scale = mods.shift || mods.ctrl ? kFine : 1.f;
         float p = MixerPane::faderPos(start.volumeDb) - (pos.y - press.y) / travel * scale;
         now.volumeDb = MixerPane::faderDb(std::clamp(p, 0.f, 1.f));
-        if (!mods.alt && std::abs(MixerPane::faderPos(now.volumeDb) - kZeroDbPos) * travel < kFaderSnapPx)
+        if (!mods.alt && catches(p, kZeroDbPos, travel, scale))
             now.volumeDb = 0;
         pane.holdLane(s, now);
     }
@@ -372,7 +372,7 @@ class PanGesture : public DragGesture {
         float scale = mods.shift || mods.ctrl ? kFine : 1.f;
         float d = ((pos.x - press.x) - (pos.y - press.y)) / 100 * scale;
         now = std::clamp(start + d, -1.f, 1.f);
-        if (!mods.alt && std::abs(now) < 0.03f)
+        if (!mods.alt && std::abs(now) < 0.03f * scale)
             now = 0;
         if (laneStrip.lane >= 0) {
             pane.holdLane(laneStrip, {volume, now});
@@ -452,7 +452,7 @@ class SendGesture : public DragGesture {
         float moved = sideways ? pos.x - press.x : press.y - pos.y;
         float p = MixerPane::faderPos(start) + moved / travel * scale;
         now = MixerPane::faderDb(std::clamp(p, 0.f, 1.f));
-        if (!mods.alt && std::abs(MixerPane::faderPos(now) - kZeroDbPos) * travel < kFaderSnapPx)
+        if (!mods.alt && catches(p, kZeroDbPos, travel, scale))
             now = 0;
         ctx.module()->audioPlayer().holdSend(row.track.value, row.to.value, dbToGain(now), row.from.key());
         pane.showHeldSend(row, now);

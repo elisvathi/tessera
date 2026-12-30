@@ -222,7 +222,7 @@ on the Drum Out carries the lanes at these levels and pans.
 
 - **Drag** a fader up or down. It moves from where it is: a click never makes it jump.
 - **Shift+drag** or **Ctrl+drag** moves it finely.
-- It catches at **0 dB** as you pass; hold **Alt** to move through freely.
+- It catches lightly at **0 dB** as you pass, and even less in a fine drag; hold **Alt** to move through freely.
 - **Double-click** sets 0 dB.
 - **Scroll** over it to move 0.5 dB at a time (Alt: 0.1 dB). Shift+wheel scrolls the mixer sideways, Ctrl+wheel
   zooms it.

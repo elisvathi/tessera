@@ -22,6 +22,7 @@
 #include "../editing/Sources.hpp"
 #include "../editing/TrackActions.hpp"
 #include "../interaction/ClickOrDrag.hpp"
+#include "../interaction/Detent.hpp"
 #include "../interaction/Navigation.hpp"
 #include "../interaction/Shortcuts.hpp"
 #include "../widgets/Draw.hpp"
@@ -514,7 +515,7 @@ class LevelGesture : public DragGesture {
         float scale = mods.shift || mods.ctrl ? 0.1f : 1.f;
         float p = MixerPane::faderPos(start.volumeDb) + (pos.x - press.x) / width * scale;
         now = MixerPane::faderDb(std::clamp(p, 0.f, 1.f));
-        if (!mods.alt && std::abs(MixerPane::faderPos(now) - 0.75f) * width < 6)
+        if (!mods.alt && catches(p, kZeroDbFaderPos, width, scale))
             now = 0;
         ctx.module()->holdChannel(track, now, start.pan, false);
     }
@@ -585,7 +586,7 @@ class HeaderPanGesture : public DragGesture {
     void update(rack::math::Vec pos, Modifiers mods) override {
         float scale = mods.shift || mods.ctrl ? 0.1f : 1.f;
         now = std::clamp(start.pan + ((pos.x - press.x) - (pos.y - press.y)) / 100 * scale, -1.f, 1.f);
-        if (!mods.alt && std::abs(now) < 0.03f)
+        if (!mods.alt && std::abs(now) < 0.03f * scale)
             now = 0;
         ctx.module()->holdChannel(track, start.volumeDb, now, true);
     }
@@ -667,12 +668,12 @@ class MixGesture : public DragGesture {
         float scale = mods.shift || mods.ctrl ? 0.1f : 1.f;
         if (pan) {
             now.pan = std::clamp(start.pan + ((pos.x - press.x) - (pos.y - press.y)) / 100 * scale, -1.f, 1.f);
-            if (!mods.alt && std::abs(now.pan) < 0.03f)
+            if (!mods.alt && std::abs(now.pan) < 0.03f * scale)
                 now.pan = 0;
         } else {
             float p = MixerPane::faderPos(start.volumeDb) + (pos.x - press.x) / width * scale;
             now.volumeDb = MixerPane::faderDb(std::clamp(p, 0.f, 1.f));
-            if (!mods.alt && std::abs(MixerPane::faderPos(now.volumeDb) - 0.75f) * width < 6)
+            if (!mods.alt && catches(p, kZeroDbFaderPos, width, scale))
                 now.volumeDb = 0;
         }
         headers.mixHold = TrackHeaders::MixHold{row, now};
