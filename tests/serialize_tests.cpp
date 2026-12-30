@@ -503,3 +503,22 @@ TEST_CASE("a Pattern line saved before version 13 keeps its octaves and its gate
     CHECK(shown(chain::arpLaneFirst(ArpLane::Velocity)) == doctest::Approx(100));
     CHECK(d.line == std::vector<uint8_t>{chain::stepOf(1), chain::stepOf(2), chain::stepOf(3)});
 }
+
+TEST_CASE("a setting an old file didn't have loads at its default, not as a choice on the shorter list") {
+    Song song;
+    Track track;
+    track.id = song.newId<TrackId>();
+    Device echo = devices::makeDevice(DeviceType::Echo, song.newId<DeviceId>());
+    Device repeat = devices::makeDevice(DeviceType::NoteRepeat, song.newId<DeviceId>());
+    track.devices = {echo, repeat};
+    song.tracks.push_back(track);
+    for (int schema : {8, 11, 16}) {
+        json::Ref j(songToJson(song));
+        json_t* devicesJ = json_object_get(json_array_get(json_object_get(j.get(), "tracks"), 0), "devices");
+        for (size_t i = 0; i < 2; i++)
+            json_array_clear(json_object_get(json_array_get(devicesJ, i), "params"));
+        Song loaded = songFromJson(j.get(), schema);
+        CHECK(loaded.tracks[0].devices[0].params == echo.params);
+        CHECK(loaded.tracks[0].devices[1].params == repeat.params);
+    }
+}

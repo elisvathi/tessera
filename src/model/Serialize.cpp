@@ -1698,10 +1698,33 @@ struct GrownSettings {
     const std::vector<GrownChoice>* grown;
 };
 
+/// How many settings each device, playhead and modulator had in the file, by ID.
+using SavedCounts = std::map<uint64_t, size_t>;
+
+/// Counts the saved settings of everything in `j` that has an ID and a list of them.
+void countSaved(const json_t* j, SavedCounts& out) {
+    if (json_is_array(j)) {
+        forEach(j, [&](const json_t* item) { countSaved(item, out); });
+        return;
+    }
+    if (!json_is_object(j))
+        return;
+    if (const json_t* params = get(j, "params"); json_is_array(params) && json_is_integer(get(j, "id")))
+        out[uint64_t(json_integer_value(get(j, "id")))] = json_array_size(params);
+    const char* key;
+    json_t* value;
+    json_object_foreach(const_cast<json_t*>(j), key, value) countSaved(value, out);
+}
+
 /// A choice is saved as 0..1 of its list, so when a list grows each saved value finds its choice by name in the
 /// longer list. Lanes on those settings move the same way; a curve drawn in one keeps reaching the choices it reached
-/// from the setting as set, and another modulator's amount keeps its reach from there.
-void growChoices(Song& s, const std::vector<GrownSettings>& settings) {
+/// from the setting as set, and another modulator's amount keeps its reach from there. A setting the file didn't have
+/// (`saved`) was filled in with its default on today's list, so it stays (docs/DECISIONS.md §261).
+void growChoices(Song& s, const std::vector<GrownSettings>& settings, const SavedCounts& saved) {
+    auto inFile = [&](const GrownSettings& o, int knob) {
+        auto it = saved.find(o.owner);
+        return it == saved.end() || size_t(knob) < it->second;
+    };
     auto oldIndex = [](const GrownChoice& g, float v) {
         return std::clamp(int(std::lround(double(v) * double(g.before.size() - 1))), 0, int(g.before.size()) - 1);
     };
@@ -1717,7 +1740,7 @@ void growChoices(Song& s, const std::vector<GrownSettings>& settings) {
     std::map<std::tuple<int, uint64_t, int>, std::pair<int, const GrownChoice*>> base;
     for (const GrownSettings& o : settings)
         for (const GrownChoice& g : *o.grown)
-            if (size_t(g.knob) < o.params->size()) {
+            if (size_t(g.knob) < o.params->size() && inFile(o, g.knob)) {
                 float& v = (*o.params)[size_t(g.knob)];
                 int old = oldIndex(g, v);
                 base[{int(o.kind), o.owner, g.knob}] = {old, &g};
@@ -1758,7 +1781,7 @@ void growChoices(Song& s, const std::vector<GrownSettings>& settings) {
 
 /// Before schema 8 a playhead's Rate, Piece, Order step, Fixed length and Path cycle had fewer choices (Trello: "add
 /// more divisions").
-void growPlayheadChoices(Song& s) {
+void growPlayheadChoices(Song& s, const SavedCounts& saved) {
     namespace pk = playheads::knob;
     static const std::vector<GrownChoice> grown = {
         {pk::kRate,
@@ -1773,13 +1796,13 @@ void growPlayheadChoices(Song& s) {
         for (Device& d : t.devices)
             for (Playhead& p : d.playheads)
                 settings.push_back({ParamRef::Kind::Playhead, p.id.value, &p.params, &grown});
-    growChoices(s, settings);
+    growChoices(s, settings, saved);
 }
 
 /// Before schema 9 the Arpeggiator had seven patterns, before 16 fourteen; the longer list keeps related patterns
 /// together. Schema 9 to 15's list is given with today's names for the three renamed since (Up-down full, Down-up
 /// full, Shuffled), so each finds itself in today's list.
-void growArpPatterns(Song& s, int schemaVersion) {
+void growArpPatterns(Song& s, int schemaVersion, const SavedCounts& saved) {
     static const std::vector<GrownChoice> before9 = {
         {chain::knob::kPattern,
          {"Up", "Down", "Up-down", "Down-up", "Random", "As played", "Chord"},
@@ -1802,13 +1825,13 @@ void growArpPatterns(Song& s, int schemaVersion) {
                 for (Device& b : p.branch)
                     add(b);
         }
-    growChoices(s, settings);
+    growChoices(s, settings, saved);
 }
 
 /// Before schema 11 each list of lengths had its own stretch and order: note devices' and modulators' rates ran 8 bars
 /// down to 1/64, then the triplets and dotted values; the playheads' lists missed some. Every one now takes its stretch
 /// of the one scale, short to long (Lengths.hpp), and each saved choice keeps its length by name.
-void unifyLengths(Song& s, bool playheadsToo) {
+void unifyLengths(Song& s, bool playheadsToo, const SavedCounts& saved) {
     static const std::vector<std::string> oldRates = {"8 bars", "4 bars", "2 bars", "1 bar", "1/2",   "1/4",
                                                       "1/8",    "1/16",   "1/32",   "1/64",  "1/2 T", "1/4 T",
                                                       "1/8 T",  "1/16 T", "1/4 D",  "1/8 D", "1/16 D"};
@@ -1866,12 +1889,12 @@ void unifyLengths(Song& s, bool playheadsToo) {
         if (grown)
             settings.push_back({ParamRef::Kind::Modulator, m.id.value, &m.params, grown});
     });
-    growChoices(s, settings);
+    growChoices(s, settings, saved);
 }
 
 /// Before schema 18 the Note modulator followed only Velocity, Pitch, Release, Timbre or Pressure; the note curves
 /// (docs/DECISIONS.md §212) come after them, so each saved choice keeps its value.
-void growNoteFollows(Song& s) {
+void growNoteFollows(Song& s, const SavedCounts& saved) {
     static const std::vector<GrownChoice> follows = {
         {mods::knob::kFollows,
          {"Velocity", "Pitch", "Release", "Timbre", "Pressure"},
@@ -1881,13 +1904,13 @@ void growNoteFollows(Song& s) {
         if (m.type == ModulatorType::Note)
             settings.push_back({ParamRef::Kind::Modulator, m.id.value, &m.params, &follows});
     });
-    growChoices(s, settings);
+    growChoices(s, settings, saved);
 }
 
 /// Before schema 17 the length scale had no quintuplets, septuplets, 1/64 T or 1/64 D, and a playhead's Rate stopped
 /// at 1/32x and 32x without fives and sevens (§204). Each saved choice keeps its length by name, as in unifyLengths.
 /// Songs before schema 11 already found theirs in today's lists there.
-void growTupletLengths(Song& s) {
+void growTupletLengths(Song& s, const SavedCounts& saved) {
     static const std::vector<std::string> scale16 = {"1/64",   "1/32 T", "1/32",    "1/16 T",  "1/32 D", "1/16",
                                                      "1/8 T",  "1/16 D", "1/8",     "1/4 T",   "1/8 D",  "1/4",
                                                      "1/2 T",  "1/4 D",  "1/2",     "1/2 D",   "1 bar",  "2 bars",
@@ -1953,7 +1976,7 @@ void growTupletLengths(Song& s) {
         if (grown)
             settings.push_back({ParamRef::Kind::Modulator, m.id.value, &m.params, grown});
     });
-    growChoices(s, settings);
+    growChoices(s, settings, saved);
 }
 
 /// Before schema 10 the Note Filter's Channel was one choice: Any, or 1 to 16. It is now a set of channels: Any
@@ -2290,21 +2313,24 @@ Song songFromJson(const json_t* songJ, int schemaVersion) {
 
     // Before normalize, which trims each device's knobs to its type's list and would drop the old values.
     splitLegacyRandom(s);
+    SavedCounts saved;
+    if (schemaVersion < 18)
+        countSaved(j, saved);
     if (schemaVersion < 6)
         narrowTransposeSemitones(s);
     if (schemaVersion < 8)
-        growPlayheadChoices(s);
+        growPlayheadChoices(s, saved);
     if (schemaVersion < 16)
-        growArpPatterns(s, schemaVersion);
+        growArpPatterns(s, schemaVersion, saved);
     if (schemaVersion < 10)
         channelsToSets(s);
     // Songs before 8 already found their playhead choices by name in today's lists.
     if (schemaVersion < 11)
-        unifyLengths(s, schemaVersion >= 8);
+        unifyLengths(s, schemaVersion >= 8, saved);
     else if (schemaVersion < 17)
-        growTupletLengths(s);
+        growTupletLengths(s, saved);
     if (schemaVersion < 18)
-        growNoteFollows(s);
+        growNoteFollows(s, saved);
     normalize(s);
     return s;
 }
