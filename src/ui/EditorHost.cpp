@@ -1,8 +1,11 @@
 #include "EditorHost.hpp"
 #include "../module/OutputModuleBase.hpp"
 #include "editing/BounceActions.hpp"
+#include "editing/ClipAutomationActions.hpp"
 #include "editing/ExportAudio.hpp"
+#include "editing/NoteCurveActions.hpp"
 #include "editing/Sources.hpp"
+#include "views/PianoRoll.hpp"
 
 #include "editing/AudioActions.hpp"
 
@@ -10,29 +13,21 @@
 #include "Theme.hpp"
 #include "editing/DeviceActions.hpp"
 #include "editing/ExportMidi.hpp"
+#include "editing/FindAnything.hpp"
 #include "editing/RecordActions.hpp"
 #include "editing/TrackActions.hpp"
 #include "interaction/Cursors.hpp"
 #include "interaction/InteractiveView.hpp"
 #include "views/Arranger.hpp"
+#include "views/AutomationEditor.hpp"
 #include "views/EditorPane.hpp"
+#include "views/LauncherPanel.hpp"
 #include "widgets/Draw.hpp"
+#include "widgets/Menus.hpp"
 
 namespace tessera {
 
 namespace {
-
-/// The menu showing on top of Rack, if any. Rack's module browser is a menu overlay that stays in the scene while
-/// hidden (and plugins such as Leviathan's Deepcache replace it with their own), so only visible overlays count
-/// and the browser never does: deleting it crashes Rack.
-rack::ui::MenuOverlay* openMenu() {
-    for (auto it = APP->scene->children.rbegin(); it != APP->scene->children.rend(); ++it) {
-        auto* overlay = dynamic_cast<rack::ui::MenuOverlay*>(*it);
-        if (overlay && overlay->isVisible() && *it != APP->scene->browser)
-            return overlay;
-    }
-    return nullptr;
-}
 
 bool isModifierKey(int key) {
     switch (key) {
@@ -58,17 +53,17 @@ bool EditorHost::handleKey(const rack::widget::Widget::KeyBaseEvent& e) {
         return false;
     // The editor has the keyboard even while one of its dropdowns is open: Esc closes the dropdown, not the editor.
     if (e.key == GLFW_KEY_ESCAPE && e.action == GLFW_PRESS) {
-        if (rack::ui::MenuOverlay* menu = openMenu()) {
+        if (rack::ui::MenuOverlay* menu = menus::openMenu()) {
             menu->requestDelete();
             return true;
         }
     }
-    // Any key closes the help.
-    if (ctx.showHelp) {
-        if (e.action == GLFW_PRESS)
-            ctx.showHelp = false;
+    // An open menu takes the arrow keys and Enter.
+    if (e.action == GLFW_PRESS || e.action == GLFW_REPEAT)
+        if (rack::ui::MenuOverlay* menu = menus::openMenu(); menu && menus::handleKey(menu, e.key))
+            return true;
+    if (handleHelpKey(e))
         return true;
-    }
     ctx.mods = Modifiers::fromGlfw(e.mods);
     if (isModifierKey(e.key)) {
         // Shift / Alt / Ctrl pressed or released mid-drag change the gesture at once (EDITOR_UX §2).
@@ -123,20 +118,122 @@ bool EditorHost::handleKey(const rack::widget::Widget::KeyBaseEvent& e) {
 
     if (e.action != GLFW_PRESS && e.action != GLFW_REPEAT)
         return true;
-    // Keys act on the pane under the mouse, in both editors (Trello, 14 Oct): with focus left on the last
-    // clicked pane, Ctrl+A then Ctrl+D over the notes selected and copied every track.
-    if (EditorPane* hovered = paneUnderMouse())
-        ctx.state().focus = hovered->pane();
-    // The mixer has no keys of its own yet: while the lower pane shows it, only the keys that work everywhere act.
-    bool mixerShown = ctx.module() && ctx.module()->makesSound() && ctx.state().mixerOpen;
-    Scope scope = ctx.state().focus == Pane::Top && arrangerPane()  ? Scope::TopPane
-                  : ctx.state().focus == Pane::Detail && mixerShown ? Scope::Everywhere
-                                                                   : Scope::DetailPane;
-    std::optional<Action> action = findAction({e.key, e.keyName, mods}, scope);
+    followMouse();
+    std::optional<Action> action = findAction({e.key, e.keyName, mods}, keyPlace());
     if (!action)
         return false;
-    runAction(*action);
+    if (e.action != GLFW_REPEAT || repeatsWhileHeld(*action))
+        // While a shape shows its handles, Enter keeps it, as in any small panel. Space still stops.
+        if (*action == Action::Stop && ctx.state().liveShape && !ctx.dragging)
+            AutomationEditor::keepShape(ctx);
+        else
+            runAction(*action);
     return true;
+}
+
+void EditorHost::followMouse() {
+    if (!ctx.module() || ctx.dragging || menus::openMenu())
+        return;
+    // How far the mouse goes before it takes the keys back: a nudge on the desk isn't a choice.
+    constexpr float kTakesKeys = 24;
+    Pane& focus = ctx.state().focus;
+    rack::math::Vec mouse = APP->scene->getMousePos();
+    if (focus != focusSeen) {
+        focusHeld = true;
+        focusHeldAt = mouse;
+    } else if (focusHeld && mouse.minus(focusHeldAt).norm() > kTakesKeys) {
+        focusHeld = false;
+    }
+    // With focus left on the last clicked pane, Ctrl+A then Ctrl+D over the notes copied every track (Trello, 14 Oct).
+    if (!focusHeld)
+        if (EditorPane* hovered = paneUnderMouse())
+            focus = hovered->pane();
+    focusSeen = focus;
+}
+
+Scope EditorHost::keyPlace() {
+    const EditorState& state = ctx.state();
+    if (ArrangerView* song = arrangerPane(); song && state.focus == Pane::Top)
+        return state.songTarget == SongTarget::Slots && song->panelView() ? Scope::Clips : Scope::TopPane;
+    // The mixer has no keys of its own yet: while the lower pane shows it, only the keys that work everywhere act.
+    bool mixerShown = ctx.module() && ctx.module()->makesSound() && state.mixerOpen;
+    return mixerShown ? Scope::Everywhere : Scope::DetailPane;
+}
+
+bool EditorHost::showsView(EditorView view) {
+    EditorState& state = ctx.state();
+    ArrangerView* song = arrangerPane();
+    bool upper = state.maximized != Pane::Detail, lower = state.maximized != Pane::Top;
+    bool onSong = state.focus == Pane::Top;
+    switch (view) {
+    case EditorView::Clips:
+        // Widened with every scene in view already looks the same: then having the keys is what shows it.
+        return song && upper && state.clipsWide &&
+               (song->clipsWidened() || (onSong && state.songTarget == SongTarget::Slots));
+    case EditorView::Timeline:
+        return song && upper && !state.clipsWide && onSong && state.songTarget != SongTarget::Slots &&
+               state.songTarget != SongTarget::Tracks;
+    case EditorView::Notes:
+        return lower && !state.mixerOpen && !ctx.devicesFillPane && !onSong;
+    case EditorView::Devices:
+        return lower && !state.mixerOpen && deviceActions::stripOpen(ctx);
+    case EditorView::Mixer:
+        return lower && state.mixerOpen;
+    }
+    return false;
+}
+
+void EditorHost::showView(EditorView view) {
+    EditorState& state = ctx.state();
+    // A view key always shows its view: a folded pane comes back first (docs/DECISIONS.md §190).
+    bool inSong = view == EditorView::Clips || view == EditorView::Timeline;
+    if (state.maximized == (inSong ? Pane::Detail : Pane::Top))
+        state.maximized.reset();
+    state.focus = inSong ? Pane::Top : Pane::Detail;
+    switch (view) {
+    case EditorView::Clips:
+        state.clipsWide = true;
+        state.songTarget = SongTarget::Slots;
+        return;
+    case EditorView::Timeline:
+        state.clipsWide = false;
+        state.songTarget = SongTarget::Clips;
+        return;
+    case EditorView::Notes:
+        state.mixerOpen = false;
+        if (ctx.devicesFillPane)
+            deviceActions::setStripOpen(ctx, false);
+        return;
+    case EditorView::Devices:
+        state.mixerOpen = false;
+        deviceActions::setStripOpen(ctx, true);
+        return;
+    case EditorView::Mixer:
+        state.mixerOpen = true;
+        return;
+    }
+}
+
+void EditorHost::pressViewKey(EditorView view) {
+    EditorState& state = ctx.state();
+    std::optional<ViewLayout>& back = state.viewBack[size_t(view)];
+    if (!showsView(view)) {
+        back = state.layout();
+        showView(view);
+        return;
+    }
+    if (back) {
+        state.restoreLayout(*back);
+        back.reset();
+        return;
+    }
+    // Shown without its key (a click, or a patch saved that way): each closes to what lies under it.
+    if (view == EditorView::Clips)
+        state.clipsWide = false;
+    else if (view == EditorView::Devices)
+        deviceActions::setStripOpen(ctx, false);
+    else if (view == EditorView::Mixer)
+        state.mixerOpen = false;
 }
 
 EditorPane* EditorHost::pickUnderMouse(std::initializer_list<EditorPane*> panes) {
@@ -267,7 +364,6 @@ void EditorHost::runAction(Action action) {
     if (!m)
         return;
     EditorState& state = ctx.state();
-    ViewState& view = ctx.view();
     switch (action) {
     case Action::PlayStop:
         m->requestTransport(kRequestToggle);
@@ -296,7 +392,11 @@ void EditorHost::runAction(Action action) {
         state.follow = FollowMode((int(state.follow) + 1) % 3);
         return;
     case Action::Undo:
-        APP->history->undo();
+        // The shape on show is the last thing done, though it is not in the history yet.
+        if (state.liveShape && !ctx.dragging)
+            state.liveShape.reset();
+        else
+            APP->history->undo();
         return;
     case Action::Redo:
         APP->history->redo();
@@ -310,16 +410,15 @@ void EditorHost::runAction(Action action) {
         return;
     }
     case Action::WidenClips:
-        if (!arrangerPane())
-            return;
-        // With the song pane folded, F2 brings it back showing the clips.
-        if (ctx.state().maximized == Pane::Detail) {
-            ctx.state().maximized.reset();
-            ctx.state().clipsWide = true;
-        } else {
-            ctx.state().clipsWide = !ctx.state().clipsWide;
-        }
-        ctx.state().focus = Pane::Top;
+        if (arrangerPane())
+            pressViewKey(EditorView::Clips);
+        return;
+    case Action::ShowTimeline:
+        if (arrangerPane())
+            pressViewKey(EditorView::Timeline);
+        return;
+    case Action::FindAnything:
+        find::open(ctx, [this](Action chosen) { runAction(chosen); }, pianoRoll());
         return;
     case Action::MaximizePane:
         if (!arrangerPane())
@@ -332,34 +431,44 @@ void EditorHost::runAction(Action action) {
     case Action::ToggleInspector:
         ctx.state().inspectorOpen = !ctx.state().inspectorOpen;
         return;
-    case Action::ShowNotes:
-        // A view key always shows its view: a folded lower pane comes back first (docs/DECISIONS.md §190).
-        if (ctx.state().maximized == Pane::Top)
-            ctx.state().maximized.reset();
-        ctx.state().mixerOpen = false;
-        if (ctx.devicesFillPane && ctx.module())
-            deviceActions::setStripOpen(ctx, false);
-        ctx.state().focus = Pane::Detail;
-        return;
-    case Action::ToggleDevices: {
-        if (ctx.state().maximized == Pane::Top)
-            ctx.state().maximized.reset();
-        bool showing = !ctx.state().mixerOpen && deviceActions::stripOpen(ctx);
-        ctx.state().mixerOpen = false;
-        deviceActions::setStripOpen(ctx, !showing);
-        ctx.state().focus = Pane::Detail;
+    case Action::ToggleClipAutomation: {
+        if (state.lowerLane == kClipAutomationLane && state.focus == Pane::Detail && !state.mixerOpen &&
+            state.maximized != Pane::Top) {
+            AutomationEditor::keepShape(ctx);
+            state.lowerLane = 0;
+            state.clipLaneFocus = false;
+            return;
+        }
+        showView(EditorView::Notes);
+        clipAutomation::show(ctx);
         return;
     }
+    case Action::ToggleNoteCurves:
+        if (PianoRollView* roll = pianoRoll())
+            roll->toggleNoteCurves();
+        return;
+    case Action::ShowNotes:
+        pressViewKey(EditorView::Notes);
+        return;
+    case Action::ToggleDevices:
+        pressViewKey(EditorView::Devices);
+        return;
     case Action::ToolPointer:
+        AutomationEditor::keepShape(ctx);
         state.tool = Tool::Pointer;
+        state.lineTool = false;
         return;
     case Action::ToolDraw:
+        AutomationEditor::keepShape(ctx);
         state.tool = Tool::Draw;
+        state.lineTool = false;
         return;
     case Action::ToolPaint:
+        AutomationEditor::keepShape(ctx);
         state.tool = Tool::Paint;
         return;
     case Action::ToolErase:
+        AutomationEditor::keepShape(ctx);
         state.tool = Tool::Erase;
         return;
     case Action::ToolSlice:
@@ -375,16 +484,16 @@ void EditorHost::runAction(Action action) {
         state.audition = !state.audition;
         return;
     case Action::GridNarrower:
-        state.snap = narrower(state.snap);
+        state.snapOf(state.focus) = narrower(state.snapOf(state.focus));
         return;
     case Action::GridWider:
-        state.snap = wider(state.snap);
+        state.snapOf(state.focus) = wider(state.snapOf(state.focus));
         return;
     case Action::GridTriplet:
-        state.snap = toggledTriplet(state.snap);
+        state.snapOf(state.focus) = toggledTriplet(state.snapOf(state.focus));
         return;
     case Action::SnapToggle:
-        state.snap = toggledSnap(state.snap);
+        state.snapOf(state.focus) = toggledSnap(state.snapOf(state.focus));
         return;
     case Action::TransformBox:
         state.transformBox = !state.transformBox;
@@ -434,13 +543,10 @@ void EditorHost::runAction(Action action) {
         exportMidi::openSong(ctx);
         return;
     case Action::ToggleMixer:
-        // Shows the mixer (F5); F3 goes back to the notes. A folded lower pane comes back first.
-        if (!ctx.module() || !ctx.module()->makesSound())
-            return;
-        if (ctx.state().maximized == Pane::Top)
-            ctx.state().maximized.reset();
-        ctx.state().mixerOpen = true;
-        ctx.state().focus = Pane::Detail;
+        if (m->makesSound())
+            pressViewKey(EditorView::Mixer);
+        else
+            ctx.toast("No track makes sound yet: the mixer has nothing to show");
         return;
     case Action::ExportAudio:
         exportAudio::openDialog(ctx);
@@ -462,12 +568,23 @@ void EditorHost::runAction(Action action) {
             ctx.state().focus = Pane::Detail;
         return;
     case Action::Close:
-        // First Esc cancels a drag, then leaves a hit's zoomed curve, then step input or keyboard play, then disarms
-        // a shape stamp, then clears the selections (notes, clips, range, points); after that the surface decides
+        // First Esc cancels a drag, then drops a live shape or disarms one, then lets go of a part or points
+        // picked on a curve, then leaves a hit's zoomed curve, then step input or keyboard play, then lets go
+        // of the part picked on the notes' curve and leaves its toolbox, then lets go of a lane's picked points, then
+        // clears the selections (notes, clips, range) and leaves the curve toolbox; after that the surface decides
         // (the overlay closes).
         if (ctx.dragging)
             ctx.dragging->cancelGesture();
-        else if (state.curveFocusNote.valid()) {
+        else if (state.liveShape)
+            state.liveShape.reset(); // Esc drops a live shape, as its ✕ does; Keep is the way to keep it
+        else if (state.armedShape)
+            state.armedShape.reset();
+        else if (!state.canvasPart.empty()) {
+            state.canvasPart = curveEdits::Part();
+            if (PianoRollView* roll = pianoRoll())
+                roll->letGoOfPoints(); // the part's own points
+        } else if (PianoRollView* roll = pianoRoll(); roll && roll->letGoOfPoints()) {
+        } else if (state.curveFocusNote.valid()) {
             state.curveFocusNote = NoteId();
             state.curveFocusClip = ClipId();
         } else if (ctx.mappingModulator || ctx.state().openModulator) {
@@ -482,10 +599,16 @@ void EditorHost::runAction(Action action) {
             state.stepInput = false;
             state.keyboardPlay = false;
             keyboard.releaseAll(ctx);
-        } else if (state.stampShape) {
-            state.stampShape.reset();
+        } else if (state.noteCurve.editing && !state.noteCurve.part.empty()) {
+            state.noteCurve.part = curveEdits::Part();
+        } else if (state.noteCurve.editing) {
+            noteCurveActions::leave(ctx); // the curve stays drawn on the notes, faint
+        } else if (!state.autoSelection.empty() || !state.autoSelection.part.empty()) {
+            // Lets go of the picked points and part; the lane stays edited, with the curve toolbox.
+            state.autoSelection.points.clear();
+            state.autoSelection.part = curveEdits::Part();
         } else if (!state.selection.empty() || !state.clipSelection.empty() || !state.range.empty() ||
-                   !state.autoSelection.empty()) {
+                   state.autoSelection.lane.valid()) {
             state.selection = NoteSelection{};
             state.clipSelection.clear();
             state.range = ArrangerRange{};
@@ -523,80 +646,48 @@ void EditorHost::drawReadout(NVGcontext* vg, rack::math::Vec bounds) {
 }
 
 void EditorHost::drawHelp(NVGcontext* vg, rack::math::Vec bounds) {
+    if (ctx.showHelp)
+        shortcutSheet.draw(vg, bounds);
+    else
+        shortcutSheet.reset();
+}
+
+bool EditorHost::scrollHelp(float pixels) {
+    if (ctx.showHelp)
+        shortcutSheet.scroll(-pixels);
+    return ctx.showHelp;
+}
+
+bool EditorHost::handleHelpKey(const rack::widget::Widget::KeyBaseEvent& e) {
     if (!ctx.showHelp)
-        return;
-    const theme::Palette& c = theme::colors();
-    nvgBeginPath(vg);
-    nvgRect(vg, 0, 0, bounds.x, bounds.y);
-    nvgFillColor(vg, nvgTransRGBAf(c.bg0, 0.95f));
-    nvgFill(vg);
-
-    // Groups in table order, each a heading and "label .... keys" rows, flowed into as many columns as fit.
-    struct Row {
-        std::string label, keys;
-        bool heading;
-    };
-    std::vector<Row> rows;
-    // Each group once, in the order groups first appear in the table.
-    std::vector<std::string> groups;
-    for (const ActionInfo& info : actionTable())
-        if (std::find(groups.begin(), groups.end(), info.group) == groups.end())
-            groups.push_back(info.group);
-    for (const std::string& group : groups) {
-        rows.push_back({group, "", true});
-        for (const ActionInfo& info : actionTable()) {
-            if (info.chords.empty() || info.group != group)
-                continue;
-            std::string keys;
-            for (const KeyChord& chord : info.chords)
-                keys += (keys.empty() ? "" : " / ") + chordLabel(chord) + (chord.hold ? " (hold)" : "");
-            rows.push_back({info.label, keys, false});
-        }
+        return false;
+    constexpr float kStep = 60, kPage = 400;
+    if (e.action == GLFW_RELEASE || isModifierKey(e.key))
+        return true;
+    int key = shortcutSheet.scrolls() ? e.key : GLFW_KEY_UNKNOWN;
+    switch (key) {
+    case GLFW_KEY_UP:
+        scrollHelp(kStep);
+        return true;
+    case GLFW_KEY_DOWN:
+        scrollHelp(-kStep);
+        return true;
+    case GLFW_KEY_PAGE_UP:
+        scrollHelp(kPage);
+        return true;
+    case GLFW_KEY_PAGE_DOWN:
+        scrollHelp(-kPage);
+        return true;
+    default:
+        break;
     }
-    static const char* const kMouse[][2] = {
-        {"Bypass snap while dragging", "Alt"},
-        {"One axis, or fine values", "Shift + drag"},
-        {"Duplicate what you drag", "Ctrl/Cmd + drag"},
-        {"Add to / toggle in the selection", "Shift / Ctrl/Cmd + click"},
-        {"Velocity of a note", "Alt + drag it"},
-        {"Audio clip gain back to 0 dB", "Double-click its level line"},
-        {"Open, or create", "Double-click"},
-        {"Cancel a drag", "Esc"},
-    };
-    rows.push_back({"Mouse", "", true});
-    for (const auto& m : kMouse)
-        rows.push_back({m[0], m[1], false});
-
-    const float rowH = 16.5f, colW = 300, top = 60, margin = 24;
-    int perColumn = std::max(4, int((bounds.y - top - margin) / rowH));
-    int columns = int((rows.size() + size_t(perColumn) - 1) / size_t(perColumn));
-    float total = float(columns) * colW;
-    float left = std::max(margin, (bounds.x - total) / 2);
-    draw::TextStyle title{theme::fonts::uiStrong(), 18, c.text0, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
-    draw::text(vg, title, left, 32, "Shortcuts");
-    draw::TextStyle hint{theme::fonts::ui(), theme::metrics::kTextUi, c.text2, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE};
-    draw::text(vg, hint, std::min(bounds.x - margin, left + total - 16), 32, "Press any key or click to close");
-    draw::TextStyle heading{theme::fonts::uiStrong(), theme::metrics::kTextRuler, c.accent,
-                            NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, theme::metrics::kPanelLabelSpacing};
-    draw::TextStyle label{theme::fonts::ui(), theme::metrics::kTextUi, c.text1, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
-    draw::TextStyle keys{theme::fonts::mono(), theme::metrics::kTextUi, c.text0, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE};
-    for (size_t i = 0; i < rows.size(); i++) {
-        float x = left + float(i / size_t(perColumn)) * colW;
-        float y = top + float(i % size_t(perColumn)) * rowH;
-        if (x + colW > bounds.x + colW / 2)
-            break; // narrower than all the columns: the rest is cut off rather than overlapping
-        const Row& r = rows[i];
-        if (r.heading) {
-            std::string upper = r.label;
-            for (char& ch : upper)
-                ch = char(std::toupper(static_cast<unsigned char>(ch)));
-            draw::text(vg, heading, x, y + 3, upper);
-            continue;
-        }
-        float keyWidth = std::min(130.f, draw::textWidth(vg, keys, r.keys));
-        draw::text(vg, keys, x + colW - 16, y, draw::ellipsize(vg, keys, r.keys, 130));
-        draw::text(vg, label, x, y, draw::ellipsize(vg, label, r.label, colW - 28 - keyWidth));
-    }
+    if (e.action != GLFW_PRESS)
+        return true;
+    ctx.showHelp = false;
+    // The sheet names the key that finds a command, so that key works from here.
+    if (findAction({e.key, e.keyName, Modifiers::fromGlfw(e.mods).bits()}, keyPlace()) == Action::FindAnything)
+        runAction(Action::FindAnything);
+    return true;
 }
 
 void EditorHost::drawToast(NVGcontext* vg, rack::math::Vec bounds) {

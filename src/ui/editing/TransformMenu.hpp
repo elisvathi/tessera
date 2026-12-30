@@ -2,6 +2,10 @@
 
 #include <rack.hpp>
 
+#include <functional>
+#include <string>
+#include <vector>
+
 namespace tessera {
 
 class PianoRollView;
@@ -15,6 +19,12 @@ namespace transformMenu {
 void addItems(rack::ui::Menu* menu, PianoRollView& view);
 /// The toolbar's ⋯ menu.
 void open(PianoRollView& view);
+/// The transforms as commands to find by name.
+struct Command {
+    std::string name;
+    std::function<void()> run;
+};
+std::vector<Command> commands(PianoRollView& view);
 /// Q: quantizes the selection (or the clip) to the snap grid, with the quantize settings used last.
 void quantizeNow(PianoRollView& view);
 /// Shift+Q: the quantize settings panel.

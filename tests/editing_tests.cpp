@@ -59,6 +59,54 @@ TEST_CASE("snap: fixed divisions, triplets and dotted values") {
     CHECK(snapPosition(130.4, 0) == 130);
 }
 
+TEST_CASE("snap: a tuplet grid fits N steps in the time of the power of two below N") {
+    TimeSig ts{4, 4};
+    CHECK(tupletSpace(3) == 2);
+    CHECK(tupletSpace(5) == 4);
+    CHECK(tupletSpace(7) == 4);
+    CHECK(tupletSpace(9) == 8);
+    CHECK(tupletSpace(11) == 8);
+    CHECK(validTuplet(5));
+    CHECK_FALSE(validTuplet(8));
+    CHECK_FALSE(validTuplet(2));
+    CHECK_FALSE(validTuplet(33));
+    // 1/16 with 5 or 7: five or seven a beat. 1/8 with 3 is the triplet grid.
+    CHECK(divisionTicks(GridDivision::Sixteenth, GridFeel::Tuplet, ts, 5) == doctest::Approx(192));
+    CHECK(divisionTicks(GridDivision::Sixteenth, GridFeel::Tuplet, ts, 7) == doctest::Approx(960.0 / 7));
+    CHECK(divisionTicks(GridDivision::Eighth, GridFeel::Tuplet, ts, 3) ==
+          doctest::Approx(divisionTicks(GridDivision::Eighth, GridFeel::Triplet, ts)));
+    CHECK(divisionTicks(GridDivision::Eighth, GridFeel::Tuplet, ts, 9) == doctest::Approx(480.0 * 8 / 9));
+
+    SnapSetting s;
+    s.adaptive = false;
+    s.feel = GridFeel::Tuplet;
+    s.tuplet = 7;
+    CHECK(snapLabel(s) == "1/16 7:4");
+    s.adaptive = true;
+    CHECK(snapLabel(s) == "Adaptive 7:4");
+}
+
+TEST_CASE("snap: septuplet lines are rounded one by one and meet every beat") {
+    double step = 960.0 / 7;
+    // The lines of the first beat, each the nearest tick, then the next beat exactly.
+    std::vector<Tick> beat;
+    for (int k = 0; k <= 7; k++)
+        beat.push_back(gridLine(k, step));
+    CHECK(beat == std::vector<Tick>{0, 137, 274, 411, 549, 686, 823, 960});
+    // A thousand beats in, the grid still meets the beat.
+    CHECK(gridLine(7000, step) == 960000);
+    CHECK(snapPosition(960000 + 140, step) == 960137);
+    CHECK(snapPosition(960000 - 80, step) == 960000 - 960 + 823);
+    // A note one step long ends on the next line, so notes drawn in a row meet with no gap.
+    CHECK(nextGridLine(411, step) == 549);
+    CHECK(nextGridLine(412, step) == 549);
+    CHECK(nextGridLine(823, step) == 960);
+    CHECK(nextGridLine(5, 0) == 6);
+    // Moves land on the lines too.
+    CHECK(snapMoveDelta(0, 140, step) == 137);
+    CHECK(snapMoveDelta(137, 270, step) == 411 - 137);
+}
+
 TEST_CASE("snap: moved notes land on the grid, and never move against the drag") {
     CHECK(snapMoveDelta(480, 250, 240) == 240);   // on grid: lands on grid
     CHECK(snapMoveDelta(500, 250, 240) == 220);   // off grid by 20: lands on 720
@@ -313,4 +361,77 @@ TEST_CASE("hit testing: rubber band, paths and slice lines") {
     REQUIRE(cuts.size() == 1);
     CHECK(cuts[0].first == NoteId(1));
     CHECK(cuts[0].second == doctest::Approx(500));
+}
+
+TEST_CASE("the song grid counts each time signature's lines from where it starts") {
+    // One bar of 4/4, a bar of 7/8, then 4/4 again.
+    constexpr Tick kBar44 = 4 * kPpq, kBar78 = 7 * kPpq / 2;
+    Meter meter(TimeSig{4, 4}, {{kBar44, TimeSig{7, 8}}, {kBar44 + kBar78, TimeSig{4, 4}}});
+    SnapSetting bars;
+    bars.adaptive = false;
+    bars.division = GridDivision::Bar;
+    TimeGrid byBar(bars, 0.05, meter);
+    CHECK(byBar.snap(kBar44 + 100) == kBar44);
+    CHECK(byBar.nextLine(kBar44) == kBar44 + kBar78);
+    CHECK(byBar.lineBefore(kBar44 + kBar78 + kBar44 - 1) == kBar44 + kBar78);
+
+    SnapSetting quarters = bars;
+    quarters.division = GridDivision::Quarter;
+    TimeGrid byQuarter(quarters, 0.05, meter);
+    // Quarters in the 7/8 bar: three and a half fit, so the next bar line is the nearest line here.
+    CHECK(byQuarter.snap(kBar44 + 3 * kPpq + 280) == kBar44 + kBar78);
+    CHECK(byQuarter.snap(kBar44 + 3 * kPpq + 200) == kBar44 + 3 * kPpq);
+    // After it the quarters start again on the bar line.
+    CHECK(byQuarter.nextLine(kBar44 + kBar78) == kBar44 + kBar78 + kPpq);
+    CHECK(byQuarter.moveDelta(0, double(kBar44 + kBar78 + kPpq + 10)) == kBar44 + kBar78 + kPpq);
+
+    // With one signature it is the plain grid.
+    TimeGrid plain(quarters, 0.05, Meter(TimeSig{4, 4}));
+    CHECK(plain.snap(1500) == snapPosition(1500, double(kPpq)));
+}
+
+TEST_CASE("curves on notes: the line between two close points stays free for a click, and a steep one is easy to hit") {
+    TimeAxis time;
+    time.setZoom(100.0 / double(kPpq), 0); // 100 px a beat
+    Note n;
+    n.id = NoteId(1);
+    n.length = kPpq;
+    n.pitch = 60;
+    CurveY yOf = [](const Note&, float v) { return 100 - 80.0 * double(v); };
+    n.timbreExpr = {{0, 0.5f}, {0.10f, 0.5f}, {0.20f, 0.5f}, {0.6f, 0.5f}, {0.62f, 1.f}};
+    edits::NoteList notes{n};
+    auto at = [&](double x, double y) { return hitTestCurves(notes, time, expr::Curve::Timbre, 0, yOf, x, y, 6, 6); };
+    CHECK(at(10, 60).point == 1);
+    CHECK(at(15, 60).point == -1); // midway between points 10 px apart
+    CHECK(at(15, 60).any());
+    CHECK(at(56, 60).point == 3); // nothing close on that side: the full reach
+    CHECK(at(63.5, 40).any() == false);
+    CHECK(at(60, 40).any()); // beside the steep rise
+}
+
+TEST_CASE("curves on notes: a box picks the notes whose row it touches, else those whose curve runs through it") {
+    TimeAxis time;
+    time.setZoom(100.0 / double(kPpq), 0);
+    CurveY yOf = [](const Note& n, float v) { return (70 - n.pitch) * 20.0 - 60.0 * double(v); };
+    auto note = [](uint64_t id, int pitch, Tick start) {
+        Note n;
+        n.id = NoteId(id);
+        n.pitch = pitch;
+        n.start = start;
+        n.length = kPpq;
+        return n;
+    };
+    Note low = note(1, 60, 0), high = note(2, 64, 0), later = note(3, 60, kPpq);
+    low.timbreExpr = {{0, 0}, {0.5f, 1.f}, {1, 0}};
+    edits::NoteList notes{low, high, later};
+    auto box = [&](double x0, double y0, double x1, double y1) {
+        return notesInCurveBox(notes, time, expr::Curve::Timbre, 0, yOf, 20, x0, y0, x1, y1);
+    };
+    CHECK(box(20, 195, 80, 205) == edits::IdSet{low.id});
+    CHECK(box(80, 205, 20, 195) == edits::IdSet{low.id});          // drawn the other way
+    CHECK(box(20, 115, 80, 205) == edits::IdSet{low.id, high.id}); // both rows of the chord
+    CHECK(box(20, 115, 80, 145) == edits::IdSet{high.id});         // the low curve reaches in, but a row is touched
+    CHECK(box(40, 142, 60, 170) == edits::IdSet{low.id});          // only the curve
+    CHECK(box(20, 195, 180, 205) == edits::IdSet{low.id, later.id});
+    CHECK(box(20, 300, 180, 320).empty());
 }

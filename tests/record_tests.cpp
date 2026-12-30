@@ -1119,6 +1119,12 @@ TEST_CASE("a fader or pan lane records on an armed track: its source is the trac
     CHECK(laneRecordState(song, armed, fader, 0, nullptr) == LaneRecordState::Records);
     CHECK(laneRecordState(song, armed, pan, 0, nullptr) == LaneRecordState::Records);
     CHECK(laneRecordState(song, idle, fader, 0, nullptr) == LaneRecordState::Off);
+    Clip clip;
+    clip.id = song.newId<ClipId>();
+    song.clips[clip.id] = clip;
+    song.tracks[0].slots.resize(1);
+    song.tracks[0].slots[0].clip = clip.id;
+    CHECK(laneRecordState(song, LaneOwner::ofClip(clip.id), fader, 0, nullptr) == LaneRecordState::Records);
     fader.noRecord = true;
     CHECK(laneRecordState(song, armed, fader, 0, nullptr) == LaneRecordState::Kept);
 }

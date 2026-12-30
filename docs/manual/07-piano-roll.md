@@ -9,17 +9,19 @@ keyboard on the left. It shows the clip of the selected track: the clip you clic
 
 From left to right:
 
-- **The clip chip** ("Lead · Hook · 4 bars ▾"): the track, the clip and its length, and "own devices" when the clip
-  plays through devices of its own. Its menu renames the clip, turns its loop on or off, chooses its **Devices**, sets
+- **The clip chip** ("Hook ▾"): the clip's colour and name. Its menu renames the clip, turns its loop on or off, chooses its **Devices**, sets
   its length, and switches tracks. See [Clips and scenes](05-clips-and-scenes.md#clip-length-and-loop).
-- How many notes are selected.
+- **Notes / Curves** (the two note blocks and the wave): what the mouse works on, the notes or the curves on them. **N** switches
+  too. See [Curves on the notes](08-shaping-notes.md#curves-on-the-notes).
+- In grey beside it: the track, the clip's length, "own devices" when the clip plays through devices of its own, and
+  how many notes are selected.
 - **Select**, **Draw** and **▾** (more tools, see below).
-- **Snap ▾**: the grid notes snap to.
-- **The key chip** ("A Minor ▾"): the key, and the highlight, snap and fold switches. See
+- **Snap** (the magnet, with its value): the grid notes snap to.
+- **The key** (♯, "A Minor"): the key, and the highlight, snap and fold switches. See
   [Keys, scales and chords](10-scales-and-chords.md).
-  A drum track shows **Kit** here instead (see [Drums](09-drums.md)).
-- **Notes ▾**: transforms such as quantize, humanize and arpeggiate. See [Shaping notes](08-shaping-notes.md#transforms).
-- **View ▾**: ghost notes, badges on notes, note names with flats, and how the view follows the playhead.
+  A drum track shows the kit (a drum) here instead (see [Drums](09-drums.md)).
+- **Change notes** (the wand): transforms such as quantize, humanize and arpeggiate. See [Shaping notes](08-shaping-notes.md#transforms).
+- **View** (the eye): ghost notes, badges on notes, note names with flats, and how the view follows the playhead.
 - **The speaker**: hear notes while you draw, move and click them (Alt+A).
 - **Maximize**: gives the notes the whole editor (Shift+Tab).
 
@@ -64,7 +66,7 @@ If you draw past the end of a looping clip, the clip grows to hold the new notes
 - **Ctrl+A** selects all, **Ctrl+Shift+A** selects none, **Ctrl+I** swaps what is selected.
 - **Alt+arrow keys** move the selection to the next note left, right, up or down.
 - Right-click a note for **Select all notes of this pitch** and **Select all notes on this channel**.
-- **Notes ▾ → Select** picks notes by velocity, on or off the grid, every Nth note, muted notes, or notes with
+- **Change notes → Select** picks notes by velocity, on or off the grid, every Nth note, muted notes, or notes with
   operators.
 
 ## Moving and resizing
@@ -102,8 +104,32 @@ With two or more notes selected (and the Select tool), a frame with handles appe
 | **Ctrl+Alt+Up / Down** | Velocity +5% / -5% (add Shift for 1%). |
 | **Ctrl+D** | Copy the selection right after itself. The copy lands on the next bar (or beat) so phrases repeat cleanly. |
 | **Ctrl+C / Ctrl+X / Ctrl+V** | Copy, cut, paste at the playhead. **Ctrl+Shift+V** pastes at the mouse. |
+| **Ctrl+Alt+V** | Paste at original time: see [Copying notes to another track](#copying-notes-to-another-track). |
 | **Delete** or **Backspace** | Delete the selection. |
 | **Q** | Quantize the selection to the snap grid. **Shift+Q** opens the quantize settings. |
+
+## The playhead in the piano roll
+
+- **Click the time row** to move the playhead there. **Double-click** it to play from there.
+- While the timeline plays, this works in any clip on the timeline, also an empty one. On a track with no clip, the
+  piano roll shows the song's bars, and the click moves the song's playhead.
+- **Double-click the empty notes area** of such a track to make a 4-bar clip on the timeline, at the bar you clicked.
+- A clip that is only in the clips panel has no playhead while the timeline plays. Click its time row, and Tessera offers
+  **Place on timeline**.
+
+## Copying notes to another track
+
+1. Select the notes and press **Ctrl+C**.
+2. Click the other track's name.
+3. Press **Ctrl+V**.
+
+The notes land at the time they were copied from. On an empty track you get a new clip in the same place, with the same
+length and loop. If the track has a clip at that time, the notes go into it. Other clips never change.
+
+To paste at the original time while you look at a clip, press **Ctrl+Alt+V**, or right-click and pick **Paste at
+original time**. Plain **Ctrl+V** in a clip pastes at the playhead.
+
+Notes copied from a slot in the clips panel go to the same scene on the other track, or to the slot you picked.
 
 ## More tools
 
@@ -118,28 +144,49 @@ With two or more notes selected (and the Select tool), a frame with handles appe
 
 ## Snap and grid
 
-Click **Snap ▾** to choose the grid:
+Click the snap grid (the magnet) to choose the grid:
 
 - **Off**: no snapping (**Ctrl+4** turns snap on and off).
 - **Adaptive** (default): the grid follows the zoom. Zoom in for finer steps.
 - **Bar**, **1/2**, **1/4**, **1/8**, **1/16**, **1/32**, **1/64**: a fixed grid. The grid lines follow it.
-- **Triplet** (**Ctrl+3**) and **Dotted**: change the feel of the grid.
+- **Tuplet ▸**: fits a number of steps in the time of fewer straight ones, so you can draw quintuplets, septuplets and
+  other odd groups straight onto the grid. With **1/16** and **7**, a beat has seven equal steps instead of four; with
+  **1/8** and **5**, five steps fill a half note. Pick **3** (the triplet, **Ctrl+3** turns it on and off), **5**, **6**,
+  **7**, **9**, **11** or **13**, or type any number from 3 to 32 in the box at the bottom. **Off** goes back to the
+  straight grid. The chip shows the group as a ratio: **1/16 7:4** is seven in the time of four.
+- **Dotted**: makes each step half as long again.
 - **Snap to other notes**: notes also snap to the starts and ends of other notes.
 
 **Ctrl+1** makes the grid finer and **Ctrl+2** makes it coarser. Hold **Alt** while dragging to ignore snapping
 once.
 
+This grid is for the notes, drums, audio and lanes in the lower pane. The timeline has its own, in the top
+bar (see [The song pane's grid and key](06-timeline.md#the-song-panes-grid-and-key)). The keys change the grid
+of the pane under the mouse.
+
+A tuplet grid works everywhere the grid does: drawing, moving, resizing, the arrow keys, step input, **Q** (quantize)
+and the automation lanes. Sevens and elevens don't divide a beat into whole ticks, so each line sits on the nearest
+tick, never more than a third of a millisecond off at 120 BPM. The lines always meet the beats exactly, however long
+the song.
+
 ## The lower lane
 
-Under the grid is one lane of values. Click its name ("Velocity ▾") to choose what it shows.
+Under the grid is one lane of values. The bar on top of it says what it shows, and changes it with one click.
 
-![The lower lane's menu](images/lane-picker.png)
+![The lower lane's bar on the note values, with Velocity shown](images/lane-picker.png)
+
+The first icon shows **note values**, the second the **clip's automation** (**A** switches between them). The names
+after them are what that view can show. **⋯** opens everything as a menu, with **Add note curve**, Curve modulators
+and the time map. In a short pane the bar gives its room to the notes: click the lane's name ("Velocity ▾") instead.
+
+Drag the line above the lane to make it taller or shorter. Double-click the line to go back to the default height. A Curve
+modulator and a drum hit's curve keep a height of their own. The heights are saved with the patch.
 
 - **Note values**: **Velocity**, **Release** (release velocity), **Chance**, **Repeats**, **Micro-timing**. Each note
   has a stem.
 - **Note expression**: **Pitch**, **Timbre**, **Pressure**. Curves inside each note. See
   [Shaping notes](08-shaping-notes.md#bends-timbre-and-pressure).
-- **Clip automation**: the clip's own automation lanes, and **Add clip lane**. See [Automation](12-automation.md#clip-automation).
+- **Clip automation**: knobs, volume and pan that move with this clip. See [Automation](12-automation.md#clip-automation).
 
 Editing stems:
 
@@ -157,7 +204,7 @@ Editing stems:
 
 ## Ghost notes
 
-Ghost notes show other parts as faint outlines, so you can write a part that fits. Open **View ▾ → Ghost notes** and
+Ghost notes show other parts as faint outlines, so you can write a part that fits. Open **View → Ghost notes** and
 pick:
 
 - **Off**
@@ -186,7 +233,7 @@ Right-click a note (or a selection) for: **Delete**, **Duplicate**, **Copy**, **
 **Fit to key** (when a key is set), **Transform**, **Select all notes of this pitch** and **Select all notes on this
 channel**.
 
-Right-click empty space for **Paste**, **Select all** and **Transform**.
+Right-click empty space for **Paste**, **Paste at original time**, **Select all** and **Transform**.
 
 ## Typing notes in
 

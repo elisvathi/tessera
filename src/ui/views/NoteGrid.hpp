@@ -6,6 +6,8 @@
 #include "../../model/Ties.hpp"
 #include "../editing/NoteGestures.hpp"
 #include "../editing/NoteHitTest.hpp"
+#include "../editing/ShapeHandles.hpp"
+#include "../widgets/Draw.hpp"
 #include "TimelineView.hpp"
 
 #include <optional>
@@ -30,6 +32,8 @@ class NoteGrid : public TimelineView {
     double playhead() override;
     /// Fits the selection when there is one, else all notes (or the loop and a middle octave range).
     void zoomToFit() override;
+    void glide(const std::function<void()>& move) override;
+    void stopGlide() override;
 
     void step() override;
 
@@ -56,6 +60,12 @@ class NoteGrid : public TimelineView {
     const std::vector<HeadNow>& headsNow() const { return heads; }
     const std::vector<ReadNow>& readingNow() const { return reading; }
 
+    /// What dragging one of the shape's handles needs to know of the notes' curve. The lower lane, which has another
+    /// scale, sets its own `span`.
+    ShapeDragHost curveDragHost(expr::Curve curve);
+    /// What dragging the box around the part needs to know of the notes under it.
+    BoxDragHost curveBoxHost(expr::Curve curve);
+
   protected:
     std::unique_ptr<DragGesture> startGesture(rack::math::Vec pos, int button, Modifiers mods) override;
     void click(rack::math::Vec pos, int button, Modifiers mods) override;
@@ -73,29 +83,20 @@ class NoteGrid : public TimelineView {
     BendHit selectedBendAt(rack::math::Vec pos);
     /// Starts the drag for a press on a pitch curve: arch a glide, move a point (or all picked points), or add one.
     std::unique_ptr<DragGesture> pitchCurveGesture(BendHit bend, rack::math::Vec pos, Modifiers mods);
+    /// The committed note with this id, its pitch line as it is edited, or nullptr.
+    const Note* committedNote(NoteId id);
+    /// The point or the bend handle of a curve that the pointer is near, larger than the rest.
+    void drawHoveredPoint(NVGcontext* vg, const BendHit& hit, expr::Curve curve, const CurveY& yOf, NVGcolor color);
     /// Where the grid draws a pitch curve value of a note.
     CurveY pitchCurveY();
     /// Right-click on a curve point: deletes it, and the whole curve once only resting points are left.
     void removeCurvePoint(const BendHit& hit, expr::Curve curve);
+    /// Adds a point to the edited curve at `pos`: on its line when `pos` is on it, else at that height. In a chord it
+    /// goes on the note the Draw tool would draw on.
+    void addCurvePoint(rack::math::Vec pos);
+    /// Whether `pos` is close enough to a curve's line that a click there adds a point.
+    bool curveNear(rack::math::Vec pos);
 
-    /// The strip above notes that overlap in time, where their timbre or pressure curve is drawn large and
-    /// edited (one strip per group of selected notes). The lead note is the highest; a press in the strip
-    /// shapes its curve, and the rest of the selection follows.
-    struct CurveStrip {
-        rack::math::Rect r;
-        std::vector<NoteId> notes;
-        NoteId lead;
-        Tick start, end;
-    };
-    /// The strips for the selected notes, when the piano roll shows one (PianoRollView::stripCurve).
-    std::vector<CurveStrip> curveStrips(const edits::NoteList& notes);
-    /// The strip under pos, if any (from the committed notes).
-    const CurveStrip* stripAt(rack::math::Vec pos);
-    float stripValueAt(const CurveStrip& s, double y) const;
-    double stripY(const CurveStrip& s, float value) const;
-    /// What a press in a strip grabs: a point, an arch handle, else a new point on the lead note's curve.
-    BendHit stripHit(const CurveStrip& s, rack::math::Vec pos);
-    std::unique_ptr<DragGesture> stripGesture(const CurveStrip& s, rack::math::Vec pos, Modifiers mods);
     /// The transform box around the selection, in view coordinates; empty when it isn't shown.
     rack::math::Rect transformFrame();
     noteGestures::BoxHandle boxHandleAt(rack::math::Vec pos);
@@ -167,17 +168,36 @@ class NoteGrid : public TimelineView {
     SwingFeel swingFeel();
     /// A note that swing moves: a tick where it really starts, joined to where it is written.
     void drawSwingMark(NVGcontext* vg, const Note& note, rack::math::Rect r, const SwingFeel& feel);
+    /// Whether the notes show their curve other than Pitch: while it is edited, or faintly with a curve in the lower
+    /// pane. Next to a note value such as Velocity it stays away.
+    bool curveInView();
+    /// Where the pointer is, for the points that open near it; nothing when it is off the notes.
+    std::optional<rack::math::Vec> pointerOnCurves();
+    /// Whether `pos` is on a chip, a fade dot or the frame of the box around the edited curve.
+    bool onCurveHandle(rack::math::Vec pos);
+    /// Another note curve is being edited: the pitch line then shows thin and grey, with nothing to grab.
+    bool pitchInBackground();
+    /// The colour of the pitch line, ties included.
+    NVGcolor pitchLineColor();
     /// Every note's pitch curve, drawn at the pitch it plays, with its points while the Bend tool is on or the
     /// note is selected.
     void drawBends(NVGcontext* vg);
+    /// The pitch name of a note a curve line runs through: drawn after the line, so it can still be read.
+    struct LineLabel {
+        draw::TextStyle style;
+        rack::math::Vec at;
+        std::string text;
+    };
+    std::vector<LineLabel> labelsOverLines; // refilled by drawNotes each frame
     /// A tie as the grid draws it (docs/design/TIES_VOICES.md): where its joint dot and glide handles are.
     struct TieMark {
         NoteId tied;
-        bool broken = false;   // nothing to continue: an open dot at the note's start
+        bool broken = false; // nothing to continue: an open dot at the note's start
         bool samePitch = false;
-        bool glides = false;   // the pitch moves along a line, not a jump
-        bool shown = false;    // one of its notes is selected: its handles show and can be dragged
+        bool glides = false; // the pitch moves along a line, not a jump
+        bool shown = false;  // one of its notes is selected: its handles show and can be dragged
         ties::Glide glide;
+        double leaves = 0, lands = 0; // the pitch on each side of the joint, with the notes' own curves
         rack::math::Vec joint, start, end, middle;
     };
     /// The ties of the shown notes, in view coordinates.
@@ -188,8 +208,59 @@ class NoteGrid : public TimelineView {
     /// hollow middle one (which bends it) instead of the dot.
     void drawTies(NVGcontext* vg);
     void openTieMenu(NoteId tied);
-    /// The timbre or pressure strips above the selection.
-    void drawStrips(NVGcontext* vg);
+
+    // ---- Curves on the notes (NoteGridCurves.cpp, docs/design/CURVES.md step 4) ----
+
+    /// The curve drawn on every note, or none (none on drum lanes).
+    std::optional<expr::Curve> curveOnNotes();
+    /// How tall the curve's whole range draws, in px (Pitch: its 96 semitones in rows).
+    float curveSpanPx(expr::Curve curve);
+    /// Where the grid draws curve values on a note: from its row's middle (where it rests), one scale for every note.
+    CurveY noteCurveY(expr::Curve curve);
+    /// The value, 0..1 of the curve's span, at height y on note `n`.
+    float unitAt(const Note& n, expr::Curve curve, double y);
+    /// The note a stroke or an erase at (tick, y) works on: of the notes `reach` allows that sound at tick, the one
+    /// whose curve is under the pointer (the nearest row at or below it, since a curve rises from its row; Pitch:
+    /// the nearest row); between notes, the nearest in time. Null when `reach` allows no note.
+    const Note* noteForCurve(const edits::NoteList& notes, double tick, double y, const edits::IdSet& reach,
+                             expr::Curve curve);
+    /// The notes a Draw or Erase stroke that starts at pos works on: the picked ones, or, where none of them is under
+    /// pos, the note that is, which gets picked. So a stroke on a faded note never does nothing.
+    edits::IdSet strokeReach(rack::math::Vec pos, expr::Curve curve);
+    /// The curve point, arch handle or line under pos, on any note.
+    BendHit noteCurveHit(rack::math::Vec pos);
+    /// The box around the curve of the note under pos (nearest by row), with the grip that sets the curve's height.
+    /// While drawing it shows the curve's whole range instead, so it is clear how high a stroke can go.
+    struct RangeBox {
+        rack::math::Rect rect; // empty without one
+        float reach = 0;       // from the note's line to the side with the grip, as a share of the range; up is above 0
+        bool whole = false;
+    };
+    RangeBox rangeBoxAt(rack::math::Vec pos);
+    /// The handles while the curve is edited: the box around the part, a live shape's box with its chips, and the
+    /// height grip on the hovered note.
+    struct CurveHandles {
+        ShapeHandles shape;
+        rack::math::Rect grip;
+        float reach = 0; // see RangeBox
+    };
+    CurveHandles curveHandles();
+    /// The note at `pos` that a click goes on to while a shape on picked notes shows its handles; else none.
+    NoteId nextNoteAt(rack::math::Vec pos);
+    /// A press while the curve is edited (or on a faint curve line, which switches to it). Sets `handled` when the
+    /// press belongs to the curve, even with no drag.
+    std::unique_ptr<DragGesture> noteCurveGesture(rack::math::Vec pos, int button, Modifiers mods, bool& handled);
+    /// A right-click while a curve is edited: the curve tools, for the note under the pointer. True when it was that.
+    bool noteCurveClick(rack::math::Vec pos, int button, Modifiers mods);
+    CursorShape noteCurveCursor(rack::math::Vec pos, Modifiers mods);
+    /// The curve on every note: bold with its points while edited, faint otherwise.
+    void drawNoteCurves(NVGcontext* vg);
+    /// The edited curve while the curves have the mouse: a strong line over the whole length of every note, filled
+    /// down to where it rests. Fades in and out with `curveFocus`.
+    void drawCurveLines(NVGcontext* vg);
+    float curveFocus = 0; // 0: the notes stand out, 1: the curves do
+    /// The picked part, a live shape's handles and the height grip.
+    void drawCurveHandles(NVGcontext* vg);
     /// Notes being recorded into this clip right now.
     void drawTakeNotes(NVGcontext* vg);
     void drawTransformFrame(NVGcontext* vg);
@@ -216,9 +287,8 @@ class NoteGrid : public TimelineView {
     std::set<uint64_t> motionNow;
     /// The song tick where `n` of `clip` plays in `pass`: in the launched clip, the timeline clip under the song, or
     /// else the first timeline clip that plays it. Where a Motion's lanes and modulators are read for that note.
-    double noteSongTick(const Track& track, const Clip& clip, const Note& n, int pass, double songTick,
-                        double elapsed, bool launched) const;
-    std::vector<CurveStrip> strips; // from the last stripAt, which points into it
+    double noteSongTick(const Track& track, const Clip& clip, const Note& n, int pass, double songTick, double elapsed,
+                        bool launched) const;
     std::vector<std::pair<rack::math::Rect, ClipId>> layerChips;
     rack::math::Rect layerClose;
     NoteId hovered;

@@ -76,11 +76,10 @@ CommandPtr replaceLane(const Song& song, LaneOwner owner, const AutomationEnvelo
 /// Moves a lane to another position in its owner's list (display order only; outputs don't change).
 CommandPtr moveLane(const Song& song, LaneOwner owner, AutomationId id, int toIndex);
 
-/// Voltage range presets for the lane header (DESIGN.md §12).
+/// Voltage range presets for every curve with volts (DESIGN.md §12, docs/design/CURVES.md).
 struct VoltageRange {
     const char* name;
     float min, max;
-    bool bipolar;
 };
 const std::vector<VoltageRange>& voltageRanges();
 
@@ -99,7 +98,7 @@ size_t addPoint(Points& points, Tick t, float value, CurveType curve = CurveType
 /// A point on the existing curve, which keeps its shape (the new point takes the segment's curve).
 size_t insertOnCurve(Points& points, Tick t, float rest);
 Points deletePoints(const Points& points, const Selection& selected);
-/// Moves points by `dt` ticks and `dv` in value; times stop at 0, values at 0..1.
+/// Moves points by `dt` ticks and `dv` in value; times stop at 0 and at the points that stay, values at 0..1.
 Points movePoints(const Points& points, const Selection& selected, Tick dt, float dv, Selection* moved = nullptr);
 Points setValue(const Points& points, const Selection& selected, float value);
 Points setCurve(const Points& points, const Selection& selected, CurveType curve);
@@ -110,6 +109,11 @@ Points simplify(const Points& samples, float tolerance);
 Points replaceRange(const Points& points, Tick from, Tick to, const Points& drawn);
 /// Drops points that the curve would almost pass through anyway (lane menu "Thin").
 Points thin(const Points& points, float tolerance);
+/// The fewest points, each with a straight, bent or S-shaped segment, that stay within `tolerance` of `samples` (read
+/// as straight lines between them). Convert to points uses it, so a sine needs about two points a cycle, not eight.
+/// With `wholeTolerance`, a rise or fall from one peak to the next becomes one segment, the closest there is, when that
+/// stays within it: a wave then has its points on its peaks and dips only.
+Points fitCurves(const Points& samples, float tolerance, float wholeTolerance = 0);
 Points quantizeTimes(const Points& points, const Selection& selected, Tick grid);
 /// Flips values around the middle.
 Points invert(const Points& points, const Selection& selected);
@@ -124,13 +128,6 @@ const char* shapeName(Shape shape);
 /// the first cycle. The result replaces what was in the range.
 Points stampShape(const Points& points, Tick from, Tick to, Shape shape, double cycles, float low, float high,
                   double phase, uint32_t seed);
-
-/// Transform box: scales values toward `anchor` by `factor`, and times around `pivot` by `stretch`.
-Points scaleSelection(const Points& points, const Selection& selected, float anchor, float factor, Tick pivot,
-                      double stretch);
-/// Transform box corners: fades the depth from `startFactor` at the selection's start to `endFactor` at its
-/// end, around `anchor` (tilt).
-Points tilt(const Points& points, const Selection& selected, float anchor, float startFactor, float endFactor);
 
 } // namespace autoEdits
 

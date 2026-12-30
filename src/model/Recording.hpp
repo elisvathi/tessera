@@ -107,9 +107,11 @@ std::string laneSourceLabel(const AutomationEnvelope& lane);
 /// Where a lane plays: "AUTO 3", "V/OCT", "PRESS", or "knob".
 std::string laneOutputLabel(const AutomationEnvelope& lane);
 
+/// Every clip a track plays: its launcher clips and the clips on its timeline.
+std::vector<const Clip*> clipsOf(const Song& song, const Track& track);
 /// The AUTO channel a CC lane of `track` should use: the one a lane for the same control has anywhere on the track,
-/// else the first channel no lane of the track uses (`pending` counts too: lanes about to be added). -1 when all
-/// channels are taken.
+/// else the first channel no lane or note curve of the track uses (`pending` counts too: lanes about to be added),
+/// one no modulator moves first. -1 when all channels are taken.
 int midiLaneOutput(const Song& song, const Track& track, MidiControl control,
                    const std::vector<AutomationEnvelope>& pending);
 

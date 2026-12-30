@@ -9,6 +9,7 @@
 #include "views/DetailPane.hpp"
 #include "views/Inspector.hpp"
 #include "views/PaneStack.hpp"
+#include "views/PianoRoll.hpp"
 #include "views/TopPane.hpp"
 #include "views/TransportBar.hpp"
 #include "widgets/Draw.hpp"
@@ -22,14 +23,7 @@ constexpr float kMinPaneHeight = 90;
 /// Rack's own file and window shortcuts keep working while the editor is open. Everything else is ours, so
 /// no key ever reaches a module hidden behind the overlay.
 bool passToRack(const rack::widget::Widget::KeyBaseEvent& e) {
-    int mods = e.mods & RACK_MOD_MASK;
-    if (e.key == GLFW_KEY_F11)
-        return true;
-    if (mods == RACK_MOD_CTRL)
-        return e.keyName == "s" || e.keyName == "o" || e.keyName == "q" || e.keyName == "n";
-    if (mods == (RACK_MOD_CTRL | GLFW_MOD_SHIFT))
-        return e.keyName == "s";
-    return false;
+    return isRackKey({e.key, e.keyName, Modifiers::fromGlfw(e.mods).bits()});
 }
 
 } // namespace
@@ -60,7 +54,7 @@ EditorWindow::EditorWindow(int64_t moduleId) : EditorHost(moduleId, Surface::Ove
     content = new rack::widget::Widget;
     zoom->addChild(content);
 
-    transport = new TransportBar(ctx, [this] { close(); });
+    transport = new TransportBar(ctx, [this] { close(); }, [this] { runAction(Action::FindAnything); });
     top = new TopPane(ctx);
     detail = new DetailPane(ctx);
     inspector = new Inspector(ctx);
@@ -107,11 +101,12 @@ EditorPane* EditorWindow::focusedPane() {
 
 EditorPane* EditorWindow::paneUnderMouse() { return pickUnderMouse({top, detail}); }
 
+PianoRollView* EditorWindow::pianoRoll() { return detail->pianoRoll(); }
+
 ArrangerView* EditorWindow::arrangerPane() { return top->arranger(); }
 
 void EditorWindow::layout() {
     using namespace theme::metrics;
-    ViewState& view = ctx.view();
     float scale = ctx.state().uiScale > 0 ? ctx.state().uiScale : 1.f;
     zoom->setZoom(scale);
     zoom->box.size = box.size;
@@ -165,11 +160,13 @@ void EditorWindow::step() {
     layout();
     claimKeyboard(this, true);
     trackHolds();
+    followMouse();
     showNotices();
     OpaqueWidget::step();
 
     std::optional<CursorShape> splitterCursor;
-    if (!ctx.dragging && panes->splitterActive())
+    PianoRollView* roll = pianoRoll();
+    if (!ctx.dragging && (panes->splitterActive() || (roll && roll->laneDividerActive())))
         splitterCursor = CursorShape::ResizeV;
     updateCursor(true, splitterCursor);
 }
@@ -187,6 +184,7 @@ void EditorWindow::draw(const DrawArgs& args) {
                             "Touch a knob in the rack to map it  ·  click here to cancel");
         return;
     }
+    tessera::draw::clearFillMarks(args.vg, box.size);
     nvgBeginPath(args.vg);
     nvgRect(args.vg, 0, 0, box.size.x, box.size.y);
     nvgFillColor(args.vg, theme::colors().bg0);
@@ -253,6 +251,10 @@ void EditorWindow::onHover(const HoverEvent& e) {
 
 void EditorWindow::onHoverScroll(const HoverScrollEvent& e) {
     if (moduleGone()) {
+        e.consume(this);
+        return;
+    }
+    if (scrollHelp(e.scrollDelta.y)) {
         e.consume(this);
         return;
     }

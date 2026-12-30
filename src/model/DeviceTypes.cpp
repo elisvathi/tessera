@@ -197,9 +197,14 @@ std::vector<TypeInfo> buildModulators() {
                                        choice("Then", {"Hold", "Loop"}, 0), number("Curve", -100, 100, 0, "%"),
                                        toggle("Per pass", false)}};
     t[size_t(ModulatorType::Macro)] = {"Macro", {number("Value", 0, 100, 0, "%")}};
-    t[size_t(ModulatorType::Note)] = {"Note",
-                                      {choice("Follows", {"Velocity", "Pitch", "Release", "Timbre", "Pressure"}, 0),
-                                       exponential("Smooth", 1, 2000, 1, "ms")}};
+    t[size_t(ModulatorType::Note)] = {
+        "Note",
+        // Note curves follow by slot; the editor shows the track's own names.
+        {choice("Follows",
+                {"Velocity", "Pitch", "Release", "Timbre", "Pressure", "Curve 1", "Curve 2", "Curve 3", "Curve 4",
+                 "Curve 5", "Curve 6", "Curve 7", "Curve 8"},
+                0),
+         exponential("Smooth", 1, 2000, 1, "ms")}};
     t[size_t(ModulatorType::Curve)] = {"Curve",
                                        // Kept so saved knobs keep their places; none is read or shown: a curve
                                        // plays its segment from when its track's clip started.
@@ -212,15 +217,14 @@ std::vector<TypeInfo> buildModulators() {
         info.description = description;
         info.keywords = keywords;
     };
-    about(ModulatorType::Lfo, "Motion", "a wave that keeps moving: sine, saw, square…", "oscillator wobble sweep");
-    about(ModulatorType::Steps, "Motion", "a pattern of values you draw", "sequence step pattern");
-    about(ModulatorType::Curve, "Motion", "a shape you draw, of any length; a part of it plays and repeats",
-          "draw shape curve lfo");
-    about(ModulatorType::Random, "Motion", "a new random value at a steady rate", "noise sample hold chaos");
-    about(ModulatorType::Ramp, "Motion", "rises or falls over several bars: builds, fades", "build riser fade");
-    about(ModulatorType::Envelope, "Notes", "rises and falls with each note", "adsr attack decay");
-    about(ModulatorType::Note, "Notes", "follows the last note's velocity, pitch…", "key track velocity follow");
-    about(ModulatorType::Macro, "Hand", "one knob that turns many", "control knob master");
+    about(ModulatorType::Lfo, "Motion", "a repeating wave", "oscillator wobble sweep sine saw square triangle");
+    about(ModulatorType::Steps, "Motion", "a row of values, one per step", "sequence step pattern");
+    about(ModulatorType::Curve, "Motion", "a drawn curve; a marked part repeats", "draw shape curve lfo segment");
+    about(ModulatorType::Random, "Motion", "a new random value at a set rate", "noise sample hold chaos");
+    about(ModulatorType::Ramp, "Motion", "a rise or a fall over a set number of bars", "build riser fade");
+    about(ModulatorType::Envelope, "Notes", "a rise and fall started by each note", "adsr attack decay");
+    about(ModulatorType::Note, "Notes", "a value of the last note played", "key track velocity pitch follow");
+    about(ModulatorType::Macro, "Hand", "one value that moves several settings", "control knob master");
     return t;
 }
 
@@ -423,9 +427,7 @@ const std::vector<std::string>& rateNames() {
     return names;
 }
 
-Tick rateTicks(int index, TimeSig ts) {
-    return std::max<Tick>(1, Tick(std::llround(lengths::ticksAt(lengths::noteValues(), index, ts))));
-}
+double rateTicks(int index, TimeSig ts) { return std::max(1.0, lengths::ticksAt(lengths::noteValues(), index, ts)); }
 
 const std::vector<std::string>& slowRateNames() {
     static const std::vector<std::string> names = slowRates();
@@ -434,8 +436,8 @@ const std::vector<std::string>& slowRateNames() {
 
 int rateIndex(const std::string& name) { return playheads::choiceIndex(slowRateNames(), name); }
 
-Tick slowRateTicks(int index, TimeSig ts) {
-    return std::max<Tick>(1, Tick(std::llround(lengths::ticksAt(lengths::slowValues(), index, ts))));
+double slowRateTicks(int index, TimeSig ts) {
+    return std::max(1.0, lengths::ticksAt(lengths::slowValues(), index, ts));
 }
 
 } // namespace tessera::devices

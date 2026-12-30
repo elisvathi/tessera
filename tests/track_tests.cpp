@@ -134,7 +134,7 @@ TEST_CASE("grouping gathers tracks, moving into and out of groups, ungrouping") 
     CHECK_FALSE(rows[3].inGroup);
     CHECK(buildTrackRows(song, {g.value}).size() == 3);
 
-    // Open automation: the track's lanes, then an add-lane row; inside a group they stay in it.
+    // Open automation: the track's lanes, then an add row; inside a group they stay in it.
     AutomationEnvelope lane;
     lane.id = song.newId<AutomationId>();
     song.tracks[0].automation.push_back(lane);
@@ -144,10 +144,10 @@ TEST_CASE("grouping gathers tracks, moving into and out of groups, ungrouping") 
     CHECK(open[2].lane == lane.id);
     CHECK(open[2].inGroup);
     CHECK(open[3].kind == TrackRow::Kind::AddLane);
-    CHECK(open[3].track == song.tracks[0].id);
+    CHECK(buildTrackRows(song, {}, {song.tracks[1].id.value}).size() == 5); // nothing under it: no add row
     song.tracks[0].automation.clear();
 
-    // The Master row comes last, after the groups; its lanes follow it when open, with no add-lane row.
+    // The Master row comes last, after the groups; its lanes follow it when open.
     AutomationEnvelope masterLane;
     masterLane.id = song.newId<AutomationId>();
     masterLane.drive = LaneDrive::Volume;
@@ -334,11 +334,10 @@ TEST_CASE("mix rows: a track opens to its parts, its sends and what it receives;
     CHECK(mixChildren(song, spec, a, SendFrom::ofLane(1)) == std::vector<TrackId>{d});
     CHECK(mixChildren(song, spec, d) == std::vector<TrackId>{a, a, b});
 
-    // A open: lane 0, lane 1 (folded), then A's own send, then the add-lane row.
+    // A open: lane 0, lane 1 (folded), then A's own send, then the add row.
     spec.open.insert({a.value, 0});
     auto rows = buildTrackRows(song, {}, {}, false, &spec);
     REQUIRE(rows.size() == 8);
-    CHECK(rows[4].kind == TrackRow::Kind::AddLane);
     CHECK(rows[1].kind == TrackRow::Kind::Mix);
     CHECK(rows[1].mix == TrackRow::Mix::Part);
     CHECK(rows[1].from == SendFrom::ofLane(0));
@@ -366,7 +365,6 @@ TEST_CASE("mix rows: a track opens to its parts, its sends and what it receives;
     CHECK(rows[9].other == a);
     CHECK(rows[9].from == SendFrom::ofLane(1));
     CHECK(rows[11].other == b);
-    CHECK(rows[12].kind == TrackRow::Kind::AddLane);
 }
 
 TEST_CASE("one arrow: a track opens to its own lanes, then its parts with their lanes, then sends with theirs") {
@@ -405,7 +403,6 @@ TEST_CASE("one arrow: a track opens to its own lanes, then its parts with their 
     CHECK(rows[5].mix == TrackRow::Mix::Send);
     CHECK(laneAt(6) == wholeSend);
     CHECK(rows[6].depth == 2);
-    CHECK(rows[7].kind == TrackRow::Kind::AddLane);
 
     spec.open.insert({a.value, SendFrom::ofLane(1).key()});
     rows = buildTrackRows(song, {}, {}, false, &spec);

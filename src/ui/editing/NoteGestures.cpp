@@ -1,6 +1,7 @@
 #include "NoteGestures.hpp"
 
 #include "../../model/DrumKit.hpp"
+#include "../../model/NoteCurves.hpp"
 #include "../../model/NoteOperators.hpp"
 #include "../../model/Ties.hpp"
 #include "../../module/TesseraModule.hpp"
@@ -92,7 +93,7 @@ class NoteGesture : public DragGesture {
         return Vec(float(view.viewport.time.tickToX(pressTick)),
                    float((pressRow - view.pitch.top()) * view.pitch.rowHeight()));
     }
-    Tick step(bool free) { return free ? 0 : view.snapStep(); }
+    double step(bool free) { return free ? 0 : view.snapStep(); }
     EditorState& state() { return view.context().state(); }
 
     PianoRollView& view;
@@ -194,7 +195,7 @@ class ResizeGesture : public NoteGesture {
     }
 
     void update(Vec pos, Modifiers mods) override {
-        Tick s = step(mods.alt);
+        double s = step(mods.alt);
         Tick edge = startEdge ? anchor.start : anchor.end();
         Tick target = snapPosition(double(edge) + tickAt(pos) - pressTick, s);
         view.context().snapMark = double(target);
@@ -208,7 +209,7 @@ class ResizeGesture : public NoteGesture {
             factor = std::fabs(from) > 0 && to / from > 0.01 ? to / from : 0.01;
             after = edits::stretchTime(before, ids, pivot, factor);
         } else {
-            Tick minLength = s > 0 ? s : 1;
+            Tick minLength = std::max<Tick>(1, Tick(std::llround(s)));
             after = startEdge ? edits::resizeStart(before, ids, target - edge, minLength)
                               : edits::resizeEnd(before, ids, target - edge, minLength);
         }
@@ -255,10 +256,9 @@ class ResizeGesture : public NoteGesture {
 class DrawGesture : public NoteGesture {
   public:
     DrawGesture(PianoRollView& view, Vec press) : NoteGesture(view, press), pool(view) {
-        Tick s = view.snapStep();
+        double s = view.snapStep();
         // A click places the note on the grid line at or before the pointer.
-        start = s > 0 ? Tick(std::floor(pressTick / double(s))) * s : std::max<Tick>(0, Tick(pressTick));
-        start = std::max<Tick>(0, start);
+        start = std::max<Tick>(0, gridLineBefore(pressTick, s));
         length = state().lastLength;
         startLength = length;
         channel = view.drawChannel();
@@ -267,10 +267,10 @@ class DrawGesture : public NoteGesture {
     }
 
     void update(Vec pos, Modifiers mods) override {
-        Tick s = step(mods.alt);
+        double s = step(mods.alt);
         if (std::fabs(pos.x - pressPos().x) > kClickSlopPx) {
             Tick end = snapPosition(tickAt(pos), s);
-            length = std::max<Tick>(s > 0 ? s : 1, end - start);
+            length = std::max<Tick>(nextGridLine(start, s) - start, end - start);
         }
         int p = view.placePitch(pitchAt(pos.y), mods.alt);
         if (p != root) {
@@ -339,16 +339,16 @@ class PaintGesture : public NoteGesture {
     }
 
     void update(Vec pos, Modifiers mods) override {
-        Tick s = view.snapStep();
+        double s = view.snapStep();
         if (s <= 0)
             s = kPpq / 4;
-        Tick cell = std::max<Tick>(0, Tick(std::floor(tickAt(pos) / double(s))) * s);
+        Tick cell = std::max<Tick>(0, gridLineBefore(tickAt(pos), s));
         int p = mods.shift ? firstPitch : view.placePitch(pitchAt(pos.y), mods.alt);
         // Fill every step between the last cell and this one, so fast strokes leave no gaps.
         if (lastCell < 0)
             lastCell = cell;
         Tick lo = std::min(lastCell, cell), hi = std::max(lastCell, cell);
-        for (Tick c = lo; c <= hi; c += s) {
+        for (Tick c = lo; c <= hi; c = nextGridLine(c, s)) {
             if (!cells.count(c)) {
                 cells[c] = p;
                 view.audition(p, state().lastVelocity);
@@ -364,7 +364,7 @@ class PaintGesture : public NoteGesture {
             Note n;
             n.id = pool.take();
             n.start = start;
-            n.length = s;
+            n.length = nextGridLine(start, s) - start;
             n.pitch = int8_t(cellPitch);
             n.velocity = state().lastVelocity;
             n.channel = channel;
@@ -491,12 +491,12 @@ class HitsGesture : public NoteGesture {
         const DrumLane* lane = view.laneOf(pitch);
         if (!lane)
             return;
-        Tick step = free ? 0 : view.drawStep(pitch);
-        Tick length = step > 0 ? step : std::max<Tick>(1, lane->stepLength);
+        double step = free ? 0 : view.drawStep(pitch);
         double tick = tickAt(p);
         if (tick < 0)
             return;
-        Tick start = step > 0 ? Tick(std::floor(tick / double(step))) * step : Tick(tick);
+        Tick start = gridLineBefore(tick, step);
+        Tick length = step > 0 ? nextGridLine(start, step) - start : std::max<Tick>(1, lane->stepLength);
         std::pair<int, Tick> cell{pitch, start};
         if (cells.count(cell) || taken(pitch, start, length))
             return;
@@ -527,7 +527,7 @@ class SliceGesture : public NoteGesture {
 
     void update(Vec pos, Modifiers mods) override {
         current = pos;
-        Tick s = step(mods.alt);
+        double s = step(mods.alt);
         Vec p0 = pressPos();
         std::vector<std::pair<NoteId, double>> cuts;
         if (pos.minus(p0).norm() <= kClickSlopPx) {
@@ -635,7 +635,7 @@ class VelocityGesture : public NoteGesture {
 class BendGesture : public NoteGesture {
   public:
     /// `valueAt` turns a y into the curve's units: a pitch for the Pitch curve (so a drag moves by rows), else
-    /// the value at that height of the strip the curve is drawn in.
+    /// the value at that height on the note the curve is drawn on.
     BendGesture(PianoRollView& view, Vec press, const BendHit& hit, expr::Curve curve,
                 std::function<double(double)> valueAt)
         : NoteGesture(view, press), curve(curve), valueAt(std::move(valueAt)), pressValue(this->valueAt(press.y)),
@@ -643,7 +643,9 @@ class BendGesture : public NoteGesture {
           originalCurve(view.pointsCurve) {
         if (grabbedPoint && pickGroup(hit))
             return;
-        float rest = expr::info(curve).rest;
+        float rest = curveRest(view.track(), curve);
+        // The Bend tool has no point kinds to choose from: it always starts with straight lines.
+        CurveType kind = view.editingNoteCurve() ? view.context().state().pointKind : CurveType::Linear;
         IdSet ids = view.isSelected(hit.id) ? view.selectedIds() : IdSet{hit.id};
         double hitTick = 0;
         if (const Note* grabbed = findNote(before, hit.id))
@@ -662,7 +664,7 @@ class BendGesture : public NoteGesture {
                         index = int(i);
             }
             if (index < 0)
-                index = int(expr::addPoint(points, at, expressionAt(points, at, rest), rest));
+                index = int(expr::addPoint(points, at, expressionAt(points, at, rest), rest, kind));
             const ExprPoint& p = points[size_t(index)];
             bent.push_back({n.id, size_t(index), p.pos, p.value});
             if (n.id == hit.id) {
@@ -753,24 +755,12 @@ class BendGesture : public NoteGesture {
             // A click on a point picks it; with Shift it is added to (or taken from) the picked points.
             if (!grabbedPoint)
                 return;
-            expr::PointRef ref = currentRefs()[anchorIndex];
-            std::vector<expr::PointRef> next;
-            if (lastMods.shift && originalCurve == curve) {
-                next = originalPoints;
-                auto it = std::find(next.begin(), next.end(), ref);
-                if (it != next.end())
-                    next.erase(it);
-                else
-                    next.push_back(ref);
-            } else {
-                next = {ref};
-            }
-            view.curvePoints = next;
-            view.pointsCurve = curve;
+            view.pickCurvePoint(currentRefs()[anchorIndex], curve, lastMods.shift);
             return;
         }
         view.curvePoints = currentRefs();
         view.pointsCurve = curve;
+        view.context().state().noteCurve.part = curveEdits::Part(); // the moved points are what is picked now
         std::string what = curve == expr::Curve::Pitch ? "bend" : lowerName();
         if (result == base)
             view.commit(bent.size() == 1 ? "Add " + what + " point" : "Add " + what + " points", before, result);
@@ -783,10 +773,8 @@ class BendGesture : public NoteGesture {
         if (bent.empty())
             return {};
         char buf[64];
-        if (curve != expr::Curve::Pitch) {
-            snprintf(buf, sizeof(buf), "%s %d%%", expr::info(curve).name, int(std::lround(shown * 100)));
-            return buf;
-        }
+        if (curve != expr::Curve::Pitch)
+            return curveValueText(view.track(), curve, shown);
         double target = anchor.pitch + double(shown);
         if (std::fabs(target - std::round(target)) < 0.005)
             snprintf(buf, sizeof(buf), "%s  %+d semitones", pitchName(int(std::lround(target))).c_str(),
@@ -801,7 +789,7 @@ class BendGesture : public NoteGesture {
         view.pointsCurve = originalCurve;
     }
     CursorShape cursor() const override { return CursorShape::Move; }
-    // A strip sits on its notes, so scrolling would only carry the points away from the pointer.
+    // A curve sits on its notes, so scrolling would only carry the points away from the pointer.
     bool autoScrollX() const override { return curve == expr::Curve::Pitch; }
     bool autoScrollY() const override { return curve == expr::Curve::Pitch; }
 
@@ -851,11 +839,7 @@ class BendGesture : public NoteGesture {
             }
         return refs;
     }
-    std::string lowerName() const {
-        std::string s = expr::info(curve).name;
-        s[0] = char(std::tolower(static_cast<unsigned char>(s[0])));
-        return s;
-    }
+    std::string lowerName() const { return curveName(view.track(), curve, true); }
 
     expr::Curve curve;
     std::function<double(double)> valueAt;
@@ -918,9 +902,7 @@ class ArchGesture : public NoteGesture {
         view.clearPreview();
         if (arched.empty() || result == before)
             return;
-        std::string what = curve == expr::Curve::Pitch ? "bend" : expr::info(curve).name;
-        if (curve != expr::Curve::Pitch)
-            what[0] = char(std::tolower(static_cast<unsigned char>(what[0])));
+        std::string what = curve == expr::Curve::Pitch ? "bend" : curveName(view.track(), curve, true);
         view.commit("Arch " + what + (arched.size() == 1 ? "" : " of " + countNotes(arched.size())), before, result);
     }
     std::string readout() const override {
@@ -958,6 +940,7 @@ class GlideGesture : public NoteGesture {
   public:
     GlideGesture(PianoRollView& view, Vec press, NoteId tied, GlideGrab grab)
         : NoteGesture(view, press), grab(grab), pressY(press.y) {
+        before = view.tiedNotes();
         IdSet selected = view.selectedIds();
         bool group = selected.count(tied) > 0;
         for (const Note& n : before)
@@ -969,10 +952,8 @@ class GlideGesture : public NoteGesture {
     }
 
     void update(Vec pos, Modifiers mods) override {
-        Tick grid = step(mods.alt);
-        auto snap = [grid](double ticks) {
-            return grid > 0 ? Tick(std::llround(ticks / double(grid))) * grid : Tick(std::llround(ticks));
-        };
+        double grid = step(mods.alt);
+        auto snap = [grid](double ticks) { return snapPosition(ticks, grid); };
         double t = tickAt(pos);
         double joint = double(anchor.start);
         Tick before0 = anchor.glideBefore, after0 = anchor.glideAfter;
@@ -988,8 +969,8 @@ class GlideGesture : public NoteGesture {
             after0 = std::max<Tick>(0, snap(t - joint));
             break;
         case GlideGrab::Shape:
-            shape0 = std::clamp(anchor.glideShape + float(pressY - pos.y) * kShapePerPx *
-                                                        (mods.shift ? float(kFineFactor) : 1.f),
+            shape0 = std::clamp(anchor.glideShape +
+                                    float(pressY - pos.y) * kShapePerPx * (mods.shift ? float(kFineFactor) : 1.f),
                                 -1.f, 1.f);
             break;
         }
@@ -1007,7 +988,7 @@ class GlideGesture : public NoteGesture {
             if (grab != GlideGrab::Start)
                 n.glideAfter = std::min(after0, n.length);
         }
-        view.setPreview(result);
+        view.setPreview(ties::oneLine(before, result)); // over a drawn curve, the line it will leave
     }
 
     void commit() override {
@@ -1023,7 +1004,7 @@ class GlideGesture : public NoteGesture {
             return text;
         }
         if (shown.before == 0 && shown.after == 0)
-            return "No glide (jump)";
+            return "No glide";
         return "Glide " + glideLengthText(shown.before) + " before · " + glideLengthText(shown.after) + " after";
     }
     CursorShape cursor() const override {
@@ -1110,7 +1091,7 @@ class PickPointsGesture : public NoteGesture {
         nvgStroke(vg);
     }
     std::string readout() const override { return count == 1 ? "1 point" : std::to_string(count) + " points"; }
-    // A strip sits on its notes: scrolling would move it under the rectangle.
+    // A curve sits on its notes: scrolling would move it under the rectangle.
     bool autoScrollX() const override { return selectNotes; }
     bool autoScrollY() const override { return selectNotes; }
 
@@ -1181,7 +1162,7 @@ class TransformBoxGesture : public NoteGesture {
     }
 
     void update(Vec pos, Modifiers mods) override {
-        Tick s = step(mods.alt);
+        double s = step(mods.alt);
         bool left = handle == BoxHandle::Left || handle == BoxHandle::TopLeft || handle == BoxHandle::BottomLeft;
         bool right = handle == BoxHandle::Right || handle == BoxHandle::TopRight || handle == BoxHandle::BottomRight;
         bool top = handle == BoxHandle::Top || handle == BoxHandle::TopLeft || handle == BoxHandle::TopRight;

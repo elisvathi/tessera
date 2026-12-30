@@ -564,3 +564,50 @@ TEST_CASE("scaleClip: x2 and x1/2 rewrite notes, loop, automation and every time
 
     CHECK_FALSE(arrange::scaleClip(f.song, f.clip, 1));
 }
+
+TEST_CASE("an import into a track lands on the first bar line with room for it, between or after its clips") {
+    Song song = makeDefaultSong();
+    TrackId track = song.tracks[0].id;
+    Clip c = beatClip(song);
+    song.clips.emplace(c.id, c);
+    Track& t = *song.findTrack(track);
+    t.arrangement.clear();
+    CHECK(firstFreeBar(song, track, 2 * kBar) == 0);
+
+    t.arrangement = {instance(song, c.id, kBar, kBar), instance(song, c.id, 3 * kBar, kBar),
+                     instance(song, c.id, 6 * kBar, 2 * kBar)};
+    CHECK(firstFreeBar(song, track, kBar) == 0);            // bar 1 is empty
+    CHECK(firstFreeBar(song, track, 2 * kBar) == 4 * kBar); // the gap at bar 3 is one bar; bars 5-6 fit
+    CHECK(firstFreeBar(song, track, 3 * kBar) == 8 * kBar); // nothing fits before the last clip ends
+
+    // A clip that ends inside a bar pushes the import to the next bar line, and overlapping clips count as one.
+    t.arrangement = {instance(song, c.id, 0, kBar + kBeat), instance(song, c.id, kBeat, kBar)};
+    CHECK(firstFreeBar(song, track, kBar) == 2 * kBar);
+
+    // Bar lines follow the song's time signature changes: from bar 2 on, bars are 3/4.
+    song.meterChanges = {{kBar, TimeSig{3, 4}}};
+    t.arrangement = {instance(song, c.id, 0, kBar + kBeat)};
+    CHECK(firstFreeBar(song, track, kBar) == kBar + 3 * kBeat);
+    CHECK(firstFreeBar(song, TrackId(999999), kBar) == 0);
+}
+
+TEST_CASE("a clip's playhead shows and moves all along its timeline clip, also with no notes or loop") {
+    Song song;
+    Clip c = beatClip(song);
+    c.notes.clear();
+    c.length = 4 * kBeat;
+    c.loopMode = LoopMode::Off;
+    ArrangerClip a = instance(song, c.id, kBar, 4 * kBeat);
+    CHECK_FALSE(clipTimeAt(c, a, double(kBar + kBeat)).has_value()); // it plays nothing
+    REQUIRE(shownTimeAt(c, a, double(kBar + kBeat)).has_value());
+    CHECK(*shownTimeAt(c, a, double(kBar + kBeat)) == doctest::Approx(double(kBeat)));
+    CHECK_FALSE(shownTimeAt(c, a, double(kBar + 4 * kBeat)).has_value());
+    CHECK(seekTickAt(c, a, double(2 * kBeat), 0) == doctest::Approx(double(kBar + 2 * kBeat)));
+    CHECK(seekTickAt(c, a, double(9 * kBeat), 0) == doctest::Approx(double(kBar + 4 * kBeat - 1))); // the last tick
+    // With a loop, a click past its end goes to its last tick instead of doing nothing.
+    c.loopMode = LoopMode::Loop;
+    c.loopStart = 0;
+    c.loopEnd = 2 * kBeat;
+    CHECK(seekTickAt(c, a, double(3 * kBeat), 0) == doctest::Approx(double(kBar + 2 * kBeat - 1)));
+    CHECK(seekTickAt(c, a, double(kBeat), 0) == doctest::Approx(double(kBar + kBeat)));
+}

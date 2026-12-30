@@ -23,6 +23,8 @@ class EditorPane : public rack::widget::Widget {
 
     void onButton(const ButtonEvent& e) override;
     void draw(const DrawArgs& args) override;
+    /// The part of the pane the keys go to now, framed while it has them.
+    virtual rack::math::Rect keyFrame() const { return rack::math::Rect(rack::math::Vec(), box.size); }
 
     /// Room below the pane's header that something above the content takes (the device strip).
     float topInset = 0;

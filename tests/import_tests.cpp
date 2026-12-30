@@ -127,3 +127,32 @@ TEST_CASE("MIDI import refuses what it can't read") {
     Song song = makeDefaultSong();
     CHECK_FALSE(midiImport::importTracks(song, in, counter(), "empty.mid"));
 }
+
+TEST_CASE("MIDI import names drum lanes from the kit that fits the notes best, and General MIDI for the rest") {
+    smf::File file;
+    file.ppq = 480;
+    smf::Track t;
+    int tick = 0;
+    for (int pitch : {36, 38, 41, 57, 52, 53, 44, 81}) {
+        t.events.push_back(smf::noteOn(tick, 9, pitch, 100));
+        t.events.push_back(smf::noteOff(tick + 60, 9, pitch, 0));
+        tick += 120;
+    }
+    file.tracks.push_back(t);
+    midiImport::Imported in;
+    REQUIRE(midiImport::read(bytesOf(file), in));
+    Song song = makeDefaultSong();
+    CommandPtr command = midiImport::importTracks(song, in, counter(), "groove.mid");
+    REQUIRE(command);
+    command->apply(song);
+    const Track& drums = song.tracks.back();
+    REQUIRE(drums.type == TrackType::Drum);
+    std::vector<std::string> names;
+    for (const DrumLane& l : drums.drumLanes)
+        names.push_back(l.name);
+    CHECK(names == std::vector<std::string>{"Kick", "Snare", "Pedal hat", "Floor tom 2", "Crash 2", "China",
+                                            "Ride bell", "Open triangle"});
+    CHECK(drums.drumLanes[2].chokeGroup == 1);
+    CHECK(drums.drumLanes[7].outputIndex == 7);
+    CHECK(drums.drumLanes[7].color != 0);
+}

@@ -82,7 +82,7 @@ class ClipGesture : public DragGesture {
     }
     const Song& song() { return lanes.context().module()->song(); }
     TimeSig timeSig() { return song().timeSig; }
-    Tick minLength() { return std::max<Tick>(1, lanes.snapStep()); }
+    Tick minLength() { return std::max<Tick>(1, Tick(std::llround(lanes.snapStep()))); }
     void preview(Layout layout) {
         result = std::move(layout);
         lanes.setPreview(result);
@@ -205,7 +205,7 @@ class MoveGesture : public SelectionGesture {
         if (slotTrack.valid())
             return "Put in slot " + std::to_string(slotScene + 1);
         const Song& s = lanes.context().module()->song();
-        std::string text = timeline::positionText(double(anchor.position + delta), s.timeSig);
+        std::string text = timeline::positionText(double(anchor.position + delta), s.meter());
         if (trackDelta != 0 && pressIndex + trackDelta >= 0 && pressIndex + trackDelta < int(order.size()))
             if (const Track* t = s.findTrack(order[size_t(pressIndex + trackDelta)]))
                 text += "  " + t->name;
@@ -331,7 +331,8 @@ class EdgeGesture : public SelectionGesture {
             return std::string(text) + "  " + beatsText(double(now.length), ts);
         }
         if (kind == Kind::Start)
-            return (fileEnd ? "Start of file  " : "") + timeline::positionText(double(now.position), ts);
+            return (fileEnd ? "Start of file  " : "") +
+                   timeline::positionText(double(now.position), lanes.context().module()->song().meter());
         return (fileEnd ? "End of file  " : "") + beatsText(double(now.length), ts);
     }
     CursorShape cursor() const override { return CursorShape::ResizeH; }
@@ -462,9 +463,9 @@ class FadeGesture : public SelectionGesture {
         double dt = tickAt(pos) - pressTick;
         Tick from = in ? anchor.fadeIn.length : anchor.fadeOut.length;
         double raw = double(from) + (in ? dt : -dt);
-        Tick step = lanes.snapStep();
-        if (!mods.alt && step > 0 && raw >= double(step))
-            raw = std::round(raw / double(step)) * double(step);
+        double step = lanes.snapStep();
+        if (!mods.alt && step > 0 && raw >= step)
+            raw = std::round(raw / step) * step;
         length = std::clamp<Tick>(Tick(std::llround(raw)), 0, anchor.length - (in ? anchor.fadeOut.length : anchor.fadeIn.length));
         Layout after = before;
         for (arrange::Placed& p : after)
@@ -569,9 +570,9 @@ class CrossfadeGesture : public ClipGesture {
         if (!a || !b)
             return;
         double raw = double(start) + 2 * (tickAt(pos) - pressTick);
-        Tick step = lanes.snapStep();
-        if (!mods.alt && step > 0 && raw >= double(step))
-            raw = std::round(raw / double(step)) * double(step);
+        double step = lanes.snapStep();
+        if (!mods.alt && step > 0 && raw >= step)
+            raw = std::round(raw / step) * step;
         // As far as both clips have audio, and never past the other clip's far end.
         Tick grow = std::max<Tick>(0, Tick(std::llround(raw)) - start);
         Tick shrink = std::max<Tick>(0, start - Tick(std::llround(raw)));
@@ -656,12 +657,13 @@ class DrawGesture : public ClipGesture {
         m->perform(arrange::drawClip(m->song(), track, start, length, clip, instance,
                                      [this] { return lanes.newInstanceId(); }));
         lanes.selection() = {instance};
-        lanes.owner.target = ArrangerView::Target::Clips;
+        lanes.context().state().songTarget = SongTarget::Clips;
         clipActions::select(lanes.context(), track, clip);
     }
     std::string readout() const override {
         TimeSig ts = lanes.context().module()->song().timeSig;
-        return timeline::positionText(double(start), ts) + "  " + beatsText(double(length), ts);
+        return timeline::positionText(double(start), lanes.context().module()->song().meter()) + "  " +
+               beatsText(double(length), ts);
     }
     CursorShape cursor() const override { return CursorShape::Crosshair; }
 
@@ -736,7 +738,7 @@ class RubberBandGesture : public ClipGesture {
         sel.insert(inside.begin(), inside.end());
         lanes.selection() = sel;
     }
-    void commit() override { lanes.owner.target = ArrangerView::Target::Clips; }
+    void commit() override { lanes.context().state().songTarget = SongTarget::Clips; }
     void cancel() override { lanes.selection() = start; }
     void drawOverlay(NVGcontext* vg) override {
         const theme::Palette& c = theme::colors();

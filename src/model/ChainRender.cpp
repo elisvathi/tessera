@@ -91,6 +91,10 @@ std::vector<Note> run(const Song& song, const Track& track, const std::vector<No
         for (size_t k = 0; k < d.playheads.size(); k++)
             for (const Device& b : d.playheads[k].branch) {
                 own(ParamRef::Kind::Device, b.id.value, b.params);
+                for (const Modulator& m : b.modulators) {
+                    own(ParamRef::Kind::Modulator, m.id.value, m.params);
+                    running.push_back({&m, mods::State(), true});
+                }
                 slots.push_back({b.type, b.on && d.on, b.affectDrumLanes, b.id.value,
                                  knobs[{int(ParamRef::Kind::Device), b.id.value}].value.data(), uint8_t(k + 1),
                                  b.variation, b.line.data(),

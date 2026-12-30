@@ -7,7 +7,9 @@
 #include "editing/Sources.hpp"
 #include "widgets/Draw.hpp"
 #include "widgets/IconButton.hpp"
+#include "widgets/Icons.hpp"
 #include "widgets/Lights.hpp"
+#include "widgets/Menus.hpp"
 #include "widgets/Panel.hpp"
 
 namespace tessera {
@@ -156,14 +158,14 @@ struct DrumOutWidget : rack::app::ModuleWidget {
         DrumOutModule* m = outputModule();
         if (!m)
             return;
-        menu->addChild(new rack::ui::MenuSeparator);
-        menu->addChild(rack::createSubmenuItem("Source", m->binding().sourceName,
-                                               [m](rack::ui::Menu* sub) { appendSourceMenu(sub, m, "Drum Out"); }));
-        menu->addChild(rack::createSubmenuItem(
-            "Track", boundTrackLabel(m), [m](rack::ui::Menu* sub) { appendTrackMenu(sub, m, "Drum Out"); },
-            m->source() == nullptr));
-        menu->addChild(rack::createSubmenuItem("Channel", m->part() == 0 ? "All" : std::to_string(m->part()),
-                                               [m](rack::ui::Menu* sub) { appendChannelMenu(sub, m); }));
+        menu->addChild(menus::separator());
+        menu->addChild(menus::submenu("Source", m->binding().sourceName,
+                                      [m](rack::ui::Menu* sub) { appendSourceMenu(sub, m, "Drum Out"); }));
+        menu->addChild(menus::submenu(
+            icons::kLanes, "Track", boundTrackLabel(m),
+            [m](rack::ui::Menu* sub) { appendTrackMenu(sub, m, "Drum Out"); }, m->source() == nullptr));
+        menu->addChild(menus::submenu(icons::kMidi, "Channel", m->part() == 0 ? "All" : std::to_string(m->part()),
+                                      [m](rack::ui::Menu* sub) { appendChannelMenu(sub, m); }));
         sources::appendModuleItems(menu, m);
     }
 

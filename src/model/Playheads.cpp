@@ -245,10 +245,10 @@ double ticksAt(const Length (&list)[N], int index, TimeSig ts) {
 // choices by name when a list grows (Serialize: songs before schema 8 and 11). T is a triplet (2/3 of the note), D
 // dotted. The lengths come from the one scale (Lengths.hpp), except the drawn path's cycles (whole bars, odd ones too)
 // and Offset (every 1/16).
-/// Piece: Off, then 1/64 to 8 bars.
+/// Piece: Off, then the shortest length to 8 bars.
 const std::vector<lengths::Length>& repeats() {
     static const std::vector<lengths::Length> list = [] {
-        std::vector<lengths::Length> l = lengths::range("1/64", "8 bars");
+        std::vector<lengths::Length> l = lengths::range(lengths::kShortest, "8 bars");
         l.insert(l.begin(), {"Off", 0, false});
         return l;
     }();
@@ -259,9 +259,9 @@ const std::vector<lengths::Length>& orderSteps() {
     static const std::vector<lengths::Length> list = lengths::range("1/32", "4 bars");
     return list;
 }
-/// Fixed length: 1/64 to 4 bars (a note never lasts longer than 4 bars anyway).
+/// Fixed length: the shortest length to 4 bars (a note never lasts longer than 4 bars anyway).
 const std::vector<lengths::Length>& fixedLengths() {
-    static const std::vector<lengths::Length> list = lengths::range("1/64", "4 bars");
+    static const std::vector<lengths::Length> list = lengths::range(lengths::kShortest, "4 bars");
     return list;
 }
 /// Speed over: 1/16 to 16 bars.
@@ -290,14 +290,19 @@ struct Rate {
     double value;
 };
 // Slow to fast, each speed with its opposite: halves and doubles, thirds (triplet speeds), dotted (3/8x and 8/3x, 3/4x
-// and 4/3x, 2/3x and 3/2x) and fives (4/5x, 5/4x).
-const Rate kRates[] = {{"1/32x", 1.0 / 32}, {"1/24x", 1.0 / 24}, {"1/16x", 1.0 / 16}, {"1/12x", 1.0 / 12},
-                       {"1/8x", 1.0 / 8},   {"1/6x", 1.0 / 6},   {"1/4x", 0.25},      {"1/3x", 1.0 / 3},
-                       {"3/8x", 3.0 / 8},   {"1/2x", 0.5},       {"2/3x", 2.0 / 3},   {"3/4x", 0.75},
-                       {"4/5x", 0.8},       {"1x", 1},           {"5/4x", 1.25},      {"4/3x", 4.0 / 3},
-                       {"3/2x", 1.5},       {"2x", 2},           {"8/3x", 8.0 / 3},   {"3x", 3},
-                       {"4x", 4},           {"6x", 6},           {"8x", 8},           {"12x", 12},
-                       {"16x", 16},         {"24x", 24},         {"32x", 32}};
+// and 4/3x, 2/3x and 3/2x), fives (1/5x and 5x, 2/5x and 5/2x, 3/5x and 5/3x, 4/5x and 5/4x) and sevens (1/7x and 7x,
+// 4/7x and 7/4x), out to 64x.
+const Rate kRates[] = {{"1/64x", 1.0 / 64}, {"1/48x", 1.0 / 48}, {"1/32x", 1.0 / 32}, {"1/24x", 1.0 / 24},
+                       {"1/16x", 1.0 / 16}, {"1/12x", 1.0 / 12}, {"1/8x", 1.0 / 8},   {"1/7x", 1.0 / 7},
+                       {"1/6x", 1.0 / 6},   {"1/5x", 0.2},       {"1/4x", 0.25},      {"1/3x", 1.0 / 3},
+                       {"3/8x", 3.0 / 8},   {"2/5x", 0.4},       {"1/2x", 0.5},       {"4/7x", 4.0 / 7},
+                       {"3/5x", 0.6},       {"2/3x", 2.0 / 3},   {"3/4x", 0.75},      {"4/5x", 0.8},
+                       {"1x", 1},           {"5/4x", 1.25},      {"4/3x", 4.0 / 3},   {"3/2x", 1.5},
+                       {"5/3x", 5.0 / 3},   {"7/4x", 1.75},      {"2x", 2},           {"5/2x", 2.5},
+                       {"8/3x", 8.0 / 3},   {"3x", 3},           {"4x", 4},           {"5x", 5},
+                       {"6x", 6},           {"7x", 7},           {"8x", 8},           {"12x", 12},
+                       {"16x", 16},         {"24x", 24},         {"32x", 32},         {"48x", 48},
+                       {"64x", 64}};
 
 } // namespace
 

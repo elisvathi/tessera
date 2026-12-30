@@ -21,7 +21,9 @@ namespace ph = playheads::knob;
 namespace dk = chain::knob;
 
 constexpr float kYB = 70; // the time line most pictures stand on
-constexpr float kArtHeight = 100; // the height the drawings are made for; a taller picture centres them
+// The drawings are made at one size, from kArtTop down over kArtHeight, and scaled to the band they go in.
+constexpr float kArtTop = 26;
+constexpr float kArtHeight = 56;
 constexpr float kPi = 3.14159265f;
 constexpr float kRnd[] = {0.13f, 0.71f, 0.42f, 0.88f, 0.27f, 0.63f, 0.05f, 0.94f, 0.51f, 0.36f,
                           0.79f, 0.18f, 0.67f, 0.31f, 0.84f, 0.46f, 0.22f, 0.58f, 0.09f, 0.75f};
@@ -35,25 +37,18 @@ struct Pen {
     NVGcolor tint;
     const theme::DeviceColors& c;
 
-    /// A rounded box: a coloured note (with its glow), a grey outline, a dashed outline, a key or a faint band.
+    /// A rounded box: a coloured note, a grey outline, a dashed outline, a key or a faint band.
     void box(float x, float y, float w, float h, Style s, float opacity = 1, float r = 3) const {
         w = std::max(2.f, w);
         h = std::max(1.f, h);
         opacity = std::clamp(opacity, 0.1f, 1.f);
         switch (s) {
-        case Style::Note: {
-            float g = theme::metrics::kDeviceGlow;
-            nvgBeginPath(vg);
-            nvgRect(vg, x - 2 * g, y - 2 * g, w + 4 * g, h + 4 * g);
-            nvgFillPaint(vg, nvgBoxGradient(vg, x, y, w, h, r, 2 * g, nvgTransRGBAf(tint, c.glow * opacity),
-                                            nvgTransRGBAf(tint, 0)));
-            nvgFill(vg);
+        case Style::Note:
             nvgBeginPath(vg);
             nvgRoundedRect(vg, x, y, w, h, std::min(r, std::min(w, h) / 2));
             nvgFillColor(vg, nvgTransRGBAf(tint, opacity));
             nvgFill(vg);
             break;
-        }
         case Style::Ghost:
             nvgBeginPath(vg);
             nvgRoundedRect(vg, x, y, w, h, std::min(r, std::min(w, h) / 2));
@@ -173,12 +168,6 @@ struct Pen {
 
     void circle(float x, float y, float r, Style s, float opacity = 1) const {
         if (s == Style::Note) {
-            float g = theme::metrics::kDeviceGlow;
-            nvgBeginPath(vg);
-            nvgCircle(vg, x, y, r + 2 * g);
-            nvgFillPaint(vg, nvgRadialGradient(vg, x, y, r, r + 2 * g, nvgTransRGBAf(tint, c.glow * opacity),
-                                               nvgTransRGBAf(tint, 0)));
-            nvgFill(vg);
             nvgBeginPath(vg);
             nvgCircle(vg, x, y, r);
             nvgFillColor(vg, nvgTransRGBAf(tint, opacity));
@@ -520,11 +509,14 @@ void drawNoteRepeat(const Pen& p, const tags::Values& v, float w) {
 }
 
 void drawEcho(const Pen& p, const tags::Values& v, float w) {
-    float sp = float(std::clamp(sixteenths(DeviceType::Echo, v, dk::kTime) * 7.5, 9.0, 120.0));
-    float bw = std::clamp(sp * v[dk::kEchoGate] / 100, 3.f, 26.f);
+    // The picture is a bar wide, so the repeats spread over it at the usual times.
+    constexpr float kHit = 14;
+    double sixteenth = double(w - 20 - kHit - 12) / 16;
+    float sp = std::clamp(float(sixteenths(DeviceType::Echo, v, dk::kTime) * sixteenth), 9.f, w - 32 - kHit);
+    float bw = std::clamp(sp * v[dk::kEchoGate] / 100, 3.f, kHit);
     p.base(w);
-    p.box(20, kYB - 38, 26, 38, Style::Note);
-    std::vector<Vec> tops = {Vec(46, kYB - 38)};
+    p.box(20, kYB - 38, kHit, 38, Style::Note);
+    std::vector<Vec> tops = {Vec(20 + kHit / 2, kYB - 38)};
     for (int k = 1; k <= v.i(dk::kRepeats); k++) {
         float x = 20 + float(k) * sp;
         if (x + bw > w - 12)
@@ -689,25 +681,22 @@ void drawMotionShape(const Pen& p, const tags::Values& v, float w) {
 
 } // namespace
 
-void drawTile(NVGcontext* vg, DeviceType type, int tile, const tags::Values& v, float width, NVGcolor tint,
-              const std::string& caption) {
+void drawTile(NVGcontext* vg, DeviceType type, int tile, const tags::Values& v, float width, float height,
+              NVGcolor tint) {
     const theme::DeviceColors& c = theme::deviceColors();
-    float h = theme::metrics::kDeviceTile, r = theme::metrics::kDeviceTileRadius;
     nvgSave(vg);
     nvgBeginPath(vg);
-    nvgRoundedRect(vg, 0, 0, width, h, r);
+    nvgRect(vg, 0, 0, width, height);
     nvgFillColor(vg, c.screen);
     nvgFill(vg);
-    // The screen is sunk a little: a soft shadow along its top.
-    nvgBeginPath(vg);
-    nvgRoundedRect(vg, 0, 0, width, h, r);
-    nvgFillPaint(vg, nvgLinearGradient(vg, 0, 0, 0, 2.5f, c.shade, nvgTransRGBAf(c.shade, 0)));
-    nvgFill(vg);
-    nvgIntersectScissor(vg, 0, 0, width, h);
+    nvgIntersectScissor(vg, 0, 0, width, height);
 
     Pen p{vg, tint, c};
-    nvgSave(vg);
-    nvgTranslate(vg, 0, std::round((h - kArtHeight) / 2));
+    float scale = std::min(1.f, height / kArtHeight);
+    nvgTranslate(vg, 0, (height - kArtHeight * scale) / 2);
+    nvgScale(vg, scale, scale);
+    nvgTranslate(vg, 0, -kArtTop);
+    width /= scale;
     switch (type) {
     case DeviceType::Playheads:
         tile == 0   ? drawMoves(p, v, width)
@@ -756,10 +745,6 @@ void drawTile(NVGcontext* vg, DeviceType type, int tile, const tags::Values& v, 
         break;
     }
 
-    nvgRestore(vg);
-    draw::TextStyle cap{theme::fonts::ui(), theme::metrics::kDeviceCaptionText, c.caption,
-                        NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE};
-    draw::text(vg, cap, 10, h - 8, draw::ellipsize(vg, cap, caption, width - 20));
     nvgRestore(vg);
 }
 

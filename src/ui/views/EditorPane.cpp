@@ -15,9 +15,8 @@ void EditorPane::onButton(const ButtonEvent& e) {
 void EditorPane::draw(const DrawArgs& args) {
     Widget::draw(args);
     if (ctx.module() && focused()) {
-        // Focus ring: the pane keyboard shortcuts go to.
-        draw::roundedRectStroke(args.vg, rack::math::Rect(rack::math::Vec(), box.size), 0,
-                                nvgTransRGBAf(theme::colors().accent, 0.5f), 1);
+        rack::math::Rect frame = keyFrame().shrink(rack::math::Vec(0.5f, 0.5f));
+        draw::roundedRectStroke(args.vg, frame, 0, nvgTransRGBAf(theme::colors().accent, 0.7f), 1);
     }
 }
 

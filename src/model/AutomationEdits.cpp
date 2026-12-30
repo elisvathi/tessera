@@ -144,8 +144,7 @@ CommandPtr moveLane(const Song& song, LaneOwner owner, AutomationId id, int toIn
 
 const std::vector<VoltageRange>& voltageRanges() {
     static const std::vector<VoltageRange> ranges = {
-        {"0 to 10 V", 0, 10, false},    {"-5 to 5 V", -5, 5, true}, {"0 to 5 V", 0, 5, false},
-        {"-10 to 10 V", -10, 10, true}, {"0 to 1 V", 0, 1, false},
+        {"0 to 10 V", 0, 10}, {"-5 to 5 V", -5, 5}, {"0 to 5 V", 0, 5}, {"-10 to 10 V", -10, 10}, {"0 to 1 V", 0, 1},
     };
     return ranges;
 }
@@ -237,6 +236,15 @@ Points deletePoints(const Points& points, const Selection& selected) {
 
 Points movePoints(const Points& points, const Selection& selected, Tick dt, float dv, Selection* moved) {
     Points out = points;
+    // Points keep their order: a moved one stops at the points that stay.
+    for (size_t i : selected) {
+        if (i >= points.size())
+            continue;
+        Tick low = i > 0 && selected.count(i - 1) == 0 ? points[i - 1].t : 0;
+        dt = std::max(dt, std::min<Tick>(0, low - points[i].t));
+        if (i + 1 < points.size() && selected.count(i + 1) == 0)
+            dt = std::min(dt, std::max<Tick>(0, points[i + 1].t - points[i].t));
+    }
     for (size_t i : selected) {
         if (i >= out.size())
             continue;
@@ -308,6 +316,149 @@ Points thin(const Points& points, float tolerance) {
         out.insert(out.end(), kept.begin(), kept.end());
         i = j + 1;
     }
+    return out;
+}
+
+namespace {
+
+/// How one segment from `samples[i]` to `samples[j]` is shaped, when some shape passes near every sample between.
+struct SegmentFit {
+    bool ok = false;
+    CurveType curve = CurveType::Linear;
+    float tension = 0;
+};
+
+/// Tries a plain line first, then bent lines and S-curves, and returns the first that stays within `tolerance`.
+SegmentFit fitSegment(const Points& samples, size_t i, size_t j, float tolerance) {
+    // Fine steps near 0: a half sine fits an S-curve only near tension -0.125.
+    static const float kTensions[] = {0,    -0.05f, 0.05f, -0.1f, 0.1f, -0.125f, -0.15f, 0.15f,  -0.2f,
+                                      0.2f, -0.3f,  0.3f,  -0.4f, 0.4f, -0.5f,   0.5f,   -0.75f, 0.75f};
+    const AutoPoint& a = samples[i];
+    const AutoPoint& b = samples[j];
+    double span = double(b.t - a.t);
+    double rise = double(b.value) - double(a.value);
+    for (CurveType curve : {CurveType::Linear, CurveType::SCurve})
+        for (float tension : kTensions) {
+            bool ok = true;
+            for (size_t k = i + 1; k < j && ok; k++) {
+                double x = span > 0 ? double(samples[k].t - a.t) / span : 1;
+                double v = double(a.value) + rise * curveShape(curve, tension, x);
+                ok = std::fabs(v - double(samples[k].value)) <= double(tolerance);
+            }
+            if (ok)
+                return {true, curve, tension};
+        }
+    return {};
+}
+
+/// The S-curve or bent line that stays closest to the samples from `i` to `j`; ok when it is within `tolerance`.
+SegmentFit closestSegment(const Points& samples, size_t i, size_t j, float tolerance) {
+    const AutoPoint& a = samples[i];
+    const AutoPoint& b = samples[j];
+    double span = double(b.t - a.t), rise = double(b.value) - double(a.value), least = 1e9;
+    SegmentFit best;
+    auto attempt = [&](CurveType curve, float tension) {
+        double worst = 0;
+        for (size_t k = i + 1; k < j && worst < least; k++) {
+            double x = span > 0 ? double(samples[k].t - a.t) / span : 1;
+            double v = double(a.value) + rise * curveShape(curve, tension, x);
+            worst = std::max(worst, std::fabs(v - double(samples[k].value)));
+        }
+        if (worst < least) {
+            least = worst;
+            best = {true, curve, tension};
+        }
+    };
+    // Coarse bends first, then finer ones around the best: this runs on every step of a shape's drag.
+    for (CurveType curve : {CurveType::SCurve, CurveType::Linear})
+        for (int bend = -3; bend <= 3; bend++)
+            attempt(curve, 0.24f * float(bend));
+    for (float step : {0.08f, 0.03f, 0.01f}) {
+        SegmentFit from = best;
+        for (int side : {-2, -1, 1, 2})
+            attempt(from.curve, from.tension + float(side) * step);
+    }
+    best.ok = least < double(tolerance);
+    return best;
+}
+
+/// Appends points for samples `from` up to (not including) `to`, each segment as long as a shape still fits.
+void fitRun(const Points& samples, size_t from, size_t to, float tolerance, float wholeTolerance, Points& out) {
+    size_t i = from;
+    if (wholeTolerance > tolerance)
+        if (SegmentFit whole = closestSegment(samples, from, to, wholeTolerance); whole.ok) {
+            AutoPoint p = samples[from];
+            p.curve = whole.curve;
+            p.tension = whole.tension;
+            out.push_back(p);
+            return;
+        }
+    while (i < to) {
+        // The rest of the run first: a whole half sine fits an S-curve even where a part of it doesn't.
+        if (SegmentFit whole = fitSegment(samples, i, to, tolerance); whole.ok) {
+            AutoPoint p = samples[i];
+            p.curve = whole.curve;
+            p.tension = whole.tension;
+            out.push_back(p);
+            return;
+        }
+        // Else grow the segment by doubling, then narrow down to the farthest end that still fits.
+        size_t good = i + 1, bad = to;
+        SegmentFit goodFit{true, CurveType::Linear, 0};
+        for (size_t len = 2; i + len < to; len *= 2) {
+            SegmentFit f = fitSegment(samples, i, i + len, tolerance);
+            if (!f.ok) {
+                bad = i + len;
+                break;
+            }
+            good = i + len;
+            goodFit = f;
+        }
+        while (bad - good > 1) {
+            size_t mid = good + (bad - good) / 2;
+            SegmentFit f = fitSegment(samples, i, mid, tolerance);
+            if (f.ok) {
+                good = mid;
+                goodFit = f;
+            } else {
+                bad = mid;
+            }
+        }
+        AutoPoint p = samples[i];
+        p.curve = goodFit.curve;
+        p.tension = goodFit.tension;
+        out.push_back(p);
+        i = good;
+    }
+}
+
+} // namespace
+
+Points fitCurves(const Points& samples, float tolerance, float wholeTolerance) {
+    if (samples.size() < 3)
+        return samples;
+    // Each rise or fall gets its own segments, so they start and end on the peaks: a half sine between two peaks
+    // fits one S-curve, a part of one doesn't.
+    Points out;
+    size_t start = 0, peak = 0;
+    int direction = 0;
+    for (size_t k = 0; k + 1 < samples.size(); k++) {
+        float step = samples[k + 1].value - samples[k].value;
+        int sign = step > 1e-6f ? 1 : step < -1e-6f ? -1 : 0;
+        if (sign == 0)
+            continue;
+        if (direction != 0 && sign != direction && peak > start) {
+            fitRun(samples, start, peak, tolerance, wholeTolerance, out);
+            start = peak;
+        }
+        direction = sign;
+        peak = k + 1;
+    }
+    fitRun(samples, start, samples.size() - 1, tolerance, wholeTolerance, out);
+    AutoPoint end = samples.back();
+    end.curve = CurveType::Linear;
+    end.tension = 0;
+    out.push_back(end);
     return out;
 }
 
@@ -449,34 +600,6 @@ Points stampShape(const Points& points, Tick from, Tick to, Shape shape, double 
             inside.push_back(p);
     inside.push_back(pointAt(to));
     return replaceRange(points, from, to, inside);
-}
-
-Points scaleSelection(const Points& points, const Selection& selected, float anchor, float factor, Tick pivot,
-                      double stretch) {
-    Points out = points;
-    for (size_t i : selected) {
-        if (i >= out.size())
-            continue;
-        out[i].value = clamp01(anchor + (out[i].value - anchor) * factor);
-        out[i].t = std::max<Tick>(0, pivot + Tick(std::llround(double(out[i].t - pivot) * stretch)));
-    }
-    sortPoints(out, {});
-    return out;
-}
-
-Points tilt(const Points& points, const Selection& selected, float anchor, float startFactor, float endFactor) {
-    if (selected.empty())
-        return points;
-    Tick from = points[*selected.begin()].t, to = points[*selected.rbegin()].t;
-    Points out = points;
-    for (size_t i : selected) {
-        if (i >= out.size())
-            continue;
-        double x = to > from ? double(out[i].t - from) / double(to - from) : 0;
-        float factor = float(startFactor + (endFactor - startFactor) * x);
-        out[i].value = clamp01(anchor + (out[i].value - anchor) * factor);
-    }
-    return out;
 }
 
 } // namespace autoEdits

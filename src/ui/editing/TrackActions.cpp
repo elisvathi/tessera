@@ -1,17 +1,29 @@
 #include "TrackActions.hpp"
+
+#include "../../model/DeviceCommands.hpp"
+#include "../../model/DeviceLookup.hpp"
+#include "../../model/DeviceTypes.hpp"
+#include "../../model/LaneModulators.hpp"
+#include "../../model/NoteCurves.hpp"
+#include "../../model/TempoMap.hpp"
+#include "DeviceActions.hpp"
 #include "SendActions.hpp"
 
 #include "../Theme.hpp"
 #include "../widgets/MenuTextField.hpp"
+#include "../widgets/VoltageRangeMenu.hpp"
 #include "AudioActions.hpp"
 #include "BounceActions.hpp"
+#include "ImportMidi.hpp"
 #include "Sources.hpp"
 
 #include "../../model/TrackColors.hpp"
+#include "../../module/AutoOutModule.hpp"
 #include "../../module/TesseraModule.hpp"
 #include "../interaction/Shortcuts.hpp"
 #include "../interaction/TrackRows.hpp"
-#include "../widgets/ColorMenuItem.hpp"
+#include "../widgets/Icons.hpp"
+#include "../widgets/Menus.hpp"
 
 #include <algorithm>
 
@@ -19,7 +31,8 @@ namespace tessera::trackActions {
 
 std::string voicesLabel(const Song& song, const Track& track) {
     std::string total = std::to_string(song.voicesOf(track));
-    std::string how = track.allocation == VoiceAllocation::Rotate ? "" : std::string(" · ") + allocationName(track.allocation);
+    std::string how =
+        track.allocation == VoiceAllocation::Rotate ? "" : std::string(" · ") + allocationName(track.allocation);
     if (track.polyphony == kAutoVoices)
         return "Auto (" + total + ")" + how;
     // With playheads a fixed count is for each channel, so the track sends more in all.
@@ -92,6 +105,7 @@ std::vector<TrackId> selection(EditorContext& ctx) {
 
 void click(EditorContext& ctx, TrackId id, bool range, bool toggle) {
     EditorState& s = ctx.state();
+    s.inspector.show(InspectorTab::Track);
     const Song& song = ctx.module()->song();
     if (range && s.selectedTrack.valid())
         s.selectedTracks = trackRange(song, s.selectedTrack, id);
@@ -223,7 +237,7 @@ AutomationId addAutomationLane(EditorContext& ctx, TrackId track) {
     const Track* t = m ? m->song().findTrack(track) : nullptr;
     if (!t)
         return AutomationId();
-    int output = freeOutput(t->automation);
+    int output = freeLaneOutput(m->song(), track);
     if (output < 0)
         return AutomationId(); // all 8 AUTO channels have a lane
     AutomationEnvelope lane = makeLane(m->newId<AutomationId>(), output, 0);
@@ -279,9 +293,44 @@ void addMidiLane(EditorContext& ctx, TrackId track, LaneOwner owner, MidiControl
     show(lane.id);
 }
 
+void appendMidiLaneItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId track, LaneOwner owner) {
+    EditorContext* c = &ctx;
+    menu->addChild(menus::hint("Records it when the track records"));
+    for (MidiControl control : commonMidiControls())
+        menu->addChild(menus::item(midiControlMenuName(control), "",
+                                   [c, track, owner, control] { addMidiLane(*c, track, owner, control); }));
+    menu->addChild(menus::separator());
+    menu->addChild(menus::hint("Other CC: type its number, then Enter"));
+    menu->addChild(new MenuTextField("", [c, track, owner](const std::string& text) {
+        char* end = nullptr;
+        long n = std::strtol(text.c_str(), &end, 10);
+        if (end != text.c_str() && n >= 0 && n <= 127)
+            addMidiLane(*c, track, owner, {MidiControl::Kind::Cc, uint8_t(n)});
+        else
+            c->toast("A CC number is 0 to 127");
+    }));
+}
+
 void appendAddLaneItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId track, LaneOwner owner) {
     EditorContext* c = &ctx;
-    menu->addChild(rack::createMenuItem("Empty lane (draw it)", "", [c, track, owner] {
+    // A track that makes sound can move its own fader and pan (§7.3).
+    if (TesseraModule* m = ctx.module(); m && owner.track.valid() && m->soundIndex(track) >= 0) {
+        menu->addChild(menus::item(icons::kVolume, "Volume", "", [c, track] { automateMix(*c, track, false); }));
+        menu->addChild(menus::item(icons::kPan, "Pan", "", [c, track] { automateMix(*c, track, true); }));
+    }
+    if (owner.track.valid())
+        menu->addChild(menus::item(icons::kTurnKnob, "Automate a knob…", "", [c, track] { automateKnob(*c, track); }));
+    menu->addChild(menus::submenu(icons::kMidi, "MIDI control", "", [c, track, owner](rack::ui::Menu* sub) {
+        appendMidiLaneItems(sub, *c, track, owner);
+    }));
+    if (TesseraModule* m = ctx.module(); m && owner.track.valid() && track != m->song().master.id)
+        menu->addChild(menus::submenu(icons::kWobble, "Modulator", "", [c, track](rack::ui::Menu* sub) {
+            for (ModulatorType type : {ModulatorType::Lfo, ModulatorType::Steps, ModulatorType::Random,
+                                       ModulatorType::Curve, ModulatorType::Ramp})
+                sub->addChild(menus::item(devices::modulatorInfo(type).name, "",
+                                          [c, track, type] { addModulatorLane(*c, track, type); }));
+        }));
+    menu->addChild(menus::item(icons::kDraw, "Empty lane", "", [c, track, owner] {
         if (owner.track.valid()) {
             addAutomationLane(*c, track);
             return;
@@ -294,30 +343,6 @@ void appendAddLaneItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId track,
         AutomationEnvelope lane = makeLane(m->newId<AutomationId>(), output, 0);
         m->perform(addLane(m->song(), owner, lane));
         c->state().lowerLane = lane.id.value;
-    }));
-    if (owner.track.valid())
-        menu->addChild(
-            rack::createMenuItem("Automate a knob: touch it in the rack", "", [c, track] { automateKnob(*c, track); }));
-    // A track that makes sound can move its own fader and pan (§7.3).
-    if (TesseraModule* m = ctx.module(); m && owner.track.valid() && m->soundIndex(track) >= 0) {
-        menu->addChild(rack::createMenuItem("Volume (the fader)", "", [c, track] { automateMix(*c, track, false); }));
-        menu->addChild(rack::createMenuItem("Pan", "", [c, track] { automateMix(*c, track, true); }));
-    }
-    menu->addChild(rack::createSubmenuItem("MIDI control", "", [c, track, owner](rack::ui::Menu* sub) {
-        sub->addChild(rack::createMenuLabel("Records it when the track records"));
-        for (MidiControl control : commonMidiControls())
-            sub->addChild(rack::createMenuItem(midiControlMenuName(control), "",
-                                               [c, track, owner, control] { addMidiLane(*c, track, owner, control); }));
-        sub->addChild(new rack::ui::MenuSeparator);
-        sub->addChild(rack::createMenuLabel("Other CC: type its number, then Enter"));
-        sub->addChild(new MenuTextField("", [c, track, owner](const std::string& text) {
-            char* end = nullptr;
-            long n = std::strtol(text.c_str(), &end, 10);
-            if (end != text.c_str() && n >= 0 && n <= 127)
-                addMidiLane(*c, track, owner, {MidiControl::Kind::Cc, uint8_t(n)});
-            else
-                c->toast("A CC number is 0 to 127");
-        }));
     }));
 }
 
@@ -356,6 +381,154 @@ void automateMix(EditorContext& ctx, TrackId track, bool pan, SendFrom part) {
     }
     lane.points = {{0, pan ? (now.pan + 1) / 2 : faderPosOfDb(now.volumeDb)}};
     m->perform(addLane(song, LaneOwner::ofTrack(track), lane));
+}
+
+void automateTempo(EditorContext& ctx) {
+    TesseraModule* m = ctx.module();
+    if (!m)
+        return;
+    const Song& song = m->song();
+    ctx.state().showLaneRows(song.master.id.value, true);
+    ctx.state().focus = Pane::Top;
+    if (tempoLane(song))
+        return;
+    AutomationEnvelope lane = makeTempoLane(m->newId<AutomationId>());
+    lane.color = 0;
+    lane.points = {{0, 0.5f}};
+    m->perform(addLane(song, LaneOwner::ofTrack(song.master.id), lane));
+    ctx.toast("Tempo lane: draw tempo changes; the TEMPO knob moves the whole lane");
+}
+
+void addModulatorLane(EditorContext& ctx, TrackId track, ModulatorType type) {
+    TesseraModule* m = ctx.module();
+    const Track* t = m ? m->song().findTrack(track) : nullptr;
+    if (!t)
+        return;
+    int output = freeLaneOutput(m->song(), track);
+    if (output < 0) {
+        ctx.toast("All 8 AUTO channels have a lane");
+        return;
+    }
+    AutomationEnvelope lane = makeLane(m->newId<AutomationId>(), output, 0);
+    // A Curve goes both ways around the line, so the lane rests in the middle.
+    if (type == ModulatorType::Curve)
+        lane.points = {{0, 0.5f, CurveType::Linear, 0}};
+    // The modulator first, so the lane can take its name ("LFO 2").
+    Song work = m->song();
+    auto all = std::make_unique<CompoundCommand>(std::string("Add ") + devices::modulatorInfo(type).name + " lane");
+    ModulatorId added;
+    CommandPtr mod = addLaneModulator(work, track, output, type, m->ids(), &added);
+    if (!mod) {
+        ctx.toast("This track has " + std::to_string(kMaxTrackModulators) + " modulators, the most it can hold");
+        return;
+    }
+    mod->apply(work);
+    all->add(std::move(mod));
+    if (const Modulator* made = findModulator(work, added))
+        lane.name = made->name;
+    CommandPtr add = addLane(work, LaneOwner::ofTrack(track), lane);
+    if (!add)
+        return;
+    all->add(std::move(add));
+    m->perform(std::move(all));
+    ctx.state().showLaneRows(track.value, false);
+    deviceActions::showModulator(ctx, added);
+}
+
+void addNoteCurve(EditorContext& ctx, TrackId track) {
+    TesseraModule* m = ctx.module();
+    const Track* t = m ? m->song().findTrack(track) : nullptr;
+    if (!t)
+        return;
+    int slot = -1;
+    CommandPtr add = tessera::addNoteCurve(m->song(), track, &slot);
+    if (!add) {
+        ctx.toast(int(t->noteCurves.size()) >= kMaxNoteCurves
+                      ? "A track holds " + std::to_string(kMaxNoteCurves) + " note curves at most"
+                      : "All 8 AUTO channels are taken");
+        return;
+    }
+    m->perform(std::move(add));
+    ctx.state().lowerLane = 0;
+    ctx.state().noteLane = curveLane(slot);
+}
+
+void startRenameNoteCurve(EditorContext& ctx, TrackId track, int slot) {
+    TesseraModule* m = ctx.module();
+    const Track* t = m ? m->song().findTrack(track) : nullptr;
+    const NoteCurveDef* curve = t ? findNoteCurve(*t, slot) : nullptr;
+    if (!curve)
+        return;
+    EditorContext* c = &ctx;
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label("Note curve name"));
+    auto* field = new MenuTextField(curve->name, [c, track, slot](const std::string& name) {
+        // The curve may be gone by the time the field closes (an undo meanwhile).
+        if (TesseraModule* m2 = c->module())
+            if (CommandPtr rename = renameNoteCurve(m2->song(), track, slot, name))
+                m2->perform(std::move(rename));
+    });
+    menu->addChild(field);
+    APP->event->setSelectedWidget(field);
+}
+
+void appendNoteCurveItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId track, int slot) {
+    TesseraModule* m = ctx.module();
+    const Track* t = m ? m->song().findTrack(track) : nullptr;
+    const NoteCurveDef* curve = t ? findNoteCurve(*t, slot) : nullptr;
+    if (!curve)
+        return;
+    EditorContext* c = &ctx;
+    menu->addChild(
+        menus::item(icons::kRename, "Rename…", "", [c, track, slot] { startRenameNoteCurve(*c, track, slot); }));
+    menu->addChild(
+        menus::submenu(icons::kOutput, "Output", "AUTO " + std::to_string(curve->outputIndex + 1) + ", per voice",
+                       [c, track, slot](rack::ui::Menu* sub) {
+                           TesseraModule* m2 = c->module();
+                           const Track* t2 = m2 ? m2->song().findTrack(track) : nullptr;
+                           const NoteCurveDef* now = t2 ? findNoteCurve(*t2, slot) : nullptr;
+                           if (!now)
+                               return;
+                           for (int o = 0; o < kMaxAutomationLanes; o++) {
+                               bool mine = now->outputIndex == o;
+                               auto* item = menus::check(
+                                   "AUTO channel " + std::to_string(o + 1), "", [mine] { return mine; },
+                                   [c, track, slot, o] {
+                                       if (TesseraModule* m3 = c->module())
+                                           if (CommandPtr move = setNoteCurveOutput(m3->song(), track, slot, o))
+                                               m3->perform(std::move(move));
+                                   });
+                               item->disabled = !mine && autoChannelTaken(*t2, o);
+                               sub->addChild(item);
+                           }
+                       }));
+    menu->addChild(menus::submenu(
+        icons::kRange, "Voltage range", voltageRangeText(curve->rangeMin, curve->rangeMax),
+        [c, track, slot, lo = curve->rangeMin, hi = curve->rangeMax](rack::ui::Menu* sub) {
+            appendVoltageRangeItems(
+                sub, lo, hi,
+                [c, track, slot](std::optional<float> bottom, std::optional<float> top, const std::string&) {
+                    TesseraModule* m3 = c->module();
+                    const Track* t3 = m3 ? m3->song().findTrack(track) : nullptr;
+                    const NoteCurveDef* now = t3 ? findNoteCurve(*t3, slot) : nullptr;
+                    if (!now)
+                        return;
+                    if (CommandPtr set = setNoteCurveRange(m3->song(), track, slot, bottom.value_or(now->rangeMin),
+                                                           top.value_or(now->rangeMax)))
+                        m3->perform(std::move(set));
+                });
+        }));
+    // A note curve only leaves through Auto Out (Track Out's AUTO carries one voice); say so before it seems broken.
+    bool heard = false;
+    for (OutputModuleBase* o : audioActions::outputsFor(m, track))
+        heard |= dynamic_cast<AutoOutModule*>(o) != nullptr;
+    if (!heard)
+        menu->addChild(menus::hint("No Auto Out follows this track"));
+    menu->addChild(menus::item(icons::kDelete, "Delete note curve", "", [c, track, slot] {
+        if (TesseraModule* m2 = c->module())
+            if (CommandPtr remove = deleteNoteCurve(m2->song(), track, slot))
+                m2->perform(std::move(remove));
+    }));
 }
 
 void automateKnob(EditorContext& ctx, TrackId track) {
@@ -430,8 +603,8 @@ void appendInputItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId id) {
         return t && t->listen == listen && (!from.valid() || t->listenTrack == from) &&
                (!input || t->recordInput == *input);
     };
-    menu->addChild(rack::createMenuLabel("Plays besides its clips, through its devices (no arming)"));
-    menu->addChild(rack::createCheckMenuItem(
+    menu->addChild(menus::hint("Plays besides its clips, through its devices (no arming)"));
+    menu->addChild(menus::check(
         "Nothing", "", [is] { return is(ListenSource::None, TrackId(), std::nullopt); },
         [c, id] { setListen(*c, id, ListenSource::None, TrackId(), std::nullopt); }));
     static const std::pair<RecordInput, const char*> externals[] = {
@@ -440,13 +613,13 @@ void appendInputItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId id) {
         {RecordInput::Midi, "External: MIDI"}};
     for (const auto& [input, name] : externals) {
         RecordInput in = input;
-        menu->addChild(rack::createCheckMenuItem(
+        menu->addChild(menus::check(
             name, in == RecordInput::Midi ? "channel: Recording menu" : "",
             [is, in] { return is(ListenSource::External, TrackId(), in); },
             [c, id, in] { setListen(*c, id, ListenSource::External, TrackId(), in); }));
     }
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuLabel("Another track's notes"));
+    menu->addChild(menus::separator());
+    menu->addChild(menus::label("Another track's notes"));
     for (const Track& other : m->song().tracks) {
         if (other.id == id || other.type == TrackType::Audio)
             continue; // audio tracks have no notes to take
@@ -456,13 +629,13 @@ void appendInputItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId id) {
                               : track->listenTrack == from && track->listen == ListenSource::TrackBefore
                                   ? "before devices"
                                   : "";
-        auto* item = rack::createSubmenuItem(
-            other.name, loops ? "listens to this one" : current, [c, id, from, is](rack::ui::Menu* sub) {
-                sub->addChild(rack::createCheckMenuItem(
+        auto* item =
+            menus::submenu(other.name, loops ? "listens to this one" : current, [c, id, from, is](rack::ui::Menu* sub) {
+                sub->addChild(menus::check(
                     "After its devices: what it plays", "",
                     [is, from] { return is(ListenSource::TrackAfter, from, std::nullopt); },
                     [c, id, from] { setListen(*c, id, ListenSource::TrackAfter, from, std::nullopt); }));
-                sub->addChild(rack::createCheckMenuItem(
+                sub->addChild(menus::check(
                     "Before its devices: its clips as written", "",
                     [is, from] { return is(ListenSource::TrackBefore, from, std::nullopt); },
                     [c, id, from] { setListen(*c, id, ListenSource::TrackBefore, from, std::nullopt); }));
@@ -478,32 +651,31 @@ void appendVoicesItems(rack::ui::Menu* menu, EditorContext& ctx, const std::vect
         const Track* t = c->module() ? c->module()->song().findTrack(ids.front()) : nullptr;
         return t && t->polyphony == voices;
     };
-    menu->addChild(rack::createCheckMenuItem(
+    menu->addChild(menus::check(
         "Auto", "", [has] { return has(kAutoVoices); },
         [c, ids] { setField(*c, ids, &Track::polyphony, kAutoVoices, "Set voices to auto"); }));
-    menu->addChild(new rack::ui::MenuSeparator);
+    menu->addChild(menus::separator());
     for (int v = 1; v <= kMaxVoices; v++) {
-        rack::ui::MenuItem* item = rack::createCheckMenuItem(
+        rack::ui::MenuItem* item = menus::check(
             std::to_string(v), v == 1 ? "mono: legato keys record as ties" : "", [has, v] { return has(v); },
             [c, ids, v] { setField(*c, ids, &Track::polyphony, v, "Set voices to " + std::to_string(v)); });
         menu->addChild(item);
     }
-    menu->addChild(new rack::ui::MenuSeparator);
+    menu->addChild(menus::separator());
     const Track* first = c->module() ? c->module()->song().findTrack(ids.front()) : nullptr;
-    menu->addChild(rack::createSubmenuItem(
-        "Allocation", first ? allocationName(first->allocation) : "", [c, ids](rack::ui::Menu* sub) {
+    menu->addChild(menus::submenu(
+        icons::kVoices, "Allocation", first ? allocationName(first->allocation) : "", [c, ids](rack::ui::Menu* sub) {
             struct Choice {
                 VoiceAllocation a;
                 const char* hint;
             };
-            static const Choice choices[] = {
-                {VoiceAllocation::Rotate, "next free voice: release tails ring out"},
-                {VoiceAllocation::Reuse, "each pitch keeps its voice"},
-                {VoiceAllocation::Reset, "lowest free voice; chords low to high"},
-                {VoiceAllocation::Channel, "note channel N plays on poly channel N"}};
+            static const Choice choices[] = {{VoiceAllocation::Rotate, "next free voice: release tails ring out"},
+                                             {VoiceAllocation::Reuse, "each pitch keeps its voice"},
+                                             {VoiceAllocation::Reset, "lowest free voice; chords low to high"},
+                                             {VoiceAllocation::Channel, "note channel N plays on poly channel N"}};
             for (const Choice& ch : choices) {
                 VoiceAllocation a = ch.a;
-                sub->addChild(rack::createCheckMenuItem(
+                sub->addChild(menus::check(
                     allocationName(a), ch.hint,
                     [c, ids, a] {
                         const Track* t = c->module() ? c->module()->song().findTrack(ids.front()) : nullptr;
@@ -522,8 +694,8 @@ void appendRecordMenu(rack::ui::Menu* menu, EditorContext& ctx, const std::vecto
     const Track* track = c->module()->song().findTrack(ids.front());
     if (!track)
         return;
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createCheckMenuItem(
+    menu->addChild(menus::separator());
+    menu->addChild(menus::check(
         "Armed for recording", "", [c, ids] { return trackFlag(*c, ids.front(), &Track::armed); },
         [c, ids] { toggleArm(*c, ids.front(), true); }));
     if (track->type == TrackType::Audio) {
@@ -535,10 +707,10 @@ void appendRecordMenu(rack::ui::Menu* menu, EditorContext& ctx, const std::vecto
             const Track* from = song.findTrack(track->recordFrom);
             now = from ? from->name : track->recordFrom == song.master.id ? "Master mix" : "Missing track";
         }
-        menu->addChild(rack::createSubmenuItem("Record from", now, [c, ids](rack::ui::Menu* sub) {
+        menu->addChild(menus::submenu(icons::kInput, "Record from", now, [c, ids](rack::ui::Menu* sub) {
             for (const auto& [input, name] : sources) {
                 RecordInput value = input;
-                sub->addChild(rack::createCheckMenuItem(
+                sub->addChild(menus::check(
                     name, "",
                     [c, ids, value] {
                         const Track* t = c->module() ? c->module()->song().findTrack(ids.front()) : nullptr;
@@ -546,11 +718,11 @@ void appendRecordMenu(rack::ui::Menu* menu, EditorContext& ctx, const std::vecto
                     },
                     [c, ids, value] { setField(*c, ids, &Track::recordInput, value, "Set record input"); }));
             }
-            sub->addChild(new rack::ui::MenuSeparator);
-            sub->addChild(rack::createMenuLabel("Another track, before its fader"));
+            sub->addChild(menus::separator());
+            sub->addChild(menus::label("Another track, before its fader"));
             TrackId self = ids.front();
             auto addSource = [c, sub, self](TrackId from, const std::string& name) {
-                sub->addChild(rack::createCheckMenuItem(
+                sub->addChild(menus::check(
                     name, "",
                     [c, self, from] {
                         const Track* t = c->module() ? c->module()->song().findTrack(self) : nullptr;
@@ -579,11 +751,11 @@ void appendRecordMenu(rack::ui::Menu* menu, EditorContext& ctx, const std::vecto
         static const char* const inputs[] = {"Any (CV and MIDI)", "REC CV inputs", "MIDI"};
         std::string channel =
             track->midiChannel == 0 ? "all channels" : "channel " + std::to_string(track->midiChannel);
-        menu->addChild(
-            rack::createSubmenuItem("Record from", inputs[int(track->recordInput)], [c, ids](rack::ui::Menu* sub) {
+        menu->addChild(menus::submenu(
+            icons::kInput, "Record from", inputs[int(track->recordInput)], [c, ids](rack::ui::Menu* sub) {
                 for (int i = 0; i < 3; i++) {
                     RecordInput input = RecordInput(i);
-                    sub->addChild(rack::createCheckMenuItem(
+                    sub->addChild(menus::check(
                         inputs[i], "",
                         [c, ids, input] {
                             const Track* t = c->module() ? c->module()->song().findTrack(ids.front()) : nullptr;
@@ -592,9 +764,9 @@ void appendRecordMenu(rack::ui::Menu* menu, EditorContext& ctx, const std::vecto
                         [c, ids, input] { setField(*c, ids, &Track::recordInput, input, "Set record input"); }));
                 }
             }));
-        menu->addChild(rack::createSubmenuItem("MIDI channel", channel, [c, ids](rack::ui::Menu* sub) {
+        menu->addChild(menus::submenu(icons::kMidi, "MIDI channel", channel, [c, ids](rack::ui::Menu* sub) {
             for (int ch = 0; ch <= 16; ch++) {
-                sub->addChild(rack::createCheckMenuItem(
+                sub->addChild(menus::check(
                     ch == 0 ? "All channels" : "Channel " + std::to_string(ch), "",
                     [c, ids, ch] {
                         const Track* t = c->module() ? c->module()->song().findTrack(ids.front()) : nullptr;
@@ -604,7 +776,7 @@ void appendRecordMenu(rack::ui::Menu* menu, EditorContext& ctx, const std::vecto
             }
         }));
     }
-    menu->addChild(rack::createCheckMenuItem(
+    menu->addChild(menus::check(
         "Monitor while armed", "", [c, ids] { return trackFlag(*c, ids.front(), &Track::monitor); },
         [c, ids] {
             bool on = !trackFlag(*c, ids.front(), &Track::monitor);
@@ -657,86 +829,30 @@ void appendTrackMenu(rack::ui::Menu* menu, EditorContext& ctx, TrackId clicked, 
     std::vector<TrackId> ids = targets(ctx, clicked);
     EditorContext* c = &ctx;
     std::string what = ids.size() == 1 ? track->name : countTracks(ids.size());
-    menu->addChild(rack::createMenuLabel(what));
+    menu->addChild(menus::title(what, track->color));
 
     // This track first (name, colour, copy, delete), then how it plays and records, its lanes, where its sound goes,
     // grouping, and adding new tracks last.
     bool full = !canAdd(song, 1);
     if (ids.size() == 1)
-        menu->addChild(rack::createMenuItem("Rename", "double-click", startRename));
-    menu->addChild(rack::createSubmenuItem("Colour", "", [c, ids](rack::ui::Menu* sub) {
+        menu->addChild(menus::item(icons::kRename, "Rename", "double-click", startRename));
+    menu->addChild(menus::submenu(icons::kColour, "Colour", "", [c, ids](rack::ui::Menu* sub) {
         const Track* t = c->module()->song().findTrack(ids.front());
-        for (int i = 0; i < 16; i++) {
-            uint32_t color = kTrackColors[i];
-            sub->addChild(
-                new ColorMenuItem("Colour " + std::to_string(i + 1), color, t && t->color == color,
-                                  [c, ids, color] { setField(*c, ids, &Track::color, color, "Change colour"); }));
-        }
+        sub->addChild(
+            menus::swatches([now = t ? t->color : 0](uint32_t color) { return now == color; },
+                            [c, ids](uint32_t color) { setField(*c, ids, &Track::color, color, "Change colour"); }));
     }));
-    menu->addChild(rack::createMenuItem(
-        "Duplicate", shortcutLabel(Action::Duplicate), [c] { duplicateSelected(*c); }, !canAdd(song, ids.size())));
-    menu->addChild(rack::createMenuItem(
-        "Delete", shortcutLabel(Action::Delete), [c] { deleteSelected(*c); }, ids.size() >= song.tracks.size()));
+    menu->addChild(menus::item(
+        icons::kDuplicate, "Duplicate", shortcutLabel(Action::Duplicate), [c] { duplicateSelected(*c); },
+        !canAdd(song, ids.size())));
+    menu->addChild(menus::item(
+        icons::kDelete, "Delete", shortcutLabel(Action::Delete), [c] { deleteSelected(*c); },
+        ids.size() >= song.tracks.size()));
 
-    menu->addChild(new rack::ui::MenuSeparator);
-    if (track->type == TrackType::Instrument) {
-        menu->addChild(rack::createSubmenuItem("Voices", voicesLabel(song, *track),
-                                               [c, ids](rack::ui::Menu* sub) { appendVoicesItems(sub, *c, ids); }));
-    }
-    if (track->type != TrackType::Audio)
-        menu->addChild(
-            rack::createSubmenuItem("Input", inputLabel(song, *track), [c, first = ids.front()](rack::ui::Menu* sub) {
-                appendInputItems(sub, *c, first);
-            }));
-    menu->addChild(rack::createSubmenuItem("Recording", track->armed ? "Armed" : "",
-                                           [c, ids](rack::ui::Menu* sub) { appendRecordMenu(sub, *c, ids); }));
-
-    TrackId first = ids.front();
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createCheckMenuItem(
-        "Show lanes, parts and sends", "",
-        [c, first] { return c->state().openMix.count({first.value, 0}) > 0; },
-        [c, first] {
-            std::set<std::pair<uint64_t, uint64_t>>& open = c->state().openMix;
-            if (!open.erase({first.value, 0}))
-                open.insert({first.value, 0});
-        }));
-    menu->addChild(rack::createSubmenuItem("Add automation lane", "", [c, first](rack::ui::Menu* sub) {
-        appendAddLaneItems(sub, *c, first, LaneOwner::ofTrack(first));
-    }));
-
-    menu->addChild(new rack::ui::MenuSeparator);
-    if (ids.size() == 1) {
-        TrackId id = clicked;
-        audioActions::appendOutputItems(menu, *c, id);
-        // Sends here too, not only in the mixer: what it sends, and Send to ▸ (DECISIONS §164).
-        if (m->soundIndex(id) >= 0 || track->type == TrackType::Audio)
-            menu->addChild(
-                rack::createSubmenuItem("Sends", track->sends.empty() ? "" : std::to_string(track->sends.size()),
-                                        [c, id](rack::ui::Menu* sub) { sendActions::appendTrackSends(sub, *c, id); }));
-        if (m->soundIndex(id) >= 0)
-            menu->addChild(rack::createMenuItem("Bounce audio to a new track…", shortcutLabel(Action::Bounce),
-                                                [c, id] { bounceActions::openAudioDialog(*c, id); }));
-        if (track->type != TrackType::Audio)
-            menu->addChild(rack::createMenuItem("Bounce notes to a new track…", "",
-                                                [c, id] { bounceActions::openNotes(*c, id); }));
-    }
-    if (track->type == TrackType::Audio)
-        menu->addChild(
-            rack::createMenuItem("Import audio file…", "", [c, clicked] { audioActions::importToTrack(*c, clicked); }));
-    // Shown only when the track has copies to link: greyed out, it was noise in nearly every menu.
-    if (arrange::linkIdenticalClips(song, clicked))
-        menu->addChild(rack::createMenuItem("Link identical clips", "", [c, clicked] {
-            if (TesseraModule* mod = c->module())
-                if (CommandPtr command = arrange::linkIdenticalClips(mod->song(), clicked))
-                    mod->perform(std::move(command));
-        }));
-
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuItem("Group", shortcutLabel(Action::GroupTracks), [c] { groupSelected(*c); }));
+    menu->addChild(menus::item(icons::kGroup, "Group", shortcutLabel(Action::GroupTracks), [c] { groupSelected(*c); }));
     if (const TrackGroup* g = groupOf(song, clicked)) {
         GroupId gid = g->id;
-        menu->addChild(rack::createMenuItem("Remove from group", "", [c, ids, gid] {
+        menu->addChild(menus::item(icons::kUngroup, "Remove from group", "", [c, ids, gid] {
             const Song& s = c->module()->song();
             const TrackGroup* group = groupOf(s, ids.front());
             if (!group)
@@ -747,21 +863,86 @@ void appendTrackMenu(rack::ui::Menu* menu, EditorContext& ctx, TrackId clicked, 
                 after = std::max(after, s.trackIndex(member) + 1);
             move(*c, ids, after, std::nullopt);
         }));
-        menu->addChild(rack::createMenuItem("Ungroup", "", [c, gid] {
+        menu->addChild(menus::item(icons::kUngroup, "Ungroup", "", [c, gid] {
             TesseraModule* mod = c->module();
             mod->perform(ungroup(mod->song(), gid));
         }));
     }
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createSubmenuItem("Add track", full ? "full" : "", [c, full](rack::ui::Menu* sub) {
-        sub->addChild(rack::createMenuItem(
-            "Instrument track", shortcutLabel(Action::AddInstrumentTrack), [c] { add(*c, TrackType::Instrument); },
-            full));
-        sub->addChild(rack::createMenuItem(
-            "Drum track", shortcutLabel(Action::AddDrumTrack), [c] { add(*c, TrackType::Drum); }, full));
-        sub->addChild(rack::createMenuItem("Audio track", "", [c] { add(*c, TrackType::Audio); }, full));
+    menu->addChild(menus::separator());
+    if (track->type == TrackType::Instrument) {
+        menu->addChild(menus::submenu(icons::kVoices, "Voices", voicesLabel(song, *track),
+                                      [c, ids](rack::ui::Menu* sub) { appendVoicesItems(sub, *c, ids); }));
+    }
+    if (track->type != TrackType::Audio)
+        menu->addChild(
+            menus::submenu(icons::kInput, "Input", inputLabel(song, *track),
+                           [c, first = ids.front()](rack::ui::Menu* sub) { appendInputItems(sub, *c, first); }));
+    menu->addChild(menus::submenu(icons::kRecording, "Recording", track->armed ? "Armed" : "",
+                                  [c, ids](rack::ui::Menu* sub) { appendRecordMenu(sub, *c, ids); }));
+
+    TrackId first = ids.front();
+    menu->addChild(menus::separator());
+    menu->addChild(menus::check(
+        icons::kLanes, "Show lanes, parts and sends", "",
+        [c, first] { return c->state().openMix.count({first.value, 0}) > 0; },
+        [c, first] {
+            std::set<std::pair<uint64_t, uint64_t>>& open = c->state().openMix;
+            if (!open.erase({first.value, 0}))
+                open.insert({first.value, 0});
+        }));
+    menu->addChild(menus::submenu(icons::kAutomation, "Add automation lane", "", [c, first](rack::ui::Menu* sub) {
+        appendAddLaneItems(sub, *c, first, LaneOwner::ofTrack(first));
+    }));
+
+    menu->addChild(menus::separator());
+    if (ids.size() == 1) {
+        TrackId id = clicked;
+        std::vector<OutputModuleBase*> outputs = audioActions::outputsFor(m, id);
+        if (outputs.empty()) {
+            audioActions::appendOutputItems(menu, *c, id);
+        } else {
+            std::string now =
+                outputs.size() == 1 ? audioActions::outputName(outputs.front()) : std::to_string(outputs.size());
+            menu->addChild(menus::submenu(icons::kOutput, "Output", now, [c, id](rack::ui::Menu* sub) {
+                audioActions::appendOutputItems(sub, *c, id);
+            }));
+        }
+        // Sends here too, not only in the mixer: what it sends, and Send to ▸ (DECISIONS §164).
+        if (m->soundIndex(id) >= 0 || track->type == TrackType::Audio)
+            menu->addChild(
+                menus::submenu(icons::kSend, "Sends", track->sends.empty() ? "" : std::to_string(track->sends.size()),
+                               [c, id](rack::ui::Menu* sub) { sendActions::appendTrackSends(sub, *c, id); }));
+        if (m->soundIndex(id) >= 0)
+            menu->addChild(menus::item(icons::kBounce, "Bounce audio to a new track…", shortcutLabel(Action::Bounce),
+                                       [c, id] { bounceActions::openAudioDialog(*c, id); }));
+        if (track->type != TrackType::Audio)
+            menu->addChild(menus::item(icons::kBounce, "Bounce notes to a new track…", "",
+                                       [c, id] { bounceActions::openNotes(*c, id); }));
+    }
+    if (track->type == TrackType::Audio)
+        menu->addChild(menus::item(icons::kImport, "Import audio file…", "",
+                                   [c, clicked] { audioActions::importToTrack(*c, clicked); }));
+    else if (ids.size() == 1)
+        menu->addChild(menus::item(icons::kImport, "Import MIDI file…", "first empty bars",
+                                   [c, clicked] { importMidi::toTrack(*c, clicked); }));
+    // Shown only when the track has copies to link: greyed out, it was noise in nearly every menu.
+    if (arrange::linkIdenticalClips(song, clicked))
+        menu->addChild(menus::item(icons::kLink, "Link identical clips", "", [c, clicked] {
+            if (TesseraModule* mod = c->module())
+                if (CommandPtr command = arrange::linkIdenticalClips(mod->song(), clicked))
+                    mod->perform(std::move(command));
+        }));
+
+    menu->addChild(menus::separator());
+    menu->addChild(menus::submenu(icons::kAdd, "Add track", full ? "full" : "", [c, full](rack::ui::Menu* sub) {
+        sub->addChild(menus::item(
+            icons::kNotes, "Instrument track", shortcutLabel(Action::AddInstrumentTrack),
+            [c] { add(*c, TrackType::Instrument); }, full));
+        sub->addChild(menus::item(
+            icons::kDrum, "Drum track", shortcutLabel(Action::AddDrumTrack), [c] { add(*c, TrackType::Drum); }, full));
+        sub->addChild(menus::item(icons::kAudio, "Audio track", "", [c] { add(*c, TrackType::Audio); }, full));
         if (full)
-            sub->addChild(rack::createMenuLabel(kTracksFull));
+            sub->addChild(menus::label(kTracksFull));
     }));
 }
 
@@ -774,25 +955,24 @@ void appendGroupMenu(rack::ui::Menu* menu, EditorContext& ctx, GroupId group, st
     if (!g)
         return;
     EditorContext* c = &ctx;
-    menu->addChild(rack::createMenuLabel(g->name));
-    menu->addChild(rack::createMenuItem("Rename", "double-click", startRename));
+    menu->addChild(menus::title(g->name, g->color));
+    menu->addChild(menus::item(icons::kRename, "Rename", "double-click", startRename));
     bool folded = ctx.state().foldedGroups.count(group.value) > 0;
-    menu->addChild(rack::createMenuItem(folded ? "Unfold" : "Fold", "", [c, group] {
+    menu->addChild(menus::item(icons::kLanes, folded ? "Unfold" : "Fold", "", [c, group] {
         std::set<uint64_t>& f = c->state().foldedGroups;
         if (!f.erase(group.value))
             f.insert(group.value);
     }));
-    menu->addChild(rack::createSubmenuItem("Colour", "", [c, group](rack::ui::Menu* sub) {
+    menu->addChild(menus::submenu(icons::kColour, "Colour", "", [c, group](rack::ui::Menu* sub) {
         const TrackGroup* g = c->module() ? c->module()->song().findGroup(group) : nullptr;
         uint32_t now = g ? g->color : 0;
-        for (int i = 0; i < 16; i++) {
-            uint32_t color = kTrackColors[i];
-            sub->addChild(new ColorMenuItem("Colour " + std::to_string(i + 1), color, color == now, [c, group, color] {
-                changeGroup(*c, group, "Change group colour", [&](TrackGroup& g) { g.color = color; });
-            }));
-        }
+        sub->addChild(menus::swatches([now](uint32_t color) { return now == color; },
+                                      [c, group](uint32_t color) {
+                                          changeGroup(*c, group, "Change group colour",
+                                                      [&](TrackGroup& g) { g.color = color; });
+                                      }));
     }));
-    menu->addChild(rack::createMenuItem("Ungroup", "", [c, group] {
+    menu->addChild(menus::item(icons::kUngroup, "Ungroup", "", [c, group] {
         TesseraModule* mod = c->module();
         mod->perform(ungroup(mod->song(), group));
     }));

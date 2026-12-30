@@ -1,12 +1,17 @@
 #include "Ties.hpp"
 
 #include "Automation.hpp"
+#include "AutomationEdits.hpp"
 #include "ExpressionEdits.hpp"
+#include "NoteCurveEdits.hpp"
+#include "NoteCurves.hpp"
 #include "NoteOperators.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <set>
+#include <unordered_map>
 
 namespace tessera::ties {
 
@@ -16,6 +21,12 @@ namespace {
 /// starts and before `b` ends.
 bool canContinue(const Note& a, const Note& b, Tick reach) {
     return !a.muted && a.channel == b.channel && a.start < b.start && a.end() >= b.start - reach && a.end() < b.end();
+}
+
+/// Whether `a` suits tied note `b` better than `other` does: nearer to the pitch its tie asks for.
+bool nearer(const Note& a, const Note& other, const Note& b) {
+    int want = b.pitch + b.tieStep;
+    return std::abs(a.pitch - want) < std::abs(other.pitch - want);
 }
 
 /// Adds `offset(t)` (semitones, at tick t) to a pitch curve across a note of [start, start + length) over
@@ -49,9 +60,15 @@ void addToCurve(std::vector<ExprPoint>& curve, double start, double length, doub
     curve = std::move(out);
 }
 
-/// When the pitch curves of `a` and `b` meet at the joint (as "untie, keep the glide" leaves them), turns that bend
-/// back into the glide of the new tie `b` and drops it from the curves, so the glide and the curves never both move
-/// the pitch.
+/// The pitch of `n` at clip tick `t` from its own curve, in semitones.
+double curvePitch(const Note& n, double t) {
+    float pos = std::clamp(float((t - double(n.start)) / double(std::max<Tick>(1, n.length))), 0.f, 1.f);
+    return double(n.pitch) + double(expressionAt(n.pitchExpr, pos, 0));
+}
+
+/// When the pitch curves of `a` and `b` meet at the joint and run there like a glide (as "untie, keep the glide"
+/// leaves them), turns that bend back into the glide of the tie `b` and drops it from the curves. Any other curve is
+/// left as drawn.
 void takeBackGlide(Note& a, Note& b) {
     if (b.glideBefore > 0 || b.glideAfter > 0 || a.pitch == b.pitch || a.pitchExpr.empty() || b.pitchExpr.empty())
         return;
@@ -81,6 +98,14 @@ void takeBackGlide(Note& a, Note& b) {
         }
         g.shape = (lo + hi) / 2;
     }
+    // Only a line that really is a glide: a curve someone drew stays theirs.
+    double nearby = std::max(0.1, 0.03 * std::abs(b.pitch - a.pitch));
+    constexpr int kChecks = 16;
+    for (int k = 0; k <= kChecks; k++) {
+        double t = double(from) + double(to - from) * k / kChecks;
+        if (std::abs(curvePitch(t < double(b.start) ? a : b, t) - pitchAt(g, t)) > nearby)
+            return;
+    }
     a.pitchExpr.erase(std::remove_if(a.pitchExpr.begin(), a.pitchExpr.end(),
                                      [&](const ExprPoint& p) { return p.pos > fromPos + 1e-6f; }),
                       a.pitchExpr.end());
@@ -93,6 +118,86 @@ void takeBackGlide(Note& a, Note& b) {
     b.glideBefore = b.start - from;
     b.glideAfter = to - b.start;
     b.glideShape = g.shape;
+}
+
+/// Drops the glide of tied note `b`; the tie stays.
+void clearGlide(Note& b) {
+    b.glideBefore = b.glideAfter = 0;
+    b.glideShape = 0;
+}
+
+/// Writes the pitch `pitchAtTick` (semitones, by clip tick) over [from, to] of the note's curve, as few points as
+/// follow it within a cent or two.
+template <typename Pitch>
+void writeLine(Note& n, Tick from, Tick to, float tolerance, Pitch pitchAtTick) {
+    from = std::max(from, n.start);
+    to = std::min(to, n.end());
+    if (to <= from)
+        return;
+    constexpr int kSamples = 64;
+    curveEdits::Points line;
+    for (int k = 0; k <= kSamples; k++) {
+        Tick t = from + Tick(std::llround(double(to - from) * k / kSamples));
+        if (!line.empty() && line.back().t == t)
+            continue;
+        AutoPoint p;
+        p.t = t;
+        p.value =
+            noteCurves::toUnit(expr::Curve::Pitch, std::clamp(float(pitchAtTick(double(t)) - n.pitch), -48.f, 48.f));
+        line.push_back(p);
+    }
+    line = autoEdits::fitCurves(line, noteCurves::toUnit(expr::Curve::Pitch, tolerance) -
+                                          noteCurves::toUnit(expr::Curve::Pitch, 0));
+    float rest = noteCurves::restOf(expr::Curve::Pitch, 0);
+    n = noteCurves::strokeNotes({n}, {}, expr::Curve::Pitch, rest, line).front();
+}
+
+/// How far a written glide may stray from the tie's own, in semitones.
+float lineTolerance(const Glide& g) { return std::max(0.01f, 0.004f * std::abs(float(g.p1 - g.p0))); }
+
+/// Writes the glide of tie `b` into the curves of the two notes, on top of what they already do.
+void glideIntoCurves(Note& a, Note& b) {
+    Glide g = glideOf(a, b);
+    clearGlide(b);
+    if (!g.moves())
+        return;
+    Note first = a, second = b;
+    float tolerance = lineTolerance(g);
+    writeLine(a, g.from, g.joint, tolerance, [&](double t) { return curvePitch(first, t) + pitchAt(g, t) - g.p0; });
+    writeLine(b, g.joint, g.to, tolerance, [&](double t) { return curvePitch(second, t) + pitchAt(g, t) - g.p1; });
+}
+
+/// Draws the glide just given to tie `b` as the line of the two curves: from where the first is when it starts to
+/// where the second is when it ends. A glide the curves already had there goes first, so it can also get shorter.
+void redrawGlide(Note& a, Note& b) {
+    Tick before = b.glideBefore, after = b.glideAfter;
+    float shape = b.glideShape;
+    clearGlide(b);
+    takeBackGlide(a, b);
+    b.glideBefore = before;
+    b.glideAfter = after;
+    b.glideShape = shape;
+    Glide g = glideOf(a, b);
+    clearGlide(b);
+    if (g.to <= g.from)
+        return;
+    double p0 = curvePitch(a, double(g.from)), p1 = curvePitch(b, double(g.to));
+    auto line = [&](double t) { return p0 + (p1 - p0) * shaped(shape, (t - double(g.from)) / double(g.to - g.from)); };
+    float tolerance = std::max(0.01f, 0.004f * float(std::abs(p1 - p0)));
+    writeLine(a, g.from, g.joint, tolerance, line);
+    writeLine(b, g.joint, g.to, tolerance, line);
+}
+
+/// Whether two versions of a note put its pitch line in the same place.
+bool sameLine(const Note& x, const Note& y) {
+    return x.start == y.start && x.length == y.length && x.pitch == y.pitch && x.tied == y.tied &&
+           x.glideBefore == y.glideBefore && x.glideAfter == y.glideAfter && x.pitchExpr == y.pitchExpr;
+}
+
+/// Whether any tie among the notes has a glide: most clips have none, and have nothing to do here.
+bool anyGlide(const NoteList& notes) {
+    return std::any_of(notes.begin(), notes.end(),
+                       [](const Note& n) { return n.tied && (n.glideBefore > 0 || n.glideAfter > 0); });
 }
 
 } // namespace
@@ -119,7 +224,7 @@ std::vector<int> partners(const NoteList& notes, Tick loopStart, Tick loopEnd) {
         for (size_t j = 0; j < notes.size(); j++) {
             if (j == i || taken[j] || !canContinue(notes[j], b, 0))
                 continue;
-            if (best < 0 || std::abs(notes[j].pitch - b.pitch) < std::abs(notes[size_t(best)].pitch - b.pitch))
+            if (best < 0 || nearer(notes[j], notes[size_t(best)], b))
                 best = int(j);
         }
         if (best < 0 && loopEnd > loopStart && b.start == loopStart)
@@ -128,7 +233,7 @@ std::vector<int> partners(const NoteList& notes, Tick loopStart, Tick loopEnd) {
                 if (j == i || taken[j] || a.muted || a.channel != b.channel || a.start < loopStart ||
                     a.start >= loopEnd || a.end() < loopEnd)
                     continue;
-                if (best < 0 || std::abs(a.pitch - b.pitch) < std::abs(notes[size_t(best)].pitch - b.pitch))
+                if (best < 0 || nearer(a, notes[size_t(best)], b))
                     best = int(j);
             }
         if (best >= 0) {
@@ -169,28 +274,60 @@ double pitchAt(const Glide& g, double t) {
     return g.p0 + (g.p1 - g.p0) * shaped(g.shape, x);
 }
 
+NoteList keepPartners(const NoteList& was, NoteList now) {
+    if (std::none_of(was.begin(), was.end(), [](const Note& n) { return n.tied; }))
+        return now;
+    std::vector<int> before = partners(was), after = partners(now);
+    std::unordered_map<NoteId, size_t> at;
+    for (size_t i = 0; i < now.size(); i++)
+        at[now[i].id] = i;
+    std::vector<std::pair<size_t, size_t>> kept; // tied note, the note it continues
+    bool moved = false;
+    for (size_t i = 0; i < was.size(); i++) {
+        if (before[i] < 0)
+            continue;
+        auto b = at.find(was[i].id), a = at.find(was[size_t(before[i])].id);
+        if (a == at.end() || b == at.end())
+            continue;
+        const Note& tied = now[b->second];
+        if (!tied.tied || tied.tieStep != was[i].tieStep || !canContinue(now[a->second], tied, 0))
+            continue;
+        kept.push_back({b->second, a->second});
+        moved = moved || after[b->second] != int(a->second);
+    }
+    // All of them, not only those that moved: a tie before another in the list could still take its note.
+    if (moved)
+        for (auto [b, a] : kept)
+            now[b].tieStep = int8_t(now[a].pitch - now[b].pitch);
+    return now;
+}
+
 NoteList tie(const NoteList& notes, const IdSet& ids, IdSet* tiedIds) {
     NoteList out = notes;
     std::sort(out.begin(), out.end(), noteOrder);
     size_t chosen = 0;
     for (const Note& n : out)
         chosen += ids.count(n.id);
-    // Notes already continued by a tie that stays are not free.
+    // Notes already continued by a tie that stays are not free. A tie inside the selection stays too.
     std::vector<int> before = partners(out);
     std::vector<char> taken(out.size(), 0);
-    for (size_t i = 0; i < out.size(); i++)
-        if (before[i] >= 0 && !ids.count(out[i].id))
+    for (size_t i = 0; i < out.size(); i++) {
+        if (before[i] >= 0 && ids.count(out[i].id) && chosen > 1 && !ids.count(out[size_t(before[i])].id))
+            before[i] = -1; // tied to a note that is not selected: it goes to one that is
+        if (before[i] >= 0)
             taken[size_t(before[i])] = 1;
+    }
+    std::set<Tick> joints;
     for (size_t i = 0; i < out.size(); i++) {
         Note& b = out[i];
         if (!ids.count(b.id) || b.muted)
             continue;
-        int best = -1;
-        for (size_t j = 0; j < out.size(); j++) {
+        int best = before[i];
+        for (size_t j = 0; before[i] < 0 && j < out.size(); j++) {
             const Note& a = out[j];
             if (j == i || taken[j] || !canContinue(a, b, kTieReach) || (chosen > 1 && !ids.count(a.id)))
                 continue;
-            if (best < 0 || std::abs(a.pitch - b.pitch) < std::abs(out[size_t(best)].pitch - b.pitch))
+            if (best < 0 || nearer(a, out[size_t(best)], b))
                 best = int(j);
         }
         if (best < 0)
@@ -201,11 +338,17 @@ NoteList tie(const NoteList& notes, const IdSet& ids, IdSet* tiedIds) {
         if (a.length != oldLength)
             expr::keepInTime(a, oldStart, oldLength);
         b.tied = true;
+        b.tieStep = int8_t(a.pitch - b.pitch);
         takeBackGlide(a, b);
         taken[size_t(best)] = 1;
+        joints.insert(b.start);
         if (tiedIds)
             tiedIds->insert(b.id);
     }
+    // The other ties of the same chord hold on to their notes, or one of them could take the note just tied.
+    for (size_t i = 0; i < out.size(); i++)
+        if (before[i] >= 0 && !ids.count(out[i].id) && joints.count(out[i].start))
+            out[i].tieStep = int8_t(out[size_t(before[i])].pitch - out[i].pitch);
     return out;
 }
 
@@ -218,13 +361,88 @@ NoteList untie(const NoteList& notes, const IdSet& ids, bool keepGlide) {
         if (!b.tied || !ids.count(b.id))
             continue;
         if (keepGlide && p[i] >= 0) {
-            Note& a = out[size_t(p[i])];
-            addGlide(a.pitchExpr, double(a.start), double(a.length), b.pitchExpr, double(b.start),
-                     double(b.length), glideOf(a, b));
+            glideIntoCurves(out[size_t(p[i])], b);
         }
         b.tied = false;
+        b.tieStep = 0;
         b.glideBefore = b.glideAfter = 0;
         b.glideShape = 0;
+    }
+    return out;
+}
+
+NoteList glidesAsCurves(const NoteList& notes) {
+    if (!anyGlide(notes))
+        return notes;
+    NoteList out = notes;
+    std::vector<int> p = partners(notes);
+    for (size_t i = 0; i < out.size(); i++)
+        if (p[i] >= 0 && glideOf(notes[size_t(p[i])], notes[i]).moves())
+            glideIntoCurves(out[size_t(p[i])], out[i]);
+    return out;
+}
+
+NoteList oneLine(const NoteList& was, const NoteList& edited) {
+    NoteList now = keepPartners(was, edited);
+    bool had = anyGlide(was);
+    if (!had && !anyGlide(now))
+        return now;
+    NoteList out = now;
+    std::unordered_map<NoteId, size_t> at, atWas;
+    for (size_t i = 0; i < out.size(); i++)
+        at[out[i].id] = i;
+    for (size_t i = 0; i < was.size(); i++)
+        atWas[was[i].id] = i;
+    if (had) {
+        NoteList drawn = glidesAsCurves(was);
+        // Notes tied one after another share their curves, so a line goes back to its ties as a whole or not at all.
+        std::vector<int> p = partners(was);
+        std::vector<size_t> line(was.size());
+        std::vector<char> glides(was.size(), 0), touched(was.size(), 0);
+        for (size_t i = 0; i < was.size(); i++)
+            line[i] = i;
+        auto root = [&](size_t i) {
+            while (line[i] != i)
+                i = line[i] = line[line[i]];
+            return i;
+        };
+        for (size_t i = 0; i < was.size(); i++)
+            if (p[i] >= 0)
+                line[root(i)] = root(size_t(p[i]));
+        for (size_t i = 0; i < was.size(); i++) {
+            size_t r = root(i);
+            glides[r] |= p[i] >= 0 && glideOf(was[size_t(p[i])], was[i]).moves();
+            auto it = at.find(was[i].id);
+            touched[r] |= it != at.end() && !sameLine(out[it->second], drawn[i]);
+        }
+        for (size_t i = 0; i < was.size(); i++) {
+            auto it = at.find(was[i].id);
+            if (it == at.end() || !glides[root(i)] || touched[root(i)])
+                continue;
+            Note& n = out[it->second];
+            n.pitchExpr = was[i].pitchExpr;
+            n.glideBefore = was[i].glideBefore;
+            n.glideAfter = was[i].glideAfter;
+            n.glideShape = was[i].glideShape;
+        }
+    }
+    std::vector<int> p = partners(out);
+    // A curve anywhere on a line of tied notes takes in the glides next to it, and theirs, until none is left.
+    for (bool again = true; again;) {
+        again = false;
+        for (size_t i = 0; i < out.size(); i++) {
+            if (p[i] < 0)
+                continue;
+            Note &a = out[size_t(p[i])], &b = out[i];
+            if (!glideOf(a, b).moves() || (a.pitchExpr.empty() && b.pitchExpr.empty()))
+                continue;
+            auto it = atWas.find(b.id);
+            const Note* old = it == atWas.end() ? nullptr : &was[it->second];
+            bool made = !old || !old->tied || old->glideBefore != b.glideBefore || old->glideAfter != b.glideAfter ||
+                        old->glideShape != b.glideShape;
+            made ? redrawGlide(a, b) : glideIntoCurves(a, b);
+            again = true;
+        }
     }
     return out;
 }
@@ -266,6 +484,20 @@ NoteList tieHandovers(const NoteList& notes) {
     return out;
 }
 
+namespace {
+
+/// For each tied note, the note it continues.
+std::unordered_map<NoteId, NoteId> partnerIds(const NoteList& notes) {
+    std::unordered_map<NoteId, NoteId> out;
+    std::vector<int> p = partners(notes);
+    for (size_t i = 0; i < notes.size(); i++)
+        if (p[i] >= 0)
+            out[notes[i].id] = notes[size_t(p[i])].id;
+    return out;
+}
+
+} // namespace
+
 bool allTied(const NoteList& notes, const IdSet& ids) {
     bool any = false;
     for (const Note& n : notes)
@@ -273,11 +505,9 @@ bool allTied(const NoteList& notes, const IdSet& ids) {
     if (!any)
         return false;
     IdSet tied;
-    tie(notes, ids, &tied);
-    for (const Note& n : notes)
-        if (tied.count(n.id) && !n.tied)
-            return false;
-    return true;
+    NoteList after = tie(notes, ids, &tied);
+    std::unordered_map<NoteId, NoteId> now = partnerIds(notes), then = partnerIds(after);
+    return std::all_of(tied.begin(), tied.end(), [&](NoteId id) { return now.count(id) && now[id] == then[id]; });
 }
 
 } // namespace tessera::ties

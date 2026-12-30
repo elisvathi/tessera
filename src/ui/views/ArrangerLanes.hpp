@@ -4,6 +4,7 @@
 
 #include "../../model/ArrangementEdits.hpp"
 #include "../interaction/NoteBars.hpp"
+#include "../widgets/HoverTooltip.hpp"
 #include "AutomationEditor.hpp"
 #include "TimelineView.hpp"
 
@@ -102,7 +103,9 @@ class ArrangerLanes : public TimelineView {
                            const arrange::IdSource& newId);
     ClipId newClipId();
     /// The grid step at this zoom (0 when snapping is off).
-    Tick snapStep();
+    double snapStep();
+    /// The song pane's grid now, with the time signature changes.
+    const TimeGrid& timeGrid();
     /// Snaps `tick` to the grid, or to a nearby clip edge, marker, loop edge or the playhead (within 8 px).
     /// `exclude` are the clips being dragged. `free` (Alt) turns all snapping off.
     Tick snapTick(double tick, bool free, const arrange::IdSet& exclude);
@@ -136,10 +139,22 @@ class ArrangerLanes : public TimelineView {
     void drawForeground(const DrawArgs& args) override;
 
   private:
+    TimeGrid songGrid; // rebuilt by grid(); automation lanes keep a pointer to it
     void paintGrid(NVGcontext* vg, rack::math::Vec size);
     void paintClips(NVGcontext* vg, rack::math::Vec size);
     void drawInstance(NVGcontext* vg, const Song& song, const Track& track, const ArrangerClip& a, float top,
                       float height, bool dim);
+    /// The notes `a` plays in miniature inside `body`, as a timeline clip shows them.
+    void drawNotePreview(NVGcontext* vg, const Track& track, const Clip& clip, const ArrangerClip& a,
+                         rack::math::Rect body, uint32_t color, float alpha);
+    /// A ghost of `a`, a timeline clip of `source`, across a row of a track that takes its notes from it: faint, with a
+    /// dashed border in the source's colour, its notes, and "From <track>: <clip>". Left out over `covered`, the x
+    /// spans of the row's own clips, sorted.
+    void drawGhost(NVGcontext* vg, const Song& song, const Track& source, const ArrangerClip& a, float top, float h,
+                   const std::vector<std::pair<float, float>>& covered);
+    /// The source clip whose ghost is under `pos`: on the row of a track that takes another track's notes, where
+    /// that track has no clip of its own. Nothing elsewhere.
+    std::optional<ArrangementId> ghostAt(rack::math::Vec pos);
     /// An audio clip's body: its waveform, fades and fade handles.
     void drawAudioBody(NVGcontext* vg, const Clip& clip, const ArrangerClip& a, rack::math::Rect body,
                        const audioDraw::ClipState& state, float gainDb, uint32_t color, float alpha);
@@ -168,6 +183,10 @@ class ArrangerLanes : public TimelineView {
     std::unordered_map<TrackId, arrange::Stacking> stacks;
     uint64_t stacksKey = ~uint64_t(0);
     Hit hover;
+    // Says what a ghost clip is while the pointer rests on one.
+    HoverTooltip ghostTip{""};
+    std::optional<ArrangementId> ghostHover;
+    std::vector<std::pair<float, float>> ghostCovered; // reused while painting: the row's own clips, in x
     std::vector<std::pair<ClipId, float>> gainPreview;
     // Song ticks each audio instance shares with the one before and after it, while the clips are painted.
     std::unordered_map<ArrangementId, std::pair<double, double>> overlaps;

@@ -11,10 +11,11 @@ REPO=$(cd "$(dirname "$0")/../../.." && pwd)
 D=$REPO/build/manual-rack
 U=$D/ru
 IMAGES=$REPO/docs/manual/images
-W=1600
-H=1000
-export DISPLAY=:94
-[ -e /tmp/.X11-unix/X94 ] || { (Xvfb :94 -screen 0 ${W}x${H}x24 >/dev/null 2>&1 &); sleep 1; }
+W=${W:-1600} # W, H and SCREEN can be set to test another window size on its own display
+H=${H:-1000}
+SCREEN=${SCREEN:-94}
+export DISPLAY=:$SCREEN
+[ -e "/tmp/.X11-unix/X$SCREEN" ] || { (Xvfb ":$SCREEN" -screen 0 ${W}x${H}x24 >/dev/null 2>&1 &); sleep 1; }
 wid() { xdotool search --pid "$(cat "$D/rpid")" --name "^VCV Rack" 2>/dev/null | head -1; }
 case "$1" in
 setup)

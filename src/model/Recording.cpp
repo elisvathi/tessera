@@ -2,7 +2,9 @@
 
 #include "AutomationEdits.hpp"
 #include "Json.hpp"
+#include "LaneModulators.hpp"
 #include "LauncherCommands.hpp"
+#include "NoteCurves.hpp"
 #include "Ties.hpp"
 
 #include <algorithm>
@@ -86,21 +88,6 @@ Note toNote(const TakeNote& t, Tick start, const NextId& nextId) {
     return n;
 }
 
-/// Every clip a track plays: its launcher clips and the clips on its timeline.
-std::vector<const Clip*> clipsOf(const Song& song, const Track& track) {
-    std::vector<const Clip*> out;
-    auto add = [&](ClipId id) {
-        const Clip* c = song.findClip(id);
-        if (c && std::find(out.begin(), out.end(), c) == out.end())
-            out.push_back(c);
-    };
-    for (const ClipSlot& slot : track.slots)
-        if (slot.clip)
-            add(*slot.clip);
-    for (const ArrangerClip& a : track.arrangement)
-        add(a.clip);
-    return out;
-}
 
 /// The track that plays a clip, from a launcher slot or its timeline; null when none does.
 const Track* trackOf(const Song& song, ClipId clip) {
@@ -199,6 +186,21 @@ void mergeTakeLanes(const Song& song, const Track& track, std::vector<Automation
 
 } // namespace
 
+std::vector<const Clip*> clipsOf(const Song& song, const Track& track) {
+    std::vector<const Clip*> out;
+    auto add = [&](ClipId id) {
+        const Clip* c = song.findClip(id);
+        if (c && std::find(out.begin(), out.end(), c) == out.end())
+            out.push_back(c);
+    };
+    for (const ClipSlot& slot : track.slots)
+        if (slot.clip)
+            add(*slot.clip);
+    for (const ArrangerClip& a : track.arrangement)
+        add(a.clip);
+    return out;
+}
+
 CommandPtr recordTrackLanes(const Song& song, TrackId trackId, const std::vector<TakeLane>& take) {
     const Track* track = song.findTrack(trackId);
     if (!track)
@@ -240,7 +242,7 @@ LaneRecordState laneRecordState(const Song& song, LaneOwner owner, const Automat
         return LaneRecordState::Records;
     // A fader or pan lane records the track's own control, moved in the mixer or the track row.
     if (lane.drive == LaneDrive::Volume || lane.drive == LaneDrive::Pan || lane.drive == LaneDrive::Send)
-        return owner.track.valid() ? LaneRecordState::Records : LaneRecordState::Off;
+        return owner.track.valid() || lane.part == 0 ? LaneRecordState::Records : LaneRecordState::Off;
     // A clip lane records what its track's lane on the same output reads.
     const AutomationEnvelope* source = &lane;
     if (owner.clip.valid()) {
@@ -301,6 +303,8 @@ std::string laneOutputLabel(const AutomationEnvelope& lane) {
         return "send";
     case LaneDrive::Pan:
         return "pan";
+    case LaneDrive::Tempo:
+        return "tempo";
     case LaneDrive::Auto:
     default:
         return "AUTO " + std::to_string(lane.outputIndex + 1);
@@ -346,7 +350,6 @@ AutomationEnvelope makeMidiLane(AutomationId id, MidiControl control, int output
     lane.midi = control;
     if (control.kind == MidiControl::Kind::PitchBend) {
         lane.drive = LaneDrive::Pitch;
-        lane.bipolar = true;
         lane.rangeMin = -2 / 12.f;
         lane.rangeMax = 2 / 12.f;
     } else if (control.kind == MidiControl::Kind::Pressure) {
@@ -382,15 +385,21 @@ int midiLaneOutput(const Song& song, const Track& track, MidiControl control,
         for (const AutomationEnvelope& l : *lanes)
             if (drivesOutput(l) && l.midi == control)
                 return l.outputIndex;
+    // A channel a modulator still moves is taken last, so the new lane doesn't pick up its movement.
+    int first = -1;
     for (int o = 0; o < kMaxAutomationLanes; o++) {
         bool used = false;
         for (const auto* lanes : all)
             for (const AutomationEnvelope& l : *lanes)
                 used |= drivesOutput(l) && l.outputIndex == o;
-        if (!used)
+        if (used || noteCurveOn(track, o))
+            continue;
+        if (!channelModulated(song, track.id, o))
             return o;
+        if (first < 0)
+            first = o;
     }
-    return -1;
+    return first;
 }
 
 namespace {

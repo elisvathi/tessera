@@ -14,8 +14,8 @@ class ToolButton;
 /// and view toggles. Buttons show their shortcut in the tooltip.
 class TransportBar : public rack::widget::Widget {
   public:
-    /// `onClose` closes the editor.
-    TransportBar(EditorContext& ctx, std::function<void()> onClose);
+    /// `onClose` closes the editor; `onFind` opens Find.
+    TransportBar(EditorContext& ctx, std::function<void()> onClose, std::function<void()> onFind);
 
     void step() override;
     void draw(const DrawArgs& args) override;
@@ -29,7 +29,9 @@ class TransportBar : public rack::widget::Widget {
     rack::widget::Widget* positionSlot;
     ToolButton* nameButton;
     std::vector<rack::widget::Widget*> collapsible; // hidden in this order when the bar is too narrow
-    ToolButton* timeSigButton;
+    ToolButton* swingButton;
+    ToolButton* keyButton;
+    ToolButton* snapButton;
     ToolButton* followButton;
     FollowMode lastFollow = FollowMode::Page; // what the follow icon turns back on
     float nameWidth = 110;

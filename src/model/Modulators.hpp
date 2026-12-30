@@ -1,7 +1,9 @@
 #pragma once
 
 #include "Device.hpp"
+#include "Note.hpp"
 
+#include <array>
 #include <cmath>
 #include <cstdint>
 
@@ -25,8 +27,19 @@ enum class Shape : uint8_t { Sine, Triangle, SawUp, SawDown, Square, SampleHold,
 enum class Restart : uint8_t { Free, EachBar, EachNote };
 
 /// What the last note on a modulator's track was, for Envelope and Note.
+constexpr int kNoteShapeSamples = 32;
+/// A curve inside a note, sampled evenly from the note's start (first) to its end (last), 0..1.
+using NoteShape = std::array<float, kNoteShapeSamples>;
+/// Timbre, Pressure, then the note curves by slot: the Follows choices that change while a note plays.
+using NoteShapes = std::array<NoteShape, 2 + kMaxNoteCurves>;
+constexpr int kFirstShapedFollow = 3; // Follows: Timbre
+
 struct NoteValues {
     float velocity = 0, pitch = 0, release = 0, timbre = 0, pressure = 0; // 0..1 (pitch: note / 127)
+    std::array<float, kMaxNoteCurves> curves{}; // the note's note curves by slot, where it starts (0..1)
+    // The curves across the note, so a Note modulator follows them while it plays; null: they hold their start values.
+    // Only read during trigger(), which keeps the one curve the modulator follows.
+    const NoteShapes* shapes = nullptr;
 };
 
 /// What a modulator remembers between blocks.
@@ -43,11 +56,18 @@ struct State {
     double envTime = 1e9, envHold = 0;
     float envLevel = 0, releaseFrom = 0;
     NoteValues note; // Note: the last note's values
+    // Note: the curve it follows across the last note (`shapeOf` is that Follows choice, -1 none), and the Follows
+    // choice seen at the last block, which says which curve the next note keeps.
+    NoteShape shape{};
+    int8_t shapeOf = -1, follows = 0;
 };
 
 /// Where the song is for this block.
 struct Clock {
     double songTick = 0;
+    /// The song position as if the song loop never jumped back. A synced LFO left to run free counts from here, so a
+    /// wave longer than the loop goes on instead of starting over at each wrap. NaN: the same as songTick.
+    double unlooped = NAN;
     double seconds = 0; // length of this block
     TimeSig timeSig;
     uint32_t seed = 1;

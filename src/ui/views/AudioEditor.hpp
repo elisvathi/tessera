@@ -86,7 +86,7 @@ class AudioEditor : public InteractiveView {
     /// Source frames per clip tick.
     double framesPerClipTick();
     /// The snap step in ticks at this zoom, 0 when snapping is off.
-    Tick gridStep();
+    double gridStep();
 
     double tickToX(double tick) const { return (tick - left) / ticksPerPx; }
     double xToTick(double x) const { return left + x * ticksPerPx; }

@@ -8,10 +8,16 @@
 /// across the note (pos 0..1), flat before the first and after the last point.
 namespace tessera::expr {
 
-enum class Curve { Pitch, Timbre, Pressure };
+/// Pitch, Timbre, Pressure, then the track's note curves by slot (Note::curves), drawn and edited like Timbre.
+enum class Curve { Pitch, Timbre, Pressure, Note1, Note2, Note3, Note4, Note5, Note6, Note7, Note8 };
+
+/// The curve for note curve slot `slot` (0..kMaxNoteCurves-1).
+inline Curve noteCurve(int slot) { return Curve(int(Curve::Note1) + slot); }
+/// The note curve slot of `c`, or -1 for Pitch, Timbre and Pressure.
+inline int slotOf(Curve c) { return int(c) >= int(Curve::Note1) ? int(c) - int(Curve::Note1) : -1; }
 
 struct Info {
-    const char* name;
+    const char* name; // a note curve's own name is the track's (NoteCurve::name); this says "Curve"
     float min, max;
     float rest; // the value when the note has no curve
 };
@@ -22,7 +28,8 @@ const std::vector<ExprPoint>& points(const Note& note, Curve c);
 
 /// Adds a point and returns its index. On an empty curve a resting point is added at the note's start first,
 /// so the new point bends away from rest instead of moving the whole note.
-size_t addPoint(std::vector<ExprPoint>& curve, float pos, float value, float rest);
+/// The point keeps the kind of the line it splits; `first` is the kind of an empty curve's lines.
+size_t addPoint(std::vector<ExprPoint>& curve, float pos, float value, float rest, CurveType first = CurveType::Linear);
 /// Moves point `i`, keeping it between its neighbours so the order never changes.
 void movePoint(std::vector<ExprPoint>& curve, size_t i, float pos, float value);
 void removePoint(std::vector<ExprPoint>& curve, size_t i);

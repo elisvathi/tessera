@@ -4,6 +4,7 @@
 #include "../src/engine/Engine.hpp"
 #include "../src/engine/SpscQueue.hpp"
 #include "../src/engine/TapTempo.hpp"
+#include "../src/model/TempoMap.hpp"
 
 #include <array>
 #include <atomic>
@@ -938,6 +939,100 @@ TEST_CASE("drum lanes: a hit's expression curves play on the lane's timbre, pres
     CHECK(h.frame().voct[0] == doctest::Approx(pitchToVolts(48)).epsilon(0.01));
 }
 
+TEST_CASE("note curves: each voice sends its own note's curve on the AUTO channel, the last note's on its own") {
+    // Two notes at once, a chord: each carries its own Cutoff (slot 0 on AUTO 3).
+    Song song = songWith({{0, kPpq, 60}, {0, kPpq, 64}}, 4 * kPpq, 2);
+    Track& t = song.tracks[0];
+    t.noteCurves.push_back({0, "Cutoff", 2});
+    std::vector<Note>& notes = song.clips.begin()->second.notes;
+    notes[0].curves = {{{0, 0.2f, 0}}};
+    notes[1].curves = {{{0, 0, 0}, {1, 1, 0}}};
+    Harness h(song);
+    h.step();
+    const TrackFrame& f = h.frame();
+    CHECK(f.perVoice == (1 << 2));
+    CHECK(f.autoChannels >= 3);
+    std::vector<float> values{f.noteCurve[2][0], f.noteCurve[2][1]};
+    std::sort(values.begin(), values.end());
+    CHECK(values[0] == doctest::Approx(0).epsilon(0.02));
+    CHECK(values[1] == doctest::Approx(2).epsilon(0.02));
+    h.runTo(kPpq * kSamplesPerTick / 2);
+    // Halfway through, the rising curve is at half; the flat one stays.
+    float hi = std::max(h.frame().noteCurve[2][0], h.frame().noteCurve[2][1]);
+    float lo = std::min(h.frame().noteCurve[2][0], h.frame().noteCurve[2][1]);
+    CHECK(hi == doctest::Approx(5).epsilon(0.05));
+    CHECK(lo == doctest::Approx(2).epsilon(0.02));
+    // The channel's own value (Track Out's AUTO jack) is one of the voices', never something in between.
+    float own = h.frame().automation[2];
+    CHECK((own == doctest::Approx(hi) || own == doctest::Approx(lo)));
+    // A channel no note curve uses stays a plain lane channel.
+    CHECK(h.frame().perVoice == (1 << 2));
+}
+
+TEST_CASE("note curves: a note without a curve sends 0 V, and after the note the voice holds its last value") {
+    Song song = songWith({{0, kPpq, 60}, {kPpq, kPpq, 62}}, 4 * kPpq, 1);
+    song.tracks[0].noteCurves.push_back({3, "Decay", 0});
+    song.clips.begin()->second.notes[0].curves.resize(4);
+    song.clips.begin()->second.notes[0].curves[3] = {{0, 0, 0}, {1, 0.8f, 0}};
+    Harness h(song);
+    h.runTo(kPpq * kSamplesPerTick - 2);
+    CHECK(h.frame().noteCurve[0][0] == doctest::Approx(8).epsilon(0.05));
+    CHECK(h.frame().automation[0] == doctest::Approx(8).epsilon(0.05));
+    h.runTo(kPpq * kSamplesPerTick + 10);
+    CHECK(h.frame().noteCurve[0][0] == doctest::Approx(0));
+}
+
+TEST_CASE("note curves: a curve sends volts in its own range, and 0 V where a note has nothing drawn") {
+    Song song = songWith({{0, kPpq, 60}, {0, kPpq, 64}}, 4 * kPpq, 2);
+    NoteCurveDef pan{0, "Pan", 1};
+    pan.rangeMin = -5;
+    pan.rangeMax = 5;
+    song.tracks[0].noteCurves.push_back(pan);
+    NoteCurveDef high{1, "High", 2};
+    high.rangeMin = 2;
+    high.rangeMax = 8;
+    song.tracks[0].noteCurves.push_back(high);
+    std::vector<Note>& notes = song.clips.begin()->second.notes;
+    notes[0].curves = {{{0, 1, 0}}, {{0, 0.5f, 0}}}; // Pan at the top, High in the middle
+    Harness h(song);
+    h.step();
+    const TrackFrame& f = h.frame();
+    std::vector<float> panned{f.noteCurve[1][0], f.noteCurve[1][1]};
+    std::sort(panned.begin(), panned.end());
+    CHECK(panned[0] == doctest::Approx(0)); // the note with nothing drawn: 0 V
+    CHECK(panned[1] == doctest::Approx(5));
+    std::vector<float> high2{f.noteCurve[2][0], f.noteCurve[2][1]};
+    std::sort(high2.begin(), high2.end());
+    CHECK(high2[0] == doctest::Approx(2)); // 0 V is outside 2..8: the end nearest it
+    CHECK(high2[1] == doctest::Approx(5));
+}
+
+TEST_CASE("note curves: a drum hit without the curve sends its rest, in range") {
+    Song song = drumSong({{0, kStep, 38}});
+    NoteCurveDef pan{0, "Pan", 4};
+    pan.rangeMin = -5;
+    pan.rangeMax = 5;
+    song.tracks[0].noteCurves.push_back(pan);
+    Harness h(song);
+    h.step();
+    int channel = song.tracks[0].drumLanes[1].outputIndex;
+    CHECK(h.frame().noteCurve[4][channel] == doctest::Approx(0));
+    CHECK(h.frame().automation[4] == doctest::Approx(0));
+}
+
+TEST_CASE("note curves: a drum hit's note curve plays on its lane's output channel") {
+    Song song = drumSong({{0, kStep, 38}});
+    song.tracks[0].noteCurves.push_back({0, "Decay", 4});
+    song.clips.begin()->second.notes[0].curves = {{{0, 0.5f, 0}}};
+    Harness h(song);
+    h.step();
+    int channel = song.tracks[0].drumLanes[1].outputIndex;
+    CHECK(h.frame().perVoice == (1 << 4));
+    CHECK(h.frame().noteCurve[4][channel] == doctest::Approx(5).epsilon(0.02));
+    CHECK(h.frame().noteCurve[4][0] == doctest::Approx(0));
+    CHECK(h.frame().automation[4] == doctest::Approx(5).epsilon(0.02));
+}
+
 TEST_CASE("drum lanes: a hit's curves keep playing through an edit, and hold after the note") {
     Song song = drumSong({{0, kStep, 36}}); // a 1 ms trigger lane: the curve outlives the gate
     song.clips.begin()->second.notes[0].timbreExpr = {{0, 0, 0}, {1, 1, 0}};
@@ -1170,7 +1265,9 @@ TEST_CASE("a stopped engine sleeps once its lanes settle, and a seek wakes it to
         for (int k = 0; k < samples; k++, n++)
             h.engine.process(buffers[size_t(n & 1)].data(), h.events);
     };
-    auto volts = [&] { return buffers[size_t((n - 1) & 1)][size_t(h.slots.slotOf(h.song.tracks[0].id))].automation[0]; };
+    auto volts = [&] {
+        return buffers[size_t((n - 1) & 1)][size_t(h.slots.slotOf(h.song.tracks[0].id))].automation[0];
+    };
     run(48000); // a second: far past the settling time
     CHECK(volts() == doctest::Approx(2.f));
     h.engine.seek(double(4 * kPpq + 10));
@@ -1178,4 +1275,56 @@ TEST_CASE("a stopped engine sleeps once its lanes settle, and a seek wakes it to
     CHECK(volts() == doctest::Approx(8.f));
     run(48000);
     CHECK(volts() == doctest::Approx(8.f));
+}
+
+TEST_CASE("time signature changes move the metronome's bar clicks") {
+    Song song = songWith({}, 4 * kPpq, 1);
+    // One bar of 4/4, then 3/4.
+    song.meterChanges = {{4 * kPpq, TimeSig{3, 4}}};
+    Harness h(song);
+    const int64_t beat = kPpq * kSamplesPerTick;
+    std::vector<int64_t> bars;
+    while (h.sample < 11 * beat - 1) {
+        h.step();
+        if (h.events.bar)
+            bars.push_back(h.sample);
+    }
+    CHECK(bars == std::vector<int64_t>{0, 4 * beat, 7 * beat, 10 * beat});
+}
+
+TEST_CASE("the tempo lane sets the tempo while the timeline plays, on top of the knob") {
+    Song song = songWith({}, 4 * kPpq, 1);
+    AutomationEnvelope lane = makeTempoLane(song.newId<AutomationId>());
+    // The knob's tempo for a bar, then 20 BPM faster (the lane reaches 40 each way).
+    AutoPoint a, b;
+    a.t = 0;
+    a.value = 0.5f;
+    a.curve = CurveType::Hold;
+    b.t = 4 * kPpq;
+    b.value = 0.75f;
+    lane.points = {a, b};
+    song.master.automation.push_back(lane);
+    Harness h(song);
+    const int64_t bar = 4 * kPpq * kSamplesPerTick;
+
+    // The clips play: the lane waits.
+    h.runTo(bar + 100);
+    CHECK(h.engine.tempo() == doctest::Approx(kBpm));
+
+    h.engine.setPlayMode(PlayMode::Arranger);
+    h.engine.seek(0);
+    h.runTo(h.sample + 100);
+    CHECK(h.engine.tempo() == doctest::Approx(kBpm));
+    // A bar at the knob's tempo, then the faster one.
+    h.runTo(h.sample + bar);
+    CHECK(h.engine.position() > 4 * kPpq);
+    CHECK(h.engine.tempo() == doctest::Approx(kBpm + 20));
+    // Turning the knob shifts the lane.
+    h.engine.setTempo(100);
+    CHECK(h.engine.tempo() == doctest::Approx(120));
+    // An external clock sets the tempo alone.
+    h.engine.setTempoLaneOn(false);
+    h.engine.setTempo(100);
+    h.runTo(h.sample + 64);
+    CHECK(h.engine.tempo() == doctest::Approx(100));
 }

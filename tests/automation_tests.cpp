@@ -48,8 +48,9 @@ TEST_CASE("every curve type starts and ends on its points") {
 TEST_CASE("evaluate: holds before and after, interpolates between, jumps on equal times") {
     AutomationEnvelope empty;
     CHECK(evaluate(empty, 100) == 0);
-    empty.bipolar = true;
-    CHECK(evaluate(empty, 100) == 0.5f);
+    empty.rangeMin = -5;
+    empty.rangeMax = 5;
+    CHECK(evaluate(empty, 100) == 0.5f); // rests at 0 V
 
     AutomationEnvelope l =
         laneWith({pt(100, 0.2f), pt(200, 0.6f, CurveType::Hold), pt(300, 1), pt(300, 0), pt(400, 0.5f)});
@@ -125,9 +126,11 @@ TEST_CASE("point edits: add, move with the selection following, delete, curve") 
     CHECK(p[1].value == 1.f); // clamped
     Selection moved;
     Points q = movePoints(p, {0}, 120, 0.1f, &moved);
-    CHECK(q[2].t == 220); // passed the point at 200
-    CHECK(moved == Selection{2});
-    CHECK(q[2].value == doctest::Approx(0.3f));
+    CHECK(q[0].t == 150); // stopped at the next point
+    CHECK(moved == Selection{0});
+    CHECK(q[0].value == doctest::Approx(0.3f));
+    CHECK(movePoints(p, {0, 1}, 120, 0)[1].t == 200); // together they stop together
+    CHECK(movePoints(p, {0, 1}, 120, 0)[0].t == 150);
     CHECK(deletePoints(p, {0, 2}).size() == 1);
     CHECK(setCurve(p, {1}, CurveType::Hold)[1].curve == CurveType::Hold);
 
@@ -144,6 +147,35 @@ TEST_CASE("simplify keeps corners and drops points on a line") {
     REQUIRE(s.size() == 3);
     CHECK(s[1].t == 500);
     CHECK(thin(samples, 0.01f).size() == 3);
+}
+
+TEST_CASE("fitCurves follows a sine with about two curved points a cycle, and keeps corners and steps") {
+    const double pi = 3.14159265358979;
+    Points sine;
+    for (int i = 0; i <= 400; i++) // four cycles, 100 samples each
+        sine.push_back(pt(i * 10, float(0.5 - 0.5 * std::cos(2 * pi * i / 100.0))));
+    Points fit = fitCurves(sine, 0.01f);
+    CHECK(fit.size() >= 9);
+    CHECK(fit.size() <= 12);
+    CHECK(simplify(sine, 0.01f).size() > 2 * fit.size());
+    AutomationEnvelope lane;
+    lane.points = fit;
+    for (const AutoPoint& s : sine)
+        CHECK(std::fabs(evaluate(lane, double(s.t)) - s.value) <= 0.012f);
+
+    Points triangle;
+    for (int i = 0; i <= 100; i++)
+        triangle.push_back(pt(i * 10, i <= 50 ? i / 50.f : (100 - i) / 50.f));
+    Points corner = fitCurves(triangle, 0.01f);
+    REQUIRE(corner.size() == 3);
+    CHECK(corner[1].t == 500);
+    CHECK(corner[0].curve == CurveType::Linear);
+
+    // A square wave: held values with jumps, as Convert to points samples them.
+    Points square = {pt(0, 0), pt(490, 0), pt(500, 1), pt(990, 1), pt(1000, 0)};
+    lane.points = fitCurves(square, 0.01f);
+    for (const AutoPoint& s : square)
+        CHECK(std::fabs(evaluate(lane, double(s.t)) - s.value) <= 0.012f);
 }
 
 TEST_CASE("replaceRange, quantize, invert, reverse, randomize") {
@@ -186,17 +218,6 @@ TEST_CASE("shape stamps fill the range and stay inside low..high") {
     AutomationEnvelope square = laneWith(stampShape({}, 0, 1000, Shape::Square, 2, 0, 1, 0, 1));
     CHECK(evaluate(square, 100) == 1);
     CHECK(evaluate(square, 300) == 0);
-}
-
-TEST_CASE("transform box: scale, stretch and tilt") {
-    Points p = {pt(100, 1), pt(200, 0.5f), pt(300, 1)};
-    Points s = scaleSelection(p, {0, 1, 2}, 0, 0.5f, 100, 2);
-    CHECK(s[0].value == doctest::Approx(0.5f));
-    CHECK(s[2].t == 500);
-    Points t = tilt(p, {0, 1, 2}, 0, 0, 1);
-    CHECK(t[0].value == doctest::Approx(0));
-    CHECK(t[1].value == doctest::Approx(0.25f));
-    CHECK(t[2].value == doctest::Approx(1));
 }
 
 // ---- Engine ------------------------------------------------------------------------------------------------
@@ -310,6 +331,54 @@ TEST_CASE("engine: track lanes also play in launcher mode, along the song") {
     CHECK(rig.engine.automationValue(0, 0) == doctest::Approx(0.5).epsilon(0.02));
     rig.run(480 * 32 + 100);
     CHECK(rig.engine.automationValue(0, 0) == doctest::Approx(1));
+}
+
+TEST_CASE("engine: a clip lane with nothing drawn leaves the track's lane alone") {
+    Song song = autoSong();
+    AutomationEnvelope track = makeLane(song.newId<AutomationId>(), 0, 0);
+    track.points = {pt(0, 0.6f)};
+    song.tracks[0].automation.push_back(track);
+    Clip clip;
+    clip.id = song.newId<ClipId>();
+    clip.length = clip.loopEnd = 4 * kPpq;
+    clip.automation.push_back(makeLane(song.newId<AutomationId>(), 0, 0));
+    song.clips[clip.id] = clip;
+    song.tracks[0].slots[0].clip = clip.id;
+    AutoRig rig(song);
+    rig.engine.setPlayMode(PlayMode::Arranger);
+    rig.engine.play();
+    rig.run(10);
+    rig.engine.launch({LaunchEvent::Kind::Slot, song.tracks[0].id.value, 0, true});
+    rig.run(10);
+    CHECK(rig.frame().automation[0] == doctest::Approx(6)); // not pulled down to 0 V
+}
+
+TEST_CASE("engine: a mapped knob is only written while a curve plays on its channel") {
+    Song song = autoSong();
+    AutomationEnvelope mapped = makeLane(song.newId<AutomationId>(), 0, 0);
+    ParamTarget knob;
+    knob.moduleId = 5;
+    mapped.targets.push_back(knob);
+    song.tracks[0].automation.push_back(mapped);
+    Clip clip;
+    clip.id = song.newId<ClipId>();
+    clip.length = clip.loopEnd = 4 * kPpq;
+    AutomationEnvelope drawn = makeLane(song.newId<AutomationId>(), 0, 0);
+    drawn.points = {pt(0, 0.7f)};
+    clip.automation.push_back(drawn);
+    song.clips[clip.id] = clip;
+    song.tracks[0].slots[0].clip = clip.id;
+    AutoRig rig(song);
+    int slot = rig.slots.slotOf(song.tracks[0].id);
+    rig.engine.play();
+    rig.run(10);
+    CHECK(rig.engine.automationValueOfSlot(slot, 0) < 0); // the clip isn't playing: the knob is the user's
+    rig.engine.launch({LaunchEvent::Kind::Slot, song.tracks[0].id.value, 0, true});
+    rig.run(10);
+    CHECK(rig.engine.automationValueOfSlot(slot, 0) == doctest::Approx(0.7f));
+    rig.engine.launch({LaunchEvent::Kind::StopTrack, song.tracks[0].id.value, 0, true});
+    rig.run(10);
+    CHECK(rig.engine.automationValueOfSlot(slot, 0) < 0); // the clip stopped: hands off again
 }
 
 TEST_CASE("engine: a launcher clip's lane overrides or modulates the track lane") {

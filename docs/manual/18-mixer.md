@@ -8,8 +8,8 @@ play. It appears as soon as the song has an audio track.
 ## Opening it
 
 The mixer shares the lower pane with the notes (or the audio editor) and the devices. The pane's header starts with
-**Notes · Devices · Mixer** (**Audio · Mixer** when an audio track is selected: it has no devices): click **Mixer** to show
-the mixer there and **Notes** to go back, or press **F5** (mixer) and **F3** (notes). Clicking any clip also goes back to it. **Mixer**
+icons for notes, devices and mixer (audio and mixer when an audio track is selected: it has no devices): click the mixer
+icon to show the mixer there and the notes icon to go back, or press **F5** (mixer) and **F3** (notes). Clicking any clip also goes back to it. **Mixer**
 appears once something in the song makes sound.
 
 - It is the same pane: the line between the panes resizes it, its **maximize** button in the top-right corner
@@ -148,7 +148,7 @@ beside it, as on any track with an effect. Then send other tracks to it.
 
 - **Sends are also in the track menu**: right-click a track header ▸ **Sends**. It lists the track's sends, each with
   its level and its own menu, then **Send to ▸**, and at the top where the track goes after its fader (**To the
-  Master** or **Only its sends**). The inspector lists them under **SENDS** as well.
+  Master** or **Only its sends**). The inspector's **Track** tab has them too.
 - **Add a send**: click **+ Send** on a strip (or **Send to ▸** in the track menu) and pick a track. **Tracks with an effect** come first, each with the
   effect's name on the right (**Reverb · Plateau**), then **Other tracks**. Tracks that would feed back into this one
   are listed but can't be picked ("Would feed back into Bass"). The send starts at -12 dB, so you hear it at once.
@@ -181,9 +181,9 @@ beside it, as on any track with an effect. Then send other tracks to it.
   track; draw it like a Volume lane. While it plays, the row follows it and its bar has an outline in the lane's
   colour. Arm
   the track and record to write a knob move into it.
-- **The inspector** lists the selected track's sends under **SENDS**: each with its level and whether it is before
-  or after the fader (click for the same menu as the row), then **Send to +**, and **Gets sends from** with the
-  tracks that send to it.
+- **The inspector** has the selected track's sends on its **Track** tab, under **Sends**: drag a bar for its level,
+  double-click it for silence, or click it for the same menu as the row. **Add send** adds one, and **Gets sends from**
+  names the tracks that send to it.
 - Deleting a track removes the sends to it, in the same undo step.
 
 ### Sending one drum lane or one input
@@ -222,7 +222,7 @@ on the Drum Out carries the lanes at these levels and pans.
 
 - **Drag** a fader up or down. It moves from where it is: a click never makes it jump.
 - **Shift+drag** or **Ctrl+drag** moves it finely.
-- It catches at **0 dB** as you pass; hold **Alt** to move through freely.
+- It catches lightly at **0 dB** as you pass, and even less in a fine drag; hold **Alt** to move through freely.
 - **Double-click** sets 0 dB.
 - **Scroll** over it to move 0.5 dB at a time (Alt: 0.1 dB). Shift+wheel scrolls the mixer sideways, Ctrl+wheel
   zooms it.
@@ -283,8 +283,8 @@ its mixer strip; a send glows with what it sends (its track or part, scaled by t
 ## Automating the fader and pan
 
 Right-click a fader, a level bar or a pan knob and choose **Automate in the timeline**. The track gets a **Volume**
-(or **Pan**) lane, starting at the control's value, and its lanes open in the timeline. You can also add one from
-**+ Add automation lane**.
+(or **Pan**) lane, starting at the control's value, and its lanes open in the timeline. You can also add one
+with **+ Add automation** under the track.
 
 - Draw the lane like any other: its scale reads in dB (from **-inf** up to **+6 dB**) or in pan.
 - While the song plays, the fader, the level bar and the pan knob follow the lane, in the mixer and in the track
@@ -298,7 +298,7 @@ Right-click a fader, a level bar or a pan knob and choose **Automate in the time
 
 ## The Master row
 
-After the last track, above **+ Add track**, a thin **Master** row shows the Master's level bar and its volume in
+After the last track, above the **Add a track** row, a thin **Master** row shows the Master's level bar and its volume in
 dB. It works like a track's level bar: drag it sideways, double-click it for 0 dB, scroll over it to move 0.5 dB at
 a time. Click the word **Master** to open the mixer. Like the mixer, it appears once a track makes sound.
 

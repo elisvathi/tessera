@@ -7,8 +7,9 @@
 #include "../../module/TesseraModule.hpp"
 #include "../EditorContext.hpp"
 #include "../views/AudioClipDraw.hpp"
-#include "../widgets/ColorMenuItem.hpp"
+#include "../widgets/Icons.hpp"
 #include "../widgets/MenuTextField.hpp"
+#include "../widgets/Menus.hpp"
 #include "Sources.hpp"
 
 namespace tessera::sendActions {
@@ -131,8 +132,8 @@ void appendAddSendItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId from, 
     const Song& song = m->song();
     EditorContext* c = &ctx;
     const Track* sender = song.findTrack(from);
-    menu->addChild(rack::createMenuLabel(part.whole() || !sender ? std::string("Send to")
-                                                                  : "Send " + partName(*m, *sender, part) + " to"));
+    menu->addChild(
+        menus::label(part.whole() || !sender ? std::string("Send to") : "Send " + partName(*m, *sender, part) + " to"));
     // Tracks with an effect patched on them first, named by the effect: those are the returns people look for.
     std::vector<const Track*> returns, others;
     for (const Track& t : song.tracks) {
@@ -144,34 +145,35 @@ void appendAddSendItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId from, 
     auto offer = [&](const Track& t) {
         std::string why = whyNoSend(song, from, t.id, part);
         if (!why.empty()) {
-            menu->addChild(rack::createMenuLabel(t.name + ": " + why));
+            menu->addChild(menus::label(t.name + ": " + why));
             return;
         }
         TrackId to = t.id;
         std::string toName = t.name;
-        auto* item = new ColorMenuItem(t.name, t.color, false, [c, m, from, to, toName, part] {
-            // A new send starts where you hear it; its row (mixer, inspector, track menu) sets it from there.
-            if (CommandPtr add = addSend(m->song(), from, to, kNewSendDb, part))
-                m->perform(std::move(add));
-            c->toast("Sending to " + toName + " at " + audioDraw::dbText(kNewSendDb));
-        });
-        item->rightText = effectName(*m, t.id);
-        menu->addChild(item);
+        menu->addChild(menus::dot(
+            t.name, t.color, false,
+            [c, m, from, to, toName, part] {
+                // A new send starts where you hear it; its row (mixer, inspector, track menu) sets it from there.
+                if (CommandPtr add = addSend(m->song(), from, to, kNewSendDb, part))
+                    m->perform(std::move(add));
+                c->toast("Sending to " + toName + " at " + audioDraw::dbText(kNewSendDb));
+            },
+            effectName(*m, t.id)));
         offered++;
     };
     if (!returns.empty()) {
-        menu->addChild(rack::createMenuLabel("Tracks with an effect"));
+        menu->addChild(menus::label("Tracks with an effect"));
         for (const Track* t : returns)
             offer(*t);
         if (!others.empty()) {
-            menu->addChild(new rack::ui::MenuSeparator);
-            menu->addChild(rack::createMenuLabel("Other tracks"));
+            menu->addChild(menus::separator());
+            menu->addChild(menus::label("Other tracks"));
         }
     }
     for (const Track* t : others)
         offer(*t);
     if (offered == 0 && returns.empty() && others.empty())
-        menu->addChild(rack::createMenuLabel("No other track to send to"));
+        menu->addChild(menus::hint("No other track to send to"));
 }
 
 void appendAddFromItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId to) {
@@ -181,7 +183,7 @@ void appendAddFromItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId to) {
         return;
     const Song& song = m->song();
     EditorContext* c = &ctx;
-    menu->addChild(rack::createMenuLabel("Send to " + target->name + " from"));
+    menu->addChild(menus::label("Send to " + target->name + " from"));
     int offered = 0;
     for (const Track& t : song.tracks) {
         if (t.id == to)
@@ -194,19 +196,19 @@ void appendAddFromItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId to) {
             if (findSend(song, t.id, to, part))
                 continue;
             if (!part.whole() && !named)
-                menu->addChild(rack::createMenuLabel(t.name));
+                menu->addChild(menus::label(t.name));
             named = true;
             // A part sits under its track, indented, so a kit's lanes read as the kit's.
             std::string label = part.whole() ? t.name : "    " + partName(*m, t, part);
             std::string why = whyNoSend(song, t.id, to, part);
             if (!why.empty()) {
                 if (part.whole())
-                    menu->addChild(rack::createMenuLabel(t.name + ": " + why));
+                    menu->addChild(menus::label(t.name + ": " + why));
                 continue;
             }
             TrackId from = t.id;
             std::string name = senderName(*m, t, part);
-            menu->addChild(new ColorMenuItem(label, t.color, false, [c, m, from, to, part, name] {
+            menu->addChild(menus::dot(label, t.color, false, [c, m, from, to, part, name] {
                 if (CommandPtr add = addSend(m->song(), from, to, kNewSendDb, part))
                     m->perform(std::move(add));
                 c->toast("Sending " + name + " here at " + audioDraw::dbText(kNewSendDb));
@@ -215,7 +217,7 @@ void appendAddFromItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId to) {
         }
     }
     if (offered == 0)
-        menu->addChild(rack::createMenuLabel("Nothing else can send here"));
+        menu->addChild(menus::hint("Nothing else can send here"));
 }
 
 void appendDestinationItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId track) {
@@ -232,8 +234,8 @@ void appendDestinationItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId tr
                 m->perform(std::move(c));
         };
     };
-    menu->addChild(rack::createCheckMenuItem("To " + where, "", [t] { return t->toMaster; }, set(true)));
-    menu->addChild(rack::createCheckMenuItem(
+    menu->addChild(menus::check("To " + where, "", [t] { return t->toMaster; }, set(true)));
+    menu->addChild(menus::check(
         "Only its sends", t->sends.empty() ? "no sends yet" : "", [t] { return !t->toMaster; }, set(false)));
 }
 
@@ -245,20 +247,20 @@ void appendTrackSends(rack::ui::Menu* menu, EditorContext& ctx, TrackId from) {
     EditorContext* c = &ctx;
     // Where its sound goes after the fader: on to the Master, or only to what it sends to.
     appendDestinationItems(menu, ctx, from);
-    menu->addChild(new rack::ui::MenuSeparator);
+    menu->addChild(menus::separator());
     for (const Send& s : t->sends) {
         if (!m->song().findTrack(s.to))
             continue;
         TrackId target = s.to;
         SendFrom part = s.from;
-        menu->addChild(rack::createSubmenuItem(
+        menu->addChild(menus::submenu(
             sendLabel(*m, *t, s), audioDraw::dbText(s.db) + (s.preFader && part.whole() ? " · pre" : ""),
             [c, from, target, part](rack::ui::Menu* sub) { appendSendItems(sub, *c, from, target, part); }));
     }
     if (!t->sends.empty())
-        menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(
-        rack::createSubmenuItem("Send to", "", [c, from](rack::ui::Menu* sub) { appendAddSendItems(sub, *c, from); }));
+        menu->addChild(menus::separator());
+    menu->addChild(menus::submenu(icons::kSend, "Send to", "",
+                                  [c, from](rack::ui::Menu* sub) { appendAddSendItems(sub, *c, from); }));
 }
 
 void appendReceivedItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId to) {
@@ -267,16 +269,17 @@ void appendReceivedItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId to) {
     if (!target)
         return;
     EditorContext* c = &ctx;
-    menu->addChild(rack::createMenuLabel("Sends to " + target->name));
+    menu->addChild(menus::label("Sends to " + target->name));
     for (const SendRef& ref : sendsInto(m->song(), to)) {
         const Track* t = m->song().findTrack(ref.track);
         if (!t)
             continue;
         TrackId from = ref.track;
         SendFrom part = ref.send.from;
-        menu->addChild(rack::createSubmenuItem(
-            senderName(*m, *t, part), audioDraw::dbText(ref.send.db) + (ref.send.preFader && part.whole() ? " · pre" : ""),
-            [c, from, to, part](rack::ui::Menu* sub) { appendSendItems(sub, *c, from, to, part); }));
+        menu->addChild(
+            menus::submenu(senderName(*m, *t, part),
+                           audioDraw::dbText(ref.send.db) + (ref.send.preFader && part.whole() ? " · pre" : ""),
+                           [c, from, to, part](rack::ui::Menu* sub) { appendSendItems(sub, *c, from, to, part); }));
     }
 }
 
@@ -295,23 +298,27 @@ void appendSendItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId from, Tra
         s.preFader = pre;
         return s;
     };
-    menu->addChild(rack::createMenuLabel(part.whole() ? "Send to " + target->name
-                                                      : senderName(*m, *sender, part) + " to " + target->name));
     menu->addChild(
-        rack::createMenuItem("Automate in the timeline", "", [c, from, to, part] { automate(*c, from, to, part); }));
+        menus::label(part.whole() ? "Send to " + target->name : senderName(*m, *sender, part) + " to " + target->name));
+    menu->addChild(menus::item(icons::kAutomation, "Automate in the timeline", "",
+                               [c, from, to, part] { automate(*c, from, to, part); }));
     if (part.whole()) {
-        menu->addChild(rack::createCheckMenuItem(
+        menu->addChild(menus::check(
             "Before the fader", "", [pre = now.preFader] { return pre; },
-            [m, from, now, with] { m->perform(setSend(m->song(), from, with(now.db, true), "Send before the fader")); }));
-        menu->addChild(rack::createCheckMenuItem(
+            [m, from, now, with] {
+                m->perform(setSend(m->song(), from, with(now.db, true), "Send before the fader"));
+            }));
+        menu->addChild(menus::check(
             "After the fader", "", [pre = now.preFader] { return !pre; },
-            [m, from, now, with] { m->perform(setSend(m->song(), from, with(now.db, false), "Send after the fader")); }));
+            [m, from, now, with] {
+                m->perform(setSend(m->song(), from, with(now.db, false), "Send after the fader"));
+            }));
     } else {
         // A part sends what it adds to its track: after its own level and pan, whatever the track's fader does.
-        menu->addChild(rack::createMenuLabel("After its own level and pan"));
+        menu->addChild(menus::hint("After its own level and pan"));
     }
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuLabel("Send level (dB)"));
+    menu->addChild(menus::separator());
+    menu->addChild(menus::label("Send level (dB)"));
     menu->addChild(new MenuTextField(audioDraw::dbText(now.db), [m, from, now, with](const std::string& text) {
         char* end = nullptr;
         float db = std::strtof(text.c_str(), &end);
@@ -319,11 +326,11 @@ void appendSendItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId from, Tra
             db = kSilentDb;
         m->perform(setSend(m->song(), from, with(db, now.preFader), "Send " + audioDraw::dbText(db)));
     }));
-    menu->addChild(rack::createMenuItem("-inf", "double-click", [m, from, now, with] {
+    menu->addChild(menus::item("-inf", "double-click", [m, from, now, with] {
         m->perform(setSend(m->song(), from, with(kSilentDb, now.preFader), "Send -inf"));
     }));
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuItem("Remove send", "", [m, from, to, part] {
+    menu->addChild(menus::separator());
+    menu->addChild(menus::item(icons::kDelete, "Remove send", "", [m, from, to, part] {
         if (CommandPtr r = removeSend(m->song(), from, to, part))
             m->perform(std::move(r));
     }));

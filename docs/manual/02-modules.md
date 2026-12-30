@@ -47,7 +47,9 @@ Opens the full editor over the whole Rack window. See [The editor](03-editor.md)
 
 ### 5. TEMPO
 
-Sets the tempo, from 20 to 300 BPM. You can also map it to MIDI or modulate it, like any Rack knob.
+Sets the tempo, from 20 to 300 BPM. You can also map it to MIDI or modulate it, like any Rack knob. With a
+[Tempo lane](06-timeline.md#tempo-changes), the lane's changes are added to it while the timeline plays, so turning
+the knob moves the whole lane.
 
 ### 6. PLAYS
 
@@ -258,10 +260,16 @@ drum track with no output yet.
 ![The Auto Out module](images/auto-out.png)
 
 Auto Out sends a track's automation lanes on eight separate jacks, AUTO 1 to AUTO 8. Next to each jack it shows the
-lane's name and a bar with its value right now. It works with instrument and drum tracks.
+lane's name, a bar with its value right now, and what moves it: **drawn** for points, the name of a modulator such as
+**~ LFO**, or both (**drawn + ~ LFO**). A lane named after its only modulator, such as a lane called LFO moved by
+its LFO, shows no second line. It works with instrument and drum tracks.
 
 Use it when you want each curve on its own cable without a poly splitter. The poly **AUTO** jack on Track Out and
 Drum Out sends the same values.
+
+A jack that carries a [note curve](08-shaping-notes.md#note-curves) says **per voice**. It sends a poly cable with
+one channel for each voice of the track, and shows a thin bar for each. On a drum track it has one channel for each
+drum output.
 
 ## How output modules find Roll
 

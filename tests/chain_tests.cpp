@@ -663,6 +663,42 @@ TEST_CASE("engine: modulators drive AUTO outputs") {
     CHECK(h.engine.automationValue(0, 2) == doctest::Approx(0.5f));
 }
 
+TEST_CASE("engine: a synced free LFO longer than the song loop keeps going across the loop wrap") {
+    // Seen in 2.1.x: a 16-bar sine in a shorter loop jumped back at every wrap, though Restart was Free.
+    Song song = songWith({});
+    Modulator lfo = devices::makeModulator(ModulatorType::Lfo, song.newId<ModulatorId>());
+    lfo.params = knobsOf(ModulatorType::Lfo, {{mods::knob::kShape, float(mods::Shape::SawUp)},
+                                              {mods::knob::kSync, 1},
+                                              {mods::knob::kSyncedRate, float(devices::rateIndex("4 bars"))},
+                                              {mods::knob::kBipolar, 0},
+                                              {mods::knob::kRestart, float(mods::Restart::Free)}});
+    Modulation out;
+    out.kind = Modulation::Kind::AutoChannel;
+    out.track = song.tracks[0].id;
+    out.channel = 0;
+    out.amount = 1;
+    lfo.routes.push_back(out);
+    song.tracks[0].modulators.push_back(lfo);
+    song.loopStart = 0;
+    song.loopEnd = ticksPerBar(TimeSig{});
+    Harness h(song, false);
+    h.engine.setPlayMode(PlayMode::Arranger);
+    h.engine.setLoopEnabled(true);
+    h.engine.reset();
+    h.engine.play();
+    float before = 0;
+    bool wrapped = false;
+    while (!wrapped) {
+        before = h.engine.automationValue(0, 0);
+        h.step();
+        wrapped = h.events.loop;
+    }
+    h.runTo(h.sample + 2000);
+    // A quarter of the way up the 4-bar saw at the wrap, and still rising after it.
+    CHECK(before == doctest::Approx(0.25f).epsilon(0.02));
+    CHECK(h.engine.automationValue(0, 0) > before);
+}
+
 TEST_CASE("engine: a knob held by the user plays before the edit is committed") {
     Song song = songWith({{0, 100, 60}, {480, 100, 60}}, 4 * kPpq, 1);
     Device& t = addDevice(song, DeviceType::Transpose);
@@ -1254,6 +1290,34 @@ TEST_CASE("Steps, Random, Ramp, Envelope and Note modulators") {
         v.velocity = 0.7f;
         trigger(state, 0, 100, v, clock);
         CHECK(evaluate(ModulatorType::Note, 1, k.data(), state, clock) == doctest::Approx(0.7f).epsilon(0.01));
+    }
+    SUBCASE("note follows a note curve, after the five note values") {
+        std::vector<float> k = knobsOf(ModulatorType::Note, {{knob::kFollows, 5 + 2}});
+        clock.seconds = 0.1;
+        NoteValues v;
+        v.timbre = 0.9f;
+        v.curves[2] = 0.4f;
+        trigger(state, 0, 100, v, clock);
+        CHECK(evaluate(ModulatorType::Note, 1, k.data(), state, clock) == doctest::Approx(0.4f).epsilon(0.01));
+    }
+    SUBCASE("note follows a note curve while the note plays, and holds its end after it") {
+        std::vector<float> k = knobsOf(ModulatorType::Note, {{knob::kFollows, 5 + 1}});
+        clock.seconds = 0.1;
+        clock.ticksPerSecond = 1000;
+        evaluate(ModulatorType::Note, 1, k.data(), state, clock); // the modulator sees its Follows choice
+        NoteShapes shapes{};
+        for (int i = 0; i < kNoteShapeSamples; i++)
+            shapes[2 + 1][size_t(i)] = float(i) / (kNoteShapeSamples - 1); // rises from 0 to 1 across the note
+        NoteValues v;
+        v.shapes = &shapes;
+        trigger(state, 0, 1000, v, clock); // one second long
+        k[knob::kSmooth] = 0;              // 1 ms: follows at once
+        std::vector<float> got;
+        for (int i = 0; i < 15; i++)
+            got.push_back(evaluate(ModulatorType::Note, 1, k.data(), state, clock));
+        CHECK(got[0] == doctest::Approx(0).epsilon(0.02));
+        CHECK(got[5] == doctest::Approx(0.5f).epsilon(0.02));
+        CHECK(got[14] == doctest::Approx(1).epsilon(0.02));
     }
 }
 
@@ -2522,6 +2586,23 @@ TEST_CASE(
         pitches.push_back(m.pitch);
     CHECK(pitches == std::vector<int>{60, 61, 62}); // the same three passes the engine plays
     CHECK(moves[1].empty());                        // not in the Motion
+    CHECK(moves[0][2].keySteps == 0);               // by semitones
+}
+
+TEST_CASE("the piano roll counts a Motion's move in key steps when it moves in key") {
+    // C down two steps of D minor is A: three semitones, and two rows of a folded piano roll.
+    Song song = songWith({{0, 240, 72}}, 4 * kPpq, kAutoVoices);
+    song.scale = ScaleRef{2, "minor"};
+    Device& motion =
+        addDevice(song, DeviceType::Motion, {{chain::knob::kMotionInKey, 1}, {chain::knob::kMotionPitch, -2}});
+    Clip& clip = song.clips.begin()->second;
+    clip.notes[0].motion = motion.id;
+    render::MotionMove move = render::motionMoveAt(song, song.tracks[0], clip, 0, 0, 0);
+    CHECK(move.pitch == 69);
+    CHECK(move.keySteps == -2);
+    move = render::motionMoveLive(song, song.tracks[0], clip, 0, 0, 0, 0, {}, false);
+    CHECK(move.pitch == 69);
+    CHECK(move.keySteps == -2);
 }
 
 TEST_CASE("engine: a note's pitch curve keeps pace with the playhead crossing it, at any speed") {

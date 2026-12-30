@@ -128,6 +128,10 @@ CommandPtr placeClip(const Song& song, TrackId track, ClipId clip, Tick position
 /// whatever is there. `clip` and `instance` are the new IDs.
 CommandPtr drawClip(const Song& song, TrackId track, Tick position, Tick length, ClipId clip, ArrangementId instance,
                     const IdSource& newId, bool stack = false);
+/// The first bar line, from the start of the song, where `length` ticks fit on `track` without touching any of its
+/// clips on the timeline: the earliest empty space, for importing a file into a track. After the track's last clip
+/// when no gap is long enough.
+Tick firstFreeBar(const Song& song, TrackId track, Tick length);
 /// A new clip with its contents (an imported MIDI file) and an instance of it at `position` on `track` playing it
 /// once, placed over whatever is there. `instance` is the new instance's ID; the clip keeps its own.
 CommandPtr placeNewClip(const Song& song, TrackId track, Tick position, Clip clip, ArrangementId instance,

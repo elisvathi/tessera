@@ -2,6 +2,7 @@
 
 #include "../Theme.hpp"
 #include "Draw.hpp"
+#include "Menus.hpp"
 
 #include <cmath>
 
@@ -95,7 +96,7 @@ SettingsPanel::~SettingsPanel() {
 
 SettingsPanel* SettingsPanel::open(std::string title, std::vector<Setting> rows, std::string applyLabel,
                                    Callbacks callbacks) {
-    rack::ui::Menu* menu = rack::createMenu();
+    rack::ui::Menu* menu = menus::open();
     auto* panel = new SettingsPanel(std::move(title), std::move(rows), std::move(applyLabel), std::move(callbacks));
     menu->addChild(panel);
     return panel;

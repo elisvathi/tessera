@@ -2,6 +2,7 @@
 
 #include "../model/TrackColors.hpp"
 #include "../plugin.hpp"
+#include "widgets/Menus.hpp"
 
 #include <vector>
 
@@ -255,7 +256,7 @@ const KeyColors& keyColors() {
 
 void appendSchemeMenu(rack::ui::Menu* menu) {
     for (Scheme s : kSchemes)
-        menu->addChild(rack::createCheckMenuItem(schemeName(s), "", [s] { return chosen == s; }, [s] { chosen = s; }));
+        menu->addChild(menus::check(schemeName(s), "", [s] { return chosen == s; }, [s] { chosen = s; }));
 }
 
 const Palette& colors() { return paletteOf(chosen); }
@@ -283,8 +284,7 @@ const DeviceColors& deviceColors() {
         d.card = p.bg1;
         d.cardEdge = p.dark ? recessed(p, p.ground, 0.1f) : p.line1;
         d.screen = p.dark ? mix(p.ground, p.bg0, 0.25f) : recessed(p, p.bg0, 0.12f);
-        d.shade = nvgRGBAf(0, 0, 0, p.dark ? 0.18f : 0.06f);
-        d.tag = p.dark ? p.bg2 : p.bg1;
+        d.tag = p.dark ? p.bg2 : p.bg0;
         d.tagHover = mix(d.tag, p.line2, 0.4f);
         d.tagEdge = p.line2;
         d.ghost = mix(p.line2, p.text2, 0.45f);
@@ -294,11 +294,8 @@ const DeviceColors& deviceColors() {
         d.guide = mix(p.line2, p.text2, 0.6f);
         d.key = p.dark ? p.bg2 : mix(p.bg0, p.line2, 0.35f);
         d.keyBlack = p.dark ? mix(p.bg0, p.bg2, 0.45f) : mix(p.bg0, p.line2, 0.7f);
-        d.caption = p.text1;
-        d.link = p.line2;
         d.stepUp = p.dark ? rgb(0x9CC4FF) : rgb(0x2D6AC4);
         d.stepDown = p.dark ? rgb(0xC9B6FF) : rgb(0x7650C8);
-        d.glow = p.dark ? 0.38f : 0.18f;
     }
     return d;
 }

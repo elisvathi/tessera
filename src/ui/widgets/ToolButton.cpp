@@ -2,6 +2,7 @@
 
 #include "../Theme.hpp"
 #include "Draw.hpp"
+#include "Menus.hpp"
 
 namespace tessera {
 
@@ -40,8 +41,25 @@ void ToolButton::onButton(const ButtonEvent& e) {
 void ToolButton::onDragEnd(const DragEndEvent& e) {
     bool fire = pressed && hovered && isEnabled();
     pressed = false;
-    if (fire && opts.action)
-        opts.action();
+    if (!fire || !opts.action)
+        return;
+    // A menu it opens drops from the button.
+    menus::Anchor anchor(rack::math::Rect(getAbsoluteOffset(rack::math::Vec()), box.size.mult(getAbsoluteZoom())));
+    opts.action();
+}
+
+namespace {
+
+constexpr float kPathsPad = 6;   // before a line icon that has a text, and after the text
+constexpr float kPathsIcon = 16; // its size
+constexpr float kPathsGap = 6;   // from the icon to the text
+
+} // namespace
+
+float ToolButton::wantedWidth(float most) const {
+    draw::TextStyle style{theme::fonts::uiStrong(), theme::metrics::kTextUi, NVGcolor(), NVG_ALIGN_LEFT};
+    float text = APP->window ? draw::textWidth(APP->window->vg, style, opts.text) : 0;
+    return std::min(most, std::ceil(kPathsPad + kPathsIcon + kPathsGap + text + kPathsPad + 2));
 }
 
 void ToolButton::draw(const DrawArgs& args) {
@@ -74,7 +92,23 @@ void ToolButton::draw(const DrawArgs& args) {
     };
     if (opts.dynamicIcon)
         opts.icon = opts.dynamicIcon();
-    if (opts.caret && opts.text.empty()) {
+    if (opts.paths && (!opts.text.empty() || opts.caret)) {
+        float cy = box.size.y / 2;
+        draw::linePaths(vg, opts.paths, rack::math::Rect(kPathsPad, cy - kPathsIcon / 2, kPathsIcon, kPathsIcon),
+                        enabled && !active && !hovered ? c.text2 : fg);
+        if (opts.text.empty()) {
+            chevron(box.size.x - 9, cy);
+        } else {
+            float x = kPathsPad + kPathsIcon + kPathsGap;
+            draw::TextStyle style{theme::fonts::uiStrong(), theme::metrics::kTextUi, fg,
+                                  NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
+            draw::text(vg, style, x, cy, draw::ellipsize(vg, style, opts.text, box.size.x - x - kPathsPad / 2));
+        }
+    } else if (opts.paths) {
+        float side = std::min(box.size.x, box.size.y) * 0.8f;
+        draw::linePaths(vg, opts.paths,
+                        rack::math::Rect(box.size.x / 2 - side / 2, box.size.y / 2 - side / 2, side, side), fg);
+    } else if (opts.caret && opts.text.empty()) {
         // A menu button with no words: the chosen item's icon, if any, then the chevron.
         if (opts.icon != Icon::None) {
             drawIcon(vg, fg, rack::math::Vec(box.size.y / 2, box.size.y / 2), box.size.y);
@@ -160,12 +194,6 @@ void ToolButton::drawIcon(NVGcontext* vg, NVGcolor color, rack::math::Vec center
         nvgMoveTo(vg, cx + s * 0.5f, cy - s * 0.5f);
         nvgLineTo(vg, cx + s, cy);
         nvgLineTo(vg, cx + s * 0.5f, cy + s * 0.5f);
-        nvgStroke(vg);
-        break;
-    case Icon::Inspector:
-        nvgRect(vg, cx - s, cy - s * 0.8f, s * 2, s * 1.6f);
-        nvgMoveTo(vg, cx + s * 0.3f, cy - s * 0.8f);
-        nvgLineTo(vg, cx + s * 0.3f, cy + s * 0.8f);
         nvgStroke(vg);
         break;
     case Icon::Close:

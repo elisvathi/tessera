@@ -7,7 +7,10 @@
 #include "../../model/Playheads.hpp"
 
 #include "../../module/TesseraModule.hpp"
+#include "../editing/ClipActions.hpp"
 #include "../editing/DeviceActions.hpp"
+#include "../widgets/Icons.hpp"
+#include "../widgets/Menus.hpp"
 
 #include <cmath>
 
@@ -43,6 +46,21 @@ CommandPtr setLoopCommand(CommandPtr start, CommandPtr end, const std::string& n
 // ---- Arranger -----------------------------------------------------------------------------------------------
 
 TimeSig ArrangerSource::timeSig() { return ctx.module()->song().timeSig; }
+
+Meter ArrangerSource::meter() { return ctx.module()->song().meter(); }
+
+void ArrangerSource::setMeter(TimeSig first, std::vector<MeterChange> changes, const std::string& undoName) {
+    TesseraModule* m = ctx.module();
+    const Song& song = m->song();
+    normalizeMeterChanges(changes, first);
+    auto both = std::make_unique<CompoundCommand>(undoName);
+    if (CommandPtr c = setSongField(song, &Song::timeSig, first, undoName))
+        both->add(std::move(c));
+    if (CommandPtr c = setSongField(song, &Song::meterChanges, std::move(changes), undoName))
+        both->add(std::move(c));
+    if (!both->empty())
+        m->perform(std::move(both));
+}
 
 Tick ArrangerSource::songEnd() {
     const Song& song = ctx.module()->song();
@@ -122,11 +140,19 @@ const std::vector<DrumLane>* ClipSource::lanes() {
 
 TimeSig ClipSource::timeSig() { return ctx.module()->song().timeSig; }
 
+bool ClipSource::showsSong() {
+    TesseraModule* m = ctx.module();
+    const Track* t = m && !current() ? m->song().findTrack(track) : nullptr;
+    return t && t->type != TrackType::Audio && m->playMode() == PlayMode::Arranger;
+}
+
+Meter ClipSource::meter() { return showsSong() ? ctx.module()->song().meter() : TimelineSource::meter(); }
+
 double ClipSource::contentEnd() {
     const Clip* c = current();
     Tick bar = ticksPerBar(timeSig());
     if (!c)
-        return double(4 * bar);
+        return double(showsSong() ? std::max<Tick>(4 * bar, ArrangerSource(ctx).songEnd()) : 4 * bar);
     Tick end = std::max(c->length, loopEnd());
     for (const Note& n : c->notes)
         end = std::max(end, n.end());
@@ -180,6 +206,8 @@ void ClipSource::toggleLoop() {
 
 double ClipSource::playhead() {
     TesseraModule* m = ctx.module();
+    if (showsSong())
+        return m->playheadTicks();
     const Track* t = m->song().findTrack(track);
     if (!t || !current())
         return NAN;
@@ -190,7 +218,7 @@ double ClipSource::playhead() {
     if (status.onTimeline) {
         double song = m->playheadTicks();
         if (const ArrangerClip* a = instanceOfClipAt(*t, Tick(song), clip))
-            if (std::optional<double> u = clipTimeAt(*current(), *a, song, lanes()))
+            if (std::optional<double> u = shownTimeAt(*current(), *a, song, lanes()))
                 return *u;
     }
     return NAN;
@@ -198,6 +226,8 @@ double ClipSource::playhead() {
 
 double ClipSource::pendingSeek() {
     TesseraModule* m = ctx.module();
+    if (showsSong())
+        return m->pendingSeekTicks();
     const Track* t = m->song().findTrack(track);
     if (!t || !current())
         return NAN;
@@ -209,7 +239,7 @@ double ClipSource::pendingSeek() {
         if (!std::isfinite(song))
             return NAN;
         if (const ArrangerClip* a = instanceAt(*t, Tick(song)); a && a->clip == clip)
-            if (std::optional<double> u = clipTimeAt(*current(), *a, song, lanes()))
+            if (std::optional<double> u = shownTimeAt(*current(), *a, song, lanes()))
                 return *u;
     }
     return NAN;
@@ -271,10 +301,28 @@ const ArrangerClip* ClipSource::seekInstance() {
     return nullptr;
 }
 
-bool ClipSource::canSeek() { return ctx.module() && (seekSlot() >= 0 || seekInstance()); }
+bool ClipSource::canSeek() { return ctx.module() && (showsSong() || seekSlot() >= 0 || seekInstance()); }
+
+void ClipSource::explainNoSeek() {
+    TesseraModule* m = ctx.module();
+    const Clip* c = current();
+    if (!m || !c)
+        return;
+    if (m->playMode() != PlayMode::Arranger) {
+        ctx.toast("This clip is only on the timeline, and the clips are playing");
+        return;
+    }
+    EditorContext* e = &ctx;
+    ctx.toast("This clip is not on the timeline, so it has no playhead", "Place on timeline",
+              [e, track = track, clip = clip] { clipActions::placeOnTimeline(*e, track, clip); });
+}
 
 void ClipSource::seek(double tick, bool play) {
     TesseraModule* m = ctx.module();
+    if (m && showsSong()) {
+        ArrangerSource(ctx).seek(tick, play);
+        return;
+    }
     const Clip* c = current();
     if (!m || !c)
         return;
@@ -292,12 +340,11 @@ void ClipSource::seek(double tick, bool play) {
         m->launch(e);
         return;
     }
-    if (const ArrangerClip* a = seekInstance())
-        if (std::optional<double> song = songTickAt(*c, *a, tick, m->playheadTicks(), lanes())) {
-            m->requestSeek(*song);
-            if (play)
-                m->requestTransport(kRequestPlay);
-        }
+    if (const ArrangerClip* a = seekInstance()) {
+        m->requestSeek(seekTickAt(*c, *a, tick, m->playheadTicks(), lanes()));
+        if (play)
+            m->requestTransport(kRequestPlay);
+    }
 }
 
 const ArrangerClip* ClipSource::instance() {
@@ -412,16 +459,16 @@ void ClipSource::openPlayheadSegmentMenu(uint64_t id) {
     EditorContext* c = &ctx;
     ParamRef start{ParamRef::Kind::Playhead, id, uint16_t(kRegionStart)};
     ParamRef length{ParamRef::Kind::Playhead, id, uint16_t(kRegionLength)};
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel(p->name + "'s segment"));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label(p->name + "'s segment"));
     // A modulator on its start moves the segment as the song plays; one on its length makes it longer or shorter.
-    menu->addChild(rack::createMenuItem("Modulate, automate its start…", "",
-                                        [c, start] { deviceActions::openKnobMenu(*c, start); }));
-    menu->addChild(rack::createMenuItem("Modulate, automate its length…", "",
-                                        [c, length] { deviceActions::openKnobMenu(*c, length); }));
-    menu->addChild(new rack::ui::MenuSeparator);
+    menu->addChild(menus::item(icons::kAutomation, "Modulate, automate its start…", "",
+                               [c, start] { deviceActions::openKnobMenu(*c, start); }));
+    menu->addChild(menus::item(icons::kAutomation, "Modulate, automate its length…", "",
+                               [c, length] { deviceActions::openKnobMenu(*c, length); }));
+    menu->addChild(menus::separator());
     PlayheadId playhead(id);
-    menu->addChild(rack::createMenuItem("Follow the clip's loop", "", [c, playhead] {
+    menu->addChild(menus::item(icons::kLoop, "Follow the clip's loop", "", [c, playhead] {
         deviceActions::setPlayheadValues(*c, playhead, {{kRegionStart, 0}, {kRegionLength, 0}},
                                          "Segment follows the clip");
     }));

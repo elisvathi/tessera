@@ -289,7 +289,7 @@ stays for big work and opens from the strip's "Full editor" button.
 - **Keys reach the editor first:** Rack 2.6 runs some shortcuts before any widget's hover key handler (the
   scene pans the rack with the arrow keys; a module panel deletes or clones itself with Delete or Ctrl+D). The
   full editor therefore takes the keyboard as Rack's "selected widget" while it is open, and the panel editor
-  does so after a click inside it while the mouse stays over it. Text fields keep the keys while typing.
+  does so while the mouse is over it (§232). Text fields keep the keys while typing.
 - **Grid lines follow the snap:** with a fixed snap (1/8, 1/8T…), grid lines are drawn at that step, unless
   they would be closer than 4 px; then the zoom picks them as before.
 - **Ctrl/Cmd+drag from empty space selects (replaces "Ctrl/Cmd+Alt+drag selects" in EDITOR_UX §2):** with any
@@ -2059,7 +2059,7 @@ Design: `docs/design/PLAYHEADS.md`.
 - **Branches** (added the same day): branch devices run as the first stages of the track's chain, each marked with
   its playhead's place (a "lane"); a note carries the lane of the playhead that read it and skips other lanes'
   stages. So one chain and one message queue per track still serve every branch. The strip shows only the selected
-  playhead's branch, on a band in its colour; branch cards can't be dragged and have no modulators of their own yet.
+  playhead's branch, on a band in its colour; branch cards can't be dragged (their own modulators came later, §203).
 - **Rate is applied before bend, and the engine counts each playhead's own time** (added the same day): a bend cycle
   is counted in the playhead's time, and the engine adds up rate × time sample by sample, so a modulated or
   automated Rate changes speed from where the playhead is. A jump (launch, seek, restart, a new timeline clip)
@@ -3060,15 +3060,16 @@ Design: docs/design/TIES_VOICES.md, agreed with the user on the canvas boards "T
   receiving synth bends as far as Tessera did. A pressure lane is channel pressure. With MPE both go on the master
   channel; with note channels on each channel the notes use. They follow the Automation choice, like CC lanes.
 - **DAWproject per-note curves**: the reference names the expressions but gives no units, ranges or time base. We
-  followed what the tools that meet real Bitwig files agree on: an importer tested on Bitwig 6 projects (point times
-  in beats from the note's start, pressure written by Bitwig as "linear" 0..1, timbre 0..1, one curve as the note's
-  direct child and several in a Lanes), DawVert's writer (per-note pitch is "transpose" in "semitones") and the
-  official schema (a note holds one timeline child). Our files validate against the official Project.xsd.
+  followed what the tools that meet real project files agree on: an open-source importer tested on real projects
+  (point times in beats from the note's start, pressure written as "linear" 0..1, timbre 0..1, one curve as the
+  note's direct child and several in a Lanes), an open-source format converter's writer (per-note pitch is
+  "transpose" in "semitones") and the official schema (a note holds one timeline child). Our files validate against the official Project.xsd.
 - **DAWproject bend and pressure lanes**: "pitchBend" and "channelPressure" Points on the track, "normalized", the
-  raw 0..1 value (0.5 = no bend), as the same importer reads Bitwig's. The bend range has nowhere to go in the format.
+  raw 0..1 value (0.5 = no bend), as the same importer reads real files. The bend range has nowhere to go in the format.
 - **Ties in DAWproject**: the overlap stays, and each glide is written into the two notes' "transpose" curves (the
   untie-keep math, `ties::addGlide`), so a legato instrument elsewhere plays the glide too.
-- Still untested in Bitwig itself: we found no Bitwig file with note expressions to compare against. QA step below.
+- Still untested in another program itself: we found no real file with note expressions to compare against. QA step
+  below.
 
 ## 178. DAWproject import (17 Nov)
 
@@ -3080,12 +3081,12 @@ Design: docs/design/TIES_VOICES.md, agreed with the user on the canvas boards "T
   small XML reader (`xml::parse`, numbers read in the C locale). Unpacking runs as a file job on a worker; the files
   go into the patch on the UI thread (AudioStore::importFile, as dropped files), from a folder each so the patch keeps
   their names.
-- **Mapping** (`dawImport::readProject`, pure and unit tested against projects in the shapes Bitwig 5 writes, and a
+- **Mapping** (`dawImport::readProject`, pure and unit tested against projects in the shapes a desktop music program writes, and a
   round trip through our export): note tracks → instrument, audio and effect tracks → audio tracks (an effect track
   keeps the sends to it), a group track → a group with its level and pan (deeper groups flatten), the master's
   channel → the master. Volume "linear" is gain (1 = 0 dB), pan "normalized" 0..1. A send at -inf that no lane moves
   is left out: some programs list one from every track to every effect track. Timeline clips keep place, length,
-  playStart (the instance's offset), loop and fades; nested clips (audio sits one level down in Bitwig's files) are
+  playStart (the instance's offset), loop and fades; nested clips (audio sits one level down in some programs' files) are
   read through. Times in seconds count at the project tempo.
 - **Audio**: warps that are a straight line give the clip tempo (48 beats over 19.2 s = 150) and its start; bent
   ones become warp markers. The project's sample rate counts the frames; the file's own rate wins when it differs.
@@ -3098,7 +3099,7 @@ Design: docs/design/TIES_VOICES.md, agreed with the user on the canvas boards "T
 - **The report** lists what had no place: plugins by track (the sound is rebuilt in Rack), plugin and mute lanes,
   gain/pan/formant note curves, tempo and time signature changes (Roll has one of each), and what passed a limit.
   Plays switches to Timeline when the project has timeline clips.
-- Checked in the hidden Rack with real Bitwig 5 projects found online (a Canon arrangement with a warped guitar,
+- Checked in the hidden Rack with real projects found online (a Canon arrangement with a warped guitar,
   the reference mixer demo), through a stand-in for the dialog tool (zenity draws nothing on the hidden display).
 
 ## 179. Clip control: launching clips from a MIDI controller (17 Nov)
@@ -3488,3 +3489,1048 @@ Design: docs/design/TIES_VOICES.md, agreed with the user on the canvas boards "T
   holds them now; the others (free LFO, LFO restarting per note, Envelope, Note) give their output now.
 - A new modulator type must be sorted into one of those groups in movesWithSong / mods::perPass; the test "the piano
   roll moves a Motion's note as the engine does, whatever moves its settings" walks through every type.
+
+## 203. Branch devices have modulators of their own (27 Nov)
+
+- **User**: "I can't add modulators to a device inside a playhead's chain". The branch card already drew a DEVICE
+  section with a **+**, but the modulator it added could not be found, never ran, and was dropped on load.
+- A branch device's modulators are Device-level modulators like any other: they reach only that device's knobs and
+  restart with the track's notes. Every walk over a chain's modulators (lookup, forEachModulator, the song's repair,
+  copies, paste, export with devices applied) now visits each device's playheads' branches too.
+- Copying a branch device or a playhead renews its modulators' ids and points their routes at the copy.
+
+## 204. Tuplet grids, and quintuplet and septuplet lengths in devices (27 Nov)
+
+- **User**: a GitHub user asked for a grid "based on an arbitrary subdivision of any tuplet" (5s and 7s, even 11s),
+  since writing tuplet grooves otherwise means chopping or squashing notes. The user also missed speeds and
+  divisions in devices (a playhead's Rate). Asked to research other apps and "do your best on both".
+- **What other apps do** (researched, not named here): the usual shape is a note value plus a fixed group of 3, 5 or 7;
+  only one lets you type any number. None keeps the grid per clip. So the tuplet is part of the editor's one snap
+  setting, and any number 3–32 can be typed.
+- **Snap: a Tuplet submenu** replaces the Triplet switch (3, 5, 6, 7, 9, 11, 13, a typed number). N steps fit in the
+  time of the power of two below N, as written music counts (3:2, 5:4, 7:4, 9:8), so 1/16 with 7 is seven a beat and
+  1/8 with 3 is the old triplet grid. Triplet stays its own feel (GridFeel::Triplet), with Ctrl+3 and saved patches.
+- **Fractional steps, not a finer tick.** A beat is 960 ticks; 3s and 5s divide it, 7s and 11s don't. Changing kPpq
+  would touch every saved song. Instead the grid step is a double and line k sits at round(k × step) (gridLine,
+  snapPosition, nextGridLine, gridLineBefore): under half a tick off (0.26 ms at 120 BPM), never growing, and every
+  beat exact. Anything that walked the grid by adding the step (drawing, painting, step input, nudges, the grid lines,
+  automation steps) now walks line by line; a note one step long ends on the next line, so notes in a row meet.
+  Nudge and Lengthen move the selection's first note to the next line and keep the others' distance from it.
+- **Quantize and select by grid** take a fractional grid too; their dialog adds 1/8 and 1/16 quintuplets and
+  septuplets after the old choices. Arpeggiate, Connect and Euclidean keep whole-tick grids (they lay notes one after
+  another, which a fractional step would let drift without the per-line rounding).
+- **The length scale** (§156) gains quintuplets (5:4) and septuplets (7:4) from 1/64 to 1/4, and 1/64 T and 1/64 D. The
+  picker shows them as two more rows; typing "1/16 7:4", "1/16 sept" or "1/28" finds them. Note devices' and modulators'
+  rates are no longer rounded to whole ticks (rateTicks returns a double), so a 1/16 7:4 Arpeggiator stays on the beat.
+- **A playhead's Rate** gains fives (1/5x and 5x, 2/5x and 5/2x, 3/5x and 5/3x), sevens (1/7x and 7x, 4/7x and 7/4x),
+  and 1/48x, 48x, 1/64x, 64x. Long rows wrap onto a second row in the picker. Reading a step of the song at 64x can
+  wrap a short Piece hundreds of times, so MIDI export and the heard-notes check read up to 256 sweeps a step
+  (the engine reads one sample at a time and stays at 16).
+- **Drum lanes** offer only steps that are whole ticks: quintuplets yes, septuplets no (a lane saves its step in ticks
+  and its loop would drift). Septuplet hits can be drawn with the tuplet snap grid.
+- **Schema 17.** Saved choices keep their length by name (growTupletLengths), lanes and curves on them too, in track and
+  clip chains and branches. Songs before 11 already map into today's lists in unifyLengths.
+
+## 205. Tempo changes, time signature changes, and the song pane's grid and key (27 Nov)
+
+- **User**: asked for tempo automation, checked against DAWproject, and time signature changes in the same piece of
+  work; and noticed the grid and the key chip were only in the piano roll ("in the timeline the scale selector should
+  pick the scale for the whole song"). Chose: turning the TEMPO knob shifts the lane; the timeline gets its own grid,
+  as other apps give each panel its own; the chips go where they look best.
+- **The tempo lane is a Master lane** (LaneDrive::Tempo), beside the master's Volume lane, so drawing, curves, steps,
+  copy, undo and saving come from automation lanes. Its range is BPM added to the TEMPO knob (±5 to ±160, symmetric,
+  so the lane's middle adds nothing). DECISIONS §1 stands: tempo stays a Rack param, CV and MIDI mapping still work,
+  and the lane rides on top. A master with a tempo lane shows its row even in a song without sound.
+- **The engine reads the lane at the control rate** (every 32 samples) at the song position, only in Timeline mode
+  and with no CLOCK cable (setTempoLaneOn). No allocation: the points come in the snapshot. Clips mode and scene
+  tempos work as before. The BPM field shows the tempo playing; a drag still turns the knob.
+- **TempoMap** (model) turns ticks into seconds exactly for files: straight lines in BPM between nodes, curves traced
+  every 1/32. MIDI export writes steps, a ramp as one every 1/16 lasting exactly that stretch's time; DAWproject
+  writes TempoAutomation (RealPoints in beats, unit bpm, hold or linear, Target = Transport Tempo). Both importers
+  read every change back (tempoLaneOf: the knob takes the first tempo, the range the smallest that holds them).
+  Envelopes and hertz LFOs in exported notes still time at the knob's tempo.
+- **Audio clips** need no new code: renders already follow the tempo once it has held for half a second (§5.2 of the
+  audio design), so steady stretches play clean and ramps play the quick, tape-like version.
+- **Time signature changes** are `Song::meterChanges` (tick, signature), after `Song::timeSig`. A change starts a new
+  bar where it is (one inside a bar cuts it short), so later edits never leave a change off a bar line. `Meter` reads
+  the bars. Only the song's timeline follows them: the ruler, the grid, bar snapping, the metronome, launch lines
+  (a grid of N bars counts N bars of each section), song positions, MIDI (time signature events) and DAWproject
+  (TimeSignatureAutomation). Clips, devices and lengths in bars keep counting in the first signature, so a clip looks
+  the same wherever it plays.
+- **On the ruler**: right-click → "Time signature from bar N" (common ones, or beats and unit); a chip per change
+  (and one at bar 1 while there are changes) to click for its menu or drag to another bar line.
+- **The song pane's grid** is `EditorState::songSnap` with a chip in the corner. TimeGrid snaps each stretch of one
+  signature from its own start, and every change is a line. Ctrl+1–4 act on the pane under the mouse. "Snap to other
+  notes" isn't offered there: clips always stick to edges, markers and the loop.
+- **The corner gets a second row** (it is 54 px tall and the tools are 18): **Snap ▾** and the **song key** chip,
+  which opens the key picker for the song alone (no clip tab, no row switches: those are about the piano roll's
+  rows). The piano roll's key chip stays: it shows the key the clip plays in.
+- **Revised the same day: the chips moved to the top bar** in the full editor, after 4/4 (**Key A Minor ▾**,
+  **Snap Adaptive ▾**). In the corner nobody found them; the bar already holds the song's tempo and meter. They hide
+  after undo and redo when the window is narrow.
+- **The in-panel editor** has no bar. A second corner row was tried and rejected; it shows them as two icons after
+  the tools (a grid, a sharp sign), one row, with the current setting in the tooltip. To make room its transport
+  buttons are 16 px like the tools, and the panel's default track column is 168 px (patches saved with the old
+  150 get 168). A column dragged narrower puts them in the ▾ menu.
+
+## 206. More drum kits, and imported drum lanes named by the kit that fits (28 Nov)
+
+- **User** asked for more industry-standard drum kits, after exporting a large library of played drum grooves to
+  MIDI for use in Tessera.
+- **Five kits join Standard 8 and 16 GM-ish**, all on General MIDI notes so files and samplers line up: Acoustic 16
+  (a rock kit with articulations, the e-drum and acoustic-sampler layout: two rack toms, two floor toms, rimshot,
+  side stick, pedal hat, two crashes, China, ride and bell), Classic machine 16 and Dance machine 11 (the voices of
+  the two classic drum machines, on the notes their MIDI versions use), Pads 36-51 (a 4×4 pad grid, one lane per
+  pad) and Percussion 16 (the General MIDI Latin percussion). Each fits the 16-lane limit. The names describe the
+  sound, never a product. Kits stay lane lists, so nothing is saved differently.
+- **MIDI import** used to name lanes from 16 GM-ish only and call the rest "Note N". Now the kit with lanes for the
+  most of the file's notes gives the names, order and choke groups (Acoustic 16 on a tie, since grooves are mostly
+  played on a kit), the rest get General MIDI names (`gmDrumName`, notes 27-87 with the GM2 extras), every hat
+  chokes the others, and each lane gets its own colour as kits do.
+
+## 207. Import MIDI into a track's first empty space (28 Nov)
+
+- **User** asked for "Import MIDI" on a track's right-click menu that puts the file in the earliest empty space of
+  that track, for dropping grooves in one after another.
+- **Import MIDI file…** in the track menu (note and drum tracks, one track clicked). `arrange::firstFreeBar` finds
+  the first bar line from bar 1 where the whole clip fits without touching another clip; after the last clip when no
+  gap is long enough. Bar lines follow the song's time signature changes. A file with several parts asks which, as
+  the other imports do. A toast names the bar, since the spot may be off screen. One undo step.
+- The empty-row item **Import MIDI file here…** stays: it places at the click.
+
+## 208. The time signature is two numbers to drag, scroll or type; swing gets its own chip (28 Nov)
+
+- **User** asked for a better way to change the time signature than nested menus, as other apps do it. Chose, from a
+  mockup: two number cells in the top bar, the same cells on the ruler's chips, and swing on its own chip.
+- **Top bar** (`MeterField`): **4 / 4** with no menu. Up or down on the top number steps the beats (1-32), on the
+  bottom one the beat unit (1, 2, 4, 8, 16, 32), one step per 10 px; the wheel steps once per notch; double-click
+  types ("7/8", "7 8", or a lone number for the beats; `parseTimeSig`). A drag previews and commits on release, so
+  each drag, notch or typed value is one undo step. The half under the pointer is lit.
+- **Ruler chips** work the same way: a press that goes up or down changes the number pressed, one that goes sideways
+  moves the change (the song's own chip at bar 1 never moves); the wheel steps; double-click types; right-click has
+  **Type a time signature…** and **Remove this change**. Double-click in the time row stays "play from here", so a
+  new change comes from the ruler's right-click: one flat item, **Time signature from bar N…**, which opens the typed
+  field at the pointer, like renaming a marker.
+- **Swing ▾** is a chip of its own after the time signature, with the same menu as before, saying **Swing 66%** when
+  on. One control per idea: the old chip mixed both.
+
+## 209. Ghost clips: a track that takes another track's notes shows that track's clips in its row (29 Nov)
+
+- **User** asked for an indicator on the timeline for a track whose Input is another track's notes. Chose, from a
+  mockup: a faint copy with notes, and double-click to open the source clip.
+- **Drawn** under the row's own clips and only where it has none (`drawGhost`, its `covered` spans): a faint body
+  and a dashed border in the source clip's colour, its notes at low strength, and "From <track>: <clip>" at the
+  start of the first stretch wide enough. Every timeline clip of the source shows, whether the track listens before
+  or after the source's devices, so after devices (an arpeggio) the notes drawn are the ones written. Only the
+  direct source shows, not what that track listens to in turn. Audio clips have no notes and draw no ghost.
+- **Not a clip**: not hit-tested, selected, moved or cut. Clicks and drags fall through to the empty row, so own
+  clips are drawn over a ghost as anywhere. A double-click opens the source clip (`ghostAt`) in place of creating a
+  one-bar clip there; Draw and **Create clip here** still make one. A tooltip says so.
+- The clip layer already redraws on every song change, so ghosts follow the source's edits.
+
+## 210. A synced LFO on Restart: Free keeps going across the song loop (19 Dec)
+
+Seen in 2.1.x: a 16-bar synced sine in a shorter song loop jumped back to its start at every
+wrap, though Restart was Free. A synced LFO took its phase from the song position, which jumps back at the wrap.
+- **Free means free**: a synced LFO on Restart: Free counts from the song position as if the loop never jumped back
+  (`Clock::unlooped`, the engine's `loopShift`). A seek or reset starts the count again from the song position, so
+  it still lines up with the bars.
+- **Unchanged**: Each bar and Each note, free (Hz) LFOs, the other modulators, and offline renders (export, bounce),
+  which never loop. An LFO whose length divides the loop plays exactly as before.
+- Old songs: only a synced, Free LFO longer than the loop (or not dividing it) sounds different while the song loop
+  is on, and that difference is the jump this removes.
+
+## 211. Modulators on automation lanes: every output goes through a lane (20 Dec)
+
+Seen in 2.1.x: a user looked for the LFOs ("Where is everything?"), gave up and used an automation lane with
+"Automate a knob", which worked well; finding modulators took much longer, and then
+"Map to knobs" turned out to mean Tessera's own settings, not their filter. Rack users move the patch through jacks,
+knob mapping and recordings, so the lane is where they look. Agreed with the user from a mockup; built so the
+modulator set doesn't grow (no new kinds, panes or modules).
+- **Add a lane moved by a modulator**: the add-lane menu has **Modulator ›** LFO, Steps, Random, Curve, Ramp
+  (track lanes, not the Master). One undo step makes the lane on the next free AUTO channel and a track modulator
+  routed to it (`addLaneModulator`: an LFO made unipolar at full amount, so it sweeps an empty lane; a Curve at half
+  amount over a lane with one point in the middle, so a point's height is the channel's value). Its settings open
+  in the strip. The lane is named after the modulator. It does not start a knob learn: the user found being sent to
+  the rack unasked wrong (20 Dec), so mapping stays a choice, **Map a knob** in the lane menu (it says Map another
+  knob once the lane has one).
+- **No new link**: a lane's modulators are the ones with an AutoChannel route to its track and channel
+  (`laneModulators`); the engine already added them onto the channel, and knobs a lane turns already followed the
+  channel. Only fix: a lane with no points now turns its knobs when a modulator moves its channel.
+- **Seen where it plays**: the lane header shows a chip per modulator that opens it (`showModulator`); the lane
+  draws the channel (points plus modulators that follow the song, `render::modulationAt`) every 3 px, live like the
+  rest of the lane; Auto Out says what drives each jack ("drawn", "~ LFO 1", both).
+- **Lane menu**: Modulators on this lane (open, delete, or take off this lane when it moves more), **Convert to
+  points** (samples lane plus modulators over the song, at least 16 bars, thins at 1%, deletes the modulators; clip
+  lanes on the channel stay out of it), **Add a modulator** (its start: §252).
+- **One way to the patch**: CV out lists the track's lanes and New lane, and reaches a Rack knob only through a new
+  lane. "Map to knobs" became **Map to settings**. Old songs keep any direct RackKnob route working and listed in
+  Moves; nothing is converted on load.
+- **A lane owns its modulators' link to its channel** (found in testing, 20 Dec: a deleted LFO lane's LFO showed up
+  on the next lane on that channel). **Delete lane** (`deleteLane`) takes the modulators with it: one that moves
+  nothing else is deleted, one that does keeps its other moves. **Output** (`setLaneOutput`) moves their routes to
+  the new channel with their amounts. Both leave the modulators alone while another lane of the track stays on the
+  old channel, and both are one undo step. A new lane (also a recorded MIDI control's) takes a channel no modulator
+  moves (`freeLaneOutput`), so routes kept from before this change, sent to an AUTO channel with no lane, don't
+  land on a new lane unless every other channel is taken. Nothing is cleaned up on load.
+- **Not now**: clip lanes with their own modulators; scenes that capture knob positions.
+- **After a UX check (21 Dec)**: the lane menu's **Bipolar** is now **Rests in the middle**, so it is not mistaken for
+  a modulator's Bipolar on the same lane. **Learn** became **Learn what to record**, so it reads apart from **Map a
+  knob**, which also says "touch". The point tools grey out on a lane with no points. The device strip shows an
+  open modulator's settings only on its own track or clip. The modulator browser's descriptions now say what each
+  modulator is, in the manual's words, not how it feels. **Convert to points** fits curved segments
+  (`autoEdits::fitCurves`: plain, bent or S-shaped, within 1%, cut at each peak first), so a sine takes about two
+  points a cycle, not eight. The lane's volt labels get a backing so a wave can't hide them. Auto Out leaves out the
+  "~ LFO" line on a lane named after its only modulator. An in-note curve lane with nothing drawn yet says "Drag
+  from a note's line to draw its curve", as an empty automation lane says how to add a point.
+
+## 212. Note curves: more curves inside each note, sent per voice (20 Dec, issue #24)
+
+- **The ask**: more per-note curves than Timbre and Pressure, each on its own output, so one chord can sweep a
+  filter per voice. Mockup: https://claude.ai/artifact/3qLFmsrYWeDVHKYnbRBGWN.
+- **Model**: a track holds up to 8 note curves (`Track::noteCurves`, `NoteCurveDef{slot, name, outputIndex}`). Each
+  note keeps its points by slot (`Note::curves`); a missing or empty slot is flat 0, and `sameCurves` treats them as
+  equal, so a note with no curves stays cheap. Slots are kept when a curve is deleted, and a new curve on a slot
+  starts by clearing that slot's points (in the same undo step), so old points never come back.
+- **Channels**: a note curve takes an AUTO channel no lane drives (`autoChannelTaken`); lanes, recorded MIDI lanes
+  and Output menus skip channels a note curve holds. A note curve's channel ignores modulators: they move lanes.
+- **Output**: Auto Out sends a note curve's jack as poly, one channel per voice (drums: per drum output), and draws a
+  thin bar per voice. Track Out's poly AUTO jack has one channel per AUTO channel, so it carries the note that
+  started last (drums: the lane hit last).
+- **Editing**: managed in the piano roll's lower lane menu (Add note curve, then Rename…, Output, Delete note curve
+  while one is shown), not as new header rows in the song pane as the mockup drew: the curves live inside notes,
+  like Timbre, so they sit with Timbre. Adding one shows its lane and asks for nothing more (no rename field opens).
+  Drum hits get an inspector row for the shown curve; regular notes don't, as they have none for Timbre either.
+- **Note modulator**: Follows gains Curve 1..8 after Pressure; the menu lists only the track's curves by name.
+  Schema 18 moves saved Follows choices to the longer list by name (`growNoteFollows`). Timbre, Pressure and the
+  note curves are read along the note while it plays, then hold their end (they were read at the note's start, so a
+  drawn sweep was one step). The engine samples the curves 32 times across the note at its start, on the stack; each
+  modulator keeps only the curve it follows (`State::shape`, 130 bytes a slot, about 0.6 MB for all slots). A
+  Follows change mid-note reads the start value until the next note.
+- **Paste**: copied notes carry the names of their track's note curves; pasting puts each curve's points on the
+  target track's curve of the same name (the same slot first, for two curves with one name) and drops the rest.
+- **No Auto Out**: the curve's menu says "No Auto Out follows this track" when none does, since nothing else would
+  show that the curve goes nowhere. A per-voice jack on a mono input gives voice 1, as Rack's poly rules say.
+- **Export**: MIDI with MPE writes each note curve as its AUTO channel's CC on the note's channel. Flatten and Off
+  leave them out (a shared channel can't hold one value per note). DAWproject has no place for them.
+
+## 213. Curves rest at 0 V, and note curves get a range (21 Dec)
+
+Step 1 of [docs/design/CURVES.md](design/CURVES.md) (one curve toolbox everywhere). Mockups:
+https://claude.ai/artifact/FrqNb3JXzRoSCSfyk8XE7g.
+
+- **Rest**: a curve with nothing drawn sends 0 V, or the end of its range nearest 0 V (`restInRange`). "Rests in the
+  middle" (`AutomationEnvelope::bipolar`) is gone: with Range as Top and Bottom it was a second way to say where the
+  middle is, and users read it as a modulator's Bipolar. The tempo lane (±BPM) and MIDI pitch-bend lanes were
+  already centred on 0, so they rest where they did. Knob lanes (0..1) rest at the bottom, as before.
+- **Old files**: every older file saved "bipolar" for every lane, and new files never do, so the key itself marks an
+  older lane. An older lane with no points whose rest moved gets one point at its old rest, so it sends what it did
+  (an empty 0..10 V lane that rested in the middle keeps sending 5 V). An older lane with points sends the same; only
+  a later edit that fills a span with the rest (clear, paste) uses 0 V. Schema 19, so an older build warns: it would
+  read new lanes as resting at the bottom.
+- **Note curves**: `NoteCurveDef` gains `rangeMin`/`rangeMax` (default 0..10 V, written to files only when changed,
+  so existing files load as they played). The engine sends `lo + value * (hi − lo)`, and the rest volts for a voice
+  or drum hit with nothing drawn (`DrumCurve::drawn` says which slots a hit has). Points keep their 0..1 height when
+  the range changes. MPE export sends the rest as the CC at the same height (64 on −5..5 V). The Note modulator
+  still follows the 0..1 height.
+- **Range menu**: one `appendVoltageRangeItems` for lanes and note curves: the presets, Top and Bottom fields (−12 to
+  12 V, a Unicode minus is read too; a bottom not below the top is ignored), and a line saying what nothing drawn
+  sends. Each change is one undo step.
+- **Points are easier to grab**: in the lower lane a point now wins within 8 px, as far as a press reaches to add a
+  point (it was 5 px, so a press 6 to 8 px from the first point of a note added a new point instead). Bend handles
+  keep 5 px, and win only when nearer than the nearest point.
+- **Readouts**: dragging a note curve shows volts ("Cutoff 2.50 V"), not %. The inspector's note-curve field still
+  shows the start height in %; that moves with the step 4 work on notes.
+
+## 214. The curve toolbox on automation lanes (21 Dec)
+
+Step 2 of [docs/design/CURVES.md](design/CURVES.md).
+
+- **When it shows**: a press on a lane, or on its name, makes it the edited lane (`AutoSelection::lane`). In the song
+  pane the corner's tools (tool switch, snap, key, launch quantize, stop all) then give way to the toolbox, which
+  also takes the clips' top row when the clips show. In the piano roll a clip lane's toolbox takes the note tools'
+  place and keeps the snap button, since Quantize and part picking use its grid. **Clips** / **Notes** at its left
+  goes back. Esc first lets go of the picked part and points, then leaves the toolbox. Hidden while the clips cover
+  the timeline, since no lane shows then.
+- **Icons**: `ToolButton` draws line icons from short SVG paths on a 20 × 20 grid (`draw::linePaths`), the same
+  drawings as the mockup. No image files and no per-frame allocation besides the path parse.
+- **Part, not box**: Select's drag from empty space picks a time part (`curveEdits::Part`, snapped; Alt free) and the
+  points in it. Shift+drag still boxes points. Every Change acts on the part, or the whole lane with none picked.
+  The model cuts the curve at the part's edges and joins it back, so the curve outside never moves (tested for every
+  change, Scale and Offset). The transform box hides while a part is picked, so there is one set of handles.
+- **Smooth** first evens out wiggles shorter than a grid step, then makes each segment between two turns (a peak or
+  a dip) ease in and out. Averaging each point with its neighbours, as tried first, flattened a drawn zigzag into a
+  line: a user asking to soften corners expects the wave to stay.
+- **Copy shape / Paste shape** keep the shape's times as fractions of its length, so it fits any part on any lane.
+  With a part picked, Ctrl+C / Ctrl+V do this; without one they copy points as before.
+- **Line**: a tool of its own (`EditorState::lineTool`, with Draw), and Shift while drawing. Alt still works.
+- **Menu**: the lane menu lists the same actions under "Curve: the picked part" or "Curve: the whole lane", with
+  Randomize and Stamp a shape kept until step 3 replaces them with Jitter and the shapes. Quantize in the menu uses
+  the editor's grid, not a fixed beat.
+- **Paint** (held steps) has no button: it stays on P until step 3's Steps shape.
+- **Cost**: on a 2,000-point lane the slowest edit takes about 1.3 ms, a Scale or Offset drag step 0.1 ms, copy and
+  paste 0.15 ms (-O3, 21 Dec).
+
+## 215. Shapes with live handles on curves (22 Dec)
+
+Step 3 of [docs/design/CURVES.md](design/CURVES.md).
+
+- **Five shapes** (`curveEdits::ShapeKind`): Wobble, Ramp, Swell, Steps, Jitter. Each adds to the curve under it
+  (`shapeAt`), so a wobble rides a filter sweep instead of replacing it. Steps add stairs on top of the curve, so on a
+  sloping curve the stairs slope too.
+- **Live until kept**: a placed shape is `EditorState::liveShape`, never in the song, so its handles change nothing
+  that plays and need no undo step. Keep (the pill, a click outside the part, any other toolbox button, another
+  tool or key, another lane, leaving the lane) turns it into points with `bakeShape`, one undo step named after the
+  shape. ✕ or Esc drops it. A press inside the part but off a handle does nothing, so a stray click never edits.
+- **Handles**: Depth (up and down, Shift fine, below zero the other way), the speed pill (sideways: cycles, steps or
+  changes), Keep and ✕ in a row from the part's left, kept inside the lane. The fade grips sit low on the part on the
+  line that shows how the shape grows, clear of the pills; they hide on parts under 16 px or lanes under 30 px. The
+  design said narrow parts move the handles into the tool strip; the pills simply run past the part's right edge
+  instead, which keeps them next to what they change. Handles use the queue colour (amber), the part band too.
+- **One way on end-resting ranges**: when the range rests at its bottom (0 to 10 V) Wobble and Jitter go up only, at
+  its top down only. A one-way wobble is a raised cosine, so it leaves and rejoins the curve smoothly.
+- **Starting speed**: about a cycle a beat for Wobble (2 to 16) and two changes a beat for Jitter (4 to 32). The
+  mockup's 1.5 a beat made 37 cycles on a six-bar lane part.
+- **Placing**: a Shape button acts on the picked part; with none, it arms the shape and the next drag across the lane
+  places it. Clicking another shape while one is live swaps it, keeping part, fades and depth.
+- **Removed**: the lane menu's Stamp a shape (and the armed `stampShape`) and Randomize (±10%), which Jitter
+  replaces. The menu has a Shape submenu with the five. `autoEdits::stampShape` stays in the model, unused by the UI.
+- **Kept points**: sampled densely (32 a wobble cycle, plus every corner of the shape and of the curve under it) and
+  fitted with `fitCurves` at 0.4%, so the points stay within 1% of what the handles showed (tested for every shape,
+  with and without fades, across a point). Keeping a 64-cycle wobble over a 2,000-point lane takes 5 to 9 ms, once.
+- **Picking only some**: a live shape changes only what was picked. On lanes that is the part; on notes (step 4) it
+  will be the picked notes, so one note of many can take a shape alone.
+
+## 216. Curves on the notes (22 Dec)
+
+Step 4 of [docs/design/CURVES.md](design/CURVES.md). The piano roll edits note curves on the notes, for the whole
+clip at once, with the same toolbox as lanes.
+
+- **Way in**: a **Curves** button (a wave) after Snap in the note tools opens "Edit on every note": Pitch, Timbre,
+  Pressure, the track's note curves, Add note curve. Picking a curve in the lower pane does the same, so the old way
+  in still works. The toolbox shows the curve's name after **Notes**; its menu picks another curve and holds a note
+  curve's Rename, Output, Voltage range and Delete. **Notes** or Esc goes back. The curve stays drawn, faint; a press
+  on its line where it leaves the notes only switches back to the toolbox, so a stray click changes nothing.
+- **State**: `EditorState::noteCurve` (`NoteCurvePick`: the curve, `editing`, the clip and its picked part), session
+  only. A live shape on notes is a `LiveCurveShape` with `noteCurve` and the notes it reaches set, so every place
+  that keeps a lane's live shape (tools, keys, Esc, another lane, leaving) keeps it too.
+- **Picked notes limit an edit**: the reached notes are the note selection, or every note when none is selected.
+  A click on a note picks it alone (Shift adds or takes away); Ctrl-drag still box-selects. The part limits in time,
+  the selection by note, and both together intersect. This answers "with several notes I might want only one".
+- **Drawing**: a curve rests on its note's row; one scale for every note (3 rows by
+  default, 1 to 24), changed by a grip on the hovered note's range box. Alt + scroll was planned for it but already
+  zooms the roll vertically, so it stays that and the grip is the only control. Pitch keeps its rows (`drawBends`),
+  no box, no grip; Offset on Pitch moves by whole semitones (Alt free).
+- **Draw** writes each reached note under the stroke between its edges (`noteCurves::strokeNotes`). The value at
+  each moment comes from the reached note sounding there whose row is nearest the pointer, so over a chord every note
+  gets the same curve; between notes, from the nearest in time, so a fast stroke still reaches across a gap.
+- **Shapes across notes**: one shape over the part; each note takes the slice that crosses it
+  (`curveEdits::bakeShapeIn`), so a slow wobble carries on from note to note. With notes picked and no part, a shape
+  goes across the picked notes. Paste shape fits each picked note's length with no part.
+- **Point kinds on notes**: `ExprPoint` gains a kind (Hold, Straight, Curved), saved as a fourth number only when it
+  isn't Straight; `expressionAt` plays it, the project export writes a held point as a jump and a curved one as steps.
+  Schema 20; an older build plays such points straight. `CurveType` moved to `Types.hpp` for this.
+- **Offset rests where the curve rests**: `curveEdits::offset` takes the rest value, as Scale does. Before, an
+  Offset on a part of a −5..5 V lane cut the curve as if it rested at the bottom.
+- **Keys while editing**: Q quantizes, Ctrl+C / Ctrl+V copy and paste a shape, Delete clears the part or the picked
+  notes' curves; Cut, Duplicate and Delete never touch notes there. Double-click doesn't add notes.
+- **Removed**: the timbre and pressure strips above the selection (§63–66), and pressing notes to bend them merely
+  because the lower pane shows Pitch: bending is now part of editing Pitch on the notes.
+- **Cost**, on 384 notes with curves (a six-note chord on every 16th for four bars): drawing every curve and point
+  0.34 ms a frame in the hidden Rack (1.5 ms before the lines and points were batched into four paths); at -O3,
+  Smooth 1 ms, Simplify 11 to 18 ms, a stroke or Scale step 1 ms, keeping a wobble 4 ms (33 ms before a note's slice
+  took only its share of the samples).
+
+## 217. The Curve modulator and drum hits take the curve toolbox (22 Dec)
+
+Step 5 of [docs/design/CURVES.md](design/CURVES.md).
+
+- **One canvas for the lower pane's curve editors**: `CurveCanvas` (`src/ui/editing/`) holds what a single curve
+  editor shares: Select's drag across to pick a part, Draw strokes, Line, Erase, the part's Scale and Offset, live
+  shapes with their handles, and the toolbox's actions. A host says how times and values map to the screen, what the
+  points are and how an edit is kept; picking and moving points stay with the host. The Curve modulator's pane
+  (`CurveView`) and the zoomed drum hit (`ExpressionLane`) use it. Lanes and the curve on the notes keep their own
+  code, built earlier; they behave the same, and the readouts and undo names match.
+- **Where the toolbox sits**: in the editor's own header, not in the piano roll's tool strip, because the notes above
+  stay editable while the lower pane shows a curve. The Curve modulator's header has no back button (it is always a
+  curve editor; its ✕ still puts the note lane back); the zoomed hit's first button is **Back**, in place of
+  "← Back". The tool (Select, Draw, Erase) is the editor's one tool, shared with the notes.
+- **The Curve modulator**: the toolbox replaces Step | Ramp and the four ready shapes (Rise, Fall, Up and down, Two
+  steps), which Ramp, Swell, Wobble and Steps cover with handles. Points are Hold, Straight or Curved, the names the
+  rest of Tessera uses; the stored kinds are the same (`CurveType::Hold` and `Linear`, plus `SCurve`, which the
+  modulator already played), so nothing changes in saved songs and the modulator's output is what it was. The
+  drawing rests at 0.5 (the knob as set). A new shape starts a quarter of the rows shown high, not a quarter of
+  everything the setting can reach (a quarter of Key steps' range was a 14-step wobble). Depth and Offset read in the
+  setting's units ("+4 steps"). A plain drag in empty space now picks a part; Shift+drag still boxes points. Its
+  undo steps are named after the edit ("Wobble curve"): `setCurve` takes a name.
+- **The zoomed drum hit**: its curve is edited as clip-time points (`noteCurves::toCurve` / `fromCurve`), so a live
+  shape there is a note-curve shape on that one hit and is kept by the same code. The grid inside a hit is an
+  eighth of the hit at most, since a hit is often a sixteenth long. A shape on Pitch starts at a quarter of the
+  pitch window shown.
+- **Stems stay values**: a hit's stem is one value per hit with the velocity lane's gestures (§88); the toolbox comes
+  in where there is a curve to shape, on the zoomed hit.
+- **One picked part** for the lower pane (`EditorState::canvasPart`): it goes when the shown curve changes or neither
+  editor shows. Esc now drops a live shape (or disarms one), then lets go of that part, before leaving a zoomed hit,
+  so a shape on a hit is never kept by mistake on the way out. Leaving a zoomed hit keeps a shape still live on it.
+- **Keys**: with the curve pane clicked, or a hit zoomed, Delete clears the picked part (or the modulator's picked
+  points), Q quantizes, Ctrl+C / Ctrl+V copy and paste a shape; Cut and Duplicate never touch the zoomed hit.
+- **Checked**: a test keeps a wobble on a Curve's drawing and reads it back within 1% of the shape at every 1/64; a
+  curved point eases; a hit's curve goes to points and back unchanged, kinds and tension included.
+
+## 218. The curve work with fresh eyes (22 Dec)
+
+Step 6 of [docs/design/CURVES.md](design/CURVES.md).
+
+- **One set of words**: a lane point's right-click menu now names the kinds as the toolbox does: **Hold**,
+  **Straight**, **Curved**, plus **Slow, then fast** (the exponential kind, which has no button). It said Linear,
+  Exponential and S-curve. The Select tooltip says "the curve", not "the lane", since the toolbox now edits notes,
+  Curve modulators and drum hits too.
+- **One way to read a change**: Scale reads "Scale 120% toward …" everywhere, ending with where that curve rests:
+  "0 V" on a lane, "the note" on notes and drum hits, "the knob as set" on a Curve modulator (the notes said
+  "Scale ×1.20"). Depth and Offset on a drum hit read like the notes' (`noteCurveActions::unitText`): semitones,
+  volts for a note curve, else percent.
+- **No other programs named**: the project export's comment, its import test data and their DECISIONS and QA
+  entries now describe the files instead of naming the program that wrote them.
+- **Checked**: the audio-thread audit (the LD_PRELOAD shim) ran while notes with curves played for half a minute:
+  no allocation or lock on the audio thread. The full test suite ran once.
+- **Still open**: the outside review the plan asks for (a person who has not seen the work, with a release build and
+  the three walkthroughs). That needs a person; it is left for before the release.
+
+## 219. One note of a chord at a time (22 Dec)
+
+Changes §216 after the user's test: a stroke over a chord wrote on every note of it.
+
+- **Draw, Line and Erase work on the note under the pointer.** At each moment of the stroke, the note is the
+  nearest row at or below the pointer (a curve rises from its row; within half a row, so the note's own body
+  counts), Pitch the nearest row (`NoteGrid::noteForCurve`). The stroke is written run by run: each stretch spent on
+  one note goes on that note alone, so moving up onto another note of the chord carries on there. A Line is sampled
+  along its length for the same reason. To draw high values on a lower chord note, click it first: picked notes
+  limit the stroke.
+- **A click on a flat curve picks the note.** A curve with nothing drawn lies along its note's middle, so a click on
+  a note's body hit the line and never picked the note. A plain click on a line or arch handle now picks the note;
+  only a drag shapes the line.
+- **Parts stay whole-time.** Select across the notes, and shapes placed across them, still reach every note under
+  the part, chords included: a part is a stretch of time across the clip. Clicking a note limits them.
+
+## 220. The toolbox sits on the lane, and one set of handles everywhere (22 Dec)
+
+Changes §214 to §217 after the user's test: the toolbox in the song pane's corner was easy to miss, shapes on a track
+lane turned into points at once with no handles, and a part could no longer be picked on notes.
+
+- **Why the handles vanished.** The in-panel editor stays alive behind the full editor, and each had its own idea of
+  what was being edited. The one behind saw "no lane is edited" and kept the live shape one frame after it landed.
+  What is being edited (`EditorState::songTarget`, `clipLaneFocus`) is now shared, and only the editor in use
+  (`EditorContext::drivesView`) keeps a shape because its lane was left. Test editor changes with both editors alive.
+- **The toolbox is a strip on top of the lane being edited** (`LaneStrip`). (Under it since §253, and the row no
+  longer grows.) The corner's clip tools stay where they
+  are. The lane's row grows by the strip, and a low lane to at least 72 px of curve; the saved height does not change.
+  Opening and closing keeps the curve where it is on screen, except when the lane would be out of sight. The strip
+  waits at the pane's top while its lane is partly scrolled out. **Done** or Esc closes it.
+- **A short hint after the icons**, in every toolbox with room for it: what to do next. Whole or not at all.
+- **One set of handles** (`ShapeHandles`) for lanes, notes, Curve modulators and drum hits, in place of three copies.
+  New on all of them: the edges of a part and of a shape drag, a shape's body moves it in time, and the fades have
+  labels when there is room.
+- **Sideways picks, up or down shapes** (`DragEitherWay`): a drag that starts on a note's line or on a segment's
+  handle decides by its first pixels. A curve with nothing drawn lies on its note, so without this a part could only
+  be picked from empty space. On an automation lane a press on a point still moves the point.
+- **Leaving a lane lets go of its part**, or its handles would stay with no tools to use them.
+- **Pitch shapes.** A quarter of Pitch's range is 24 semitones, so Wobble and Jitter now start at one semitone and the
+  rest at two. The live shape is drawn on the notes (it was missing). Keep and Simplify work to a finer tolerance on
+  Pitch (`noteCurves::detailOf`), since 1% of its range is a whole semitone.
+
+## 221. Clip automation is a view, and curve tools are one right-click away (22 Dec)
+
+Replaces "Add clip lane" (§12, EDITOR_UX §6.6). Before, a clip's automation was a lane made from a menu, one clip at a
+time, and the user could not find it.
+
+- **A bar on the lower lane** (`LaneBar`): two icons switch note values and clip automation (key **A**), then one name
+  per thing that view can show. `EditorState::clipControl` keeps what is shown by what it moves, not by lane ID, so
+  opening another clip shows the same knob there.
+- **The list is the track's, not the clip's** (`clipControls`): the track's lanes, what only its other clips move, this
+  clip's own, then Volume and Pan when the track has sound. Every clip shows it in the same order.
+- **The lane is made by the first curve.** Until then it is `EditorState::pendingLane`, outside the song.
+  `AutomationEditor::laneAt` and `storeLane` hide the difference, and the lane and its curve are one undo step.
+- **Nothing drawn means hands off.** A clip lane with no points, and a track lane that only maps a knob, no longer play
+  their 0 V rest (`leavesAlone` in Snapshot.cpp). Before, adding an empty lane to a clip dropped the value to 0. A
+  mapped track lane with a modulator on its channel still plays its rest, for the modulator to move around.
+- **A mapped knob is written only while something plays on its channel** (`TrackState::autoPlays`). A clip that stops
+  leaves the knob where it was; it is not pulled to a stale value.
+- **Knob learn for clips** (`startLearnForClip`) makes nothing until a knob is touched. It then maps the knob to a lane
+  on the track with no points, on a channel no clip uses, since mapped knobs belong to track lanes.
+- **Recording**: a clip's Volume and Pan lanes now record, as its device knob lanes did. When both the clip and the
+  track have a lane for the same thing, only the clip's records. The Record dot arms the track, launches the clip and
+  toggles recording. It leaves the track armed: arming is the user's to undo.
+- **Curve tools in every right-click menu** (`appendCurveTools`), from the one list the toolbox uses (`curveTools`),
+  as icons with the name under them (`ToolGrid`, replaced by rows in §222). A shape chosen there with nothing picked
+  lands on what was clicked (`ShapeSpot`) instead of waiting for the next drag. On notes, and on a drum hit's curve,
+  right-click used to delete a point: double-click does that on every curve now, and the menu has **Delete point**.
+- **One icon set** (`Icons.hpp`): a note icon in place of the word Notes in the toolbox.
+- **Left out**: a lane with its own loop length; clip automation on audio clips (their editor has no lower lane).
+
+## 222. One style of menu for the whole editor (22 Dec)
+
+Replaces Rack's own menus inside the editor, and the icon grid of §221 (icons above text rows read as two menus glued
+together).
+
+- **`tessera::menus`** (`src/ui/widgets/Menus.hpp`): every row is an icon, a name, and its key or state on the right.
+  Groups have a divider, a menu for one thing has its name and colour as a title, colours are swatches. Same colours as
+  the editor's scheme. A row added to one of Rack's own menus still draws as Rack's: the module's right-click menu keeps
+  Rack's look, since it belongs to the rack.
+- **One order**: play or open it; the thing itself (rename, colour, duplicate, delete); how it plays; what is in it;
+  where it goes. Long groups became submenus: **Files ▸** on clips, **Output ▸** on tracks, and **Lane settings ▸**,
+  **Recording ▸**, **Modulators ▸** and **Mapped knobs ▸** on lanes.
+- **A button's menu drops from the button** (`menus::Anchor`), above it with no room below. A menu always stays inside
+  the window.
+- **The arrow keys work in every menu.** A row is picked only when the mouse moves over it, so a menu that opens under
+  a resting mouse picks nothing and doesn't fight the keys.
+
+## 223. The inspector has three tabs that follow the selection (22 Dec)
+
+One long list mixed the notes', the track's and the clip's settings, and what the user had just clicked was often below
+the fold. Now: **Note**, **Clip**, **Track** (EDITOR_UX §4.7).
+
+- **Only the user's selection changes the tab** (`InspectorFocus`). The clip or track the editor shows can change by
+  itself (a launch, undo, a deleted clip), and a tab that jumps then would be worse than one that stays.
+- Views say what was clicked (`InspectorFocus::show`). Notes are watched instead, because many gestures select them:
+  `notes(count, mark)` compares the selection with the last frame. The mark is a sum over the note IDs, since `IdSet`
+  has no order.
+- **"Only when…" and its four buttons became one list, Play.** A note has one such condition at a time, so a list says
+  it better than buttons.
+- Start, length and offset of a timeline copy are read-only here: they are set by dragging on the timeline.
+- The in-panel editor still has no inspector: there is no width for it.
+
+## 224. One key per view, and the same key goes back (22 Dec)
+
+Replaces the separate toggles of §190. F2 Clips, F6 Timeline, F3 Notes, F4 Devices, F5 Mixer.
+
+- **Pressing a view's key again restores the whole layout** from before (`ViewLayout`: focus, maximized pane, wide clips,
+  mixer, device strip), not only that view. So a look at the mixer never costs the user their place.
+- **Focus follows the mouse, but a key's choice holds** until the mouse moves 24 px (`followMouse`). Before, every key
+  press gave focus back to the pane under the mouse, so Tab did nothing useful.
+- **The clips panel has its own keys** (`Scope::Clips`, `SongTarget::Slots`): arrows, and Enter to launch. Enter
+  stays Stop everywhere else, and Num Enter is Stop everywhere. With a slot selected, Delete acts on its clip; it used to
+  delete the track.
+- **Keys are checked by a test** (`keyConflicts`, `isRackKey`): no two bindings on one key in one place, none on a key
+  Rack uses. Pairs that share a key on purpose are listed there.
+- Holding a view, transport or launch key does it once (`repeatsWhileHeld`).
+
+## 225. Clips keep their view, and jumps glide (22 Dec)
+
+- Each clip opens at the zoom, scroll and lower lane it was left at (`EditorState::clipViews`, saved with the patch, at
+  most 512). A clip seen for the first time is zoomed to fit. An audio clip still opens zoomed to fit.
+- Jumps glide for 120 ms (`TimeAxis::glideTo`, `PitchAxis::glideTo`, `ScrollGlide`). Hit tests use the axis as it is
+  drawn, and a press stops the glide, so what is clicked is what is seen.
+
+## 226. Find (22 Dec)
+
+Ctrl/Cmd+P opens one search over clips, tracks, commands, devices, modulators and automation lanes
+(`editing/FindAnything.cpp`), on the same list widget as the device browser.
+
+- The commands come from the shortcut table, so a new shortcut is findable without more work. Keys that are held, act at
+  the mouse, or are small arrow steps are left out.
+- Every word typed must match. The best fit is on top, and its group with it, so Enter picks it.
+- Picking a clip shows it in both panes: open below, scrolled into view above.
+
+## 227. Icons in the bars, words only for values (22 Dec)
+
+- An icon says what a control is; words stay where they are a value ("A Minor", "Adaptive", "1 bar") or a name.
+  Every icon has a tooltip with its key.
+- The clip chip shows the clip's name only. Its track, length, own devices and playheads stand beside it, quieter.
+- (Gone in §248.) Under a track's lanes, a row of icons adds a lane; under the tracks, a row adds a track. The menu with everything is on
+  a right-click. In a narrow column the "⋯" goes first, then the words Volume and Pan.
+- Volume and Pan show there only on tracks with sound, where a lane for them does something.
+- There is no full-size button in the top bar: each pane has its own, and a second one would leave open which pane it
+  means.
+
+## 228. Curves on the notes: the notes step back (22 Dec)
+
+Before, notes looked the same while their curves were edited, and Pitch with nothing drawn showed nothing at all. People
+tried to move notes there.
+
+- **The mode shows on the notes.** While curves are edited, notes are pale boxes without names, badges or tags. Every
+  note shows its curve over its whole length: a thin flat line when nothing is drawn, else a thick line with a fill.
+  Notes the edit doesn't reach are fainter, their points too. It fades over 0.14 s (`curveFocus`).
+- **One switch, one key.** Notes and Curves sit side by side after the clip's name, at the same place in both modes, and N
+  goes back and forth. The old Curves button opened a menu first. Its icon is note blocks, not the double note of the
+  Notes view button beside it. Curves opens the last curve, else Pitch.
+- **The note tool comes back.** Each side starts where it should: curves with Select, notes with the tool from before, so
+  a pencil picked for a curve never draws notes (`NoteCurvePick::noteTool`).
+- **A click on another note keeps a live shape and goes on with that note**, so shaping a chord is one click per note. A
+  drag still moves the shape. It only counts for shapes on picked notes.
+- **A picked note outside the picked part lets go of the part.** Else the next shape landed where the last one was, on
+  nothing.
+- The speed pill counts up both when dragged up, like Depth, and to the right.
+
+## 229. One box around what is picked, chips for the numbers (22 Dec)
+
+Changes §216 and §220 after the user's test: the band over the pane's full height looked like it changed everything in
+it, Scale and Offset were two buttons to learn, and Keep, ✕ and the fade diamonds were easy to miss.
+
+- **The box hugs the curves it changes.** Its height is the curve's own (over several notes: from the lowest curve to the
+  highest), so nothing runs across the whole pane.
+- **Dragging the box does what a box does everywhere**: top and bottom, sides, corners, inside. It came from the lane's
+  old transform box, which only showed for single points and never for a picked part. Tilt moved to Ctrl + a top corner,
+  so that every corner first does what people expect. Offset is gone: the inside does it.
+- **A curve that swings around its rest is scaled around its rest**, not from the box's other side. Else making a vibrato
+  taller from the top puts it out of tune.
+- **A shape put on picked notes leaves its box too** when it is kept, though no part was dragged. That box goes with the
+  notes (`NoteCurvePick::partNotes`): pick another note and the next shape takes that note's whole length.
+- **Scale stays, as a chip.** The box scales from its other side; Scale goes toward the curve's rest, and it is the one
+  way to scale many notes at once, each from its own line.
+- **A live shape is set with chips, not with the box's top.** A depth chip (up-down arrow and value) and a speed chip
+  (the shape's icon and a number) work the same for one note and for twenty. Keep is green with a check mark, Discard has
+  its name. The fades are two round dots on the box, with a dashed line showing how the shape grows.
+- **Over several notes the box can't stretch time**, because a point can't leave its note. There the sides change how
+  long the part is, and no squares are drawn.
+- **The box's sides win over points.** A picked part always has points on its sides, and they took the drag.
+- One edit does it all: `curveEdits::Reshape`. When a part moves away, the curve goes straight on from its edge.
+- Keeping a shape stays final: a kept wobble is plain points.
+
+## 230. The lower lane shows a note curve's volts (22 Dec)
+
+After the user could not find the negative half of a −5 to 5 V curve: the lane had no scale, so −5 V at the bottom looked
+like 0 V.
+
+- The lane shows the range's top and bottom volts, and 0 V when the range crosses it, as automation lanes show theirs.
+- A line at 0 V, and the curve filled from it, for every curve in the lane.
+- `N` opens the curve the lane shows. After a patch was opened it always went to Pitch.
+
+## 231. A shape plays before Keep, fewer and quieter points, and one pitch line for tied notes (22 Dec)
+
+- **A live shape is heard at once.** `publishSnapshot` applies the edit Keep would make (`bakeLiveShape`), builds the
+  snapshot and takes the edit back, at most every 40 ms. The song, undo, saving and exports never see it.
+- **A new voltage range keeps the volts of the points**, clamped, on lanes and note curves. Keeping their height changed
+  every value the user had set.
+- **A kept wobble has one point per peak and dip**, joined by S-curves (2 a cycle; it was 10 or more). Each swing is
+  the closest S-curve or bent line. Plain swings stay within 1% of the wobble's depth; the quarter cycle at each end,
+  and swings under a fade, within about 10% of it. The user asked for points that are easy to control, and the peaks
+  are exact. Bezier handles were not needed:
+  a segment's bend already does that job with one handle in place of two.
+- **Points are small beads on the line** in every curve editor, smaller where they stand close, larger under the
+  pointer or picked. The hollow bend handle shows only on the segment under the pointer.
+- **A stroke that ends a few pixels short of a note's edge goes on to it.** The curve used to drop back to the note
+  just before its end, which clicked.
+- **The faint line runs over the note's whole length** in the notes view, for every note with a curve. Leaving out the
+  resting part looked like a broken line. The note's name is drawn over the line.
+- **One line moves the pitch of tied notes** (changes §176, where a note's own curve played on top of the glide and two
+  lines showed). `ties::oneLine` runs on every note edit: a glide with no drawn curve near it stays on its tie, still
+  joined when a note is transposed; a glide next to a drawn curve is written into the curve. While the pitch curve is
+  open the editor works on `ties::glidesAsCurves`, and lines the edit left alone go back to their ties. A glide dragged
+  open over a drawn curve replaces the curve across it. Old songs sound the same: their two lines become one at the
+  first edit of the clip.
+- Given up: once a glide is points, transposing one of the two notes no longer moves the line with it. A glide round a
+  clip's loop still stays with its tie, and still adds to a drawn curve.
+- Tying notes takes a drawn curve back as the tie's glide only when it runs like one. It used to erase any curve that met
+  at the joint.
+- **While another curve is edited, the pitch line is thin, grey and behind it**, with no points or handles. It stays
+  because it tells where the note sounds, but it stood out as much as the curve being edited.
+
+## 232. The panel editor: keys without a click, and a header with no empty room (22 Dec)
+
+- **The panel editor takes the keyboard when the mouse comes over it.** Before, only a click did that, so until then
+  Rack's own F3 (CPU meters) and F4 (zoom to the modules) ran instead of Notes and Devices. A text field being typed in
+  keeps the keys.
+- **With the lower pane maximized, the play buttons and Full editor sit in the thin bar above it** (changes §52). The
+  header kept room for them that stood empty.
+- **A note curve's name in the lower lane's bar** opens its menu on right-click and renames on double-click, like the
+  names elsewhere. Before, only the ⋯ menu did.
+
+## 233. Shapes start as they were last set, Ctrl drags finely, and double-click adds a point (22 Dec)
+
+- **Each kind of shape remembers its depth, speed and fades** (`ShapeMemory`), in the plugin's settings, so it holds for
+  every patch. It takes over a setting when its handle is dragged, not on Keep: what was never touched keeps the starting
+  value, which depends on the part's length.
+- The speed is remembered per beat and the fades as shares, so they carry over to parts of another length. A whole number
+  of cycles stays whole there; a speed set in tenths stays in tenths. Steps keep their count.
+- The notes' pitch, their other curves, and lanes (with the Curve modulator) remember apart. With one memory for all, a
+  slow sweep on a lane turned the next vibrato into a single cycle.
+- **Ctrl or Shift on a live shape's handles, the Scale chip and the box's edges is fine** (a tenth), as on the mixer and
+  on Rack's knobs. Pressing or letting go of the key moves nothing. On the notes, Ctrl on a handle no longer starts a
+  selection box. Ctrl on a top corner still tilts.
+- A Wobble may have tenths of a cycle, so it can end part of the way through one.
+- **Jitter has a dice**, and each new one starts with its own random values. Its values used to come from where the part
+  was, so the same place always gave the same movement.
+- **Double-click adds a point, on every curve; double-click a point deletes it.** On the notes a click picks the note, so
+  points only came from an exact up-or-down drag, and not at all inside a box. On lanes and in the Curve modulator the
+  first click of a double-click added a point and the second deleted it. A Draw click on the notes now adds one too.
+- **Fade** scales what is on the curve toward its rest at the part's ends, with the shapes' two dots. It sits with Smooth
+  and Reverse, since it works on what is there, and it never swaps with a live shape: the shape is kept first. A wobble
+  that is faded keeps one point per peak and dip.
+
+## 234. Calm points, and the lower lane decides what the notes show (22 Dec)
+
+- **A curve's points are beads hardly wider than its line, and open into rings near the pointer** (`draw::CurvePoints`,
+  one drawing for every curve editor; replaces the points of §231). Full-size points with dark edges, all along a drawn
+  curve, hid the curve itself. Nothing is lost to grab: the rings open well before the pointer reaches them.
+- Notes an edit doesn't reach show no points at all.
+- **Picking a note value (Velocity, Chance...) in the lower lane brings the notes back**, and picking a curve edits it on
+  the notes. The faint line of a curve on the notes only shows with a curve in the lower lane: next to Velocity it was
+  left over from before.
+- **The velocity lane on drums always has something to grab.** With nothing selected it changes the hits of the lane last
+  clicked, but a faded stem of another lane can be dragged too and goes to that lane, and a lane without hits gives way to
+  all hits. Before, a click on an empty lane left every stem locked.
+
+## 235. One box picks notes and time, and a click on a line adds a point (22 Dec)
+
+- **A drag over the notes' curves is a box: it picks the notes it touches and the time it covers.** Before, it picked only
+  time, for every note of a chord, and limiting it to one note took a click first. A box touching a note's row picks that
+  note, whatever other notes' curves reach into it; one that touches no row picks the notes whose curve runs through it.
+  Nothing touched, nothing picked.
+- **A click on a curve's line adds a point, in every editor**, with a part picked too. On the notes it used to pick the
+  note, while the pointer showed "add a point". Beside the line a click still picks the note.
+- A point on a flat line is kept, though it changes nothing yet. It used to be cleaned away at once, so nothing seemed to
+  happen.
+- The middle of a segment (the bend handle) takes a click too, and points standing close leave the line between them free
+  (`pointReach`). A new point on a note that wasn't picked picks that note, since the others hide their points.
+- A press outside a live shape keeps it, as before, and the same press can now draw the next box.
+- **Ramp and Steps can fall** (`LiveShape::falling`, the flip chip, remembered per shape). A depth below 0 already went down,
+  but from the curve: on a curve resting at the bottom of its range that has nowhere to go. A falling shape starts at its
+  full depth and comes back.
+- **The height grip sets one curve of one track** (`EditorState::noteCurveRows`, saved with the view). It used to be one
+  height for all: curves have different ranges, so a height that suits one hides or stretches another.
+- **Wobble and Jitter look at the curve, not at the lane's rest, to know which way they can swing** (changes "One way on
+  end-resting ranges"). A lane of 0 to 10 V rests at 0 V, so a wobble on a line at 5 V only went up. Now they swing both ways,
+  and turn over smoothly to one way as the curve nears an end of the range.
+- **The box on a hovered note goes around its curve**, not the curve's whole range: with a curve that uses a tenth of its
+  range, the full box stood far above everything with nothing to say why. With Draw and Line it is the whole range, with the
+  values at its top and bottom, since that is when it helps to know how high a stroke can go.
+
+## 236. A quality pass over the curve tools (22 Dec)
+
+Each task was done from start to end on notes, lanes, drum hits, the Curve modulator and the panel editor. Changed:
+
+- **Enter keeps the shape on show**, as in every small panel. It used to stop playback. Space still stops, and Enter still
+  launches clips over the clips panel.
+- **Ctrl+Z drops the shape on show** before it undoes older steps. It used to undo an edit hidden under the shape.
+- **Draw, Line and Erase on a faded note pick that note.** They used to do nothing there, without a word.
+- **The height grip stays in view** when its box runs past the top or bottom of the pane.
+- The help line names Enter, talks of the fade dots only for shapes that have them, and over notes says to drag a box.
+
+## 237. The lower lane: any height, and its curve tools on top of it (22 Dec)
+
+- **A divider above the lower lane drags it to any height**, for note values, note curves, clip automation, Curve modulators
+  and a drum hit's curve. It is the same divider as between the song and the notes, and lights up under the mouse. The lane
+  used to be 72 px, always; only the Curve modulator could be resized, by a thin edge nothing pointed at.
+  Double-click: the default height.
+- **Three heights are saved with the patch** (`ViewState`), for the full editor and the panel each: the lane itself, a Curve
+  modulator, and a drum hit's curve. The last two need more room, and never open lower than the lane already is.
+- **A drum hit's curve opens taller.** It was as low as the stems' lane, about 45 px. It now grows over 0.14 s, keeps the
+  hit's row in view, and Back or Esc puts the height and the rows back.
+- **The curve toolbox sits on top of the lower lane**, as on track lanes (§220). Clip automation's used to replace the note
+  tools at the top of the pane, far from the curve. In a pane too short for the strip it still does. The strip is above
+  the row of lane names, not under it: under it, the names moved up as it opened, and the second click of a double-click
+  on "Timbre" landed on Reverse.
+- **On a note curve the tools follow the hand.** A press in the lower lane brings the toolbox, the box and a shape's
+  handles down there; a press on the notes takes them back up. They are never in both places. Both show the same curve,
+  picked part and live shape.
+- **The lower lane takes every tool** (ExpressionLaneTools.cpp): it only moved points before. All notes share one scale
+  there, so a stroke or a part changes every note of a chord, or only the picked ones.
+
+## 238. The curve buttons change what is lit up (23 Dec)
+
+- **The bug.** On the curves on notes, Hold, Straight and Curved ignored a picked point and changed every note's whole curve.
+  Lanes honoured picked points for four buttons only; the others changed the whole lane.
+- **One rule on every curve** (`curveEdits::applyTo`): picked points, else the picked part, else the whole curve. All
+  nine Change buttons follow it, and Copy, Paste and the shapes. A test checks that nothing outside changes.
+- **No new tool.** Click picks a point, Shift+click adds or takes one out, and a dragged part lights up its points, so
+  Shift+click works there too and turns the part into points. A plain press on a point lets go of the part. A "select
+  points" mode would have to be switched on and off all the time.
+- **Hold, Straight and Curved belong to a line, not a point.** One point: the line after it. Neighbours: only the lines
+  between them, since two points picked for Hold mean the line between them. The last point: the line that leads to it.
+- **Smooth, Simplify and Copy need a stretch**: from the first picked point to the last, or around a single one to its
+  neighbours. Never the whole curve, which would break the rule. Reverse is off with one point.
+- **It shows before the click.** With the mouse over a button, the lines it would change light up (`reachOf`,
+  `drawReach`), and the hint names them.
+- **A click beside the curve lets go of two or more points**, not of one: a new point is picked as it is added, and
+  the next click must add the next one. Esc lets go of any.
+- **The first and last picked points sit on the box's sides**, under its handles. A drag there is the box's; a click is
+  the point's, or those points could never be taken out.
+
+## 239. Each clip opens on its notes or its curves, as it was left (23 Dec)
+
+- **The bug.** Curve mode was one switch for the whole editor. Leaving a clip in it and opening another left the
+  notes there faded, and Draw drew a curve instead of notes.
+- **The mode belongs to the clip**, with the curve that was up and where its toolbox was (`ClipView`). A clip not opened
+  before shows its notes, with the note tool that was in use.
+- **Not saved with the patch.** A patch always opens on notes, so the first pencil stroke draws a note.
+
+## 240. Devices are low, flat blocks with a title row (23 Dec)
+
+- **The complaint.** The strip was 216 px tall, with round cards, pill tags and a glow: bigger and softer than anything
+  else in the editor. It is now 105 px, built from the same flat blocks, small boxes and thin lines as the rest. This
+  replaces the look of §154, §163, §167 and §196, not what they do.
+- **A device is three rows** (`theme::metrics::kDevice…`): a title row of 22 px, a band of pictures of 42 px, and its
+  settings in a row of 25 px. The pictures stay: they are what makes a chain readable at a glance.
+- **Every action is in sight.** Smaller must not mean hidden, so nothing waits for a hover: grip dots, power, name, the
+  wave button (its own modulators), the dice where it applies, and ⋯. Fold lives on a double-click of the title and in
+  the menu. ⋯ and a right-click open the same menu, with every action, its icon and its key.
+- **No × in the title row.** It was there for one build. The user clicked it by accident and lost a device: a button that
+  removes something should not sit beside the one used most. Delete is in ⋯ and the right-click menu, and on the Delete
+  key, with an Undo button in the message.
+- **Boxes hold still.** A box is as wide as its longest value, so a drag never moves its neighbours.
+- **A caption gives way to controls.** What the device does, in words, fills what is left of the title row. The other
+  pictures' captions are tooltips on the pictures.
+- **A device's own modulators are behind its wave button**, closed until asked for. The rail that stood on every card
+  cost 28 px each to say "nothing here". The number on the button says how many there are.
+- **A modulator's settings lie on their side.** `ModulatorPopover` fills columns of three rows, then lists what it moves,
+  so the strip never grows for them. They open beside the section or the rows (§250), never over the notes, and the strip
+  scrolls to them.
+- **The strip grows only for the Pattern grid**, to 142 px for four note rows and 11 px for each more, up to eight. It
+  counts the notes in the clips. Notes heard while playing thin the rows instead: the pane must not jump during a take.
+- **The upright bars on the left stay** (§167), with square corners. Words or icons, all of them the same.
+
+## 241. Dots on the notes that came from another module (23 Dec)
+
+- **The bug.** With the full editor open, two rows of small teal dots showed on the notes. They sat exactly where the Auto
+  Out module behind the editor draws one bar per voice.
+- **Why.** NanoVG fills an uneven shape in two passes: it marks the shape's pixels, then paints and wipes the marks over the
+  shape's bounds. A box with no width (a bar at 0 V) has no bounds, so its marks stay. The next fill of that kind that
+  covers the spot, here the edges of a playhead's segment, paints them in its own colour.
+- **Two fixes.** `draw::roundedRect` draws nothing for a box without a width or height. And the editor wipes leftover marks
+  before it draws (`draw::clearFillMarks`), since any plugin in the patch can leave them.
+
+## 242. A narrow slot always shows its notes (23 Dec)
+
+- **The bug.** A one-line slot drew its notes in the room right of its name, and nothing when the name left less than 16 px.
+  "Clip 1" showed its chords and "Clip 3", 3 px longer, only its automation curve, which looked like a clip without notes.
+- **The name goes on top and the notes under it**, over the slot's full width, in slots narrower than 110 px right of
+  the launch strip. The slot's width decides, not the name's length, so the names along a row stay on one line. The
+  automation curve runs over the notes, as in a tall slot. Wide slots keep the notes beside the name.
+
+## 243. The notes show under the devices in a much shorter pane (23 Dec)
+
+- **The bug.** The strip became low (§240), but the notes still asked for 110 px under it. With less, the devices took the
+  whole pane and left up to 109 px of it empty: in the in-panel editor, a third of the lower pane.
+- **The notes now need 66 px**: the bar numbers and about four rows.
+- **The ruler gives way first.** Where the notes would get less than 48 px, it drops its overview, then the playhead
+  segments, the loop and the markers, one at a time. The bar numbers always stay. A taller pane brings the rows back.
+- **With less than 66 px left** the devices still take the whole pane, with the blocks in its middle. Growing their
+  pictures was tried: they scale with their height, so the last shapes were cut at the side.
+
+## 244. Notes follow their Motion device between a clip's chain and its track's (23 Dec)
+
+- **The bug.** A clip's own chain is a copy with new IDs, and making it moved the clip's notes to the copy's Motion. Going
+  back to TRACK didn't move them back: the track's Motion said "0 notes" and nothing moved. Deleting the clip's own
+  devices and using them for the track left notes behind too.
+- **Every switch now moves the notes** to the matching Motion device of the chain that plays, in the same undo step. A match
+  has the same name, else the same place among the Motion devices. With no match the note stays with its own Motion, so
+  it moves again when that chain plays.
+- **Songs saved in that state are left alone** when they load, so no old song changes its sound by itself. Switching to
+  CLIP and back to TRACK repairs the clip.
+- **What a modulator moves has a ⋯ with "Remove modulation"**, not a ×. The × sat right under the ◂ that closes the settings,
+  so closing them could remove the modulation instead.
+
+## 245. The box moves points, and Hold is a point you can see (23 Dec)
+
+- **The box made a gate.** It cut the curve at its two sides, carried that piece away and drew a straight line over the
+  hole. Moving a step to the middle of a line gave a small gate there, and four new points.
+- **It now moves the points in it**, in time and value, and the lines beside it stretch or get shorter. No new points. This
+  replaces the cut of §214 and §229 for the box on every curve: lanes, notes, drum hits and Curve modulators.
+- **Points keep their order.** The box and dragged points stop at the first point that stays. Lanes used to let a point
+  pass others; the other curves never did.
+- **After landing beside another point**, the box lets go of its part and the points it had stay picked, so the next drag
+  doesn't take the neighbour along.
+- **A plain piece of line has no points to move.** Raising or lowering it still makes a plateau, with points at its ends.
+- **Hold already did "flat, then a step"**, but on a step made of two points at one time it set the upright line between
+  them, which changed nothing. Points at one time now count as one place, and Hold turns the two into one point when the
+  line before them is level or held. Playback is the same. One point then moves the step.
+- **The name stays Hold.** It is the usual word for it, and the shape named Steps is something else.
+- **Hold points are square in every editor**, picked and hovered too. The button of the picked points' kind is lit, and
+  none is when they differ.
+- **A new point keeps the kind of the line it is put on.** On an empty curve the kind buttons choose it; Straight at
+  first. The Bend tool has no kind buttons, so it always draws straight glides.
+- **On a part, the kind buttons change the points in it** and add none at its sides.
+- **In a narrow toolbox the point kinds stay in view longer than the changes** (Smooth, Simplify and so on).
+
+## 246. A note moved in key counts in key steps (23 Dec)
+
+- A Motion's **Pitch** at −2 with **In key** on took C5 to A4 in D minor, and the note said "−3 st". The setting, its curve
+  and the rows of a folded piano roll all count −2, so the label looked wrong.
+- The label now says "−2 key steps". Semitones stay for a Motion without In key. "Steps" alone is the Time setting's word
+  on that label. On a short note only the number shows.
+
+## 247. A Curve's Moves menu sets the amounts too (23 Dec)
+
+- **Moves ▾** over a Curve's drawing has what its settings have: the amount of each further setting is a slider there,
+  then **Map to settings** and **CV out…**. The first setting follows the drawing, so it has no amount.
+
+## 248. One button adds automation (23 Dec)
+
+- The row of icons that added a lane (§227) put six unlabelled icons under every open track. The user saw little value
+  in it. Taking it away with nothing in its place was wrong too: then no track showed how to add automation.
+- **"+ Add automation" is one row with words** under an open track's lanes. It opens the menu.
+- **A track with nothing under it has the automation icon where the arrow goes.** An arrow there would open an empty
+  space; this goes straight to the menu, so a new track shows how to start. The first lane turns it into the arrow. Both
+  are as wide, so the names line up.
+- **The menu starts with what is used most**: volume, pan, a knob. The empty lane is last. The track menu and an
+  **Automation** section on the inspector's Track tab open the same one. That section also lists the track's lanes, and
+  **Edit curve** opens one, even under a folded track.
+
+## 249. The shortcut sheet grows with the window (23 Dec)
+
+- The "?" screen flowed every shortcut into columns of 11 px text, as tall as the window. On a wide screen that was two
+  narrow columns with most of the screen empty, too small to read.
+- **The sheet takes the biggest text (1 to 1.5 times the usual) with which everything shows at once**, and as many columns
+  as that needs. A group is never split over two columns. A window too small for that scrolls, with text no smaller.
+- **Keys are drawn as key caps**, in a line down the right of each column.
+- **A pair of keys shares a row**: "Nudge ← →", "Octave up / down". That makes the list a third shorter. The rows have
+  shorter words than the tooltips where those explain more than the sheet needs.
+- **The groups never move.** The keys of the pane under the mouse used to come first, so the same key was in another
+  place each time. A key that works in one pane only now has that pane's name beside it.
+- **Edit was one group of 40.** The keys that move and change notes and clips are now their own group. Showing takes,
+  drum lanes and the key's rows went from View to Views, and View is now called Zoom and grid.
+- **No search field on the sheet**: Find (Ctrl+P) already lists every command with its key. The sheet names that key,
+  and it works from there.
+- **Cost**: the layout is worked out once per window size; a frame draws only the blocks in view.
+
+## 250. A modulator's settings open beside its row (23 Dec)
+
+- On a device they opened after the block's right edge (§240), so that nothing on the block moved. The row that opens
+  them is at the block's left edge, up to 600 px away, with the device's own pictures between the two. It was not clear
+  what they belonged to.
+- **They now stand right beside the rows, inside the block**, and the pictures move over. The title row keeps its left
+  side. The panel is as tall as the rows, so its settings take two rows and more columns.
+- **Opening them scrolls no further than the rows**: the row you clicked stays in view.
+- A track's, a clip's and the song's settings already stood beside their section.
+
+## 251. A lane a modulator plays has no curve toolbox (23 Dec)
+
+- A click on an LFO's lane opened the curve toolbox and added a point. There was no drawing to shape, and the point
+  lifted the line, so the top of the LFO was cut flat.
+- **A lane with nothing drawn, moved by a modulator, opens the modulator's settings** with a click on its name or its
+  wave. Its menu starts with those settings instead of the shapes. A Curve's lane counts too: its one point is where it
+  rests.
+- **Draw points** in that menu opens the toolbox, for points under the modulator (§211). With points of its own the lane
+  opens the toolbox like any other.
+- **A right-click never opens the toolbox**, on any lane, and neither do a chip or **M**. The toolbox makes the lane
+  taller, so the rows moved under the menu that had just opened. A shape picked in the menu still opens it, for its
+  handles.
+- **A lane's row is 44 px tall** unless it was dragged. It was 1.2 times a track's row, and tracks got lower in §188, so
+  the chip and the value under the name were cut at the bottom. In a row dragged lower they move up, and under 38 px
+  they hide.
+
+## 252. A modulator added to a lane that already plays something starts gently (23 Dec)
+
+- **Add a modulator** on a drawn lane put it on at 100%, going only up. Over a curve at half height the top was cut flat,
+  and the curve could not be recognised. The item was taken out for that, and came back the same day: moving around a
+  drawn curve is useful, only the start was wrong.
+- **Over a drawing or another modulator a new one starts at 20% and goes both ways** (LFO, Steps and Random get Bipolar;
+  a Ramp only goes up). Alone on an empty lane it still fills the range (§211).
+- **Modulators still add, they don't multiply.** A choice to follow the curve's height was thought about and left out:
+  one more setting on every route, for few uses. Songs saved before play the same.
+
+## 253. Clicking a lane moves nothing (23 Dec)
+
+- The lane being edited grew by the toolbox's strip, and to at least 72 px (§220). So one click changed the height of a
+  row and pushed every track under it, and leaving the lane did it again. The user found it unreliable: the place you
+  were about to click was no longer there.
+- **A lane keeps its height, and every row its place.** The strip lies over the rows, right under the lane. There it
+  usually covers only the empty timeline beside **+ Add automation**, and that row is as tall as the strip (24 px).
+  Above the lane it would hide the track's own clips, which you draw the curve to. It goes there only when the pane has
+  no room under the lane.
+- **The view scrolls only for a lane that is out of sight**, opened from a menu or the inspector.
+- The handles and chips fit in the usual 44 px. For more room, drag the lane's edge: that height is yours and stays.
+
+## 254. Menu items are names, not explanations (23 Dec)
+
+- "Volume (the fader)", "Automate a knob: touch it in the rack", "Empty lane (draw it)" and others explained themselves
+  in the menu. The user asked for plain names. They are **Volume**, **Automate a knob…**, **Empty lane** now. What to do
+  next is said after the click, by the message that was there already.
+
+## 255. A pan rests in the centre, and a cached drawing ends at its edges while a pane is dragged (23 Dec)
+
+- Scale, Fade and the box's top and bottom work around where a lane rests. That was where 0 V falls in its range. A pan
+  and a device setting have no volts: their range is 0 to 1, so they rested at the bottom, hard left. Scaling a pan that
+  swings around the centre then moved it one way only.
+- **A pan rests at 0.5 (`restValue`), and a setting that goes below and above zero at its 0 (`laneRest`)**, on screen and in
+  playback. So a Pan lane with no points plays the centre now, not hard left.
+- **`CachedLayer` cuts its drawing off at its own edges.** A texture did that by itself, but while a size changes the
+  layer draws straight to the screen (§168), and a clip that starts left of the timeline showed over the track headers.
+
+## 256. Copied notes can be pasted at their original time, also on a track with no clip (23 Dec)
+
+- The user could not copy notes to another, empty track at the same time. Ctrl+V did nothing there and said nothing,
+  since there was no clip to paste into. In a clip it pasted at the playhead. In the song pane it pasted clips only.
+- **A copy remembers where the notes were** (`pasteNotes::Origin`): their song time when they came from a timeline clip,
+  else their scene, and the clip's length and loop.
+- **Paste on a track with no clip makes one**: same place, length, loop, transpose and stretch as the one they left.
+- **Paste notes at original time (Ctrl/Cmd+Alt+V)** does this in any clip. Plain Ctrl+V in a clip still means the
+  playhead.
+- **In the song pane, Ctrl+V pastes what was copied last**, notes or clips. Notes go on the selected track at their
+  original time, or into the picked slot.
+- **Ctrl+V works after a click on a track's name.** The click gives the keys to the tracks, and Paste was only listened
+  to while a timeline clip had them, so copied clips could not be pasted on another track that way either.
+- A clip already at that time takes the notes. A new clip is cut to the free space, so it never changes another clip.
+- Pasting onto the very notes that were copied would double them unseen, so it does nothing and says why.
+
+## 257. The piano roll's playhead moves on an empty track and in an empty clip (23 Dec)
+
+- The user could not move the playhead in an empty clip. While the timeline plays, a clip made in the piano roll went
+  into a slot of the clips panel, which the timeline doesn't play: no playhead, and a click on the time row did nothing.
+- **A track with no clip shows the song's time while the timeline plays**: bars, playhead and seeking are the song's.
+- **A clip made there goes on the timeline** (`clipActions::createWherePlayed`), 4 bars long, at the bar that was
+  double-clicked, or the playhead's bar from the Inspector and the clip menu. While the clips play it still takes the
+  first empty slot.
+- **An empty clip, or one without a loop, has a playhead all along its timeline clip** (`shownTimeAt`), and a click past
+  what it plays goes to the nearest point inside (`seekTickAt`) instead of being ignored.
+- A clip that is only in the clips panel says why it has no playhead, with **Place on timeline**. This replaces "Nothing
+  happens" in §61.
+
+## 258. More cycles on long parts, and number keys for the curve tools (26 Dec)
+
+- A shape stopped at 64 cycles, steps or changes, however long its part: on 16 bars that is one a beat. **The limit now
+  grows with the part**: 16 a beat (a cycle per 1/64 note), never under 64, and 1,024 at most. Keep makes two points a
+  cycle, so 1,024 is about 2,000 points. Making a part shorter lowers a speed that no longer fits.
+- **The speed handle speeds up as it is dragged** (`curveEdits::draggedRate`): one more per 16 px up to about 7, then
+  double every 80 px. At one per 16 px, 1,024 would have been a drag of ten screens. Ctrl still moves a tenth as far.
+- **A fast curve is drawn as the band it fills.** Lines were sampled every 2 px, which drew a 1,024-cycle wobble as a
+  slow one; where the curve turns faster than that, the drawing takes its lowest and highest value there. Points under
+  3 px apart are not drawn, picked or not: they hid the line. They show when you zoom in.
+- **The curve tools have keys**: 1 to 5 the shapes, 6 Fade, 7 Smooth, 8 Simplify, 9 Reverse, 0 Invert, in the toolbox's
+  order. Quantize keeps Q. Digits were free, and letters are not: W, R, S and J mean other things.
+- A key is a click on its button (`runCurveShortcut`), so it works the same in every curve editor, and a greyed-out
+  button's key does nothing. The keys are on the tooltips, in the menus and on the shortcut sheet.
+- They go by the key's place, not by what it types: on a French keyboard the digits need Shift.
+- Held down, a key acts once: Invert would flicker. The keys are not in Find, which has no curve to act on.
+
+## 259. A tie stays on the note it was made with (26 Dec)
+
+- The user selected two notes and pressed J, and the tie went to a third. The tie command did pick the selected note,
+  but a tie was only a mark on the later note, and its partner was looked up again each time as the nearest in pitch
+  (§176). In a chord that was often another note.
+- **`Note::tieStep` says which note**: how many semitones it is from the tied one. The partner is the note nearest that
+  pitch. It is a step and not an ID, so copies of the two notes stay tied to each other. 0 is the old rule, so songs
+  saved before play the same.
+- **An edit keeps ties on their notes** (`ties::keepPartners`, part of every note edit and of a drag's preview): when a
+  transposed note would make the rule pick another partner, the steps are set again. When the two no longer meet, the
+  tie finds another note or shows an empty dot, as before.
+- The engine's voices, export and bounce look up the partner by the same rule.
+- J on two notes whose tie goes to a third moves it to the selected one; before, it untied.
+
+## 260. Connect is called Fill gaps (26 Dec)
+
+- The user took **Connect** for a way to tie notes. It adds notes in the gaps, stepping through the key, so it is now
+  called **Fill gaps…**. What it does has not changed.
+
+## 261. A setting an old file didn't have keeps its default (30 Dec)
+
+- When a list of lengths grows, a loaded song's choices are found again by name (§156, §204). Settings the file didn't
+  have were filled in with today's defaults first, and then moved as if they were places on the old list: an Echo saved
+  without a Time loaded at 1/64.
+- The loader now counts the settings each device, playhead and modulator had in the file, and moves only those.
+
+## 262. Every file opens by its UTF-8 name on Windows (30 Dec, issue 27)
+
+- Windows reads a plain `fopen` path in the computer's own code page, so a name with an ö failed. That was not only
+  imports: with such a letter in the user's folder name, takes, renders and exports could not be written either.
+- **`openFile` (src/model/OpenFile.hpp) or ghc::filesystem opens every file.** The audio decoders use their wide-path
+  functions on Windows. Don't call `std::fopen` or `std::ifstream` with a path.
+
+## 263. Level sliders catch less at 0 dB (30 Dec)
+
+- The catch at 0 dB was 6 px each way whatever the slider's length. On a 55 px slider in a track header that is a
+  fifth of it, so levels near 0 dB could not be set; in a fine drag (Shift) it took 60 px of mouse to get out.
+- **`catches` (src/ui/interaction/Detent.hpp)**: 2% of the travel each way, at most 6 px, and a tenth of that in a fine
+  drag. The mixer, the track headers and the inspector share it. A pan's catch at the centre shrinks in a fine drag too.
+- **The fader's curve stays** (0 dB at three quarters, fourth power below). Volume lanes save fader positions, so a new
+  curve would change the sound of saved songs unless they are converted.

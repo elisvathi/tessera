@@ -9,6 +9,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <numeric>
 
 namespace tessera::tags {
@@ -35,79 +36,82 @@ constexpr double kSixteenth = double(kPpq) / 4;
 std::vector<TileSpec> buildTiles(DeviceType type) {
     switch (type) {
     case DeviceType::Playheads:
-        return {{196, {{ph::kDirection, F::Direction}, {ph::kRate, F::Rate}}},
-                {200, {{ph::kSpeedCurve, F::Curve}, {ph::kSpeedOver, F::Length, "Over"}}},
-                {170, {{ph::kTimeOffset, F::Length}}},
-                {196, {{ph::kRepeatSize, F::Length}, {ph::kRepeatTimes, F::Number, "×"}, {ph::kCurve, F::Curve}}}};
+        return {{120, {{ph::kDirection, F::Direction}, {ph::kRate, F::Rate}}},
+                {120, {{ph::kSpeedCurve, F::Curve}, {ph::kSpeedOver, F::Length, "Over"}}},
+                {100, {{ph::kTimeOffset, F::Length}}},
+                {130, {{ph::kRepeatSize, F::Length}, {ph::kRepeatTimes, F::Number, "×"}, {ph::kCurve, F::Curve}}}};
     case DeviceType::Transpose:
-        return {{240, {{dk::kSemitones, F::Number}, {dk::kOctaves, F::Number}, {dk::kKeySteps, F::Number}}}};
+        return {{130, {{dk::kSemitones, F::Number}, {dk::kOctaves, F::Number}, {dk::kKeySteps, F::Number}}}};
     case DeviceType::Scale:
-        return {{300,
+        return {{160,
                  {{dk::kKeyFrom, F::Plain, "Key"},
                   {dk::kRoot, F::Plain},
                   {dk::kScale, F::Plain},
                   {dk::kOffKey, F::Plain, "Off key"}}}};
     case DeviceType::Chord:
-        return {{330,
+        return {{180,
                  {{dk::kChord, F::Plain},
                   {dk::kInversion, F::Number, "Inv"},
                   {dk::kVoicing, F::Plain},
                   {dk::kStrum, F::Number, "Strum"},
                   {dk::kInKey, F::Toggle}}}};
     case DeviceType::NoteLength:
-        return {{220,
+        return {{130,
                  {{dk::kMode, F::Plain},
                   {dk::kScaleBy, F::Number, "", 5},
                   {dk::kLength, F::Length},
                   {dk::kOverlap, F::Number, "Overlap"}}}};
     case DeviceType::Arpeggiator:
-        return {{250, {{dk::kPattern, F::Plain}, {dk::kArpOctaves, F::Number, "Oct"}, {dk::kHold, F::Toggle}}},
-                {280,
+        return {{132, {{dk::kPattern, F::Plain}, {dk::kArpOctaves, F::Number, "Oct"}, {dk::kHold, F::Toggle}}},
+                {164,
                  {{dk::kRate, F::Length},
                   {dk::kGate, F::Number, "Gate", 5},
                   {dk::kSwing, F::Number, "Swing"},
                   {dk::kArpVelocity, F::Plain}}}};
     case DeviceType::NoteRepeat:
-        return {{240,
+        return {{140,
                  {{dk::kRepeatRate, F::Length},
                   {dk::kRepeatGate, F::Number, "Gate", 5},
                   {dk::kRepeatDecay, F::Number, "Decay"}}}};
     case DeviceType::Echo:
-        return {{340,
+        return {{196,
                  {{dk::kTime, F::Length},
                   {dk::kRepeats, F::Number, "×"},
                   {dk::kDecay, F::Number, "Decay"},
                   {dk::kEchoPitch, F::Number, "Pitch"},
                   {dk::kEchoGate, F::Number, "Gate", 5}}}};
     case DeviceType::Velocity:
-        return {{300,
+        return {{150,
                  {{dk::kCurve, F::Number, "Curve"},
                   {dk::kMin, F::Number, "Min"},
                   {dk::kMax, F::Number, "Max"},
                   {dk::kRandom, F::Number, "Random"}}}};
     case DeviceType::Humanize:
-        return {{280,
+        return {{150,
                  {{dk::kHumanizeTiming, F::Number, "Timing"},
                   {dk::kHumanizeVelocity, F::Number, "Velocity"},
                   {dk::kHumanizeLength, F::Number, "Length"}}}};
     case DeviceType::Random:
-        return {{260,
-                 {{dk::kRandomPitch, F::Number, "Pitch"}, {dk::kRandomInKey, F::Toggle}, {dk::kDrop, F::Number, "Drop"}}}};
+        return {
+            {140,
+             {{dk::kRandomPitch, F::Number, "Pitch"}, {dk::kRandomInKey, F::Toggle}, {dk::kDrop, F::Number, "Drop"}}}};
     case DeviceType::Groove:
-        return {{210, {{dk::kGrooveSwing, F::Number, "Swing"}, {dk::kGrooveGrid, F::Plain, "Grid"}}}};
+        return {{120, {{dk::kGrooveSwing, F::Number, "Swing"}, {dk::kGrooveGrid, F::Plain, "Grid"}}}};
     case DeviceType::NoteFilter:
-        return {{310,
-                 {{dk::kLowest, F::Number, "From"},
-                  {dk::kHighest, F::Number, "To"},
-                  {dk::kMinVelocity, F::Number, "Vel ≥"},
-                  {dk::kMaxVelocity, F::Number, "Vel ≤"}}},
-                {230, {{dk::kEvery, F::Number, "Every"}, {dk::kOffset, F::Number, "From"}, {dk::kChannel, F::Channels, "Ch"}}}};
+        return {
+            {170,
+             {{dk::kLowest, F::Number, "From"},
+              {dk::kHighest, F::Number, "To"},
+              {dk::kMinVelocity, F::Number, "Vel ≥"},
+              {dk::kMaxVelocity, F::Number, "Vel ≤"}}},
+            {130,
+             {{dk::kEvery, F::Number, "Every"}, {dk::kOffset, F::Number, "From"}, {dk::kChannel, F::Channels, "Ch"}}}};
     case DeviceType::Motion:
-        return {{260,
+        return {{150,
                  {{dk::kMotionPitch, F::Number, "Pitch"},
                   {dk::kMotionTime, F::Number, "Time"},
                   {dk::kMotionInKey, F::Toggle}}},
-                {230, {{dk::kMotionLength, F::Number, "Length", 10}, {dk::kMotionVelocity, F::Number, "Velocity"}}}};
+                {130, {{dk::kMotionLength, F::Number, "Length", 10}, {dk::kMotionVelocity, F::Number, "Velocity"}}}};
     }
     return {};
 }
@@ -160,6 +164,29 @@ std::optional<double> ratio(const std::string& s) {
     return *a / *b;
 }
 
+/// Takes the mark off the end of a length's name: " T" (a triplet, 2/3 of the note), " D" (dotted, 3/2) or a tuplet
+/// " N:M" (N in the time of M, M/N of the note: " 5:4", " 7:4"). Returns the mark without its space, and sets `scale`
+/// to what it does to the note; empty and 1 when there is none.
+std::string takeMark(std::string& s, double& scale) {
+    scale = 1;
+    if (endsWith(s, " T") || endsWith(s, " D")) {
+        scale = s.back() == 'T' ? 2.0 / 3 : 1.5;
+        std::string mark = s.substr(s.size() - 1);
+        s = s.substr(0, s.size() - 2);
+        return mark;
+    }
+    size_t space = s.rfind(' '), colon = s.rfind(':');
+    if (space == std::string::npos || colon == std::string::npos || colon < space)
+        return "";
+    auto n = number(s.substr(space + 1, colon - space - 1)), m = number(s.substr(colon + 1));
+    if (!n || !m || *n <= 0 || *m <= 0)
+        return "";
+    scale = *m / *n;
+    std::string mark = s.substr(space + 1);
+    s = s.substr(0, space);
+    return mark;
+}
+
 /// A label's value as a number: "1/16 T" in wholes, "3/2x", "50%", "+3 st", "−1/8"; nullopt for names.
 std::optional<double> labelValue(std::string s) {
     s = replaced(s, kMinus, "-");
@@ -169,10 +196,7 @@ std::optional<double> labelValue(std::string s) {
         s = s.substr(1);
     }
     double mark = 1;
-    if (endsWith(s, " T") || endsWith(s, " D")) {
-        mark = s.back() == 'T' ? 2.0 / 3 : 1.5;
-        s = s.substr(0, s.size() - 2);
-    }
+    takeMark(s, mark);
     for (const char* unit : {"x", "%", " st", " oct", " steps", " bars", " bar"})
         if (endsWith(s, unit)) {
             s = s.substr(0, s.size() - std::string(unit).size());
@@ -184,9 +208,21 @@ std::optional<double> labelValue(std::string s) {
     return sign * *v * mark;
 }
 
-/// What was typed, as a number in the same units as labelValue: "1/8t", "-3/16", "1.5", "2 bars".
+/// What was typed, as a number in the same units as labelValue: "1/8t", "-3/16", "1.5", "2 bars", "1/16 7:4",
+/// "1/16 quint", "1/16 sept", "1/28".
 std::optional<double> queryValue(std::string s) {
-    s = replaced(lower(s), " ", "");
+    s = lower(s);
+    // A tuplet mark needs its space ("1/16 5:4"), so it is read before the spaces go.
+    double tuplet = 1;
+    takeMark(s, tuplet);
+    for (const auto& [word, scale] : {std::pair<const char*, double>{"quintuplet", 0.8}, {"quint", 0.8},
+                                      {"septuplet", 4.0 / 7}, {"sept", 4.0 / 7}})
+        if (endsWith(s, word) && s.size() > std::string(word).size()) {
+            tuplet = scale;
+            s = s.substr(0, s.size() - std::string(word).size());
+            break;
+        }
+    s = replaced(s, " ", "");
     s = replaced(replaced(s, "×", "x"), kMinus, "-");
     double sign = 1;
     if (!s.empty() && (s[0] == '-' || s[0] == '+')) {
@@ -215,7 +251,7 @@ std::optional<double> queryValue(std::string s) {
     auto v = ratio(s);
     if (!v)
         return std::nullopt;
-    return sign * *v * mark;
+    return sign * *v * mark * tuplet;
 }
 
 std::string capitalized(std::string s) {
@@ -231,15 +267,17 @@ std::string span(int t) {
     return o == 0 ? kIntervals[r] : r == 0 ? oct : oct + " and " + kIntervals[r];
 }
 
-/// A length in sixteenths as a note value: "1/8", "3/16", "1 bar", "2 bars".
+/// A length in sixteenths as a note value: "1/8", "3/16", "1 bar", "2 bars", "3/28" (three 1/16 7:4).
 std::string lengthText(double sixteenths) {
-    long n = std::lround(sixteenths * 12);
+    // A whole note in units fine enough for triplets, quintuplets and septuplets of every value down to 1/64.
+    constexpr long kWhole = 64 * 3 * 5 * 7;
+    long n = std::lround(sixteenths * double(kWhole) / 16);
     if (n <= 0)
         return "0";
-    if (n % 192 == 0)
-        return std::to_string(n / 192) + (n == 192 ? " bar" : " bars");
-    long k = std::gcd(n, 192L);
-    return std::to_string(n / k) + "/" + std::to_string(192 / k);
+    if (n % kWhole == 0)
+        return std::to_string(n / kWhole) + (n == kWhole ? " bar" : " bars");
+    long k = std::gcd(n, kWhole);
+    return std::to_string(n / k) + "/" + std::to_string(kWhole / k);
 }
 
 std::string number0(double v) {
@@ -449,10 +487,8 @@ ValueText splitLabel(const std::string& label) {
         out.sign = "+";
         s = s.substr(1);
     }
-    if (endsWith(s, " T") || endsWith(s, " D")) {
-        out.mark = s.substr(s.size() - 1);
-        s = s.substr(0, s.size() - 2);
-    }
+    double scale = 1;
+    out.mark = takeMark(s, scale);
     for (const char* unit : {"x", "%", " st", " oct", " steps", " bars", " bar"})
         if (endsWith(s, unit) && s.size() > std::string(unit).size() &&
             std::isdigit(static_cast<unsigned char>(s[s.size() - std::string(unit).size() - 1]))) {

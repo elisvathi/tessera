@@ -222,9 +222,14 @@ CommandPtr duplicateTracks(const Song& song, const std::vector<TrackId>& ids, co
         };
         for (Modulator& m : copy.modulators)
             ownTrack(m);
-        for (Device& d : copy.devices)
+        for (Device& d : copy.devices) {
             for (Modulator& m : d.modulators)
                 ownTrack(m);
+            for (Playhead& p : d.playheads)
+                for (Device& b : p.branch)
+                    for (Modulator& m : b.modulators)
+                        ownTrack(m);
+        }
         for (AutomationEnvelope& a : copy.automation)
             retarget(a.paramTarget, chain);
         for (Clip& clip : clips)

@@ -1,5 +1,6 @@
 #include "doctest.h"
 
+#include "../src/model/Commands.hpp"
 #include "../src/model/NoteOperators.hpp"
 #include "../src/model/Serialize.hpp"
 #include "../src/model/Ties.hpp"
@@ -170,4 +171,157 @@ TEST_CASE("Ties: an imported legato line gets ties at its hand-overs, chords sta
     NoteList same = tieHandovers(chords);
     for (const Note& n : same)
         CHECK_FALSE(n.tied);
+}
+
+namespace {
+
+/// The pitch the two notes play at clip tick t: note, own curve and the tie's glide together.
+float heard(const NoteList& notes, Tick t) {
+    const Note &a = byId(notes, 1), &b = byId(notes, 2);
+    const Note& n = t < b.start ? a : b;
+    Glide g = glideOf(a, b);
+    float glide = b.tied && g.moves() ? float(pitchAt(g, double(t))) - float(n.pitch) : 0;
+    return float(n.pitch) + expressionAt(n.pitchExpr, float(t - n.start) / float(n.length), 0) + glide;
+}
+
+/// Two tied notes with a glide of `shape` over the joint.
+NoteList gliding(float shape) {
+    NoteList notes = {note(1, 0, 4 * Q, 48), note(2, 4 * Q, 4 * Q, 60, true)};
+    notes[1].glideBefore = notes[1].glideAfter = Q;
+    notes[1].glideShape = shape;
+    return notes;
+}
+
+} // namespace
+
+TEST_CASE("Ties: a glide written as curves plays the same line, with few points") {
+    for (float shape : {0.f, 0.5f, -0.8f}) {
+        NoteList notes = gliding(shape), drawn = glidesAsCurves(notes);
+        CHECK(byId(drawn, 2).tied);
+        CHECK(byId(drawn, 2).glideBefore == 0);
+        CHECK(byId(drawn, 1).pitchExpr.size() <= 5);
+        for (Tick t = 0; t < 8 * Q; t += 30)
+            CHECK(heard(drawn, t) == doctest::Approx(heard(notes, t)).epsilon(0.002));
+        // Nothing drawn: the glide goes back to its tie.
+        CHECK(oneLine(notes, drawn) == notes);
+    }
+}
+
+TEST_CASE("Ties: one line moves the pitch of tied notes") {
+    NoteList notes = gliding(0);
+    SUBCASE("a curve drawn next to a glide takes the glide in, and sounds as both did") {
+        NoteList both = notes;
+        both[1].pitchExpr = {{0, 0, 0}, {0.5f, 1, 0}, {1, 0, 0}};
+        NoteList out = oneLine(notes, both);
+        CHECK(byId(out, 2).tied);
+        CHECK(byId(out, 2).glideAfter == 0);
+        for (Tick t = 0; t < 8 * Q; t += 30)
+            CHECK(heard(out, t) == doctest::Approx(heard(both, t)).epsilon(0.002));
+    }
+    SUBCASE("an edit of the written-out line keeps it; a change elsewhere on the notes gives the glide back") {
+        NoteList drawn = glidesAsCurves(notes);
+        NoteList edited = drawn;
+        edited[1].pitchExpr.back().value = 2;
+        CHECK(oneLine(notes, edited) == edited);
+        NoteList louder = drawn;
+        louder[1].velocity = 0.3f;
+        NoteList back = oneLine(notes, louder);
+        CHECK(byId(back, 2).glideAfter == Q);
+        CHECK(byId(back, 2).velocity == 0.3f);
+        CHECK(byId(back, 1).pitchExpr.empty());
+    }
+    SUBCASE("a new glide takes the place of the curve across it, wider or narrower") {
+        NoteList curved = notes;
+        curved[1].pitchExpr = {{0.5f, 0, 0}, {0.75f, 1, 0}, {1, 0, 0}};
+        curved = oneLine(notes, curved);
+        for (Tick width : {2 * Q, Q / 2}) {
+            NoteList dragged = curved;
+            dragged[1].glideBefore = dragged[1].glideAfter = width;
+            NoteList out = oneLine(curved, dragged);
+            CHECK(byId(out, 2).glideAfter == 0);
+            CHECK(heard(out, 4 * Q - width) == doctest::Approx(48).epsilon(0.002));
+            CHECK(heard(out, 4 * Q) == doctest::Approx(54).epsilon(0.002));
+            CHECK(heard(out, 4 * Q + width) == doctest::Approx(60).epsilon(0.002));
+            CHECK(heard(out, 7 * Q) == doctest::Approx(61).epsilon(0.002));
+        }
+    }
+    SUBCASE("tying notes with drawn curves that happen to meet keeps the drawing") {
+        NoteList drawn = {note(1, 0, 4 * Q, 48), note(2, 4 * Q, 4 * Q, 50)};
+        drawn[0].pitchExpr = {{0, 0, 0}, {0.3f, 5, 0}, {0.6f, -3, 0}, {1, 1, 0}};
+        drawn[1].pitchExpr = {{0, -1, 0}, {0.5f, 4, 0}, {1, 2, 0}};
+        NoteList tied = oneLine(drawn, tie(drawn, {NoteId(2)}));
+        CHECK(byId(tied, 2).tied);
+        CHECK(byId(tied, 1).pitchExpr == drawn[0].pitchExpr);
+        CHECK(byId(tied, 2).pitchExpr == drawn[1].pitchExpr);
+    }
+}
+
+TEST_CASE("Ties: an edit of written-out glides is one step, and undo gives the ties their glides back") {
+    Song song;
+    Clip clip;
+    clip.id = song.newId<ClipId>();
+    clip.length = 8 * Q;
+    clip.notes = gliding(0.3f);
+    song.clips[clip.id] = clip;
+    NoteList drawn = glidesAsCurves(clip.notes), edited = drawn;
+    CHECK(editNotes(song, "Nothing", clip.id, drawn, drawn) == nullptr);
+    edited[1].pitchExpr.back().value = 2;
+    CommandPtr command = editNotes(song, "Draw bend", clip.id, drawn, edited);
+    REQUIRE(command);
+    command->apply(song);
+    CHECK(song.clips[clip.id].notes == edited);
+    command->revert(song);
+    CHECK(song.clips[clip.id].notes == clip.notes);
+}
+
+TEST_CASE("Ties: two selected notes of a chord tie to each other, not to the nearest pitch") {
+    // C4 and E4, then G4: E4 is nearer to G4, but the user selects C4 and G4.
+    const NoteList chord = {note(1, 0, Q, 60), note(2, 0, Q, 64), note(3, Q, Q, 67)};
+    NoteList tied = tie(chord, {NoteId(1), NoteId(3)});
+    CHECK(byId(tied, 3).tied);
+    CHECK(partners(tied)[2] == 0);
+    CHECK(allTied(tied, {NoteId(1), NoteId(3)}));
+    CHECK(allTied(tied, {NoteId(3)})); // J on the tied note alone still unties
+    CHECK_FALSE(byId(untie(tied, {NoteId(3)}, false), 3).tied);
+    // Selecting the other pair moves the tie instead of untying it.
+    CHECK_FALSE(allTied(tied, {NoteId(2), NoteId(3)}));
+    CHECK(partners(tie(tied, {NoteId(2), NoteId(3)}))[2] == 1);
+
+    // It stays on that note when the two move apart in pitch, together with a chord or alone, and after a save.
+    NoteList moved = tied;
+    moved[2].pitch = 71;
+    CHECK(partners(moved)[2] == 1); // on its own the rule would now pick E4
+    CHECK(partners(oneLine(tied, moved))[2] == 0);
+    moved = tied;
+    for (Note& n : moved)
+        n.pitch = int8_t(n.pitch + 5);
+    CHECK(oneLine(tied, moved) == moved);
+    CHECK(partners(moved)[2] == 0);
+    // Taken away from it, the tie is free to find another.
+    moved = tied;
+    moved[0].length = Q / 2;
+    CHECK(partners(oneLine(tied, moved))[2] == 1);
+}
+
+TEST_CASE("Ties: a chosen tie leaves the other ties of the chord where they were") {
+    // D4 is tied on from E4 by the nearest-pitch rule; then C4 and G4 are tied by hand.
+    NoteList chords = {note(1, 0, Q, 60), note(2, 0, Q, 64), note(3, 0, Q, 72), note(4, Q, Q, 65, true),
+                       note(5, Q, Q, 67)};
+    CHECK(partners(chords)[3] == 1);
+    NoteList out = tie(chords, {NoteId(3), NoteId(5)});
+    CHECK(partners(out)[3] == 1);
+    CHECK(partners(out)[4] == 2);
+    // A selection that already is tied, note by note, unties as a whole.
+    IdSet all = {NoteId(2), NoteId(3), NoteId(4), NoteId(5)};
+    CHECK(allTied(out, all));
+}
+
+TEST_CASE("Ties: the note a tie was made with is saved and loaded, and an old file keeps the nearest pitch") {
+    Clip clip;
+    clip.id = ClipId(3);
+    clip.notes = tie({note(1, 0, Q, 60), note(2, 0, Q, 64), note(3, Q, Q, 67)}, {NoteId(1), NoteId(3)});
+    json_t* j = clipToJson(clip);
+    CHECK(clipFromJson(j).notes == clip.notes);
+    json_decref(j);
+    CHECK(partners({note(1, 0, Q, 60), note(2, 0, Q, 64), note(3, Q, Q, 67, true)})[2] == 1);
 }

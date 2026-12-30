@@ -43,6 +43,7 @@ class TimeAxis {
     void setZoom(double pxPerTick, double anchorX);
     void scrollByPx(double dx) { scrollTo(leftTick + dx / ppt); }
     void scrollTo(double tick) {
+        glide.active = false; // a scroll by hand, or following the playhead, takes over from a glide
         leftTick = tick;
         clamp();
     }
@@ -63,6 +64,14 @@ class TimeAxis {
     State state() const { return {leftTick, ppt}; }
     void restore(State s);
 
+    /// Moves to `target` over `seconds`, so the eye can follow a jump (zoom to fit, one page on). Any other movement
+    /// ends it.
+    void glideTo(State target, double seconds);
+    /// Where the view is going: the end of a running glide, else where it is.
+    State destination() const { return glide.active ? glide.to : state(); }
+    /// Ends any movement right here, for a press: what is under the mouse must stay under it.
+    void stop() { glide.active = anim.active = false; }
+
   private:
     void clamp();
 
@@ -79,6 +88,11 @@ class TimeAxis {
         double fromPpt = 0, toPpt = 0;
         double elapsed = 0, duration = 0;
     } anim;
+    struct Glide {
+        bool active = false;
+        State from{0, 0}, to{0, 0};
+        double elapsed = 0, duration = 0;
+    } glide;
 };
 
 /// Which grid lines to draw for the current zoom.
@@ -144,6 +158,7 @@ class PitchAxis {
 
     void zoomAt(double y, double factor);
     void scrollByPx(double dy) {
+        glide.active = false;
         topRow += dy / row;
         clamp();
     }
@@ -167,9 +182,21 @@ class PitchAxis {
     State state() const { return {topRow, row}; }
     void restore(State s);
 
+    /// Moves to `target` over `seconds`, like TimeAxis::glideTo.
+    void glideTo(State target, double seconds);
+    /// Advances the glide. Returns true while it is still running.
+    bool step(double dt);
+    /// Ends a glide right here, for a press.
+    void stop() { glide.active = false; }
+
   private:
     void clamp();
 
+    struct Glide {
+        bool active = false;
+        State from{0, 0}, to{0, 0};
+        double elapsed = 0, duration = 0;
+    } glide;
     double height = 400;
     double row = 12;
     double topRow = 40;

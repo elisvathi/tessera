@@ -19,7 +19,8 @@ constexpr Tick kTieOverlap = 1;
 
 /// For each of `notes` (in clip order), the index of the note its tie continues, or -1: not tied, or nothing to
 /// continue. The partner is a note on the same channel that starts earlier and ends at or after the tied note's
-/// start (touching or overlapping), but before its end; with several, the nearest in pitch. Each note is continued
+/// start (touching or overlapping), but before its end; with several, the nearest to Note::tieStep from its pitch. Each
+/// note is continued
 /// by at most one other. Muted notes take no part. In a loop [loopStart, loopEnd) a tied note at the loop start
 /// with no partner continues a note that runs to the loop end, as the loop plays round.
 std::vector<int> partners(const NoteList& notes, Tick loopStart = 0, Tick loopEnd = 0);
@@ -46,14 +47,28 @@ double pitchAt(const Glide& g, double t);
 void addGlide(std::vector<ExprPoint>& first, double firstStart, double firstLength, std::vector<ExprPoint>& second,
               double secondStart, double secondLength, const Glide& g);
 
+/// `now` with every tie of `was` still on the note it was on, as long as the two still meet: a transposed chord would
+/// otherwise hand its ties over to whichever notes are nearest in pitch then. Ties given a new `tieStep` stay as given.
+NoteList keepPartners(const NoteList& was, NoteList now);
+
 /// Ties the notes in `ids`. One note continues the note before it on its channel; several continue one another,
-/// so a selection becomes one line. Each joins the earlier note nearest in pitch that ends within kTieReach of its
-/// start: that note is stretched or trimmed to end exactly where it starts. `tiedIds` gets the notes tied.
+/// so a selection becomes one line. A tie already between them stays. Each other joins the earlier note nearest in
+/// pitch that ends within kTieReach of its start: that note is stretched or trimmed to end exactly where it starts.
+/// `tiedIds` gets the notes tied.
 NoteList tie(const NoteList& notes, const IdSet& ids, IdSet* tiedIds = nullptr);
 /// Unties the tied notes among `ids`. Keeping the glide writes its line into the two notes' own pitch curves.
 NoteList untie(const NoteList& notes, const IdSet& ids, bool keepGlide);
-/// Whether every note of `ids` that could be tied already is, so the Tie key unties instead.
+/// Whether every note of `ids` that could be tied already is, and to the note that tie() would give it, so the Tie key
+/// unties instead.
 bool allTied(const NoteList& notes, const IdSet& ids);
+/// Every glide between two notes written as pitch curve points, the tie itself staying: what the pitch curve shows and
+/// edits, so its line is the pitch you hear. A glide round a clip's loop stays with its tie.
+NoteList glidesAsCurves(const NoteList& notes);
+/// Keeps every tie on its note, and one line moving the pitch, after an edit of `was` into `edited` (every note edit
+/// passes through it). Glides that glidesAsCurves() wrote and the edit left alone go back to their ties. A glide next
+/// to a drawn pitch curve is written into that curve; one just made there takes the place of what the curve did across
+/// it.
+NoteList oneLine(const NoteList& was, const NoteList& edited);
 /// For an imported part (sorted by start): where a channel plays one line and its notes only overlap where one
 /// hands over to the next (as legato playing on a mono keyboard writes them), those overlaps become ties. A
 /// channel with chords, or overlaps longer than a hand-over, is left as it is.

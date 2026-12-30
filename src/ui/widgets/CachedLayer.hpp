@@ -41,7 +41,14 @@ class CachedLayer : public GuardedFramebuffer {
   private:
     struct Painter : rack::widget::Widget {
         explicit Painter(std::function<void(NVGcontext*, rack::math::Vec)> f) : paint(std::move(f)) {}
-        void draw(const DrawArgs& args) override { paint(args.vg, box.size); }
+        void draw(const DrawArgs& args) override {
+            // A texture ends at the layer's edges. Drawn directly (while a pane is dragged), nothing else cuts off a
+            // clip or note that starts outside them.
+            nvgSave(args.vg);
+            nvgIntersectScissor(args.vg, 0, 0, box.size.x, box.size.y);
+            paint(args.vg, box.size);
+            nvgRestore(args.vg);
+        }
         std::function<void(NVGcontext*, rack::math::Vec)> paint;
     };
     Painter* painter;

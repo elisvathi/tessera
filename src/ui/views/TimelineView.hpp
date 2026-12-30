@@ -35,11 +35,18 @@ class TimelineView : public InteractiveView {
     virtual void showVerticalRange(double y0, double y1) = 0;
     /// Fits everything there is to see, or the selection when there is one.
     virtual void zoomToFit() = 0;
+    /// Runs `move`, which jumps the view, and glides there instead. Views with a zoom of their own up and down glide
+    /// that too.
+    virtual void glide(const std::function<void()>& move);
+    /// Ends a glide where it is.
+    virtual void stopGlide() { time().stop(); }
     /// The playhead in this view's time, or NaN when there is none.
     virtual double playhead() { return NAN; }
 
     /// Handles a view action (zoom, page, home/end). Returns false when the action isn't a view action.
     bool handleAction(Action action);
+
+    void onButton(const ButtonEvent& e) override;
 
   protected:
     void wheel(rack::math::Vec pos, rack::math::Vec delta, Modifiers mods) override;
@@ -56,5 +63,7 @@ class TimelineView : public InteractiveView {
 
 /// Smooth zoom duration for wheel and keyboard (EDITOR_UX §3).
 constexpr double kZoomAnimationSeconds = 0.08;
+/// How long a jump takes: long enough to see where the view went, short enough never to wait for.
+constexpr double kGlideSeconds = 0.12;
 
 } // namespace tessera

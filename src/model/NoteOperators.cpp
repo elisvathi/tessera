@@ -19,7 +19,7 @@ float expressionAt(const std::vector<ExprPoint>& points, float pos, float rest) 
         const ExprPoint& b = points[i + 1];
         if (pos < b.pos) {
             double x = b.pos > a.pos ? double(pos - a.pos) / double(b.pos - a.pos) : 1;
-            return float(a.value + (b.value - a.value) * curveShape(CurveType::Linear, a.tension, x));
+            return float(a.value + (b.value - a.value) * curveShape(a.curve, a.tension, x));
         }
     }
     return points.back().value;

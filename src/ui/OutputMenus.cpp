@@ -5,42 +5,11 @@
 #include "../module/TesseraModule.hpp"
 #include "ModuleUndo.hpp"
 #include "Theme.hpp"
+#include "widgets/Menus.hpp"
 
 #include <algorithm>
 
 namespace tessera {
-
-namespace {
-
-/// A menu entry for a track: "3  Bass" with a dot in the track's color, checked when bound.
-class TrackMenuItem : public rack::ui::MenuItem {
-  public:
-    TrackMenuItem(int number, const std::string& name, uint32_t color, bool checked, std::function<void()> action)
-        : color(color), onPick(std::move(action)) {
-        // Leading spaces leave room for the color dot.
-        text = "     " + std::to_string(number) + "  " + name;
-        rightText = CHECKMARK(checked);
-    }
-
-    void draw(const DrawArgs& args) override {
-        MenuItem::draw(args);
-        nvgBeginPath(args.vg);
-        nvgCircle(args.vg, 13, box.size.y / 2, 4);
-        nvgFillColor(args.vg, theme::rgb(color));
-        nvgFill(args.vg);
-    }
-
-    void onAction(const ActionEvent& e) override {
-        if (onPick)
-            onPick();
-    }
-
-  private:
-    uint32_t color;
-    std::function<void()> onPick;
-};
-
-} // namespace
 
 std::string channelPlayers(OutputModuleBase* m, int channel) {
     TesseraModule* src = m->source();
@@ -61,11 +30,10 @@ void appendChannelMenu(rack::ui::Menu* menu, OutputModuleBase* m) {
     auto pick = [m](int channel) {
         withModuleUndo(m, "change output channel", [&] { m->setPart(channel); });
     };
-    menu->addChild(rack::createCheckMenuItem(
-        "All", "", [m] { return m->part() == 0; }, [pick] { pick(0); }));
+    menu->addChild(menus::check("All", "", [m] { return m->part() == 0; }, [pick] { pick(0); }));
     for (int c = 1; c <= 16; c++) {
         std::string players = channelPlayers(m, c);
-        menu->addChild(rack::createCheckMenuItem(
+        menu->addChild(menus::check(
             "Channel " + std::to_string(c), players, [m, c] { return m->part() == c; }, [pick, c] { pick(c); }));
     }
 }
@@ -73,12 +41,12 @@ void appendChannelMenu(rack::ui::Menu* menu, OutputModuleBase* m) {
 void appendSourceMenu(rack::ui::Menu* menu, OutputModuleBase* m, const std::string& what) {
     std::vector<TesseraModule*> sources = Registry::get().sources();
     if (sources.empty()) {
-        menu->addChild(rack::createMenuLabel("No Roll in this patch"));
+        menu->addChild(menus::hint("No Roll in this patch"));
         return;
     }
     for (TesseraModule* src : sources) {
         int64_t id = src->id;
-        menu->addChild(rack::createCheckMenuItem(
+        menu->addChild(menus::check(
             src->instanceName(), "", [m, id] { return m->binding().sourceId == id; },
             [m, id, what] {
                 // Look the source up again: the menu may outlive the module it listed.
@@ -117,20 +85,20 @@ void appendTrackMenu(rack::ui::Menu* menu, OutputModuleBase* m, const std::strin
     const Song& song = src->song();
     int64_t sourceId = src->id;
     bool following = m->binding().followSelected;
-    menu->addChild(rack::createCheckMenuItem(
+    menu->addChild(menus::check(
         "Follow the track selected in the editor", "", [following] { return following; },
         [m, following] {
             withModuleUndo(m, (following ? "stop following" : "follow") + std::string(" the selected track"),
                            [&] { m->setFollowSelected(!following); });
         }));
-    menu->addChild(new rack::ui::MenuSeparator);
+    menu->addChild(menus::separator());
     for (size_t i = 0; i < song.tracks.size(); i++) {
         const Track& t = song.tracks[i];
         if (!m->accepts(t.type))
             continue;
         TrackId id = t.id;
         bool checked = m->binding().track == id;
-        menu->addChild(new TrackMenuItem(int(i) + 1, t.name, t.color, checked, [m, sourceId, id, what] {
+        menu->addChild(menus::dot(std::to_string(i + 1) + "  " + t.name, t.color, checked, [m, sourceId, id, what] {
             TesseraModule* s = Registry::get().findSource(sourceId);
             if (s)
                 withModuleUndo(m, "change " + what + " track", [&] {
@@ -143,7 +111,7 @@ void appendTrackMenu(rack::ui::Menu* menu, OutputModuleBase* m, const std::strin
     if (m->canBindMaster()) {
         TrackId master = song.master.id;
         bool checked = m->binding().track == master;
-        menu->addChild(rack::createCheckMenuItem(
+        menu->addChild(menus::check(
             "Master", "", [checked] { return checked; },
             [m, sourceId, master, what] {
                 TesseraModule* s = Registry::get().findSource(sourceId);

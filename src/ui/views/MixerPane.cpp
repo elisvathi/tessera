@@ -10,10 +10,12 @@
 #include "../editing/SendActions.hpp"
 #include "../editing/Sources.hpp"
 #include "../editing/TrackActions.hpp"
-#include "../widgets/ColorMenuItem.hpp"
+#include "../interaction/Detent.hpp"
 #include "../widgets/Draw.hpp"
 #include "../widgets/EditTools.hpp"
+#include "../widgets/Icons.hpp"
 #include "../widgets/MenuTextField.hpp"
+#include "../widgets/Menus.hpp"
 #include "AudioClipDraw.hpp"
 
 #include <cmath>
@@ -35,7 +37,6 @@ constexpr float kKnobStripWidth = 62;
 constexpr float kKnobLaneWidth = 50;
 constexpr float kMinZoom = 0.6f, kMaxZoom = 2.f; // how far the strips narrow and widen
 constexpr float kKnobTravel = 140; // px of drag across a level knob's whole range
-constexpr float kFaderSnapPx = 6;  // the soft detent at 0 dB
 constexpr float kSendRow = 16;     // a send's row: the receiving track's name over a thin level bar
 constexpr float kSendsLabel = 10;  // the small "SENDS" over the rows
 constexpr float kDotRow = 10;      // a row of send dots, when the rows don't fit
@@ -114,8 +115,8 @@ ChipText chipText(TesseraModule& m, const Track* t) {
 /// A small menu with one field to type a new name in; Enter commits it. The mixer has no inline name field, so its
 /// menus' Rename opens this.
 void renameMenu(const std::string& title, const std::string& now, std::function<void(const std::string&)> commit) {
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel(title));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label(title));
     auto* field = new MenuTextField(now, [commit](const std::string& text) { commit(text); });
     menu->addChild(field);
     APP->event->setSelectedWidget(field);
@@ -125,10 +126,10 @@ void renameMenu(const std::string& title, const std::string& now, std::function<
 /// The menu to type a level: `automate`, when set, adds "Automate in the timeline" (§7.3).
 void typingMenu(EditorContext& ctx, const std::string& title, float now, std::function<void(float)> set,
                 std::function<void()> automate = nullptr) {
-    rack::ui::Menu* menu = rack::createMenu();
+    rack::ui::Menu* menu = menus::open();
     if (automate)
-        menu->addChild(rack::createMenuItem("Automate in the timeline", "", automate));
-    menu->addChild(rack::createMenuLabel(title));
+        menu->addChild(menus::item(icons::kAutomation, "Automate in the timeline", "", automate));
+    menu->addChild(menus::label(title));
     char text[16];
     snprintf(text, sizeof text, "%.1f", double(now));
     auto* field = new MenuTextField(now <= kSilentDb ? "-inf" : text, [set](const std::string& typed) {
@@ -142,7 +143,7 @@ void typingMenu(EditorContext& ctx, const std::string& title, float now, std::fu
             set(float(v));
     });
     menu->addChild(field);
-    menu->addChild(rack::createMenuItem("Reset to 0 dB", "double-click", [set] { set(0); }));
+    menu->addChild(menus::item(icons::kReset, "Reset to 0 dB", "double-click", [set] { set(0); }));
     APP->event->setSelectedWidget(field);
     (void)ctx;
 }
@@ -188,7 +189,7 @@ class FaderGesture : public DragGesture {
         float scale = mods.shift || mods.ctrl ? kFine : 1.f;
         float p = MixerPane::faderPos(startDb) - (pos.y - press.y) / travel * scale;
         float db = MixerPane::faderDb(std::clamp(p, 0.f, 1.f));
-        if (!mods.alt && std::abs(MixerPane::faderPos(db) - kZeroDbPos) * travel < kFaderSnapPx)
+        if (!mods.alt && catches(p, kZeroDbPos, travel, scale))
             db = 0;
         now = db;
         TesseraModule* m = ctx.module();
@@ -263,7 +264,7 @@ class LaneFaderGesture : public DragGesture {
         float scale = mods.shift || mods.ctrl ? kFine : 1.f;
         float p = MixerPane::faderPos(start.volumeDb) - (pos.y - press.y) / travel * scale;
         now.volumeDb = MixerPane::faderDb(std::clamp(p, 0.f, 1.f));
-        if (!mods.alt && std::abs(MixerPane::faderPos(now.volumeDb) - kZeroDbPos) * travel < kFaderSnapPx)
+        if (!mods.alt && catches(p, kZeroDbPos, travel, scale))
             now.volumeDb = 0;
         pane.holdLane(s, now);
     }
@@ -334,8 +335,10 @@ class ReorderGesture : public DragGesture {
         if (!m)
             return;
         if (!moved) {
-            if (m->song().findTrack(s.track))
+            if (m->song().findTrack(s.track)) {
                 pane.context().state().selectedTrack = s.track;
+                pane.context().state().inspector.show(InspectorTab::Track);
+            }
             return;
         }
         sources::moveInChain(*m, s.track, s.inputModule, pane.reorderTarget(strip, at));
@@ -369,7 +372,7 @@ class PanGesture : public DragGesture {
         float scale = mods.shift || mods.ctrl ? kFine : 1.f;
         float d = ((pos.x - press.x) - (pos.y - press.y)) / 100 * scale;
         now = std::clamp(start + d, -1.f, 1.f);
-        if (!mods.alt && std::abs(now) < 0.03f)
+        if (!mods.alt && std::abs(now) < 0.03f * scale)
             now = 0;
         if (laneStrip.lane >= 0) {
             pane.holdLane(laneStrip, {volume, now});
@@ -449,7 +452,7 @@ class SendGesture : public DragGesture {
         float moved = sideways ? pos.x - press.x : press.y - pos.y;
         float p = MixerPane::faderPos(start) + moved / travel * scale;
         now = MixerPane::faderDb(std::clamp(p, 0.f, 1.f));
-        if (!mods.alt && std::abs(MixerPane::faderPos(now) - kZeroDbPos) * travel < kFaderSnapPx)
+        if (!mods.alt && catches(p, kZeroDbPos, travel, scale))
             now = 0;
         ctx.module()->audioPlayer().holdSend(row.track.value, row.to.value, dbToGain(now), row.from.key());
         pane.showHeldSend(row, now);
@@ -1229,9 +1232,9 @@ void MixerPane::openTyping(const Strip& s) {
     TesseraModule* m = ctx.module();
     if (s.loop) {
         int64_t module = s.inputModule;
-        rack::ui::Menu* menu = rack::createMenu();
-        menu->addChild(rack::createMenuLabel(s.label + " mix (%)"));
-        menu->addChild(rack::createMenuLabel("100: only the effect · 50: dry and effect in full"));
+        rack::ui::Menu* menu = menus::open();
+        menu->addChild(menus::label(s.label + " mix (%)"));
+        menu->addChild(menus::hint("100: only the effect · 50: dry and effect in full"));
         char text[16];
         snprintf(text, sizeof text, "%.0f", double(sources::mixOf(module) * 100));
         auto* field = new MenuTextField(text, [module](const std::string& typed) {
@@ -1242,7 +1245,7 @@ void MixerPane::openTyping(const Strip& s) {
         });
         menu->addChild(field);
         menu->addChild(
-            rack::createMenuItem("Reset to 100%", "double-click", [module] { sources::commitMix(module, 1); }));
+            menus::item(icons::kReset, "Reset to 100%", "double-click", [module] { sources::commitMix(module, 1); }));
         APP->event->setSelectedWidget(field);
         return;
     }
@@ -1331,28 +1334,28 @@ void MixerPane::openChipMenu(const Strip& s) {
     const Track* t = song.findTrack(track);
     if (!t && !s.master)
         return;
-    rack::ui::Menu* menu = rack::createMenu();
+    rack::ui::Menu* menu = menus::open();
     if (mainMissing) {
-        menu->addChild(rack::createMenuLabel("MAIN not patched: the mix goes nowhere"));
+        menu->addChild(menus::hint("MAIN is not patched"));
         audioActions::appendConnectMainItem(menu, ctx);
         if (list) {
-            menu->addChild(new rack::ui::MenuSeparator);
+            menu->addChild(menus::separator());
             menu->addChild(
-                rack::createMenuItem("The master's sources…", "", [c, track] { sources::openList(*c, track); }));
+                menus::item(icons::kInput, "The master's sources…", "", [c, track] { sources::openList(*c, track); }));
             return;
         }
-        menu->addChild(new rack::ui::MenuSeparator);
+        menu->addChild(menus::separator());
     }
-    menu->addChild(rack::createMenuLabel(t ? t->name : "Master"));
+    menu->addChild(menus::label(t ? t->name : "Master"));
     audioActions::appendOutputItems(menu, ctx, track);
 }
 
 void MixerPane::openAddSend(TrackId from, SendFrom part) {
-    sendActions::appendAddSendItems(rack::createMenu(), ctx, from, part);
+    sendActions::appendAddSendItems(menus::open(), ctx, from, part);
 }
 
 void MixerPane::openSendMenu(const Strip::SendRow& row) {
-    sendActions::appendSendItems(rack::createMenu(), ctx, row.track, row.to, row.from);
+    sendActions::appendSendItems(menus::open(), ctx, row.track, row.to, row.from);
 }
 
 void MixerPane::click(Vec pos, int button, Modifiers mods) {
@@ -1389,27 +1392,27 @@ void MixerPane::click(Vec pos, int button, Modifiers mods) {
         return;
     }
     if (s && h.part == Part::AddFrom) {
-        sendActions::appendAddFromItems(rack::createMenu(), ctx, s->track);
+        sendActions::appendAddFromItems(menus::open(), ctx, s->track);
         return;
     }
     if (s && h.part == Part::Destination) {
-        rack::ui::Menu* menu = rack::createMenu();
-        menu->addChild(rack::createMenuLabel("After the fader, its sound goes"));
+        rack::ui::Menu* menu = menus::open();
+        menu->addChild(menus::hint("Output"));
         sendActions::appendDestinationItems(menu, ctx, s->track);
         return;
     }
     if (s && s->isInput() && s->inputModule >= 0 && h.part == Part::Name && button == GLFW_MOUSE_BUTTON_RIGHT) {
         int64_t module = s->inputModule;
         TrackId track = s->track;
-        rack::ui::Menu* menu = rack::createMenu();
+        rack::ui::Menu* menu = menus::open();
         std::string label = s->label;
-        menu->addChild(rack::createMenuItem("Rename…", "", [label, module] {
+        menu->addChild(menus::item(icons::kRename, "Rename…", "", [label, module] {
             renameMenu("Rename input (empty: IN)", label, [module](const std::string& text) {
                 if (OutputModuleBase* o = sources::moduleById(module))
                     sources::renameInput(o, text);
             });
         }));
-        menu->addChild(rack::createMenuItem("Show this module in the rack", "", [m, track, module] {
+        menu->addChild(menus::item(icons::kView, "Show this module in the rack", "", [m, track, module] {
             for (OutputModuleBase* o : audioActions::outputsFor(m, track))
                 if (o->id == module)
                     audioActions::showInRack(o);
@@ -1434,13 +1437,13 @@ void MixerPane::click(Vec pos, int button, Modifiers mods) {
                 break;
             }
         }
-        menu->addChild(new rack::ui::MenuSeparator);
-        menu->addChild(rack::createMenuLabel("Drag the name sideways to move it in the chain"));
+        menu->addChild(menus::separator());
+        menu->addChild(menus::hint("Drag the name sideways to move it in the chain"));
         if (left != -2)
-            menu->addChild(rack::createMenuItem(
-                "Move left", "", [m, track, module, left] { sources::moveInChain(*m, track, module, left); }));
+            menu->addChild(menus::item(icons::kLeft, "Move left", "",
+                                       [m, track, module, left] { sources::moveInChain(*m, track, module, left); }));
         if (right != -2)
-            menu->addChild(rack::createMenuItem("Move right", "", [m, track, module, afterRight] {
+            menu->addChild(menus::item(icons::kRight, "Move right", "", [m, track, module, afterRight] {
                 sources::moveInChain(*m, track, module, afterRight);
             }));
         return;
@@ -1452,7 +1455,7 @@ void MixerPane::click(Vec pos, int button, Modifiers mods) {
         const TrackGroup* g = m->song().findGroup(group);
         std::string name = g ? g->name : "";
         EditorContext* c = &ctx;
-        trackActions::appendGroupMenu(rack::createMenu(), ctx, group, [c, group, name] {
+        trackActions::appendGroupMenu(menus::open(), ctx, group, [c, group, name] {
             renameMenu("Rename group", name,
                        [c, group](const std::string& text) { trackActions::renameGroup(*c, group, text); });
         });
@@ -1461,13 +1464,13 @@ void MixerPane::click(Vec pos, int button, Modifiers mods) {
     if (s && h.part == Part::Name && button == GLFW_MOUSE_BUTTON_RIGHT && s->master) {
         EditorContext* c = &ctx;
         TrackId master = m->song().master.id;
-        rack::ui::Menu* menu = rack::createMenu();
-        menu->addChild(rack::createMenuLabel("Master"));
+        rack::ui::Menu* menu = menus::open();
+        menu->addChild(menus::label("Master"));
         audioActions::appendConnectMainItem(menu, ctx);
-        menu->addChild(rack::createMenuItem("Automate its volume in the timeline", "",
-                                            [c, master] { trackActions::automateMix(*c, master, false); }));
-        menu->addChild(new rack::ui::MenuSeparator);
-        menu->addChild(rack::createMenuLabel("An effect on everything: a Track Out on the master"));
+        menu->addChild(menus::item(icons::kAutomation, "Automate its volume in the timeline", "",
+                                   [c, master] { trackActions::automateMix(*c, master, false); }));
+        menu->addChild(menus::separator());
+        menu->addChild(menus::hint("Master effects: add a Track Out on the Master"));
         audioActions::appendOutputItems(menu, ctx, master);
         return;
     }
@@ -1477,16 +1480,16 @@ void MixerPane::click(Vec pos, int button, Modifiers mods) {
         const std::vector<TrackId>& selected = ctx.state().selectedTracks;
         if (std::find(selected.begin(), selected.end(), track) == selected.end())
             trackActions::click(ctx, track, false, false);
-        rack::ui::Menu* menu = rack::createMenu();
-        menu->addChild(rack::createMenuLabel("Mixer"));
+        rack::ui::Menu* menu = menus::open();
+        menu->addChild(menus::label("Mixer"));
         if (!sendersTo(m->song(), track).empty())
-            menu->addChild(rack::createSubmenuItem(
-                "Sends to this track", std::to_string(sendersTo(m->song(), track).size()),
-                [c, track](rack::ui::Menu* sub) { sendActions::appendReceivedItems(sub, *c, track); }));
+            menu->addChild(
+                menus::submenu(icons::kSend, "Sends to this track", std::to_string(sendersTo(m->song(), track).size()),
+                               [c, track](rack::ui::Menu* sub) { sendActions::appendReceivedItems(sub, *c, track); }));
         // Extra delay this track's sound has (a slow effect): its recordings and bounces move earlier by it.
         const Track* t = m->song().findTrack(track);
-        menu->addChild(new rack::ui::MenuSeparator);
-        menu->addChild(rack::createMenuLabel("Latency (samples): " + std::to_string(t ? t->latencySamples : 0)));
+        menu->addChild(menus::separator());
+        menu->addChild(menus::label("Latency (samples): " + std::to_string(t ? t->latencySamples : 0)));
         menu->addChild(
             new MenuTextField(t ? std::to_string(t->latencySamples) : "0", [m, track](const std::string& text) {
                 char* end = nullptr;
@@ -1496,7 +1499,7 @@ void MixerPane::click(Vec pos, int button, Modifiers mods) {
                                                        int(std::clamp(n, 0L, 96000L)), "Set track latency"))
                         m->perform(std::move(set));
             }));
-        menu->addChild(new rack::ui::MenuSeparator);
+        menu->addChild(menus::separator());
         std::string name = t ? t->name : "";
         trackActions::appendTrackMenu(menu, ctx, track, [c, track, name] {
             renameMenu("Rename track", name,
@@ -1508,27 +1511,27 @@ void MixerPane::click(Vec pos, int button, Modifiers mods) {
         if (s && (h.part == Part::Fader || h.part == Part::Readout))
             openTyping(*s);
         else if (s && h.part == Part::Pan && s->lane >= 0) {
-            rack::ui::Menu* menu = rack::createMenu();
+            rack::ui::Menu* menu = menus::open();
             Strip lane = *s;
             float volume = shownVolume(*s);
             EditorContext* c = &ctx;
             TrackId track = s->track;
             SendFrom part = partOf(*s);
-            menu->addChild(rack::createMenuItem("Automate in the timeline", "",
-                                                [c, track, part] { trackActions::automateMix(*c, track, true, part); }));
-            menu->addChild(rack::createMenuLabel(laneName(lane) + " pan"));
-            menu->addChild(rack::createMenuItem("Centre", "double-click", [this, lane, volume] {
+            menu->addChild(menus::item(icons::kAutomation, "Automate in the timeline", "",
+                                       [c, track, part] { trackActions::automateMix(*c, track, true, part); }));
+            menu->addChild(menus::label(laneName(lane) + " pan"));
+            menu->addChild(menus::item(icons::kReset, "Centre", "double-click", [this, lane, volume] {
                 setLane(lane, {volume, 0}, laneName(lane) + " pan centre");
             }));
         } else if (s && h.part == Part::Pan && !s->group.valid()) {
             TrackId track = s->track;
             float volume = shownVolume(*s);
-            rack::ui::Menu* menu = rack::createMenu();
+            rack::ui::Menu* menu = menus::open();
             EditorContext* c = &ctx;
-            menu->addChild(rack::createMenuItem("Automate in the timeline", "",
-                                                [c, track] { trackActions::automateMix(*c, track, true); }));
-            menu->addChild(rack::createMenuLabel("Pan"));
-            menu->addChild(rack::createMenuItem("Centre", "double-click", [m, track, volume] {
+            menu->addChild(menus::item(icons::kAutomation, "Automate in the timeline", "",
+                                       [c, track] { trackActions::automateMix(*c, track, true); }));
+            menu->addChild(menus::label("Pan"));
+            menu->addChild(menus::item(icons::kReset, "Centre", "double-click", [m, track, volume] {
                 m->perform(setChannel(m->song(), track, {volume, 0}, "Pan centre"));
             }));
         }
@@ -1538,8 +1541,10 @@ void MixerPane::click(Vec pos, int button, Modifiers mods) {
         return;
     switch (h.part) {
     case Part::Name:
-        if (s && !s->master && !s->group.valid() && m->song().findTrack(s->track))
+        if (s && !s->master && !s->group.valid() && m->song().findTrack(s->track)) {
             ctx.state().selectedTrack = s->track;
+            ctx.state().inspector.show(InspectorTab::Track);
+        }
         break;
     case Part::Mute:
         if (s->isInput()) {
@@ -1749,7 +1754,7 @@ void MixerPane::drawTab(NVGcontext* vg) {
     float cy = tab.size.y / 2;
     if (!m || !hasSound())
         return;
-    float right = maximizeButton->box.pos.x - 8 - tabRight;
+    float right = maximizeButton->box.pos.x - 8;
     draw::TextStyle small{theme::fonts::mono(), theme::metrics::kTextRuler, c.text1,
                           NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE};
     // The master's level lives on its strip (its meter and max light); the header keeps only the warning.

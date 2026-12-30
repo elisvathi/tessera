@@ -90,7 +90,8 @@ CommandPtr replaceNotes(const std::string& name, ClipId clip, const std::vector<
 /// replaceNotes for an edit in the piano roll or drum editor. When the clip's loop runs to its end, notes the edit
 /// puts past that end (drawn, pasted, duplicated or moved there) grow the loop and the clip in whole bars to hold
 /// them, so they play. Notes that were already past the end don't, and neither does a loop
-/// that ends inside the clip: that was set on purpose.
+/// that ends inside the clip: that was set on purpose. One line moves the pitch of tied notes after it
+/// (ties::oneLine); `before` may be the clip's notes with their glides written as curves (ties::glidesAsCurves).
 CommandPtr editNotes(const Song& song, const std::string& name, ClipId clip, const std::vector<Note>& before,
                      const std::vector<Note>& after);
 

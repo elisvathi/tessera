@@ -3,6 +3,7 @@
 #include "../../model/Song.hpp"
 #include "../Theme.hpp"
 #include "../widgets/HoverTooltip.hpp"
+#include "../widgets/MeterField.hpp"
 #include "TimelineView.hpp"
 #include <cmath>
 
@@ -21,6 +22,12 @@ class TimelineSource {
     virtual ~TimelineSource() = default;
 
     virtual TimeSig timeSig() = 0;
+    /// The bars this timeline counts: the song's has time signature changes, a clip's has its one signature.
+    virtual Meter meter() { return Meter(timeSig()); }
+    /// Whether time signature changes are placed on this ruler.
+    virtual bool hasMeterChanges() { return false; }
+    /// Sets the song's own time signature and its changes, as one undo step.
+    virtual void setMeter(TimeSig first, std::vector<MeterChange> changes, const std::string& undoName) {}
     /// The overview minimap spans [0, contentEnd).
     virtual double contentEnd() = 0;
 
@@ -38,6 +45,8 @@ class TimelineSource {
     virtual bool canSeek() { return false; }
     /// While playing, a seek waits for its beat (DECISIONS §150).
     virtual void seek(double tick, bool play) {}
+    /// Tells the user why a click can't move the playhead here.
+    virtual void explainNoSeek() {}
     /// Where a seek waiting for its beat will land, in this timeline's time; NaN when none waits.
     virtual double pendingSeek() { return NAN; }
 
@@ -82,14 +91,20 @@ class Ruler : public InteractiveView {
     /// Height for the given source: the markers row only appears when the source has markers.
     static float heightFor(TimelineSource& source, Surface surface);
 
-    /// The strips' heights, thinner in the in-panel editor.
+    /// The rows' heights, thinner in the in-panel editor. A row the source has nothing for is 0.
     struct Strips {
-        float markers, loop, time, overview;
+        float segments, markers, loop, time, overview;
+        float total() const { return segments + markers + loop + time + overview; }
     };
-    static Strips stripsFor(Surface surface);
+    static Strips stripsFor(TimelineSource& source, Surface surface);
+    /// The height it takes with `most` to spend. In a pane too short for every row, the overview goes first, then the
+    /// playhead segments, the loop and the markers; the bar numbers always stay.
+    float fitHeight(float most);
 
     /// Grid step for snapping at the current zoom.
     Tick snapStep();
+    /// `tick` on the nearest line the zoom shows, bar lines following the time signature changes; as is when `free`.
+    double snapped(double tick, bool free);
 
   protected:
     void drawView(const DrawArgs& args) override;
@@ -110,10 +125,12 @@ class Ruler : public InteractiveView {
   private:
     enum class Zone { Segments, Markers, Loop, Time, Overview };
     Zone zoneAt(float y);
-    Strips strips() const { return stripsFor(ctx.surface); }
+    /// The rows shown now, as `fitHeight` left them.
+    Strips strips();
+    float roomForRows = INFINITY;
     /// The playhead segments' row sits on top, when there are segments to show.
-    float segmentsBottom() { return source.playheadSegments().empty() ? 0 : theme::metrics::kSegmentRow; }
-    float markersBottom() { return segmentsBottom() + (source.hasMarkers() ? strips().markers : 0); }
+    float segmentsBottom() { return strips().segments; }
+    float markersBottom() { return segmentsBottom() + strips().markers; }
     /// With playheads, they decide what plays and the clip's loop doesn't: its bar isn't drawn or dragged.
     bool loopByPlayheads() { return !source.playheadSegments().empty(); }
     /// The stretch between the markers around `at`: from the last marker at or before it (or the start) to the next
@@ -121,9 +138,7 @@ class Ruler : public InteractiveView {
     void sectionAround(Tick at, Tick& start, Tick& end);
     /// A right-click on the ruler away from a marker: play from here, add a marker, the loop and this section.
     void openRulerMenu(rack::math::Vec pos);
-    float loopBottom() { return markersBottom() + loopRow(source, strips()); }
-    /// The loop strip's height: none with playheads, unless it holds a timeline clip's end.
-    static float loopRow(TimelineSource& source, const Strips& s);
+    float loopBottom() { return markersBottom() + strips().loop; }
     float timeBottom() { return loopBottom() + strips().time; }
 
     /// The marker whose flag is under x, or -1.
@@ -153,6 +168,28 @@ class Ruler : public InteractiveView {
     void drawTimeLabels(NVGcontext* vg);
     void drawOverview(NVGcontext* vg);
 
+    /// A time signature chip on the song's ruler, where its bars start: one per change, and the song's own at the
+    /// start while there are changes. Kept from the last draw, for clicks.
+    struct MeterChip {
+        int change; // index in the song's changes; -1 for the song's own
+        Tick at;
+        TimeSig sig;
+        rack::math::Rect rect;
+        float split; // x of the slash: the beats are left of it, the unit right
+        MeterPart partAt(float x) const { return x < split ? MeterPart::Beats : MeterPart::Unit; }
+    };
+    std::vector<MeterChip> meterChips;
+    /// The chip under `pos`, or null.
+    const MeterChip* meterChipAt(rack::math::Vec pos) const;
+    /// A chip's right-click menu: where it starts, and Remove for a change.
+    void openMeterMenu(int change);
+    /// Opens a field to type the signature from the bar line at or before `at` (0: the song's own); Enter sets it.
+    void startMeterTyping(Tick at);
+    /// Sets the signature from bar line `at` (0: the song's own), as one undo step.
+    void setMeterAt(Tick at, TimeSig sig);
+    /// The song's meter with the signature from bar line `at` set to `sig`.
+    Meter withMeterAt(const Meter& meter, Tick at, TimeSig sig) const;
+
     TimeViewport& viewport;
     TimelineSource& source;
 
@@ -160,14 +197,18 @@ class Ruler : public InteractiveView {
     std::optional<std::pair<Tick, Tick>> loopPreview;
     std::optional<TimelineSource::PlayheadSegment> segmentPreview; // a playhead segment being dragged
     std::optional<std::vector<Marker>> markersPreview;
+    std::optional<Meter> meterPreview; // the time signatures while a chip is dragged
+    // The chip number under the pointer, lit while hovered: the chip's `at` and which number.
+    std::optional<std::pair<Tick, MeterPart>> meterHover;
     // Explains a locked loop while the pointer rests on it.
     HoverTooltip tip{""};
-    enum class Tip { None, LockedLoop, Segment } tipOn = Tip::None; // which tooltip shows
+    enum class Tip { None, LockedLoop, Segment, Meter } tipOn = Tip::None; // which tooltip shows
 
     friend class LoopGesture;
     friend class PlayheadSegmentGesture;
     friend class InstanceEndGesture;
     friend class MarkerGesture;
+    friend class MeterGesture;
     friend class OverviewGesture;
     friend class RulerTimeGesture;
 };

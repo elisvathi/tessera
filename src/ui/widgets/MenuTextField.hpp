@@ -1,7 +1,11 @@
 #pragma once
 
+#include "../Theme.hpp"
+#include "Draw.hpp"
+
 #include <rack.hpp>
 
+#include <algorithm>
 #include <functional>
 #include <string>
 
@@ -28,6 +32,22 @@ class MenuTextField : public rack::ui::TextField {
             return;
         }
         TextField::onSelectKey(e);
+    }
+
+    /// Drawn in the editor's colours; Rack's own field is made for its grey menus.
+    void draw(const DrawArgs& args) override {
+        const theme::Palette& c = theme::colors();
+        bool focused = APP->event->getSelectedWidget() == this;
+        rack::math::Rect r(rack::math::Vec(), box.size);
+        nvgSave(args.vg);
+        nvgIntersectScissor(args.vg, 0, 0, box.size.x, box.size.y);
+        draw::roundedRect(args.vg, r, theme::metrics::kRadiusControl, c.dark ? c.bg1 : c.bg0);
+        draw::roundedRectStroke(args.vg, r.grow(rack::math::Vec(-0.5f, -0.5f)), theme::metrics::kRadiusControl,
+                                focused ? c.accent : c.line2, 1);
+        bndIconLabelCaret(args.vg, 0, 0, box.size.x, box.size.y, -1, c.text0, theme::metrics::kMenuText,
+                          text.empty() && !focused ? placeholder.c_str() : text.c_str(), nvgTransRGBAf(c.accent, 0.45f),
+                          focused ? std::min(cursor, selection) : 0, focused ? std::max(cursor, selection) : -1);
+        nvgRestore(args.vg);
     }
 
   private:

@@ -5,7 +5,9 @@
 
 #include "../src/model/Json.hpp"
 #include "../src/ui/EditorState.hpp"
+#include "../src/ui/interaction/Detent.hpp"
 #include "../src/ui/interaction/NoteBars.hpp"
+#include "../src/ui/interaction/ShortcutSheet.hpp"
 #include "../src/ui/interaction/Shortcuts.hpp"
 
 #include <GLFW/glfw3.h>
@@ -429,6 +431,110 @@ TEST_CASE("keymap: lookups use the key name for printable keys and the key code 
     CHECK(shortcutLabel(Action::GoToStart) == "Home");
 }
 
+TEST_CASE("keymap: no shortcut takes another one's key, or one Rack keeps") {
+    // The chords with two meanings on purpose. Adding a shortcut that clashes fails here: pick another key, or, when
+    // the narrower place is meant to win, name the pair.
+    const std::set<std::pair<Action, Action>> meant = {
+        {Action::ToolZoom, Action::ZoomToSelection}, // Z: held is the zoom tool, tapped zooms to the selection
+        {Action::Stop, Action::LaunchClip},          // in the clips panel Enter launches
+        {Action::ClipLeft, Action::NudgeLeft},       // in the clips panel the arrows move between clips
+        {Action::ClipRight, Action::NudgeRight},     {Action::ClipUp, Action::TransposeUp},
+        {Action::ClipDown, Action::TransposeDown},
+    };
+    std::set<std::pair<Action, Action>> found;
+    for (const KeyConflict& c : keyConflicts()) {
+        INFO(chordLabel(c.chord), ": ", actionInfo(c.first).label, " / ",
+             c.second ? actionInfo(*c.second).label : "a key Rack keeps");
+        CHECK(c.second.has_value());
+        if (!c.second)
+            continue;
+        CHECK((meant.count({c.first, *c.second}) || meant.count({*c.second, c.first})));
+        found.insert({c.first, *c.second});
+    }
+    CHECK(found.size() == meant.size()); // none of the pairs above is out of date
+}
+
+TEST_CASE("keymap: the digits are the curve tools, whatever the keyboard writes on them") {
+    const Action digits[] = {Action::CurveInvert,   Action::CurveWobble, Action::CurveRamp, Action::CurveSwell,
+                             Action::CurveSteps,    Action::CurveJitter, Action::CurveFade, Action::CurveSmooth,
+                             Action::CurveSimplify, Action::CurveReverse};
+    for (int k = 0; k < 10; k++)
+        for (Scope place : {Scope::TopPane, Scope::DetailPane}) {
+            CHECK(findAction({GLFW_KEY_0 + k, std::to_string(k), 0}, place) == digits[k]);
+            CHECK(findAction({GLFW_KEY_0 + k, "&", 0}, place) == digits[k]); // AZERTY: digits need Shift
+            CHECK(shortcutLabel(digits[k]) == std::to_string(k));
+            CHECK(isCurveAction(digits[k]));
+            CHECK_FALSE(repeatsWhileHeld(digits[k])); // Invert would flicker
+        }
+    CHECK(findAction({GLFW_KEY_1, "1", kModCtrl}, Scope::DetailPane) == Action::GridNarrower);
+    CHECK_FALSE(isCurveAction(Action::Quantize));
+}
+
+TEST_CASE("keymap: every shortcut has a name to show") {
+    for (const ActionInfo& info : actionTable())
+        for (const KeyChord& chord : info.chords) {
+            INFO(info.label);
+            CHECK(chordLabel(chord).find('?') == std::string::npos);
+        }
+}
+
+TEST_CASE("the shortcut sheet shows every key and fits the window with the biggest text it can") {
+    std::vector<shortcutSheet::Block> blocks = shortcutSheet::blocks();
+    // Every action's first key is on the sheet, in some row.
+    std::multiset<std::string> caps;
+    for (const shortcutSheet::Block& block : blocks)
+        for (const shortcutSheet::Row& row : block.rows) {
+            INFO(row.label);
+            CHECK_FALSE(row.keys.empty());
+            for (const shortcutSheet::Token& token : row.keys)
+                if (token.cap)
+                    caps.insert(token.text);
+        }
+    for (const ActionInfo& info : actionTable())
+        if (!info.chords.empty()) {
+            INFO(info.label);
+            CHECK(caps.count(keyLabel(info.chords.front())) > 0);
+        }
+    // One block per group: no title twice.
+    std::set<std::string> titles;
+    for (const shortcutSheet::Block& block : blocks)
+        CHECK(titles.insert(block.title).second);
+
+    auto fits = [&](float w, float h) {
+        shortcutSheet::Layout l = shortcutSheet::layout(blocks, w, h);
+        const shortcutSheet::Metrics m;
+        CHECK(l.column.size() == blocks.size());
+        CHECK((float(l.columns) * (m.column + m.gap) - m.gap) * l.scale <= w + 1);
+        std::vector<float> used(size_t(l.columns), 0.f);
+        for (size_t i = 0; i < blocks.size(); i++)
+            used[size_t(l.column[i])] += m.height(blocks[i]) * l.scale;
+        for (float u : used)
+            CHECK(u <= l.height + 1);
+        return l;
+    };
+    shortcutSheet::Layout wide = fits(3345, 1254), usual = fits(1512, 898), small = fits(700, 300);
+    CHECK(wide.height <= 1254);
+    CHECK(wide.scale > 1.3f);
+    CHECK(usual.height <= 898);
+    CHECK(usual.scale >= 1);
+    CHECK(small.scale == 1); // it scrolls rather than shrink
+    CHECK(small.height > 300);
+}
+
+TEST_CASE("keymap: the clips panel's keys win there and nowhere else") {
+    KeyInput enter{GLFW_KEY_ENTER, "", 0}, left{GLFW_KEY_LEFT, "", 0}, numEnter{GLFW_KEY_KP_ENTER, "", 0};
+    CHECK(findAction(enter, Scope::Clips) == Action::LaunchClip);
+    CHECK(findAction(numEnter, Scope::Clips) == Action::Stop);
+    CHECK(findAction(left, Scope::Clips) == Action::ClipLeft);
+    for (Scope place : {Scope::TopPane, Scope::DetailPane, Scope::Everywhere}) {
+        CHECK(findAction(enter, place) == Action::Stop);
+        CHECK(findAction(left, place) == Action::NudgeLeft);
+    }
+    // The clips panel is in the song pane, so that pane's keys work in it too.
+    CHECK(findAction({GLFW_KEY_G, "g", kModCtrl}, Scope::Clips) == Action::GroupTracks);
+    CHECK_FALSE(findAction({GLFW_KEY_J, "j", 0}, Scope::Clips).has_value());
+}
+
 TEST_CASE("editor state survives a save and load, with separate overlay and panel views") {
     EditorState s;
     s.selectedTrack = TrackId(7);
@@ -438,6 +544,8 @@ TEST_CASE("editor state survives a save and load, with separate overlay and pane
     ViewState& v = s.overlay;
     s.topFraction = 0.3f;
     v.headerWidth = 220;
+    v.hitCurveHeight = 260;
+    v.lowerLaneHeight = 130;
     s.inspectorOpen = false;
     s.focus = Pane::Top;
     s.maximized = Pane::Detail;
@@ -483,6 +591,8 @@ TEST_CASE("editor state survives a save and load, with separate overlay and pane
     const ViewState& o = t.overlay;
     CHECK(t.topFraction == s.topFraction);
     CHECK(o.headerWidth == v.headerWidth);
+    CHECK(o.hitCurveHeight == 260);
+    CHECK(o.lowerLaneHeight == 130);
     CHECK(t.inspectorOpen == s.inspectorOpen);
     CHECK(t.focus == s.focus);
     CHECK(t.maximized == s.maximized);
@@ -560,6 +670,108 @@ TEST_CASE("the device browser finds devices by name and by what they do") {
     }
     for (int t = 0; t < kModulatorTypeCount; t++)
         CHECK(std::string(devices::modulatorInfo(ModulatorType(t)).description).size() > 0);
+    auto foundModulators = [](const std::string& query) {
+        std::vector<std::string> names;
+        for (int t = 0; t < kModulatorTypeCount; t++) {
+            const devices::TypeInfo& info = devices::modulatorInfo(ModulatorType(t));
+            if (searchMatches(info.name, info.description, info.keywords, query))
+                names.push_back(info.name);
+        }
+        return names;
+    };
+    // The short descriptions dropped these words, so the keywords keep them findable.
+    CHECK(foundModulators("sine") == std::vector<std::string>{"LFO"});
+    CHECK(foundModulators("build") == std::vector<std::string>{"Ramp"});
+}
+
+TEST_CASE("search ranks a name that starts with the query over words elsewhere") {
+    CHECK(searchRank("Chord", "", "", "cho") == 4);
+    CHECK(searchRank("Verse chords", "", "", "cho") == 3);
+    CHECK(searchRank("Unchorded", "", "", "cho") == 2);
+    CHECK(searchRank("Lead", "", "chorus", "cho") == 1);
+    CHECK(searchRank("Lead", "", "", "cho") == 0);
+    // Every word counts, in any order and any field.
+    CHECK(searchRank("Verse chords", "Chords · clip 2", "", "chords verse") > 0);
+    CHECK(searchRank("Verse chords", "Chords · clip 2", "", "clip verse") > 0);
+    CHECK(searchRank("Verse chords", "Chords · clip 2", "", "verse bass") == 0);
+    CHECK(searchRank("Anything", "", "", "  ") > 0);
+}
+
+TEST_CASE("TimeAxis: a glide ends exactly at its destination, and a scroll by hand ends it") {
+    TimeAxis axis;
+    axis.setViewWidth(800);
+    axis.setContentEnd(kPpq * 400);
+    TimeAxis::State from = axis.state();
+    TimeAxis there = axis;
+    there.scrollTo(kPpq * 40);
+    TimeAxis::State to = there.state();
+    axis.glideTo(to, 0.12);
+    CHECK(axis.left() == doctest::Approx(from.left));
+    CHECK(axis.destination().left == doctest::Approx(to.left));
+    axis.step(0.06);
+    CHECK(axis.left() > from.left);
+    CHECK(axis.left() < to.left);
+    for (int i = 0; i < 10; i++)
+        axis.step(0.06);
+    CHECK(axis.left() == doctest::Approx(to.left));
+
+    axis.glideTo(from, 0.12);
+    axis.scrollTo(kPpq * 20);
+    double held = axis.left();
+    axis.step(0.06);
+    CHECK(axis.left() == doctest::Approx(held));
+}
+
+TEST_CASE("editor state: each clip's own view is saved with the patch") {
+    EditorState s;
+    ClipView v;
+    v.time.left = 960;
+    v.time.pxPerTick = 0.25;
+    v.pitch = {30, 14};
+    v.pitchHeight = 400;
+    s.rememberClipView(ClipId(12), v);
+    json::Ref saved(s.toJson());
+    EditorState back = EditorState::fromJson(saved.get());
+    REQUIRE(back.clipViews.count(12) == 1);
+    CHECK(back.clipViews[12].time.left == doctest::Approx(960));
+    CHECK(back.clipViews[12].time.pxPerTick == doctest::Approx(0.25));
+    // It never grows without end.
+    for (uint64_t id = 100; id < 1000; id++)
+        s.rememberClipView(ClipId(id), v);
+    CHECK(s.clipViews.size() <= 512);
+    CHECK(s.clipViews.count(999) == 1);
+}
+
+TEST_CASE("editor state: each curve of each track keeps its own height on the notes, saved with the patch") {
+    EditorState s;
+    expr::Curve one = expr::noteCurve(0), two = expr::noteCurve(1);
+    s.setCurveRows(TrackId(7), two, 9);
+    s.setCurveRows(TrackId(7), expr::Curve::Timbre, 100); // more than it goes
+    json::Ref saved(s.toJson());
+    EditorState back = EditorState::fromJson(saved.get());
+    CHECK(back.curveRowsOf(TrackId(7), two) == doctest::Approx(9));
+    CHECK(back.curveRowsOf(TrackId(7), expr::Curve::Timbre) == EditorState::kMaxCurveRows);
+    CHECK(back.curveRowsOf(TrackId(7), one) == EditorState::kCurveRows);
+    CHECK(back.curveRowsOf(TrackId(8), two) == EditorState::kCurveRows);
+    back.forgetSong();
+    CHECK(back.noteCurveRows.empty());
+}
+
+TEST_CASE("editor state: a view key pressed again brings the whole layout back") {
+    EditorState s;
+    s.focus = Pane::Top;
+    s.maximized = Pane::Top;
+    s.clipsWide = true;
+    ViewLayout before = s.layout();
+    s.focus = Pane::Detail;
+    s.maximized.reset();
+    s.clipsWide = false;
+    s.mixerOpen = true;
+    s.restoreLayout(before);
+    CHECK(s.focus == Pane::Top);
+    CHECK(s.maximized == Pane::Top);
+    CHECK(s.clipsWide);
+    CHECK_FALSE(s.mixerOpen);
 }
 
 TEST_CASE("a new song forgets the old one's selections and per-track views, and keeps the preferences") {
@@ -640,4 +852,59 @@ TEST_CASE("note bars: notes less than a pixel apart on one pitch become one bar"
     // Zoomed in, a visible gap keeps notes apart.
     mergeNoteBars({{60, 0, 10}, {60, 12, 20}}, 1.5f, bars);
     CHECK(bars.size() == 2);
+}
+
+TEST_CASE("Inspector tab: follows what is selected, and nothing else") {
+    InspectorFocus f;
+    CHECK(f.tab() == InspectorTab::Clip);
+    f.notes(0, 0);
+    CHECK(f.tab() == InspectorTab::Clip);
+
+    f.notes(2, 11); // notes selected
+    CHECK(f.tab() == InspectorTab::Note);
+    f.notes(0, 0); // deselected
+    CHECK(f.tab() == InspectorTab::Clip);
+
+    f.show(InspectorTab::Track); // a click on a track's name
+    f.notes(0, 0);
+    CHECK(f.tab() == InspectorTab::Track);
+}
+
+TEST_CASE("Inspector tab: one picked by hand stays until something else is selected") {
+    InspectorFocus f;
+    f.notes(2, 11);
+    f.show(InspectorTab::Track);
+    for (int frame = 0; frame < 3; frame++)
+        f.notes(2, 11); // the same notes, frame after frame
+    CHECK(f.tab() == InspectorTab::Track);
+    f.notes(2, 12); // other notes
+    CHECK(f.tab() == InspectorTab::Note);
+    f.show(InspectorTab::Track);
+    f.notes(0, 0); // letting go of the notes leaves a tab picked by hand alone
+    CHECK(f.tab() == InspectorTab::Track);
+}
+
+TEST_CASE("Inspector sections: folds are remembered in the patch") {
+    EditorState s;
+    CHECK(s.inspector.sectionOpen("Playback", true));
+    CHECK_FALSE(s.inspector.sectionOpen("Devices", false));
+    s.inspector.setSection("Playback", false);
+    s.inspector.setSection("Devices", true);
+    json::Ref saved(s.toJson());
+    EditorState back = EditorState::fromJson(saved.get());
+    CHECK_FALSE(back.inspector.sectionOpen("Playback", true));
+    CHECK(back.inspector.sectionOpen("Devices", false));
+    CHECK(back.inspector.sectionOpen("Content", true));
+}
+
+TEST_CASE("a level slider catches at 0 dB in a small share of its travel, and less in a fine drag") {
+    float zero = kZeroDbFaderPos;
+    // A 55 px slider in a track header: one pixel off 0 dB is already free, so small levels can be set.
+    CHECK(catches(zero + 0.9f / 55, zero, 55, 1));
+    CHECK_FALSE(catches(zero + 1.2f / 55, zero, 55, 1));
+    // A long fader never holds for more than 6 px.
+    CHECK(catches(zero + 5.f / 600, zero, 600, 1));
+    CHECK_FALSE(catches(zero + 7.f / 600, zero, 600, 1));
+    // Fine: a tenth of it.
+    CHECK_FALSE(catches(zero + 0.2f / 55, zero, 55, 0.1f));
 }

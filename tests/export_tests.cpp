@@ -12,6 +12,7 @@
 #include "../src/model/NoteOperators.hpp"
 #include "../src/model/Recording.hpp"
 #include "../src/model/Render.hpp"
+#include "../src/model/TempoMap.hpp"
 #include "../src/model/Zip.hpp"
 
 #include <algorithm>
@@ -188,6 +189,57 @@ TEST_CASE("export: the arrangement as tracks with tempo, names and channels") {
     auto drum = notesOf(f.tracks[2]);
     REQUIRE(drum.size() == 1);
     CHECK(drum[0].channel == 9); // MIDI channel 10
+}
+
+TEST_CASE("export: tempo and time signature changes, and reading them back") {
+    Song song;
+    TrackId lead = addTrack(song);
+    Clip& c = addClip(song, 3 * kBar, {makeNote(song, 0, kBeat, 60)});
+    place(song, lead, c.id, 0, 3 * kBar);
+    song.master.id = song.newId<TrackId>();
+    song.meterChanges = {{kBar, TimeSig{3, 4}}};
+    AutomationEnvelope lane = makeTempoLane(song.newId<AutomationId>());
+    lane.rangeMin = -80;
+    lane.rangeMax = 80;
+    AutoPoint a, b;
+    a.t = 0;
+    a.value = 0.5f; // 100 BPM, ramping
+    b.t = kBar;
+    b.value = 0.75f; // to 140 at bar 2, then 140
+    lane.points = {a, b};
+    song.master.automation.push_back(lane);
+    TempoMap map(100, &lane);
+
+    smf::File f = roundTrip(renderSong(song, Options(), Context{100, "T"}));
+    std::vector<const smf::Event*> tempos = metas(f.tracks[0], smf::kTempo);
+    // A step every 1/16 through the ramp, then the held tempo.
+    REQUIRE(tempos.size() == 17);
+    CHECK(tempos[16]->tick == kBar);
+    double seconds = 0;
+    for (size_t i = 0; i < 16; i++) {
+        uint32_t micros = uint32_t(tempos[i]->bytes[2]) << 16 | uint32_t(tempos[i]->bytes[3]) << 8 | tempos[i]->bytes[4];
+        seconds += double(micros) / 1e6 / 4; // a sixteenth of a quarter note each
+    }
+    CHECK(seconds == doctest::Approx(map.secondsAt(kBar)).epsilon(1e-5));
+    std::vector<const smf::Event*> meters = metas(f.tracks[0], smf::kTimeSignature);
+    REQUIRE(meters.size() == 2);
+    CHECK(meters[1]->tick == kBar);
+    CHECK(meters[1]->bytes[2] == 3);
+
+    midiImport::Imported in;
+    REQUIRE(midiImport::read(smf::write(f), in));
+    Song into;
+    into.master.id = into.newId<TrackId>();
+    uint64_t next = 1000;
+    CommandPtr cmd = midiImport::importTracks(into, in, [&next] { return next++; }, "t.mid");
+    REQUIRE(cmd);
+    cmd->apply(into);
+    CHECK(into.meterChanges == song.meterChanges);
+    const AutomationEnvelope* back = tempoLane(into);
+    REQUIRE(back != nullptr);
+    TempoMap after(*in.tempo, back);
+    CHECK(after.secondsAt(2 * kBar) == doctest::Approx(map.secondsAt(2 * kBar)).epsilon(1e-4));
+    CHECK(after.bpmAt(double(2 * kBar)) == doctest::Approx(140).epsilon(1e-4));
 }
 
 TEST_CASE("export: instance transpose and loop repeats are what plays") {
@@ -403,6 +455,46 @@ TEST_CASE("export: MPE spreads notes over member channels with their curves") {
         if (e.status() == (0xE0 | ch60))
             lastBend = (e.bytes[1] | e.bytes[2] << 7) - 8192;
     CHECK(lastBend == doctest::Approx(2048).epsilon(0.1)); // the last sample is just before the note ends
+}
+
+TEST_CASE("export: with MPE a note curve is its AUTO channel's CC on each note's channel; without, left out") {
+    Song song;
+    TrackId lead = addTrack(song);
+    Track& t = *song.findTrack(lead);
+    t.noteCurves.push_back({1, "Cutoff", 2}); // AUTO 3: CC 11 by default
+    Note a = makeNote(song, 0, kBeat, 60);
+    a.curves = {{}, {{0, 1, 0}}};
+    Note b = makeNote(song, 0, kBeat, 64);
+    Clip& c = addClip(song, kBar, {a, b});
+    place(song, lead, c.id, 0, kBar);
+    auto ccOf = [](const smf::File& f, int channel) {
+        std::vector<int> values;
+        for (const smf::Event& e : f.tracks[1].events)
+            if (e.status() == (0xB0 | channel) && e.bytes[1] == 11)
+                values.push_back(e.bytes[2]);
+        return values;
+    };
+    Options o;
+    o.expressions = ExpressionMode::Mpe;
+    smf::File f = roundTrip(renderSong(song, o, Context()));
+    auto notes = notesOf(f.tracks[1]);
+    REQUIRE(notes.size() == 2);
+    int ch60 = notes[0].pitch == 60 ? notes[0].channel : notes[1].channel;
+    int ch64 = notes[0].pitch == 64 ? notes[0].channel : notes[1].channel;
+    CHECK(ccOf(f, ch60) == std::vector<int>{127});
+    CHECK(ccOf(f, ch64) == std::vector<int>{0}); // a note without the curve resets the channel
+
+    // On -5 to 5 V a note with nothing drawn sends 0 V: the middle of the CC.
+    song.findTrack(lead)->noteCurves[0].rangeMin = -5;
+    song.findTrack(lead)->noteCurves[0].rangeMax = 5;
+    smf::File centred = roundTrip(renderSong(song, o, Context()));
+    CHECK(ccOf(centred, ch60) == std::vector<int>{127});
+    CHECK(ccOf(centred, ch64) == std::vector<int>{64});
+
+    o.expressions = ExpressionMode::Flatten;
+    smf::File flat = roundTrip(renderSong(song, o, Context()));
+    for (int ch = 0; ch < 16; ch++)
+        CHECK(ccOf(flat, ch).empty());
 }
 
 TEST_CASE("export: flattened expressions use the track channel") {
@@ -944,6 +1036,20 @@ TEST_CASE("dawproject: each note's curves go inside it, and a tie's glide is in 
     CHECK(xml.find("<Target expression=\"transpose\"/>") != std::string::npos);
     CHECK(xml.find("value=\"1.5\"") != std::string::npos);
     CHECK(xml.find("value=\"-1.5\"") != std::string::npos);
+}
+
+TEST_CASE("dawproject: a held note point stays until the next point, and a curved one is written as steps") {
+    Song song;
+    TrackId lead = addTrack(song);
+    Note a = makeNote(song, 0, kBeat, 60);
+    a.timbreExpr = {{0, 0.25f, 0, CurveType::Hold}, {0.5f, 0.75f, 0, CurveType::SCurve}, {1, 0.5f, 0}};
+    Clip& clip = addClip(song, kBar, {a});
+    place(song, lead, clip.id, 0, kBar);
+    std::string xml = dawproject::projectXml(song, Options(), Context{120, "t"}, "2.0.0");
+    // Held: 0.25 again just before the next point, so no straight ramp from 0.25 to 0.75.
+    CHECK(count(xml, "value=\"0.25\"") == 2);
+    // Curved: steps between 0.75 and 0.5 (the point itself, seven steps, the end).
+    CHECK(count(xml, "<RealPoint ") >= 11);
 }
 
 TEST_CASE("dawproject: pitch bend and pressure lanes go across as pitchBend and channelPressure") {

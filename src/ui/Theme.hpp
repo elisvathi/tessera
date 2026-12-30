@@ -83,17 +83,16 @@ struct KeyColors {
 };
 const KeyColors& keyColors();
 
-/// The device strip's cards and pictures (docs/DEVICES.md §1.1), made from the editor's palette so they follow every
-/// scheme. A picture draws notes going in as `ghost` outlines and notes coming out in its card's colour.
+/// The device strip's blocks and pictures (docs/DEVICES.md §1.1), made from the editor's palette so they follow every
+/// scheme. A picture draws notes going in as `ghost` outlines and notes coming out in its block's colour.
 struct DeviceColors {
-    NVGcolor ground;    // behind the cards
-    NVGcolor card;      // a card
+    NVGcolor ground;    // behind the blocks
+    NVGcolor card;      // a block
     NVGcolor cardEdge;  // its outline
     NVGcolor screen;    // a picture's background
-    NVGcolor shade;     // the inner shadow at a picture's top
-    NVGcolor tag;       // a tag's pill
-    NVGcolor tagHover;  // a hovered tag
-    NVGcolor tagEdge;   // its outline
+    NVGcolor tag;       // a value box
+    NVGcolor tagHover;  // a hovered value box
+    NVGcolor tagEdge;   // the outline of a small button
     NVGcolor ghost;     // notes going in
     NVGcolor ghostDash; // notes left out (drawn dashed)
     NVGcolor base;      // the time line under a picture
@@ -101,11 +100,8 @@ struct DeviceColors {
     NVGcolor guide;     // grey arrows, crosses and stems
     NVGcolor key;       // a piano key that is out of the key
     NVGcolor keyBlack;
-    NVGcolor caption;
-    NVGcolor link;      // the line from card to card
-    NVGcolor stepUp;    // a Pattern step moved up (octaves, semitones)
-    NVGcolor stepDown;  // and down
-    float glow;         // how strongly coloured shapes glow (less on light schemes)
+    NVGcolor stepUp;   // a Pattern step moved up (octaves, semitones)
+    NVGcolor stepDown; // and down
 };
 const DeviceColors& deviceColors();
 
@@ -214,7 +210,7 @@ constexpr float kSlotNameRowFrom = 52; // a usual (32 px) track's slots stay one
 constexpr float kPlayheadBand = 7;
 constexpr float kPlayheadThinBand = 3;
 constexpr float kPlayheadPathStep = 2;
-constexpr float kSegmentGrip = 6; // the solid grips at the ends of the selected playhead's segment
+constexpr float kSegmentGrip = 6;         // the solid grips at the ends of the selected playhead's segment
 constexpr float kLevelLineMinHeight = 40; // shorter rows have no room for the second line
 constexpr float kFromLineHeight = 14;     // the line under a track's name saying where its notes come from
 /// How tall a track row must be for that line: under the name, or under the level line when it has one.
@@ -230,9 +226,9 @@ constexpr float kMarkerRowPanel = 11;
 constexpr float kLoopStripPanel = 9;
 constexpr float kTimeRulerPanel = 14;
 constexpr float kOverviewPanel = 4;
-constexpr float kSplitter = 6; // hit area; the drawn line is 1 px
+constexpr float kSplitter = 6;       // hit area; the drawn line is 1 px
 constexpr float kFoldedPaneBar = 22; // what a pane folds to while the other is maximised: its switch (DECISIONS §190)
-constexpr float kEdgeHit = 6;  // resize hot zone at item edges
+constexpr float kEdgeHit = 6;        // resize hot zone at item edges
 constexpr float kKeyboardWidth = 56;
 // A drum track's lane headers stand in for the keys: name, output, mute and solo need the room.
 constexpr float kDrumHeaderWidth = 168;
@@ -242,6 +238,14 @@ constexpr float kDrumMinRowPanel = 16;
 constexpr float kDrumCellInset = 1.5f; // the gap around each step cell, so steps read one by one
 constexpr float kDrumMinCell = 5;      // narrower steps draw as beat bands instead of cells
 constexpr float kInspectorWidth = 240;
+constexpr float kInspectorTabs = 38;    // the Note, Clip and Track tabs across its top
+constexpr float kInspectorHeader = 50;  // what the tab shows: its name, and where it is
+constexpr float kInspectorSection = 30; // a section's title row
+constexpr float kInspectorRow = 25;     // one setting
+constexpr float kInspectorControl = 20; // the control in it
+constexpr float kInspectorLabel = 92;   // the names' column; the controls take the rest
+constexpr float kInspectorText = 12;
+constexpr float kInspectorTitle = 14;
 constexpr float kPaneHeader = 26;
 constexpr float kReadoutOffset = 16; // readout pill distance from the cursor
 
@@ -257,26 +261,26 @@ constexpr float kDisplaySmall = 9;
 constexpr float kDisplayLarge = 22;
 constexpr float kStatusBar = 3; // colored strip at the top of an output display
 
-// The device strip (docs/DEVICES.md §1.1): cards of pictures, each picture with its tags on it.
-constexpr float kDeviceTile = 150;        // a picture's height (the Arpeggiator's Pattern grid needs it)
-constexpr float kDeviceTileRadius = 9;
-constexpr float kDeviceTileGap = 8;       // between the pictures of a card
-constexpr float kDeviceCardHeader = 30;
-constexpr float kDeviceCardRadius = 12;
-constexpr float kDeviceCardTop = 6;       // room above the header
-constexpr float kDeviceCardPad = 12;      // left, right and below the pictures
-constexpr float kDeviceTag = 22;          // a tag's height
-constexpr float kDeviceTagInset = 9;      // tags from a picture's edges
-constexpr float kDeviceTagGap = 6;
-constexpr float kDeviceTagText = 12;
+// The device strip (docs/DEVICES.md §1.1): flat blocks, each a title row, a band of pictures and a row of values. Its
+// sizes follow the Inspector's rows and a clip's title bar, so a device weighs no more than they do.
+constexpr float kDeviceTile = 42; // the picture band's height
+constexpr float kDeviceCardHeader = 22;
+constexpr float kDeviceValueRow = 25; // the values under the pictures
+constexpr float kDeviceCardRadius = 3;
+constexpr float kDeviceTag = 18;     // a value box's height
+constexpr float kDeviceTagTop = 4;   // from the band to the value boxes
+constexpr float kDeviceTagInset = 5; // value boxes from a picture's edges
+constexpr float kDeviceTagGap = 3;
+constexpr float kDeviceTagRadius = 3;
+constexpr float kDeviceTagText = 11;
 constexpr float kDeviceCaptionText = 10.5f;
-constexpr float kDeviceLink = 26;         // the gap between cards, with its line
-constexpr float kDeviceIo = 34;           // "in" and "out"
-constexpr float kDeviceSpine = 26;        // a playhead frame's side, with "<Name> only" written down it
-constexpr float kDeviceSlot = 46;         // an empty playhead frame
-constexpr float kDeviceFrameOut = 7;      // how far a playhead frame reaches past its cards
-constexpr float kDevicePlus = 24;         // the round + at a frame's end
-constexpr float kDeviceGlow = 5;          // a coloured shape's glow
+constexpr float kDeviceButton = 18; // the buttons in a block's title row
+constexpr float kDeviceInsert = 16; // the + between two blocks
+constexpr float kDeviceInsertTall = 34;
+constexpr float kDeviceLink = 10;    // the Playheads block's line to its playhead's own devices
+constexpr float kDeviceSpine = 18;   // a playhead frame's side, with "<Name> only" written up it
+constexpr float kDeviceSlot = 26;    // an empty playhead frame
+constexpr float kDeviceFrameOut = 4; // how far a playhead frame reaches past its blocks
 
 // Audio clips (docs/design/AUDIO_MIXER.md §6.1)
 constexpr float kAudioHandle = 7;          // fade handles and curve dots, as drawn
@@ -286,6 +290,66 @@ constexpr float kAudioHandleMinWidth = 40; // and so do narrower clips
 constexpr float kAudioHandleTopZone = 10;  // the top of the body belongs to the fade handles, not the edges
 constexpr float kWaveformAlpha = 0.85f;    // the waveform over a clip body
 constexpr float kHatchSpacing = 6;         // the stripes of a clip whose file is missing
+// The box around a picked part of a curve, and the chips above it (docs/design/CURVES.md): Scale, and a live shape's
+// strength, speed, Keep and Discard; its fade dots sit on the box's top edge.
+constexpr float kCurveBoxPad = 8;    // from the curve to its box, so the points at its edges stay free to grab
+constexpr float kCurveBoxHandle = 7; // the squares
+constexpr float kCurveBoxHit = 6;
+constexpr float kCurveChipHeight = 19;
+constexpr float kCurveChipGap = 4;
+constexpr float kCurveChipIcon = 13;
+constexpr float kScaleChip = 58;
+constexpr float kDepthChip = 74;
+constexpr float kRateChip = 44;
+constexpr float kKeepChip = 56;
+constexpr float kDiscardChip = 70;
+constexpr float kFadeDot = 5;
+constexpr float kFadeDotHit = 9;
+constexpr float kLaneBar = 28; // the bar above the piano roll's lower lane, and the notes' least height with it
+constexpr float kMinGridUnderBar = 72;
+constexpr float kReachLine = 2.5f; // the lines a hovered curve button would change
+constexpr float kReachGlow = 8;    // and the soft light around them
+constexpr float kLaneStrip = 28;  // the curve toolbox's strip on the track lane being edited
+constexpr float kPartEdgeHit = 5; // how near a picked part's edge a press grabs it
+// Menus (DECISIONS §222)
+constexpr float kMenuText = 13;
+constexpr float kMenuSmallText = 12;
+constexpr float kMenuRow = 25;
+constexpr float kMenuTitleRow = 28;
+constexpr float kMenuPadX = 12;
+constexpr float kMenuPadY = 5;
+constexpr float kMenuIcon = 18;
+constexpr float kMenuIconGap = 9;
+constexpr float kMenuGap = 28;  // the least room between a name and what stands on its right
+constexpr float kMenuMark = 18; // a tick or arrow at the right end
+constexpr float kMenuMeter = 40;
+constexpr float kMenuWrap = 300; // longer explanations wrap
+constexpr float kMenuMinWidth = 170;
+constexpr float kMenuRadius = 6;
+// Curves on the notes in the piano roll (docs/design/CURVES.md step 4): the fade between notes and
+// curves, and the grip on the hovered note's range box (EditorState::kCurveRows holds the heights).
+constexpr float kNoteCurveFade = 0.14f;       // seconds from notes to curves
+constexpr float kNoteCurveBed = 0.2f;         // how strong a note is under its curve
+constexpr float kNoteCurveBedOut = 0.09f;     // and a note the edit doesn't reach
+constexpr float kNoteCurveOther = 0.35f;      // the pitch line while another curve is edited
+// Points on every curve. At rest they are beads hardly wider than the line, in its colour, so a curve reads as one
+// clean line; near the pointer they open into rings to grab. The one under the pointer and the picked ones are filled.
+constexpr float kCurveLine = 1.75f; // the edited curve
+constexpr float kCurveBead = 2;
+constexpr float kCurveBeadCrowded = 1.1f;
+constexpr float kCurveRing = 3.25f;
+constexpr float kCurvePointHot = 4;
+constexpr float kCurvePointPicked = 3.5f;
+constexpr float kCurveCrowd = 3;              // px: points closer than this, one after another, are not drawn
+constexpr float kCurveBeadRoom = 0.2f;        // a bead's most, of the gap to the nearest point
+constexpr float kCurveRingRoom = 0.36f;       // and a ring's
+constexpr float kCurveNear = 20;              // px from the pointer within which the rings are open
+constexpr float kCurveFar = 70;               // and beyond which there are only beads
+constexpr float kCurveBend = 2.5f;            // the hollow handle that bends a segment, shown near the pointer
+constexpr float kNoteCurveGrip = 14;          // width of the grip bar
+constexpr float kNoteCurveGripHit = 6;        // px around it that grab it
+constexpr float kNoteCurveGripRoom = 12;      // between the curve and the grip, so both can be grabbed
+constexpr float kNoteCurvePointMinWidth = 10; // a narrower note hides its points (the line still shows)
 } // namespace metrics
 
 } // namespace tessera::theme

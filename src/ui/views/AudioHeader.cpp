@@ -5,6 +5,8 @@
 #include "../editing/AudioActions.hpp"
 #include "../interaction/Shortcuts.hpp"
 #include "../interaction/Snap.hpp"
+#include "../widgets/Icons.hpp"
+#include "../widgets/Menus.hpp"
 #include "AudioClipDraw.hpp"
 #include "AudioEditor.hpp"
 
@@ -17,7 +19,7 @@ constexpr float kToolSize = 22;
 constexpr float kCharWidth = 6.6f; // of the header's font, near enough to size a chip
 constexpr float kChipPadding = 16;
 constexpr float kCaretWidth = 18; // room for a chip's chevron
-constexpr float kSnapWide = 108;
+constexpr float kSnapWide = 104;
 constexpr float kSnapShort = 74;
 constexpr float kClipMenuWidth = 104;
 constexpr float kClipMenuShort = 56;
@@ -53,7 +55,7 @@ void AudioHeader::addChip(std::function<std::string(int)> text, const std::strin
     o.caret = menu != nullptr;
     o.active = std::move(active);
     if (menu)
-        o.action = [menu] { menu(rack::createMenu()); };
+        o.action = [menu] { menu(menus::open()); };
     else
         o.action = action ? std::move(action) : [] {};
     Chip chip;
@@ -127,19 +129,19 @@ AudioHeader::AudioHeader(EditorContext& context, rack::widget::Widget* parentWid
     menu.caret = true;
     menu.tooltip = "This clip's tempo, follow, sound, pitch, gain and more";
     menu.action = [this, c, id] {
-        rack::ui::Menu* m = rack::createMenu();
+        rack::ui::Menu* m = menus::open();
         audioActions::appendAudioClipMenu(m, *c, id());
         if (!snapButton->visible) {
-            m->addChild(new rack::ui::MenuSeparator);
-            m->addChild(rack::createSubmenuItem("Snap", snapLabel(c->state().snap),
-                                                [c](rack::ui::Menu* sub) { appendSnapItems(sub, c); }));
+            m->addChild(menus::separator());
+            m->addChild(menus::submenu(icons::kSnap, "Snap", snapLabel(c->state().snap),
+                                       [c](rack::ui::Menu* sub) { appendSnapItems(sub, c); }));
         }
     };
     clipMenu = new ToolButton(menu);
     parent->addChild(clipMenu);
 
     ToolButton::Options snap;
-    snap.caret = true;
+    snap.paths = icons::kSnap;
     snap.tooltip = "Snap: the grid that splits, part edges and warp markers stick to. Alt bypasses it while dragging";
     snap.action = [c] { openSnapMenu(c); };
     snapButton = new ToolButton(snap);
@@ -191,7 +193,7 @@ float AudioHeader::layout(float left, float right, float y, float height) {
     float x = right;
     snapButton->visible = snapWidth > 0;
     if (snapWidth > 0) {
-        snapButton->setText(snapWidth == kSnapWide ? "Snap " + grid : grid);
+        snapButton->setText(grid);
         x -= snapWidth;
         snapButton->box = rack::math::Rect(x, y, snapWidth, height);
         x -= 8;

@@ -157,7 +157,7 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
       it counts 1/4 … 4/4, the clip to its right blinks yellow one bar before the end, then starts on the bar line.
       Round robin on every clip of a row goes round; Play random sometimes repeats a clip, Play other never does.
 - [ ] Next action menu: After (loops / bars), How often 75% with Otherwise, Pick from This block (an empty slot
-      splits the row in two groups that never mix). The inspector's NEXT ACTION rows set the same and its sentence
+      splits the row in two groups that never mix). The inspector's Clip tab (Playback) sets the same and its sentence
       names the next clip. Each change is one undo step; save and reload keeps them.
 - [ ] Launch ▾ → Next actions off: the tags fade, a waiting next action stops blinking, clips keep looping. On again:
       they move on at the end of a count. Launching a clip by hand always wins over a next action.
@@ -338,14 +338,14 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
       volume, pan, reverb lanes).
 
 ## Automation
-- [ ] "A" on a track header shows its lanes; "+ Add automation lane" adds Auto 1, 2, … on free AUTO channels. Drag a
+- [ ] A track's arrow shows its lanes; its menu's **Add automation lane ▸ Empty lane** adds Auto 1, 2, … on free AUTO channels. Drag a
       lane's bottom edge to resize it. A Track Out's AUTO jack sends the lanes (one channel each, in volts).
 - [ ] Click adds points, drag moves (Alt free, Shift one axis), double-click deletes, the middle handle bends,
       Ctrl+drag a segment, right-click a point (curve, value in volts, delete). Draw freehand and Alt+line, Paint
       steps, Erase. Box-select 2+ points: scale, stretch and tilt with the box handles. Every edit undoes in one step.
 - [ ] Lane menu: range presets change the header's volts; slew smooths a square; thin, quantize, invert, reverse,
       randomize, clear; stamp a sine across two bars.
-- [ ] Piano roll lower pane: pick "Add clip lane", draw on it; it loops with the clip and overrides (or modulates)
+- [ ] Piano roll lower pane: press A, pick a name, draw on it; it loops with the clip and overrides (or modulates)
       the track lane on the same channel.
 - [ ] Map a knob: the banner appears, touch a VCO's FREQ, the editor comes back, the header says "→ VCO ·
       Frequency"; playing turns the knob. A knob mapped by MIDI-Map asks before being taken over. Reload the patch:
@@ -487,8 +487,9 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
       note, Steps drawn in the popover, Random, Ramp over bars, Macro, Note). The row's little graph moves.
 - [ ] Mapping: click ↗, only reachable knobs light (a device modulator lights only its device), the message shows
       under the strip; drag a lit knob up / down: a ring in the modulator's colour; a click adds +50%; Esc ends.
-- [ ] Popover: settings in two columns (an LFO shows one Rate), Moves with amount bars and ×, Map to knobs,
-      CV out → AUTO output (a Track Out's AUTO jack moves) and → A knob in the rack (touch a knob: it moves).
+- [ ] Popover: settings in two columns (an LFO shows one Rate), Moves with amount bars and ×, Map to settings,
+      CV out → a lane of the track (its AUTO jack moves), → New lane, and → A knob in the rack, through a new lane
+      (touch a knob: a lane appears with the modulator's chip and the knob moves).
 - [ ] Stop, loop and mute while an arpeggiator or legato plays: no hanging notes. Remove a device while a note is
       held: it ends.
 - [ ] Save, reload the patch: devices, knob values, modulators and their routes come back; Rack knobs follow again.
@@ -508,7 +509,8 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
       point that kind, one undo step. Drag a picked point: all picked move together, staying between their
       neighbours and on the rows.
 - [ ] Drag the pane's top edge: it grows or shrinks and keeps the height (saved with the view). Double-click the
-      edge: back to the default height. The **×** beside **Remove curve** closes the pane back to the note lane.
+      edge: back to the default height. The **×** beside **Delete modulator** closes the pane back to the note lane. Right-click
+      the drawing ▸ Clear the drawing: the points go, the Curve stays with what it moves (one undo step).
 - [ ] Length → 16 bars, drag the segment to bars 5 to 8 (grips and bar): launched, the clip's first bar plays the
       curve's bar 5, and the curve's playhead runs from bar 5 and wraps at 8. On the timeline, each timeline clip
       starts the curve from the segment's start. A step drawn on a note's start changes that very note.
@@ -644,10 +646,11 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
       opens in the lower pane, and the item reads "~" once a curve moves it.
 - [ ] Right-click the shown playhead's segment on the ruler: Modulate, automate its start… / its length… open the
       knob menu for Region start and length; Follow the clip's loop puts the segment back on the loop.
-- [ ] Click a Curve modulator's row: its settings open beside its section and its drawing in the lower pane; click
-      again: both close and the note lane comes back.
-      The pane's top row shows Moves ▾ with what it moves; its menu removes a setting, starts mapping (Map to more
-      knobs), and opens CV out…. A new Curve from + Add opens the pane only. Other modulators still open their popover.
+- [ ] Click a Curve modulator's row: its settings open right beside it and its drawing in the lower pane; click again: both
+      close and the note lane comes back. The pane's top row shows Moves ▾ with what it moves; its menu sets a further
+      setting's amount (one undo step), removes a setting, starts mapping (Map to settings), and opens CV out….
+- [ ] On a device with two modulators, click one, then the other: the settings stand between the rows and the device's
+      pictures, never after them. In a narrow pane the row you clicked stays in view (§250).
 - [ ] Timeline on a track with playheads: each clip shows one band per playhead, with a block wherever it
       is over a note; too short for bands, the paths show instead (1x forward: a ramp per pass; backward falls;
       ping-pong zigzags). An off playhead is faint. A stretched or offset clip draws them as it plays them. Launcher slots show the
@@ -715,7 +718,7 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
       Delete Reverb: Lead's send goes; undo brings both back.
 - [ ] Right-click Lead's send knob ▸ Automate in the timeline: a "Send to Reverb" lane opens; draw a dip and play: the
       knob follows (with a ring) and the reverb dips. In Show sends the strip meters show the send levels. The
-      inspector's SENDS lists Lead's send (click: the same menu), "Send to +", and on Reverb "Gets sends from: Lead".
+      inspector's Track tab has Lead's send as a bar (click: the same menu), "Add send", and on Reverb "Gets sends from: Lead".
 - [ ] Record ▾ Metronome While recording: record with a count-in: clicks on MAIN during the count-in and the take,
       higher on the bar; Track Out OUT has none. Always: clicks whenever playing.
 - [ ] Arm an audio track with a synth on its Track Out IN; record 4 bars and stop: a red box grows with the waveform,
@@ -768,7 +771,8 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 - [ ] Select an audio clip: the notes pane becomes the audio editor under the same header. Drag the window (Start in
       file), its edges (they catch beat lines; Alt frees), and a beat line in the ruler ("112 → 103 BPM"). Ctrl+scroll
       zooms, double-click fits. Maximize and restore the pane: the waveform stays in view. Click the ruler between
-      beat lines: the song plays from there and a green line moves through the file.
+      beat lines: the song plays from there and a green line moves through the file. Launch the clip from its slot
+      in the launcher instead: the green line moves through it too, wrapping at its loop.
 - [ ] With the mixer showing, the lower pane keeps its maximize button, splitter and focus ring; Tab goes song ↔
       lower pane; Shift+Tab maximizes it; F4 switches notes/mixer and keeps it maximized. Note keys (Delete,
       Ctrl+A) do nothing while the mixer shows.
@@ -901,7 +905,8 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 - [ ] Export MIDI with a tie: the first note ends a 1/128 after the second starts. Expressions MPE and Ties as **One
       note with bend**: one note, its glide as bend. Import that overlapping file again: the notes come back tied.
 - [ ] DAWproject: a note with a drawn bend, timbre and pressure, a tie with a glide, and a recorded bend-wheel lane.
-      Export (Automation As CC) and open it in Bitwig Studio: the note shows its pitch, timbre and pressure
+      Export (Automation As CC) and open it in a program that reads DAWproject files with note expressions: the
+      note shows its pitch, timbre and pressure
       expressions where they were, the tie plays legato with its glide, and the track has the pitch bend lane.
       MIDI export of the same: the bend wheel moves, and a synth set to ±2 bends as Tessera did.
 
@@ -961,6 +966,457 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
       other Track Out module → Input name → "Mic": the mixer follows. Clear it: back to IN 2. Save and reopen.
 - [ ] Mixer with tracks filling the width and a note-only track: "1 track plays notes only" never overlaps Master.
 
+## Tempo and time signature changes, the song pane's grid and key, 27 Nov (docs/DECISIONS.md §205)
+
+- [ ] Right-click the BPM field → Draw tempo changes: the Master row shows (also in a song with no audio), with a flat
+      Tempo lane at the knob's tempo. Draw a ramp from 120 to 140 over 4 bars and a held step down at bar 8. Plays =
+      Timeline, play: the BPM field climbs, holds, steps down; the metronome follows. Turn TEMPO up 10: every part of
+      the lane plays 10 faster. Plays = Clips: the knob's tempo. Patch CLOCK: the clock's tempo; the lane waits.
+- [ ] Lane menu → Range ±10: the points keep their tempo, the scale is finer. Mute: the knob's tempo.
+- [ ] An audio loop on the timeline: steady stretches sound clean after half a second; the ramp plays like tape.
+- [ ] Right-click the ruler at bar 5 → Time signature from bar 5 → 7/8: a 7/8 chip at bar 5 and a 4/4 chip at bar 1;
+      bar lines and numbers follow; Snap Bar moves clips to the new bar lines; the metronome accents bar 5's start.
+      Drag the chip to bar 7; click it → Remove this change. Each is one undo step.
+- [ ] The top bar shows Key ▾ and Snap ▾ after 4/4 (the in-panel editor: grid and ♯ icons after its tools,
+      with the setting in the tooltip). Set the song pane to Bar and the notes to
+      1/16: clips move by bars, notes by sixteenths. Ctrl+1 over each pane changes only that pane's grid. The key chip
+      sets the song key: the piano roll's key chip follows (unless the clip has its own).
+- [ ] Export MIDI and DAWproject from a song with both kinds of change; open them in another program: the tempo and
+      the bars line up. Import them back: the Tempo lane and the chips come back.
+
+## Modulators on automation lanes, 20 Dec (docs/DECISIONS.md §211)
+
+- [ ] Demo song, Chords' menu: Add automation lane → Modulator → LFO. A lane called LFO appears on the next free AUTO
+      channel and the device strip opens on the LFO's settings; nothing asks for a knob. Auto Out shows "LFO" with a
+      moving bar while playing, and no "~ LFO" line (rename the lane to Wobble: "~ LFO" shows under it). One Ctrl+Z removes both the lane and the LFO.
+- [ ] Its lane menu says Map a knob… (Map another knob once one is mapped). Touch a VCF's
+      cutoff: the knob gets the mapping mark, the lane keeps the name LFO, and the header shows "→ VCF · Cutoff".
+      Play: the knob sweeps its whole range, once a bar.
+- [ ] The lane header shows a "~ LFO" chip before "AUTO n · volts": click it, the strip opens on that LFO. Change
+      its Rate to 4 bars: the wave drawn across the lane follows. No "Click to add a point" hint over the wave.
+- [ ] A Pan lane with a wobble around the centre: pick a part, drag Scale and the box's top and bottom: both sides move and
+      the centre stays. The same on a lane of Transpose's Semitones, and on a lane from -5 to 5 V (§255).
+- [ ] Scroll the timeline until a long clip starts left of it, then drag the clips pane's edge, the header's edge and the
+      divider between the panes: no clip or note shows outside its own pane during the drag (§255).
+- [ ] Change notes ▸ Pitch ▸ Fill gaps… on two notes with a gap: notes step from one to the other in the key. Undo is one
+      step, named after it (§260).
+- [ ] A chord (C4, E4), then G4 right after it. Select C4 and G4, J: the line goes from C4 to G4, and one voice glides
+      while E4's gate ends. Move G4 up and down: the tie stays on C4, also during the drag. Select E4 and G4, J: the tie
+      moves to E4. J again unties. Save, load: the same (§259).
+- [ ] A lane, a part of 16 bars, Wobble: drag the speed chip up. It passes 64 and stops at 1024; the number fits its chip.
+      Ctrl+drag changes it one by one. Drag the box down to one bar: the chip says 64. Keep: the drawing doesn't change
+      (§258).
+- [ ] With a part picked, press 1, 2, 3, 4, 5: the shape changes, one at a time, with the same part and depth. Enter keeps
+      it; 6 fades it; 7, 8, 9 and 0 smooth, simplify, reverse and invert. The same in a track's lane, a clip's lane, the
+      curves on notes, a Curve modulator and a zoomed drum hit. With no curve open the keys do nothing (§258).
+- [ ] Copy a few notes from the middle of a timeline clip, click an empty track, Ctrl+V with the mouse over the song pane,
+      then again over the piano roll on another empty track: a clip like the first one appears at the same place, with
+      the notes at the same time. Undo removes it in one step (§256).
+- [ ] The same onto a track with a clip there: the notes go into that clip. Ctrl+V on the first track says the notes are
+      already there. Copy a clip next: Ctrl+V in the song pane pastes the clip again (§256).
+- [ ] Copy a timeline clip, click another track's name, Ctrl+V: the clip lands on that track at the playhead (§256).
+- [ ] Copy notes from a slot and paste on an empty slot of another track (§256).
+- [ ] With the timeline playing, select a track with no clip: a click in the piano roll's time row moves the song's playhead.
+      Double-click the notes area: a 4-bar clip appears on the timeline at that bar, and its playhead moves too (§257).
+- [ ] Turn that empty clip's Loop off: its playhead still shows and moves (§257).
+- [ ] With the timeline playing, open a clip that is only in a slot and click the time row: a message offers Place on
+      timeline, and the button puts it there without cutting another clip (§257).
+- [ ] Click the LFO lane's name, then its wave: the LFO's settings open, no toolbox, no point, and no row moves.
+      Right-click both: the menu starts with LFO settings and Draw points, and the rows stay where they are, as on a
+      lane with a drawing. The inspector's Track tab has Settings for it, Edit curve for the others (§251).
+- [ ] A new lane's row shows its name, chip and value whole. Drag its bottom edge up: they are never cut, then they hide.
+- [ ] Choose Draw points and draw two points on that lane: the wave rides on top of the line. LFO Bipolar on: it swings around the line.
+- [ ] Modulator → Curve: its drawing opens in the lower pane; the lane rests in the middle and the knob follows the
+      drawing's heights.
+- [ ] Lane menu → Modulators on this lane: the LFO's submenu (Open its settings, Delete modulator), Convert to
+      points: the lane gets points along the wave, the chip and the LFO go; the knob moves as before. Undo brings
+      the LFO back. Add a modulator → Random: a second chip; both add up.
+- [ ] On a drawn lane, Modulators → Add a modulator → LFO: it starts Bipolar at 20%, the wave swings around the curve and
+      the curve still shows; a click on the lane still opens the curve toolbox (§252). One Ctrl+Z removes it.
+- [ ] A modulator that also moves a device setting: its lane submenu says Take it off this lane, which keeps the
+      other move.
+- [ ] Modulator → LFO with Restart: Each note: a chip but no drawn wave; Convert to points is greyed out.
+- [ ] An old patch with a modulator sent straight to a rack knob: the knob still moves, and the route still shows
+      in Moves; no lane is added.
+- [ ] Add an LFO lane, Delete lane: the LFO goes from the TRACK section too. Add a Curve lane: only "~ Curve" shows
+      on it, and its Moves list names only that lane. Undo three times: the LFO lane comes back with its chip.
+- [ ] Lane menu → Output → AUTO channel 5 on a modulated lane: the chip stays, the modulator's Moves says AUTO 5 with
+      the same amount; Auto Out shows it beside jack 5. One Ctrl+Z puts both back.
+- [ ] A modulator that also moves a device setting: Delete lane keeps it and its device move.
+- [ ] Click Chords' "~ LFO" lane chip, then open Lead's devices: Lead's strip shows only its own modulators, not
+      the LFO. Back on Chords, the LFO's settings are open again.
+- [ ] An LFO lane's menu: Simplify, Quantize, Invert, Reverse, Randomize and Clear are greyed out; Stamp a shape is
+      not. Draw a point: they work. The menu says Rests in the middle and Learn what to record.
+- [ ] Convert to points on a sine LFO lane: about two points a cycle, and the lane plays as before. The "10 V" and
+      "0 V" labels stay readable over the wave.
+- [ ] Lead's lower lane → Timbre (or a new note curve) with nothing drawn: the lane says "Drag from a note's line to
+      draw its curve"; draw in one note and the line goes.
+- [ ] + in the SONG section: each modulator has a short plain description; typing "sine" finds LFO.
+- [ ] All 8 AUTO channels used: Modulator says "All 8 AUTO channels have a lane"; 8 track modulators: it says the
+      track is full. The Master's add-lane menu has no Modulator item.
+
+## Note curves, 20 Dec (docs/DECISIONS.md §212, issue #24)
+
+- [ ] Demo song, Lead's Hook: lower lane menu → Add note curve. The lane shows Curve 1; the menu lists Curve 1 under
+      Pressure, then a Curve 1 label with Rename…, Output (AUTO 1, per voice) and Delete note curve.
+- [ ] Select all notes: each gets a strip labelled Curve 1. Drag up from a note's line: the curve rises in that note
+      only. Undo takes it away.
+- [ ] Auto Out on Lead: jack 1 says Curve 1, per voice. Play: a thin bar per voice moves; a poly cable to a scope
+      shows one channel per voice. Lead with a chord: each voice has its own value.
+- [ ] Rename… → Cutoff: the lane button, Auto Out and the strips say Cutoff. Output → AUTO channel 3: Auto Out moves
+      it to jack 3; channels with an automation lane are greyed out. One Ctrl+Z each.
+- [ ] Delete note curve, then Add note curve again: the new Curve 1 starts flat in every note. Undo twice brings the
+      drawn curve back.
+- [ ] Add automation lane after adding a note curve: the lane takes a different AUTO channel.
+- [ ] Add 8 note curves on a track with no lanes: Add note curve greys out; the toast says 8 at most.
+- [ ] Drums: lower lane menu → Add note curve. Each hit gets a stem; drag one up. The inspector shows a Curve 1 row
+      for the selected hit. Auto Out sends one channel per drum output.
+- [ ] Lead: add a Note modulator. Follows lists Velocity to Pressure, then Cutoff (only the track's own curves). Pick
+      it: the cell says Cutoff and the modulator follows each note's starting value.
+- [ ] An old patch with a Note modulator on Timbre still says Timbre.
+- [ ] MIDI export with Expressions MPE: each note's curve is its AUTO channel's CC (Cutoff on AUTO 3 → CC 11) on the
+      note's channel. With Flatten or Off there are no such CCs. DAWproject export leaves them out.
+- [ ] Note modulator following Cutoff, mapped to a device setting: draw a rising Cutoff in one long note; the
+      setting sweeps up while the note plays and holds at the end.
+- [ ] Copy notes from a track with Cutoff (slot 1) into a track whose Curve 1 is "Pan" and Curve 2 is "Cutoff": the
+      points land on Cutoff; Pan stays flat. Paste into a track with no Cutoff: no curve points.
+- [ ] Delete the Auto Out that follows Lead: the note curve's menu says No Auto Out follows this track.
+
+## Curves rest at 0 V, note curve ranges, 21 Dec (docs/DECISIONS.md §213)
+
+- [ ] Demo song, Chords' Cutoff lane menu → Voltage range: the presets, Top and Bottom fields, and "Where nothing is
+      drawn it sends 0 V". No "Rests in the middle" item.
+- [ ] Type Top 8 and Bottom 2 (Enter after each): the submenu reads 2 to 8 V and says it sends 2 V, the end nearest
+      0 V. Each typed value is one undo step. Typing a bottom above the top changes nothing.
+- [ ] An empty lane on −5 to 5 V shows a thin 0 V line in its middle and sends 0 V on a scope.
+- [ ] Open a patch saved before this change with an empty lane on 0 to 10 V and "Rests in the middle" on: it still
+      sends 5 V, and the lane shows one point at 5 V.
+- [ ] Lead's lower lane → Add note curve → Voltage range → −5 to 5 V: the line in every note moves to the middle.
+      With Auto Out following Lead, a chord with no points sends 0 V on every voice.
+- [ ] Drag up from a note's line: the readout says volts ("Curve 1 2.50 V"). Then press 7 px to the right of the
+      note's first point and drag: the first point moves; no new point appears.
+- [ ] A drum hit with a note curve on −5 to 5 V and nothing drawn sends 0 V on its Auto Out channel.
+- [ ] Export MIDI with Expressions: MPE: a note with nothing drawn on a −5 to 5 V note curve sends CC 64.
+
+## The curve toolbox on automation lanes, 21 Dec (docs/DECISIONS.md §214)
+
+- [ ] Demo song: click the Cutoff lane's name. The toolbox opens right under the lane: **Done**, then the icons in groups.
+      Hover each icon: the tooltip says what it does, and Select, Draw, Erase and Quantize name their keys (S, D, E,
+      Q). **Done** or Esc closes it.
+- [ ] With Draw, draw a wiggle over bars 2 to 4. With Select, drag across bars 2 to 4: a blue box that hugs the curve,
+      with a **Scale** chip; the points inside turn blue. A click in empty space lets go of it.
+- [ ] Press each button once on the part: Smooth (the wave keeps its height, corners round off), Simplify, Quantize,
+      Reverse, Invert, Hold, Straight, Curved, Clear. The curve outside bars 2 to 4 never moves. Each is one Ctrl+Z,
+      and Ctrl+Shift+Z gives the same points back.
+- [ ] Drag Scale up and down, then the inside of the box: the readout says "Scale N% toward 0 V" and "+x.xx V". One undo
+      step each.
+- [ ] Ctrl+C on the part (a toast says the shape is copied), pick bars 7 to 11, Ctrl+V: the wiggle fills the longer
+      part. Paste it on a clip lane in the piano roll too.
+- [ ] With no part picked, Smooth and Invert act on the whole lane.
+- [ ] Line tool and Shift+Draw: straight lines.
+- [ ] Right-click the lane: the same actions under "Curve: the picked part" (or "the whole lane"), with Q and Ctrl+C
+      / Ctrl+V shown.
+- [ ] Narrow the clips by dragging their right edge: groups fold into **⋯**, which lists them; nothing is clipped.
+- [ ] Piano roll: press A, the jack icon, click in the lane. The note tools give way to the toolbox with the note blocks; the
+      snap stays. Esc twice brings the note tools back.
+- [ ] Plaster and Sand schemes: icons, the band and the handles are clear.
+
+## Shapes with handles, 22 Dec (docs/DECISIONS.md §215)
+
+- [ ] Demo song, Cutoff lane (make it taller): pick bars 3 to 7 with Select, click Wobble. An amber box with
+      chips for depth, speed, **Keep** and **Discard**, and two round dots on its edge. The song hasn't changed: Ctrl+Z
+      undoes whatever came before, not the wobble.
+- [ ] Drag the left dot right: the wobble fades in. Drag the depth chip up and down (Shift: fine), below zero it turns
+      over. Drag the speed chip sideways. Each readout says what it set.
+- [ ] Keep: points appear, about two a cycle, matching what was shown. One Ctrl+Z removes them all; Ctrl+Shift+Z
+      brings them back.
+- [ ] Place a Ramp, press Esc: gone, nothing to undo. Place a Swell, click outside it: kept. Place Steps, press D:
+      kept, Draw is on. Place Jitter, click Smooth: kept, then smoothed (two undo steps).
+- [ ] With no part picked, click Ramp: a toast says to drag; drag across bars 8 to 10: the ramp shows with handles.
+- [ ] A −5 to 5 V lane: Wobble swings both ways around the curve. A 0 to 10 V lane: up only.
+- [ ] Clip lane in the piano roll: the same shapes and handles; Notes keeps a live shape.
+- [ ] Lane menu → Shape → Wobble does what the button does. No Stamp a shape, no Randomize.
+- [ ] Light schemes: the chips, their icons and the green Keep read clearly.
+
+## Curves on the notes, 22 Dec (docs/DECISIONS.md §216)
+
+- [ ] Demo song, Lead clip: the switch with note blocks and a wave sits after the clip's name. Wave, then pick
+      Timbre: the tool strip becomes the curve toolbox with **Timbre ▾**. Esc twice (part, then toolbox) brings the notes
+      back.
+- [ ] Draw across bars 2 to 4: every note under the stroke gets it, resting on its own row. Hover a note: its range
+      box and the grip on top; drag the grip: every curve gets taller or shorter, nothing to undo.
+- [ ] Click one note, draw across the phrase: only that note changes. Shift-click a second: both change.
+- [ ] Chords clip, Timbre: draw across a chord: every note of it gets the same curve. Click one chord note, Wobble on
+      the picked note: only it wobbles.
+- [ ] Select across bars 3 to 4, Wobble, Keep: one shape across the notes, each a slice; one undo step.
+- [ ] Scale and a drag inside the box; Invert, Smooth, Hold. Ctrl+C on a note, click two others, Ctrl+V: the shape fits
+      each one's length.
+- [ ] Delete with a part picked clears the curves there; the notes stay.
+- [ ] Curves → Pitch: a drag inside the box moves bends by whole semitones (Alt free). Dragging a bend point still snaps to rows.
+- [ ] Back on the note tools, the timbre curves show faint. Press on a curve line above a note: the toolbox comes
+      back, nothing changed (Ctrl+Z undoes the earlier edit, not a new one).
+- [ ] Curves → Add note curve: a new curve, edited right away; its name's menu has Voltage range. At −5 to 5 V the
+      note's row is the middle and the curve goes above and below.
+- [ ] Play: each note's timbre moves the TIMB jack per voice; a note curve moves its Auto Out channel per voice; a
+      Note modulator following the curve moves with it. Stop: no gate stays high.
+- [ ] Export a project (DAWproject): a held timbre point stays flat until the next point.
+- [ ] `dense-curves.vcv` (384 notes with curves): scroll and zoom stay smooth with Timbre shown; drag the pane
+      divider: no stall (the GPU-memory guard, §168).
+- [ ] Light schemes: the faint curves and the range box read clearly.
+
+## The Curve modulator and drum hits, 22 Dec (docs/DECISIONS.md §217)
+
+- [ ] `curve.vcv`, lower pane → Bass Key steps: the header shows Length, the toolbox, Moves, Delete modulator and ✕.
+      No Step | Ramp, no ready shapes.
+- [ ] Drag across bars 5.3 to 6.3: a box with Scale. Wobble: the depth chip reads "+4 steps", the speed chip and
+      fades work, the line shows the wobble with its stairs; Keep makes one undo step called "Wobble curve".
+- [ ] Draw a stroke: held steps on the rows. Erase a few points. Line tool: a straight line.
+- [ ] Right-click a point: Hold, Straight, Curved, Delete point. Curved eases in and out.
+- [ ] Click in the pane, then Q, Delete, Ctrl+C on a part and Ctrl+V on another part.
+- [ ] Shift+drag still boxes points; a plain click still adds a point.
+- [ ] Play: the Transpose follows the curve as before on the user's own patches (nothing about playback changed).
+- [ ] Demo song, Drums, lower pane → Timbre, double-click a hat's stem: the header shows **Back**, the toolbox and
+      the hit's name. Drag across the hit, Wobble, Keep. Esc lets go of the part, a second Esc goes back to the stems,
+      where the hit's stem shows its wave.
+- [ ] Zoomed on a Pitch hit: a drag inside the box reads semitones; a shape starts a quarter of the window shown.
+- [ ] Place a shape on a zoomed hit, then press Esc: the shape goes, the zoom stays.
+- [ ] Light schemes: the toolbox in both headers reads clearly.
+
+## Curve words, 22 Dec (docs/DECISIONS.md §218)
+
+- [ ] Right-click a lane point: Hold, Straight, Slow then fast, Curved. Each sets that kind.
+- [ ] Scale on a lane part, on a part of the notes, on a Curve modulator part and on a zoomed hit: each readout says
+      "Scale N% toward" and where that curve rests.
+
+## One note of a chord, 22 Dec (docs/DECISIONS.md §219)
+
+- [ ] Make a three-note chord, edit Timbre on the notes. Draw just above the middle note: only it gets the curve.
+- [ ] Erase across the top note's curve: only its points go; the others keep theirs.
+- [ ] Click the bottom note's body (its curve flat): the note is picked. Wobble: only that note gets it.
+- [ ] Drag a flat line on a note: it still shapes the line.
+
+## The toolbox on the lane, 22 Dec (docs/DECISIONS.md §220)
+
+Do these in the full editor of a Tessera whose panel is wide enough to show the in-panel editor too.
+
+- [ ] Click a track lane, then its name, then another lane: the toolbox opens right under the lane and no row moves or
+      changes height; **Done** or Esc closes it, and again nothing moves (§253). On the last lane in a full pane it opens
+      above the lane. A lane out of sight, opened with Edit curve on the inspector's Track tab, scrolls into view.
+- [ ] Pick a part, click Wobble: the yellow box stays until you Keep. Drag depth, speed, both fades, both edges,
+      and the shape itself. Esc drops it.
+- [ ] Undo after Keep: the part stays picked, and only points inside it are blue.
+- [ ] Scroll the lane half out of the top: the strip stays at the pane's top edge.
+- [ ] The same in the in-panel editor: the lane comes up whole when you click it.
+- [ ] Curves on notes, a chord: drag sideways starting on a note: a part is picked. Drag up on a note: its line gets a
+      point. Click a note: it is picked.
+- [ ] Pitch on notes: Wobble starts at 1 semitone and shows on every note before Keep.
+- [ ] The same handles on a Curve modulator and a zoomed drum hit.
+
+## Clip automation and curve tools on right-click, 22 Dec (docs/DECISIONS.md §221)
+
+- [ ] Open a clip from the clips panel and press A: the lower lane shows its automation. A again: the note values.
+- [ ] A track with a cable in its Track Out IN: Volume and Pan are listed, and the dashed line is at the fader. Draw on
+      Volume: the name gets a dot. One undo removes the curve and the dot.
+- [ ] Knob icon, then touch a knob on another module: its name joins the list and the editor is back. Open another clip
+      of the track: the same name is there, with no dot. Cancel from the banner makes nothing.
+- [ ] Draw on the knob in one clip only. Launch that clip: the knob moves. Launch the other: the knob stays put and
+      turns by hand.
+- [ ] Record dot: the clip plays, recording is on. Move the track's fader, then the mapped knob: both become curves in
+      the clip. The dot again stops. On a clip that is only on the timeline the dot is grey and says why.
+- [ ] A clip with a curve shows a thin line in its slot, under the name when the slot is narrow.
+- [ ] Right-click a track lane, a clip lane, a note while Timbre is edited, the lower Timbre lane, a Curve modulator
+      and a zoomed drum hit: the same shapes, Adjust ▸ and Point type ▸. Wobble lands on the bar, the note or the whole
+      drawing, with handles. The next drag does what it always does.
+- [ ] Right-click one note of a chord, Wobble: only that note.
+- [ ] In-panel editor, short: the lane's name is the picker and lists the same. Maximize the notes: the bar shows.
+
+## One style of menu, 22 Dec (docs/DECISIONS.md §222)
+
+- [ ] Right-click a clip in a slot, a clip on the timeline, a track, a group, a scene, a marker, a note, empty grid, a
+      lane, a point, a device and a mixer strip: the same look, icons lined up, a divider between groups, no two
+      dividers in a row.
+- [ ] Every button with a small arrow in the bars opens its menu right under it.
+- [ ] Right-click a clip low in the window and one at the right edge: the menu and its submenus stay inside the window.
+      Without moving the mouse, no row is picked and no submenu opens.
+- [ ] Down, Down, Right, Left, Enter and Esc work in a menu. The song doesn't react to those keys.
+- [ ] Move slowly from a row to its submenu across the rows below it: the submenu stays open.
+- [ ] Colours: swatches everywhere, the current one marked. Plaster, Sand and Slate: text and icons are clear.
+- [ ] The module's right-click menu in the rack still looks like Rack's.
+
+## Inspector tabs, 22 Dec (docs/DECISIONS.md §223)
+
+- [ ] Click a note: Note. Click empty grid: Clip. Click a clip in a slot and on the timeline: Clip. Click a track's
+      name: Track.
+- [ ] With Track showing, launch clips, change scene and let next actions run: the tab stays.
+- [ ] Click a tab by hand, then edit in the piano roll without changing the selection: it stays.
+- [ ] Fold Playback, save the patch, open it again: still folded.
+- [ ] Track with sound: drag Volume and Pan, double-click each to reset, click to type. One undo each.
+- [ ] Clip tab: Length, Key, Quantize and Next action open their list under the field. Click the name: rename.
+- [ ] Note tab: Chance and Repeats switches, the Play list, Every … passes. Several notes: the range and the chart.
+- [ ] A short lower pane: the tabs stay on top, the rest scrolls, nothing draws outside.
+
+## Views, keys, Find and icon bars, 22 Dec (docs/DECISIONS.md §224–§227)
+
+- [ ] F2, F6, F3, F4, F5: each shows its view with the blue frame on it; the same key again brings back the exact layout,
+      also from a maximized pane. F5 in a song with no sound: a message, nothing else.
+- [ ] Rest the mouse over the timeline, press F3, then Q: the notes are quantized. Nudge the mouse a little: the notes
+      keep the keys. Move it across the timeline: the timeline has them.
+- [ ] F2, arrows, Enter: the outlined clip launches. On an empty slot the track stops. Delete removes the clip, never the
+      track. Scenes out of view scroll in.
+- [ ] Over the timeline, Enter stops.
+- [ ] Zoom one clip in, choose another lane, open another clip, go back: as it was. Save, close, open: still.
+- [ ] F, Ctrl+[, Page Down, Home: the view glides. Click a note during a glide: that note is picked.
+- [ ] Ctrl+P, type part of a clip, a track, a command, a device, a lane: Enter opens it in the right place. In the
+      in-panel editor too, with the mouse over it.
+- [ ] ? at 1600x1000 and on a wide screen: every group shows at once, the text is easy to read, nothing overlaps or is
+      cut. In the in-panel editor and a small window: the wheel and arrows scroll it. Esc, ? or a click closes it; Ctrl+P
+      opens Find from it (§249).
+- [ ] Every icon in the top bar, the lower pane's bar, the folded bars and the row under the tracks has a tooltip.
+- [ ] Narrow the window to 760 px: nothing in the top bar overlaps. Plaster: every icon is clear.
+- [ ] An audio track's **Add automation lane ▸**: Volume and Pan add their lane; the knob waits for a touch only when
+      clicked.
+
+## Notes or curves, 22 Dec (docs/DECISIONS.md §228)
+
+- [ ] N over the notes: they fade to pale boxes with no names, and each shows a line over its whole length, also on Pitch
+      with nothing drawn. N again, the note blocks or Esc: the notes are back. The switch doesn't move.
+- [ ] Try to drag a note in curve mode: it never moves. Press the pencil, draw a curve, press N: the note tool from
+      before is on, not the pencil.
+- [ ] Verse chords, N, click one note of a chord: the others fade. Wobble, drag Depth, then click the next note of the
+      chord: the wobble is kept and that note is picked. Wobble again: its own handles; the first doesn't change.
+- [ ] Then click a note in another chord and Wobble: it lands on that note, not on the part from before.
+- [ ] While the handles show, drag from another note: the shape moves, nothing is picked.
+- [ ] Drag the speed chip up, then to the right: both raise it.
+- [ ] A drum clip and an audio clip have no switch, and N does nothing there.
+- [ ] 760 px wide, the in-panel editor and Plaster: the switch shows, and lines and notes read clearly.
+
+## The box around a part, 22 Dec (docs/DECISIONS.md §229)
+
+- [ ] On a track lane, a clip lane, a Curve modulator and a zoomed drum hit: drag across the curve. The box hugs the
+      curve. Top, bottom, both sides, all corners, Ctrl + a top corner and the inside each do what the manual says, and
+      each is one undo step. Esc during a drag puts the curve and the box back.
+- [ ] Move a part away: the curve runs on flat from where it was, with no piece left behind. Move it six times: points
+      never pile up at its edges.
+- [ ] Shift+drag over three points of a lane: the same box, and only those points change.
+- [ ] A flat part: dragging its top lifts it.
+- [ ] Drag one point inside the box: only that point moves.
+- [ ] Notes, one note picked: the box stretches its curve and stops at the note's ends. Several notes: Scale and a drag
+      inside change them all, and the points stay in time.
+- [ ] Wobble over a chord: one box no taller than its notes. The depth chip changes every note.
+- [ ] Zoom so the box touches the top of the pane: the chips go below it. On a low lane they go beside it. The fade dots
+      are never cut off.
+- [ ] Click one note, Wobble, Keep: the blue box is there. Drag its top: the wobble grows both ways and stays centred on
+      the note. Click a longer note, Wobble: it covers that whole note.
+- [ ] A note curve set to −5 to 5 V, shown in the lower lane: 5 V, 0 V and −5 V at the left, a line at 0 V, the colour
+      above it for positive parts and below it for negative ones. The same in the in-panel editor (no room for 0 V).
+      Save, reopen the patch, press N: the curve in the lane opens, not Pitch.
+
+## Live shapes, points and tied pitch lines, 22 Dec (docs/DECISIONS.md §231)
+
+- [ ] Play a clip, put Wobble on a lane, on one note of a chord, and on a Curve modulator: each is heard before Keep.
+      Drag the depth: the sound follows. Discard: it stops. Keep: it goes on, not twice as strong. Save the
+      patch with a shape not kept: the saved file has no shape.
+- [ ] Keep a wobble: one point on each peak and dip. Rest on the line between two: one hollow handle; drag it.
+- [ ] A lane and a note curve at 0 to 10 V with points at 0 V and 3 V: pick −5 to 5 V. The volts read the same.
+- [ ] Notes view: a note with a curve has a line over its whole length, and its name can still be read.
+- [ ] Draw or Line across a note, letting go a few pixels before its end: the curve holds to the end, with no drop.
+- [ ] Two tied notes with a glide: one line over both. **N**: the same line, with points. Press **N** again without a
+      change: the glide's handles are back. Wobble the second note, Keep: still one line, still tied, one attack.
+- [ ] On those notes in the notes view, drag the dot on the joint wide, then narrow: the line follows, no jump.
+- [ ] Notes with a pitch curve, a glide and a Timbre curve: edit Timbre. The pitch shows thin and grey behind it, and
+      nothing on it can be grabbed. Switch to Pitch, then to the notes view: it is back at full strength.
+- [ ] In-panel editor, notes, an audio clip and the mixer maximized: the header's tools reach the maximize button with no
+      empty room, and play, stop, record, loop and Full editor stand in line in the thin bar above.
+- [ ] In-panel editor, right after opening the patch, without clicking: rest the mouse on it and press F3, F4, F5, F2, F6.
+      Each shows its view, and Rack's CPU meters and zoom don't change. Move the mouse off it: F3 shows the meters.
+- [ ] Lower lane's bar: double-click a note curve's name and type a new one; right-click it for its menu. Velocity and the
+      other built-in values have neither.
+- [ ] Set a Wobble's depth, speed and both fades, then place another on a part twice as long, on the same lane: same
+      depth and fades, twice the cycles. A Wobble on notes is untouched by it, and remembers its own. Restart Rack: still so. Jitter and the others keep their own settings.
+- [ ] Hold Ctrl while dragging each chip, dot and side of a shape, on a lane, on notes and in the Curve modulator: it moves
+      a tenth as far, and Speed shows tenths. Let go of Ctrl, then of the mouse: the value stays. No note gets selected.
+- [ ] Double-click to add a point, and again on the point to delete it: on the notes (above a line, inside a box, one
+      note of a chord, on Pitch), on a track lane, a clip lane, the Curve modulator and a hit's curve. Then a Draw click.
+- [ ] Points on every curve: with the mouse away the curve is one clean line with small beads; near the mouse they open into
+      rings, the one under it is filled, picked ones are in the accent colour. Crowded points don't cover each other.
+- [ ] While a curve is edited on the notes, click **Velocity** in the lower lane's bar: the notes are back and the curve is
+      gone. Click **Timbre**: its curve is edited on the notes again.
+- [ ] Drums, nothing selected: drag a velocity stem, then a faded one of another lane (its lane comes forward). Click a lane
+      without hits: every stem can still be dragged. Select two hits: only they change.
+- [ ] Jitter: click the dice a few times. The movement changes, its depth and speed don't, and Keep keeps the one shown.
+- [ ] Fade on a part with points, on a kept Wobble and on a live one (which is kept first), on a lane, on notes, on Pitch and
+      in the Curve modulator: it starts and ends at rest, the dots set the lengths, one undo step.
+- [ ] N, drag a box over a part of one chord note, click Jitter: only that note moves. Drag a box over the next note while the
+      jitter is live: it is kept, and the next shape goes there. A tall box takes the chord; one between rows picks nothing.
+- [ ] Click a curve's line: a point, on a flat line, in the middle of a segment, inside a box and between two close points; on
+      the notes (Pitch and Timbre), a lane, a Curve modulator and a zoomed hit. Each is one undo step.
+- [ ] Ramp on a lane at 0 V: click the flip button beside Depth: it starts high and falls to the line; Keep keeps that. The next
+      Ramp falls too. The same with Steps, and on notes.
+- [ ] Drag the height grip of Curve 2 on the notes: Curve 1, Timbre and other tracks keep theirs. Save, reopen: still there.
+- [ ] Wobble and Jitter on a 0 to 10 V lane: on a line at 5 V they go above and below it, on a line at 0 V only up, at 10 V only
+      down, and across a ramp from 0 V nothing is cut flat. The same on Timbre.
+- [ ] Hover a note with a low Timbre curve: the box fits the curve, and dragging its grip makes the curve's top follow the
+      mouse. A curve of −5 to 5 V that only dips has the grip below. With Draw: the whole range, with its values.
+- [ ] While a shape shows its handles (lane, notes, drum hit, Curve modulator): Enter keeps it and playback goes on, Ctrl+Z
+      drops it and changes nothing else, a second Ctrl+Z undoes the step before.
+- [ ] With one note picked, draw on another note: that one gets picked and drawn. Erase the same way. A stroke that starts on
+      the picked note and passes over others still changes only the picked one.
+- [ ] Make a Timbre curve on the highest visible note very tall: its grip stays at the top of the pane.
+- [ ] Drag the divider above the lower lane with Velocity, Timbre and clip automation shown: it follows the mouse, also where the
+      bar comes and goes. Double-click: the default. Save, reopen: the same height. The same in the panel editor.
+- [ ] Drums, lower lane on Pitch: double-click a stem of the bottom lane's hit. The lane grows smoothly and that hit's row is
+      still in view. Esc: the height and the rows are back. Resize it, leave, open another hit: the same height.
+- [ ] Clip automation: click its curve. The toolbox shows above the lane's bar, the note tools stay at the top, and nothing
+      under the mouse moves.
+- [ ] Lower lane on Timbre: a press on the lane brings the toolbox down, one on the notes takes it back up. In the lane:
+      Draw, Line, Erase, drag to pick a part, Wobble with its chips, Enter, Ctrl+Z, a click on the line. On a chord, every note
+      changes; with one note picked, only that one. The notes above show the same at every moment.
+- [ ] On a track lane, a clip lane, Timbre on the notes and in the lower lane, a Curve modulator and a zoomed drum hit: click a point,
+      hold the mouse over Hold: only the line after it lights up. Click: only that line holds. Shift+click the next point,
+      Curved: only the line between them. Drag a part, Shift+click a point in it: that one goes out, the rest stay lit.
+      Esc lets go. With nothing picked, the whole curve lights up.
+- [ ] The same on one note of a chord: the other notes never change.
+- [ ] Open a clip, press N (curves), then open another clip: it shows its notes, and Draw draws notes. Go back to the
+      first clip: its curves are up again. Reload the patch: both open on their notes.
+
+## Device blocks, 23 Dec (docs/DECISIONS.md §240)
+- [ ] Every device type in one chain: the pictures, boxes and captions fit their block. Drag each setting to its longest
+      value: no box or neighbour moves.
+- [ ] Title row: power switches it off and on, the wave button shows and hides its modulators, ⋯ and a right-click open the
+      same menu, whose Delete shows an Undo in the message. Undo there does nothing once something else was changed.
+- [ ] Double-click a title: it folds to the title row, and again opens it. Save, reopen: still folded.
+- [ ] Drag a title across the chain: a line shows where it lands; Ctrl+drag copies. Move left and right in the menu.
+- [ ] Click a modulator in the song's, the track's and a device's own list: its settings open beside it, in columns, and
+      the strip scrolls to them. Steps shows its bars. One that moves four settings: the wheel scrolls its list.
+- [ ] Map an LFO: the settings it can reach light up, also steps of the Pattern grid; Esc ends it.
+- [ ] Arpeggiator on Pattern with chords of 3, 5 and 8 notes: the strip grows a little, all rows show. Playing a bigger chord
+      live doesn't change its height.
+- [ ] Playheads: tabs, frame and "Melody only", the dashed slot. A playhead's own device folds, opens and deletes.
+- [ ] The panel editor, a narrow and a low pane: nothing overlaps, the row scrolls sideways, words give way to icons
+      together.
+- [ ] Bind an Auto Out to a track with a note curve on AUTO 1, stop, and open the full editor over it on a clip with
+      Playheads: no coloured dots on the notes (§241).
+- [ ] Narrow slots at the usual height: notes under the name for a short and a long name, with automation, with playheads,
+      with its own devices and a next action; an audio clip's waveform. Names along a row are on one line (§242).
+- [ ] In-panel editor, devices open: drag the pane divider down slowly. The lower lane goes, then the ruler's extra rows,
+      then the notes, and the devices sit in the middle of what is left. No large empty area at any height; the rows come
+      back in reverse, and a playhead's segment and the loop can be dragged again once their row shows (§243).
+- [ ] Two notes with a Motion, clip on the TRACK side: switch to CLIP, then TRACK. Motion says "2 notes" on both sides and
+      they move; one undo per switch. Delete the clip's own devices: still "2 notes" (§244).
+- [ ] A modulator's settings: the row of what it moves has a ⋯ with Remove modulation; Ctrl+Z brings it back (§244).
+- [ ] A step of two points on a flat curve, in a lane, a Curve modulator, a drum hit and a note: box it and drag it along
+      the line. The lines stretch, no points are added, and it stops at the next point. Drag it back: the point it met
+      stays where it is (§245).
+- [ ] The same curve, nothing picked, click Hold: each step is one square point, it sounds the same, and dragging the point
+      moves the step. The Hold button is lit; pick a Straight point and that one lights (§245).
+- [ ] An empty lane and a note with no curve: click Hold, then click a few times. The points are square and make steps
+      (§245).
+- [ ] Motion with Pitch −2: In key on, the moved note says "−2 key steps"; off, "−2 st". A short note shows the number alone,
+      and the marker at the edge fits its text (§246).
+- [ ] A track with no lanes, parts or sends shows a small curve before its name; the names line up. Click it, add a lane:
+      the lane opens, the arrow comes, and **+ Add automation** stands under the lane. Fold the track and click **Edit
+      curve** on the inspector's Track tab: the lane opens with its toolbox. Delete the lane: the curve is back (§248).
+
 ## Loading without a window, 22 Dec (issue 25)
 
 Rack as a plugin loads the patch before it has a window. `Rack -h` does the same, so this needs no DAW.
@@ -968,3 +1424,11 @@ Rack as a plugin loads the patch before it has a window. `Rack -h` does the same
 - [ ] Before each release: from Rack's folder, run `./Rack -h -u <a test user folder with the new build> <patch>` on a
       patch with a Roll, a Track Out, a Drum Out and an Auto Out. It prints "Press enter to exit" and does not crash.
 - [ ] In a DAW: a project with a Roll, saved, closed and opened again. Rack loads, and its window opens.
+
+## Level sliders and file names, 30 Dec (docs/DECISIONS.md §262, §263)
+
+- [ ] Open a drum track with inputs in the track headers: drag an input's short slider slowly past 0 dB. It catches for
+      about a pixel, and -1 dB can be set. Shift: finer, with no long hold at 0 dB. The same on a mixer fader, a send
+      row and the inspector's Volume.
+- [ ] Windows: drop `Slöer.wav`, `.flac` and `.mp3` from a folder called `Zoë`. Save the project there, record a take,
+      export MIDI, a DAWproject and audio there, and import a clip file and a MIDI file from there.

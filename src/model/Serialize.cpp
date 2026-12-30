@@ -68,7 +68,7 @@ const char* const kRecordInputs[] = {"any", "cv", "midi", "rollIn", "track"};
 const char* const kListenSources[] = {"none", "external", "trackAfter", "trackBefore"};
 const char* const kAutoSources[] = {"knob", "cv"};
 const char* const kAutoRecordModes[] = {"touch", "latch", "write"};
-const char* const kLaneDrives[] = {"auto", "pitch", "pressure", "volume", "pan", "send"};
+const char* const kLaneDrives[] = {"auto", "pitch", "pressure", "volume", "pan", "send", "tempo"};
 const char* const kMidiControls[] = {"none", "bend", "pressure", "cc"};
 const char* const kLoopModes[] = {"off", "loop"};
 const char* const kAllocations[] = {"rotate", "reuse", "reset", "channel"};
@@ -80,9 +80,9 @@ const char* const kNextActions[] = {"none",  "next",       "previous", "first", 
 static_assert(sizeof(kNextActions) / sizeof(kNextActions[0]) == kNextActionCount, "a name per next action");
 const char* const kNextActionUnits[] = {"loops", "bars"};
 const char* const kNextActionScopes[] = {"track", "block"};
-const char* const kDeviceTypes[] = {"transpose", "scale",  "velocity",   "noteLength", "chord",    "arpeggiator",
-                                    "echo",      "random", "noteFilter", "humanize",   "groove",   "playheads",
-                                    "motion", "noteRepeat"};
+const char* const kDeviceTypes[] = {"transpose",   "scale",     "velocity", "noteLength", "chord",
+                                    "arpeggiator", "echo",      "random",   "noteFilter", "humanize",
+                                    "groove",      "playheads", "motion",   "noteRepeat"};
 const char* const kModulatorTypes[] = {"lfo", "envelope", "steps", "random", "ramp", "macro", "note", "curve"};
 // "motion" (a clip's motion group, before 30 Oct 2026) reads as "device": each group became a Motion device with
 // the group's ID.
@@ -148,7 +148,6 @@ json_t* automationToJson(const AutomationEnvelope& a) {
     setInt(j, "color", a.color);
     setInt(j, "output", a.outputIndex);
     set(j, "range", json_pack("[ff]", double(a.rangeMin), double(a.rangeMax)));
-    setBool(j, "bipolar", a.bipolar);
     setBool(j, "mute", a.mute);
     setNumber(j, "slew", a.slewMs);
     setString(j, "combine", enumName(a.combine, kCombineModes));
@@ -198,7 +197,9 @@ AutomationEnvelope automationFromJson(const json_t* j) {
     const json_t* range = get(j, "range");
     a.rangeMin = float(numberAt(range, 0, a.rangeMin));
     a.rangeMax = float(numberAt(range, 1, a.rangeMax));
-    a.bipolar = getBool(j, "bipolar", a.bipolar);
+    // Before §213 a lane chose to rest in the middle or at the bottom, and every file said which; a lane now rests at
+    // 0 V and files don't say. Read to keep what an empty lane from an older file sends (below).
+    const json_t* oldRestJ = get(j, "bipolar");
     a.mute = getBool(j, "mute", a.mute);
     a.slewMs = getFloat(j, "slew", a.slewMs);
     a.combine = enumFromName(get(j, "combine"), kCombineModes, a.combine);
@@ -235,6 +236,10 @@ AutomationEnvelope automationFromJson(const json_t* j) {
         ap.tension = float(numberAt(p, 3, 0));
         a.points.push_back(ap);
     });
+    // An empty lane from an older file keeps sending what it did, as one point, where its rest moved (§213).
+    float oldRest = json_is_true(oldRestJ) ? 0.5f : 0.f;
+    if (oldRestJ && a.points.empty() && std::fabs(restValue(a) - oldRest) > 1e-6f)
+        a.points.push_back(AutoPoint{0, oldRest, CurveType::Linear, 0});
     return a;
 }
 
@@ -255,15 +260,22 @@ std::vector<AutomationEnvelope> automationListFromJson(const json_t* arr) {
 
 json_t* exprToJson(const std::vector<ExprPoint>& points) {
     json_t* arr = json_array();
+    // [pos, value, tension], and the point's kind as a fourth number only when it isn't Straight, so a file without
+    // held or curved points reads the same in older builds.
     for (const ExprPoint& p : points)
-        json_array_append_new(arr, json_pack("[fff]", double(p.pos), double(p.value), double(p.tension)));
+        json_array_append_new(
+            arr, p.curve == CurveType::Linear
+                     ? json_pack("[fff]", double(p.pos), double(p.value), double(p.tension))
+                     : json_pack("[fffi]", double(p.pos), double(p.value), double(p.tension), int(p.curve)));
     return arr;
 }
 
 std::vector<ExprPoint> exprFromJson(const json_t* arr) {
     std::vector<ExprPoint> out;
     forEach(arr, [&](const json_t* p) {
-        out.push_back({float(numberAt(p, 0, 0)), float(numberAt(p, 1, 0)), float(numberAt(p, 2, 0))});
+        int kind = int(numberAt(p, 3, int(CurveType::Linear)));
+        CurveType curve = kind >= 0 && kind <= int(CurveType::SCurve) ? CurveType(kind) : CurveType::Linear;
+        out.push_back({float(numberAt(p, 0, 0)), float(numberAt(p, 1, 0)), float(numberAt(p, 2, 0)), curve});
     });
     return out;
 }
@@ -329,10 +341,19 @@ json_t* noteToJson(const Note& n) {
         set(extras, "timbre", exprToJson(n.timbreExpr));
     if (!n.pressureExpr.empty())
         set(extras, "pressure", exprToJson(n.pressureExpr));
+    if (n.hasCurves()) {
+        json_t* curves = json_object();
+        for (size_t i = 0; i < n.curves.size(); i++)
+            if (!n.curves[i].empty())
+                set(curves, std::to_string(i).c_str(), exprToJson(n.curves[i]));
+        set(extras, "curves", curves);
+    }
     if (n.motion.valid())
         set(extras, "motion", idJson(n.motion));
     if (n.tied) {
         json_t* tie = json_object();
+        if (n.tieStep)
+            setInt(tie, "step", n.tieStep);
         if (n.glideBefore)
             setInt(tie, "before", n.glideBefore);
         if (n.glideAfter)
@@ -370,9 +391,22 @@ bool noteFromJson(const json_t* arr, Note& n) {
         n.pitchExpr = exprFromJson(get(extras, "pitch"));
         n.timbreExpr = exprFromJson(get(extras, "timbre"));
         n.pressureExpr = exprFromJson(get(extras, "pressure"));
+        if (const json_t* curves = get(extras, "curves"); json_is_object(curves)) {
+            const char* key;
+            json_t* value;
+            json_object_foreach(const_cast<json_t*>(curves), key, value) {
+                int slot = std::atoi(key);
+                if (slot < 0 || slot >= kMaxNoteCurves)
+                    continue;
+                if (n.curves.size() <= size_t(slot))
+                    n.curves.resize(size_t(slot) + 1);
+                n.curves[size_t(slot)] = exprFromJson(value);
+            }
+        }
         n.motion = readId<DeviceId>(get(extras, "motion"));
         if (const json_t* tie = get(extras, "tie"); json_is_object(tie)) {
             n.tied = true;
+            n.tieStep = int8_t(std::clamp<Tick>(getInt(tie, "step", 0), -127, 127));
             n.glideBefore = std::max<Tick>(0, getInt(tie, "before", 0));
             n.glideAfter = std::max<Tick>(0, getInt(tie, "after", 0));
             n.glideShape = std::clamp(getFloat(tie, "shape", 0), -1.f, 1.f);
@@ -476,7 +510,8 @@ std::vector<WarpMarker> warpsFromJson(const json_t* j) {
     std::vector<WarpMarker> out;
     forEach(j, [&](const json_t* mj) {
         if (json_array_size(mj) == 2)
-            out.push_back({json_number_value(json_array_get(mj, 0)), int64_t(json_integer_value(json_array_get(mj, 1)))});
+            out.push_back(
+                {json_number_value(json_array_get(mj, 0)), int64_t(json_integer_value(json_array_get(mj, 1)))});
     });
     return out;
 }
@@ -1003,6 +1038,20 @@ json_t* trackToJson(const Track& t) {
     set(j, "arrangement", arrangement);
 
     set(j, "automation", automationListToJson(t.automation));
+    if (!t.noteCurves.empty()) {
+        json_t* curves = json_array();
+        for (const NoteCurveDef& nc : t.noteCurves) {
+            json_t* o = json_object();
+            setInt(o, "slot", nc.slot);
+            setString(o, "name", nc.name);
+            setInt(o, "output", nc.outputIndex);
+            // Written only when changed, so files stay as they were for the 0 to 10 V every curve had before §213.
+            if (nc.rangeMin != 0 || nc.rangeMax != 10)
+                set(o, "range", json_pack("[ff]", double(nc.rangeMin), double(nc.rangeMax)));
+            json_array_append_new(curves, o);
+        }
+        set(j, "noteCurves", curves);
+    }
 
     if (!t.devices.empty()) {
         json_t* devices = json_array();
@@ -1085,6 +1134,32 @@ Track trackFromJson(const json_t* j) {
     });
     forEach(get(j, "arrangement"), [&](const json_t* a) { t.arrangement.push_back(arrangerClipFromJson(a)); });
     t.automation = automationListFromJson(get(j, "automation"));
+    if (const json_t* curves = get(j, "noteCurves"); json_is_array(curves)) {
+        size_t i;
+        json_t* o;
+        json_array_foreach(curves, i, o) {
+            NoteCurveDef nc;
+            int64_t slot = getInt(o, "slot", -1);
+            if (slot < 0 || slot >= kMaxNoteCurves || int(t.noteCurves.size()) >= kMaxNoteCurves ||
+                std::any_of(
+                    t.noteCurves.begin(), t.noteCurves.end(), [slot](const NoteCurveDef& c) { return c.slot == slot; }))
+                continue;
+            nc.slot = uint8_t(slot);
+            nc.name = getString(o, "name", "Curve");
+            nc.outputIndex = int(std::clamp<int64_t>(getInt(o, "output", 0), 0, kMaxAutomationLanes - 1));
+            const json_t* range = get(o, "range");
+            float lo = float(numberAt(range, 0, nc.rangeMin)), hi = float(numberAt(range, 1, nc.rangeMax));
+            if (std::isfinite(lo) && std::isfinite(hi)) {
+                lo = std::clamp(lo, -12.f, 12.f);
+                hi = std::clamp(hi, -12.f, 12.f);
+                if (lo < hi) {
+                    nc.rangeMin = lo;
+                    nc.rangeMax = hi;
+                }
+            }
+            t.noteCurves.push_back(nc);
+        }
+    }
     forEach(get(j, "devices"), [&](const json_t* d) { t.devices.push_back(deviceFromJson(d)); });
     t.modulators = modulatorListFromJson(get(j, "modulators"));
     curvesToModulators(get(j, "devices"), t);
@@ -1250,6 +1325,12 @@ void motionGroupsToDevices(const json_t* clips, Song& s) {
 json_t* songToJson(const Song& s) {
     json_t* j = json_object();
     set(j, "timeSig", json_pack("[ii]", s.timeSig.num, s.timeSig.den));
+    if (!s.meterChanges.empty()) {
+        json_t* meters = json_array();
+        for (const MeterChange& c : s.meterChanges)
+            json_array_append_new(meters, json_pack("[Iii]", json_int_t(c.at), c.sig.num, c.sig.den));
+        set(j, "meterChanges", meters);
+    }
     setNumber(j, "swing", s.swing);
     if (s.swingStep != kPpq / 4)
         setInt(j, "swingGrid", s.swingStep == kPpq / 2 ? 8 : 16);
@@ -1457,8 +1538,7 @@ bool migrateSong(json_t* songJ, int fromVersion) {
             json_array_foreach(json_object_get(d, "line"), k, step) {
                 json_int_t v = json_integer_value(step);
                 if ((v & 7) == 5)
-                    json_array_set_new(json_object_get(d, "line"), k,
-                                       json_integer((v & ~json_int_t(15)) | 9));
+                    json_array_set_new(json_object_get(d, "line"), k, json_integer((v & ~json_int_t(15)) | 9));
             }
         };
         auto chainOf = [&](json_t* devicesJ) {
@@ -1618,10 +1698,33 @@ struct GrownSettings {
     const std::vector<GrownChoice>* grown;
 };
 
+/// How many settings each device, playhead and modulator had in the file, by ID.
+using SavedCounts = std::map<uint64_t, size_t>;
+
+/// Counts the saved settings of everything in `j` that has an ID and a list of them.
+void countSaved(const json_t* j, SavedCounts& out) {
+    if (json_is_array(j)) {
+        forEach(j, [&](const json_t* item) { countSaved(item, out); });
+        return;
+    }
+    if (!json_is_object(j))
+        return;
+    if (const json_t* params = get(j, "params"); json_is_array(params) && json_is_integer(get(j, "id")))
+        out[uint64_t(json_integer_value(get(j, "id")))] = json_array_size(params);
+    const char* key;
+    json_t* value;
+    json_object_foreach(const_cast<json_t*>(j), key, value) countSaved(value, out);
+}
+
 /// A choice is saved as 0..1 of its list, so when a list grows each saved value finds its choice by name in the
 /// longer list. Lanes on those settings move the same way; a curve drawn in one keeps reaching the choices it reached
-/// from the setting as set, and another modulator's amount keeps its reach from there.
-void growChoices(Song& s, const std::vector<GrownSettings>& settings) {
+/// from the setting as set, and another modulator's amount keeps its reach from there. A setting the file didn't have
+/// (`saved`) was filled in with its default on today's list, so it stays (docs/DECISIONS.md §261).
+void growChoices(Song& s, const std::vector<GrownSettings>& settings, const SavedCounts& saved) {
+    auto inFile = [&](const GrownSettings& o, int knob) {
+        auto it = saved.find(o.owner);
+        return it == saved.end() || size_t(knob) < it->second;
+    };
     auto oldIndex = [](const GrownChoice& g, float v) {
         return std::clamp(int(std::lround(double(v) * double(g.before.size() - 1))), 0, int(g.before.size()) - 1);
     };
@@ -1637,7 +1740,7 @@ void growChoices(Song& s, const std::vector<GrownSettings>& settings) {
     std::map<std::tuple<int, uint64_t, int>, std::pair<int, const GrownChoice*>> base;
     for (const GrownSettings& o : settings)
         for (const GrownChoice& g : *o.grown)
-            if (size_t(g.knob) < o.params->size()) {
+            if (size_t(g.knob) < o.params->size() && inFile(o, g.knob)) {
                 float& v = (*o.params)[size_t(g.knob)];
                 int old = oldIndex(g, v);
                 base[{int(o.kind), o.owner, g.knob}] = {old, &g};
@@ -1678,7 +1781,7 @@ void growChoices(Song& s, const std::vector<GrownSettings>& settings) {
 
 /// Before schema 8 a playhead's Rate, Piece, Order step, Fixed length and Path cycle had fewer choices (Trello: "add
 /// more divisions").
-void growPlayheadChoices(Song& s) {
+void growPlayheadChoices(Song& s, const SavedCounts& saved) {
     namespace pk = playheads::knob;
     static const std::vector<GrownChoice> grown = {
         {pk::kRate,
@@ -1693,13 +1796,13 @@ void growPlayheadChoices(Song& s) {
         for (Device& d : t.devices)
             for (Playhead& p : d.playheads)
                 settings.push_back({ParamRef::Kind::Playhead, p.id.value, &p.params, &grown});
-    growChoices(s, settings);
+    growChoices(s, settings, saved);
 }
 
 /// Before schema 9 the Arpeggiator had seven patterns, before 16 fourteen; the longer list keeps related patterns
 /// together. Schema 9 to 15's list is given with today's names for the three renamed since (Up-down full, Down-up
 /// full, Shuffled), so each finds itself in today's list.
-void growArpPatterns(Song& s, int schemaVersion) {
+void growArpPatterns(Song& s, int schemaVersion, const SavedCounts& saved) {
     static const std::vector<GrownChoice> before9 = {
         {chain::knob::kPattern,
          {"Up", "Down", "Up-down", "Down-up", "Random", "As played", "Chord"},
@@ -1722,13 +1825,13 @@ void growArpPatterns(Song& s, int schemaVersion) {
                 for (Device& b : p.branch)
                     add(b);
         }
-    growChoices(s, settings);
+    growChoices(s, settings, saved);
 }
 
 /// Before schema 11 each list of lengths had its own stretch and order: note devices' and modulators' rates ran 8 bars
 /// down to 1/64, then the triplets and dotted values; the playheads' lists missed some. Every one now takes its stretch
 /// of the one scale, short to long (Lengths.hpp), and each saved choice keeps its length by name.
-void unifyLengths(Song& s, bool playheadsToo) {
+void unifyLengths(Song& s, bool playheadsToo, const SavedCounts& saved) {
     static const std::vector<std::string> oldRates = {"8 bars", "4 bars", "2 bars", "1 bar", "1/2",   "1/4",
                                                       "1/8",    "1/16",   "1/32",   "1/64",  "1/2 T", "1/4 T",
                                                       "1/8 T",  "1/16 T", "1/4 D",  "1/8 D", "1/16 D"};
@@ -1786,7 +1889,94 @@ void unifyLengths(Song& s, bool playheadsToo) {
         if (grown)
             settings.push_back({ParamRef::Kind::Modulator, m.id.value, &m.params, grown});
     });
-    growChoices(s, settings);
+    growChoices(s, settings, saved);
+}
+
+/// Before schema 18 the Note modulator followed only Velocity, Pitch, Release, Timbre or Pressure; the note curves
+/// (docs/DECISIONS.md §212) come after them, so each saved choice keeps its value.
+void growNoteFollows(Song& s, const SavedCounts& saved) {
+    static const std::vector<GrownChoice> follows = {
+        {mods::knob::kFollows,
+         {"Velocity", "Pitch", "Release", "Timbre", "Pressure"},
+         devices::modulatorInfo(ModulatorType::Note).params[size_t(mods::knob::kFollows)].choices}};
+    std::vector<GrownSettings> settings;
+    forEachModulator(s, [&](Modulator& m, const ModulatorPlace&) {
+        if (m.type == ModulatorType::Note)
+            settings.push_back({ParamRef::Kind::Modulator, m.id.value, &m.params, &follows});
+    });
+    growChoices(s, settings, saved);
+}
+
+/// Before schema 17 the length scale had no quintuplets, septuplets, 1/64 T or 1/64 D, and a playhead's Rate stopped
+/// at 1/32x and 32x without fives and sevens (§204). Each saved choice keeps its length by name, as in unifyLengths.
+/// Songs before schema 11 already found theirs in today's lists there.
+void growTupletLengths(Song& s, const SavedCounts& saved) {
+    static const std::vector<std::string> scale16 = {"1/64",   "1/32 T", "1/32",    "1/16 T",  "1/32 D", "1/16",
+                                                     "1/8 T",  "1/16 D", "1/8",     "1/4 T",   "1/8 D",  "1/4",
+                                                     "1/2 T",  "1/4 D",  "1/2",     "1/2 D",   "1 bar",  "2 bars",
+                                                     "4 bars", "8 bars", "16 bars", "32 bars", "64 bars"};
+    auto range = [](const std::string& from, const std::string& to) {
+        auto a = std::find(scale16.begin(), scale16.end(), from), b = std::find(scale16.begin(), scale16.end(), to);
+        return std::vector<std::string>(a, b + 1);
+    };
+    static const std::vector<std::string> rates = range("1/64", "8 bars"), slowRates = range("1/64", "32 bars");
+    static const std::vector<std::string> pieces = [&] {
+        std::vector<std::string> l = rates;
+        l.insert(l.begin(), "Off");
+        return l;
+    }();
+    namespace ck = chain::knob;
+    namespace mk = mods::knob;
+    namespace pk = playheads::knob;
+    auto rate = [](int knob) { return GrownChoice{knob, rates, devices::rateNames()}; };
+    auto slowRate = [](int knob) { return GrownChoice{knob, slowRates, devices::slowRateNames()}; };
+    static const std::vector<GrownChoice> noteLength = {rate(ck::kLength)}, arp = {rate(ck::kRate)},
+                                          noteRepeat = {rate(ck::kRepeatRate)}, echo = {rate(ck::kTime)},
+                                          lfo = {slowRate(mk::kSyncedRate)}, steps = {slowRate(mk::kStepRate)},
+                                          random = {slowRate(mk::kRandomRate)};
+    static const std::vector<GrownChoice> playhead = {
+        {pk::kRate,
+         {"1/32x", "1/24x", "1/16x", "1/12x", "1/8x", "1/6x", "1/4x", "1/3x", "3/8x",
+          "1/2x",  "2/3x",  "3/4x",  "4/5x",  "1x",   "5/4x", "4/3x", "3/2x", "2x",
+          "8/3x",  "3x",    "4x",    "6x",    "8x",   "12x",  "16x",  "24x",  "32x"},
+         playheads::rateNames()},
+        {pk::kRepeatSize, pieces, playheads::repeatNames()},
+        {pk::kOrderStep, range("1/32", "4 bars"), playheads::orderStepNames()},
+        {pk::kFixedLength, range("1/64", "4 bars"), playheads::fixedLengthNames()},
+        {pk::kSpeedOver, range("1/16", "16 bars"), playheads::speedOverNames()}};
+    std::vector<GrownSettings> settings;
+    auto one = [&](Device& d) {
+        const std::vector<GrownChoice>* grown = d.type == DeviceType::NoteLength    ? &noteLength
+                                                : d.type == DeviceType::Arpeggiator ? &arp
+                                                : d.type == DeviceType::NoteRepeat  ? &noteRepeat
+                                                : d.type == DeviceType::Echo        ? &echo
+                                                                                    : nullptr;
+        if (grown)
+            settings.push_back({ParamRef::Kind::Device, d.id.value, &d.params, grown});
+    };
+    auto device = [&](Device& d) {
+        one(d);
+        for (Playhead& p : d.playheads) {
+            settings.push_back({ParamRef::Kind::Playhead, p.id.value, &p.params, &playhead});
+            for (Device& b : p.branch)
+                one(b);
+        }
+    };
+    for (Track& t : s.tracks)
+        for (Device& d : t.devices)
+            device(d);
+    for (auto& [id, clip] : s.clips)
+        for (Device& d : clip.devices)
+            device(d);
+    forEachModulator(s, [&](Modulator& m, const ModulatorPlace&) {
+        const std::vector<GrownChoice>* grown = m.type == ModulatorType::Lfo      ? &lfo
+                                                : m.type == ModulatorType::Steps  ? &steps
+                                                : m.type == ModulatorType::Random ? &random
+                                                                                  : nullptr;
+        if (grown)
+            settings.push_back({ParamRef::Kind::Modulator, m.id.value, &m.params, grown});
+    });
+    growChoices(s, settings, saved);
 }
 
 /// Before schema 10 the Note Filter's Channel was one choice: Any, or 1 to 16. It is now a set of channels: Any
@@ -2053,6 +2243,13 @@ Song songFromJson(const json_t* songJ, int schemaVersion) {
     const json_t* ts = get(j, "timeSig");
     s.timeSig.num = saturate<int>(intAt(ts, 0, s.timeSig.num));
     s.timeSig.den = saturate<int>(intAt(ts, 1, s.timeSig.den));
+    forEach(get(j, "meterChanges"), [&](const json_t* mj) {
+        MeterChange c;
+        c.at = intAt(mj, 0, 0);
+        c.sig.num = saturate<int>(intAt(mj, 1, 4));
+        c.sig.den = saturate<int>(intAt(mj, 2, 4));
+        s.meterChanges.push_back(c);
+    });
     s.swing = getFloat(j, "swing", s.swing);
     s.swingStep = getInt(j, "swingGrid", 16) == 8 ? kPpq / 2 : kPpq / 4;
     if (json_is_object(get(j, "scale")))
@@ -2116,17 +2313,24 @@ Song songFromJson(const json_t* songJ, int schemaVersion) {
 
     // Before normalize, which trims each device's knobs to its type's list and would drop the old values.
     splitLegacyRandom(s);
+    SavedCounts saved;
+    if (schemaVersion < 18)
+        countSaved(j, saved);
     if (schemaVersion < 6)
         narrowTransposeSemitones(s);
     if (schemaVersion < 8)
-        growPlayheadChoices(s);
+        growPlayheadChoices(s, saved);
     if (schemaVersion < 16)
-        growArpPatterns(s, schemaVersion);
+        growArpPatterns(s, schemaVersion, saved);
     if (schemaVersion < 10)
         channelsToSets(s);
     // Songs before 8 already found their playhead choices by name in today's lists.
     if (schemaVersion < 11)
-        unifyLengths(s, schemaVersion >= 8);
+        unifyLengths(s, schemaVersion >= 8, saved);
+    else if (schemaVersion < 17)
+        growTupletLengths(s, saved);
+    if (schemaVersion < 18)
+        growNoteFollows(s, saved);
     normalize(s);
     return s;
 }

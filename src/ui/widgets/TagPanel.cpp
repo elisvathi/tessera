@@ -54,7 +54,7 @@ std::string placeholderOf(const TagPanelSpec& s) {
         return "Type channels: 1-4, 10 or any";
     switch (s.list.family) {
     case Family::Length:
-        return "Type a length: 1/8t, 3/16, 1 bar";
+        return "Type a length: 1/8t, 1/16 7:4, 3/16, 1 bar";
     case Family::Rate:
         return "Type a speed: 2, 1.5, 3/4";
     case Family::Curve:
@@ -188,8 +188,8 @@ class TagPanelWidget : public rack::widget::OpaqueWidget {
                                         nvgRGBAf(0, 0, 0, 0)));
         nvgFill(vg);
         NVGcolor face = nvgLerpRGBA(c.bg1, c.bg2, 0.4f);
-        draw::roundedRect(vg, all, 12, face);
-        draw::roundedRectStroke(vg, all, 12, c.line2, 1);
+        draw::roundedRect(vg, all, 6, face);
+        draw::roundedRectStroke(vg, all, 6, c.line2, 1);
 
         // Title: a dot in the card's colour and the setting's name.
         nvgBeginPath(vg);
@@ -420,7 +420,8 @@ class TagPanelWidget : public rack::widget::OpaqueWidget {
                     bool whole = b.rfind("1/", 0) == 0 && b.find(' ') == std::string::npos;
                     if (whole || endsWith(b, "bar") || endsWith(b, "bars"))
                         cols.push_back(b);
-                    else if (!endsWith(b, " T") && !endsWith(b, " D") && b != "Off" && b != "0")
+                    else if (!endsWith(b, " T") && !endsWith(b, " D") && !endsWith(b, " 5:4") && !endsWith(b, " 7:4") &&
+                             b != "Off" && b != "0")
                         other.push_back(b);
                 }
                 if (signedList) {
@@ -433,9 +434,9 @@ class TagPanelWidget : public rack::widget::OpaqueWidget {
                 int n = std::max(1, int(cols.size()));
                 if (hasOff)
                     row(y, "None", {value(0)}, n, true);
-                const char* names[] = {"Straight", "Triplet", "Dotted"};
-                const char* marks[] = {"", " T", " D"};
-                for (int r = 0; r < 3; r++) {
+                const char* names[] = {"Straight", "Triplet", "Dotted", "Quintuplet", "Septuplet"};
+                const char* marks[] = {"", " T", " D", " 5:4", " 7:4"};
+                for (int r = 0; r < 5; r++) {
                     std::vector<Chip> rc;
                     bool any = false;
                     for (const std::string& col : cols) {
@@ -462,10 +463,19 @@ class TagPanelWidget : public rack::widget::OpaqueWidget {
                     faster.push_back(value(k));
                 for (int k = z - 1; k >= 0; k--)
                     slower.push_back(value(k));
-                int n = std::max({int(faster.size()), int(slower.size()), 1});
-                row(y, "Faster", faster, n, true);
+                // A long list wraps onto a second row, so each chip keeps room for "5/2×".
+                constexpr int kPerRow = 11;
+                int n = std::clamp(std::max(int(faster.size()), int(slower.size())), 1, kPerRow);
+                auto rows = [&](const char* head, const std::vector<Chip>& list, bool section) {
+                    for (size_t k = 0; k < list.size(); k += size_t(kPerRow)) {
+                        std::vector<Chip> part(list.begin() + long(k),
+                                               list.begin() + long(std::min(list.size(), k + size_t(kPerRow))));
+                        row(y, k == 0 ? head : "", part, n, section && k == 0);
+                    }
+                };
+                rows("Faster", faster, true);
                 row(y, "Normal", {value(z)}, n, false);
-                row(y, "Slower", slower, n, false);
+                rows("Slower", slower, false);
                 break;
             }
             case Family::Curve: {
@@ -578,7 +588,7 @@ class TagPanelWidget : public rack::widget::OpaqueWidget {
             break;
         }
         NVGcolor fill = current ? nvgTransRGBAf(spec.tint, 0.2f) : hot || lit ? nvgLerpRGBA(c.bg2, c.line2, 0.4f) : c.bg2;
-        float radius = ch.kind == Chip::Sign ? 6 : 7;
+        constexpr float radius = theme::metrics::kDeviceTagRadius;
         draw::roundedRect(vg, ch.rect, radius, fill);
         if (current || hot || lit)
             draw::roundedRectStroke(vg, ch.rect, radius, current ? spec.tint : c.line2, 1);
@@ -612,10 +622,15 @@ class TagPanelWidget : public rack::widget::OpaqueWidget {
             draw::TextStyle t{theme::fonts::ui(), 12, current ? c.text0 : c.text1, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE};
             draw::text(vg, t, mid.x, mid.y, ch.label);
         } else {
-            float wv = tiles::drawValue(vg, 0, 0, ch.label, 12, c.text0, false);
+            // A long name gets smaller to fit, so none is cut.
+            float size = 12, room = ch.rect.size.x - 8, wv = tiles::drawValue(vg, 0, 0, ch.label, size, c.text0, false);
+            if (wv > room) {
+                size = std::max(9.5f, size * room / wv);
+                wv = tiles::drawValue(vg, 0, 0, ch.label, size, c.text0, false);
+            }
             nvgSave(vg);
             nvgIntersectScissor(vg, ch.rect.pos.x + 2, ch.rect.pos.y, ch.rect.size.x - 4, ch.rect.size.y);
-            tiles::drawValue(vg, mid.x - std::min(wv, ch.rect.size.x - 6) / 2, mid.y, ch.label, 12, c.text0);
+            tiles::drawValue(vg, mid.x - std::min(wv, ch.rect.size.x - 6) / 2, mid.y, ch.label, size, c.text0);
             nvgRestore(vg);
         }
         nvgRestore(vg);
@@ -639,8 +654,8 @@ void PanelField::draw(const DrawArgs& args) {
     NVGcontext* vg = args.vg;
     const theme::Palette& c = theme::colors();
     Rect r(Vec(), box.size);
-    draw::roundedRect(vg, r, 8, c.bg0);
-    draw::roundedRectStroke(vg, r, 8, tint, 1);
+    draw::roundedRect(vg, r, 4, c.bg0);
+    draw::roundedRectStroke(vg, r, 4, tint, 1);
     draw::TextStyle style{theme::fonts::ui(), 13, c.text0, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
     float x = 10;
     if (text.empty()) {

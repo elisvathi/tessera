@@ -23,8 +23,9 @@ Each track has a header row on the left:
 - **The colour tile** with the track number. A drum track also shows a small drum.
 - **The arrow** (▸ after the number): opens everything under the track, in one place. First the track's own
   automation lanes, then its parts (each drum lane or input), then its sends, the sends it receives, and
-  **+ Add automation lane**. A part has its own arrow for its lanes and sends. Next to each arrow, one dot per row it
-  would open. The arrow is dim while there is nothing under it but **+ Add automation lane**. See
+  **+ Add automation**. A part has its own arrow for its lanes and sends. Next to each arrow, one dot per row it
+  would open. A track with nothing under it has a small curve there instead: click it to add
+  automation. See
   [The mixer](18-mixer.md#parts-and-sends-in-the-track-rows).
 - **The name.** Double-click it to rename. Enter keeps the new name, Esc cancels.
 - **Where it comes from**, in small grey words with an arrow in the source's colour: **← Bass** on a track that plays
@@ -46,9 +47,9 @@ Click a header to select the track. The piano roll then shows its clip.
 
 | To do this | Do this |
 |---|---|
-| Add an instrument track | **Ctrl+T**, or **+ Add track** under the last track |
-| Add a drum track | **Ctrl+Shift+T** (with the mouse over the song pane), or **+ Add track → Drum** |
-| Add an audio track | **+ Add track → Audio track**, or drop an audio file (see [Audio](17-audio.md)) |
+| Add an instrument track | **Ctrl+T**, or the note icon in the **Add a track** row under the last track |
+| Add a drum track | **Ctrl+Shift+T** (with the mouse over the song pane), or the drum icon in that row |
+| Add an audio track | The audio icon in that row, or drop an audio file (see [Audio](17-audio.md)) |
 | Add a track at a spot | Right-click empty space in the headers or the timeline |
 | Add an instrument track quickly | Double-click empty header space |
 | Duplicate a track | **Ctrl+D** after clicking its header, or the track menu. The copy gets its own clips. |
@@ -105,24 +106,27 @@ adding tracks last.
 | Item | What it does |
 |---|---|
 | **Rename / Colour / Duplicate / Delete** | As above. **Colour** is one of 16 track colours. Clips and notes take the track's colour, unless a clip has a colour of its own (right-click the clip, **Colour**). |
+| **Group** | Groups the selected tracks. |
 | **Voices** | How many poly channels the Track Out sends. **Auto** (the default) sends as many as the track ever plays at once: a part with 3-note chords sends 3, an Echo adds room for each repeat, and with playheads each channel gets its own voices (more for one faster than 1x). Or pick a fixed number from 1 to 16 (with playheads, for each channel: the menu then reads, for example, **4 per channel (12)**, with the total the track sends). **1** makes the track mono: keys you play overlapping sound legato and record as [ties](08-shaping-notes.md#ties-and-glides). **Allocation** (at the bottom of the menu) decides which channel a new note takes: **Rotate** (the default) takes the next free one, so release tails ring out; **Reuse** puts each pitch back on the channel it played on last; **Reset** takes the lowest free one, and notes that start together (even strummed) go low to high, so channel 1 is always the bass of a chord; **Channel** plays each note channel on the poly channel of the same number (note channel 3 on poly channel 3), so one Track Out sends a separate line per channel, and **Auto** sends as many channels as the highest note channel the track uses. Every pass of a loop lands its notes on the same channels, a tied note keeps its channel, and a playhead's notes take its own first free voice under Rotate, so a one-note line sends one channel. |
 | **Input** | Note and drum tracks. What the track plays besides its clips. See below. |
 | **Recording ▸** | **Armed for recording**, **Record from**, **MIDI channel** and **Monitor while armed**. See [Recording](11-recording.md); for audio tracks, [Audio](17-audio.md#recording-audio). It says **Armed** on the right while the track is armed. |
 | **Show lanes, parts and sends** | Opens the track's arrow, as above. |
-| **Add automation lane** | See [Automation](12-automation.md). |
-| **Show Track Out in the rack / Add a Track Out for this track** | See above. |
+| **Add automation lane ▸** | A lane for the volume, the pan, a knob in the rack or a MIDI control, one moved by a modulator, or an empty one. See [Automation](12-automation.md#adding-a-track-lane). |
+| **Output ▸** | **Show Track Out in the rack** and **Add a Track Out for this track** (**Drum Out** on a drum track). See above. |
 | **Sends** | Tracks that make sound: where the track goes after its fader (**To the Master** or **Only its sends**), its sends with their levels, and **Send to ▸**. See [The mixer](18-mixer.md#sending-to-other-tracks). |
 | **Bounce audio to a new track…** | Records what the track sounds like onto a new audio track. Shown when the track makes sound. See [Audio](17-audio.md). |
 | **Bounce notes to a new track…** | Note and drum tracks. Makes a new track from the notes, at once. See below. |
 | **Import audio file…** | Audio tracks. Puts a file on this track. See [Audio](17-audio.md). |
+| **Import MIDI file…** | Note and drum tracks. Puts a MIDI file on this track's timeline, in the first empty space long enough for it, starting on a bar line. With nothing on the track it goes at bar 1. A message says which bar. See [Importing MIDI files](14-files.md#importing-midi-files). |
 | **Link identical clips** | Shown when timeline clips on this track play exactly the same thing: they become linked. |
-| **Group** | Groups the selected tracks. |
 | **Add track ▸** | **Instrument track**, **Drum track** or **Audio track**, added after this one. |
 
-Voices, Input and the recording settings are also in the inspector's **TRACK** section when no notes are selected.
-The inspector's **Output** row names the output module that plays the track (**Track Out**, or **Track Out + 1
-more**); click it to show the module in the rack or add another. A track with none shows **+ Add Track Out** (**+ Add
-Drum Out** on a drum track): click it to add one, bound to the track, right of Roll.
+Click a track's name and the [inspector](08-shaping-notes.md#the-inspector) shows its **Track** tab, with the same
+settings: **Voices**, **Input** (**Notes from**, **Record from**, **Arm**), **Output**, **Automation** (its lanes: **Edit curve** opens one in
+the timeline, **Add automation** adds one) and **Sends**. **Module** names
+the output module that plays the track (**Track Out**, or **Track Out +1** when there is one more); click it to show the
+module in the rack or add another. A track with none shows **Add Track Out** (**Add Drum Out** on a drum track): click
+it to add one, bound to the track, right of Roll. A track that makes sound also has its **Volume** and **Pan** there.
 
 ## Bounce notes to a new track
 
@@ -164,9 +168,16 @@ The notes go through this track's own devices. So one melody can drive a second 
 arpeggio, with its own synth. The track's own clips keep playing too.
 
 - The track's header says where its notes come from: **← Arp** under its name, the arrow in Arp's colour.
+- On the timeline, the other track's clips show in this track's row as faint ghosts with a dashed border and their
+  notes, named **From Arp: Verse**. They show where notes come in. Where this track has a clip of its own, the
+  ghost is hidden under it. You can't select or move a ghost: clicks and drags work as on empty space, so you can
+  still draw this track's own clips over it. Double-click a ghost to open the clip it shows. To make a new clip
+  where a ghost is, draw it with **Draw**, or right-click → **Create clip here**.
 - A muted track still feeds the tracks that listen to it, like a MIDI send.
 - Tracks that already listen to this one are greyed out in the menu, so you can't make a loop.
 - If the source track is deleted, the menu shows **Missing track** and nothing plays until you undo.
+
+![Lead takes the notes of Chords: Chords' clips show as ghosts in Lead's row, Lead's own Hook on top](images/ghost-clips.png)
 
 Use a **Note Filter** device set to a MIDI channel to pick out one part of the other track. See
 [Shaping notes](08-shaping-notes.md#midi-channels).

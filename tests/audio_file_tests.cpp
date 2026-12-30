@@ -333,3 +333,27 @@ TEST_CASE("the capture writer writes FLAC exports too") {
     CHECK(out[200] == doctest::Approx(0.5 * std::sin(100 * 0.02)).epsilon(1e-4));
     std::filesystem::remove(path);
 }
+
+TEST_CASE("audio files with letters outside ASCII in their folder and name are written, read and hashed") {
+    // The folder's and the file's names are UTF-8, as Rack and the file dialogs give them (issue 27).
+    std::filesystem::path dir = std::filesystem::temp_directory_path() / std::filesystem::u8path(u8"tessera-Zo\u00eb-\u97f3");
+    std::filesystem::create_directories(dir);
+    for (auto format : {CaptureWriter::Format::Float32, CaptureWriter::Format::Flac24}) {
+        std::string path = (dir / std::filesystem::u8path(u8"Sl\u00f6er")).u8string();
+        path += format == CaptureWriter::Format::Flac24 ? ".flac" : ".wav";
+        auto ring = std::make_shared<FrameRing>(4096);
+        {
+            CaptureWriter writer;
+            int id = writer.start(ring, path, 48000, format);
+            for (int i = 0; i < 1000; i++)
+                ring->push(5.f, -5.f);
+            while (!writer.finish(id))
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        DecodedAudio out;
+        CHECK(decodeAudio(path, out) == DecodeError::None);
+        CHECK(out.frames() == 1000);
+        CHECK(hashFile(path) != 0);
+    }
+    std::filesystem::remove_all(dir);
+}

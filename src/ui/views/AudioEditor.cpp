@@ -5,10 +5,12 @@
 #include "../../model/AudioEdits.hpp"
 #include "../../module/TesseraModule.hpp"
 #include "../Theme.hpp"
+#include "../editing/AudioActions.hpp"
 #include "../interaction/Snap.hpp"
 #include "../widgets/Draw.hpp"
+#include "../widgets/Icons.hpp"
 #include "../widgets/MenuTextField.hpp"
-#include "../editing/AudioActions.hpp"
+#include "../widgets/Menus.hpp"
 #include "AudioClipDraw.hpp"
 
 #include <cmath>
@@ -19,6 +21,27 @@ using rack::math::Rect;
 using rack::math::Vec;
 
 namespace {
+
+/// Where the clip launcher plays `clip` now, in clip ticks, read the way the audio player reads it; NaN when no
+/// launched slot is playing it.
+double launchedPosition(TesseraModule& m, ClipId clip, const Clip& cl, const AudioContent& a) {
+    if (!m.playing())
+        return NAN;
+    for (const Track& t : m.song().tracks) {
+        LauncherStatus s = m.launcherStatus(t.id);
+        if (s.onTimeline || s.playing < 0 || s.playing >= int(t.slots.size()) ||
+            t.slots[size_t(s.playing)].clip != clip || !std::isfinite(s.elapsed) || s.elapsed < 0)
+            continue;
+        double u = s.elapsed / songTicksPerClipTick(a, m.tempo() > 0 ? m.tempo() : 120);
+        if (cl.loopMode == LoopMode::Loop && cl.loopEnd > cl.loopStart) {
+            double span = double(cl.loopEnd - cl.loopStart);
+            return double(cl.loopStart) + (u - span * std::floor(u / span));
+        }
+        double span = double(cl.length) - double(cl.loopStart);
+        return u < span ? double(cl.loopStart) + u : NAN;
+    }
+    return NAN;
+}
 
 constexpr float kRulerHeight = 22;
 constexpr float kTopStrip = 12;   // the strip along a part's top: gain, fade corners, seam handles
@@ -284,7 +307,7 @@ class PartsGesture : public DragGesture {
     }
     /// `tick` on the grid, unless Alt frees it.
     Tick snapped(double tick, Modifiers mods) const {
-        Tick step = mods.alt ? 0 : view.gridStep();
+        double step = mods.alt ? 0 : view.gridStep();
         return step > 0 ? snapPosition(tick, step) : Tick(std::llround(tick));
     }
     /// Shows `list` until the drag ends.
@@ -322,7 +345,7 @@ class MoveGesture : public PartsGesture {
     }
     void update(Vec pos, Modifiers mods) override {
         double d = dragged(pos, mods);
-        Tick step = mods.alt ? 0 : view.gridStep();
+        double step = mods.alt ? 0 : view.gridStep();
         delta = step > 0 ? snapMoveDelta(anchor, d, step) : Tick(std::llround(d));
         show(regions::settle(regions::move(before, ids, delta, clipLength), ids, audio, files, previewIds()));
     }
@@ -570,7 +593,7 @@ class RangeGesture : public DragGesture {
         moved = moved || std::fabs(pos.x - press.x) > 3;
         if (!moved)
             return;
-        Tick step = mods.alt ? 0 : view.gridStep();
+        double step = mods.alt ? 0 : view.gridStep();
         auto snap = [&](double t) { return step > 0 ? snapPosition(t, step) : Tick(std::llround(t)); };
         Tick a = snap(view.xToTick(press.x)), b = snap(view.xToTick(pos.x));
         Tick length = 0;
@@ -719,25 +742,31 @@ void AudioEditor::pasteAt(Tick at) {
 
 void AudioEditor::appendRangeItems(rack::ui::Menu* menu) {
     bool has = activeRange().has_value();
-    menu->addChild(rack::createMenuItem("Copy", shortcutLabel(Action::Copy), [this] { copyActive(); }, !has));
-    Tick step = gridStep();
+    menu->addChild(menus::item(icons::kCopy, "Copy", shortcutLabel(Action::Copy), [this] { copyActive(); }, !has));
+    double step = gridStep();
     double tick = xToTick(localMouse().x);
     Tick at = step > 0 ? snapPosition(tick, step) : Tick(std::llround(tick));
-    menu->addChild(rack::createMenuItem("Paste", shortcutLabel(Action::Paste), [this, at] { pasteAt(at); },
-                                        clipboard.parts.empty()));
-    menu->addChild(rack::createMenuItem("Duplicate", shortcutLabel(Action::Duplicate), [this] {
-        if (std::optional<std::pair<Tick, Tick>> active = activeRange(); active && copyActive())
-            pasteAt(active->second);
-    }, !has));
-    menu->addChild(rack::createMenuItem("Crop to selection", "", [this] {
-        TesseraModule* m = ctx.module();
-        if (std::optional<std::pair<Tick, Tick>> active = activeRange(); active && m) {
-            m->perform(regions::cropToRange(m->song(), clip, active->first, active->second, m->ids()));
-            range.reset();
-            selected.clear();
-            fit();
-        }
-    }, !has));
+    menu->addChild(menus::item(
+        icons::kPaste, "Paste", shortcutLabel(Action::Paste), [this, at] { pasteAt(at); }, clipboard.parts.empty()));
+    menu->addChild(menus::item(
+        icons::kDuplicate, "Duplicate", shortcutLabel(Action::Duplicate),
+        [this] {
+            if (std::optional<std::pair<Tick, Tick>> active = activeRange(); active && copyActive())
+                pasteAt(active->second);
+        },
+        !has));
+    menu->addChild(menus::item(
+        icons::kSplit, "Crop to selection", "",
+        [this] {
+            TesseraModule* m = ctx.module();
+            if (std::optional<std::pair<Tick, Tick>> active = activeRange(); active && m) {
+                m->perform(regions::cropToRange(m->song(), clip, active->first, active->second, m->ids()));
+                range.reset();
+                selected.clear();
+                fit();
+            }
+        },
+        !has));
 }
 
 regions::Files AudioEditor::files() {
@@ -797,7 +826,7 @@ double AudioEditor::framesPerClipTick() {
     return c && src ? framesPerTick(*c->audio, src->sampleRate) : 1;
 }
 
-Tick AudioEditor::gridStep() {
+double AudioEditor::gridStep() {
     TesseraModule* m = ctx.module();
     return m ? tessera::snapStep(ctx.state().snap, 1 / ticksPerPx, m->song().timeSig) : 0;
 }
@@ -1199,20 +1228,20 @@ void AudioEditor::takeMenu(int take) {
     if (!m || !c)
         return;
     ClipId id = clip;
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel(regions::takeName(*c->audio, take)));
-    menu->addChild(rack::createMenuItem("Use for the whole clip", "",
-                                        [m, id, take] { m->perform(regions::useTake(m->song(), id, take, m->ids())); }));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label(regions::takeName(*c->audio, take)));
+    menu->addChild(menus::item(icons::kLoop, "Use for the whole clip", "",
+                               [m, id, take] { m->perform(regions::useTake(m->song(), id, take, m->ids())); }));
     if (take < 0)
         return;
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuLabel("Name"));
+    menu->addChild(menus::separator());
+    menu->addChild(menus::label("Name"));
     menu->addChild(new MenuTextField(c->audio->takes[size_t(take)].name, [m, id, take](const std::string& text) {
         m->perform(regions::renameTake(m->song(), id, take, text));
     }));
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuItem("Delete this take", "",
-                                        [m, id, take] { m->perform(regions::removeTake(m->song(), id, take)); }));
+    menu->addChild(menus::separator());
+    menu->addChild(menus::item(icons::kDelete, "Delete this take", "",
+                               [m, id, take] { m->perform(regions::removeTake(m->song(), id, take)); }));
 }
 
 void AudioEditor::partMenu(const Hit& hit, Tick at) {
@@ -1221,27 +1250,27 @@ void AudioEditor::partMenu(const Hit& hit, Tick at) {
     const AudioRegion* r = find(list, id);
     if (!r)
         return;
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel("Part of this clip"));
-    menu->addChild(rack::createMenuItem("Split here", shortcutLabel(Action::Split), [this, at] { cutAt(at); }));
-    menu->addChild(rack::createSubmenuItem("Split at…", "", [this, id](rack::ui::Menu* sub) {
-        sub->addChild(rack::createMenuItem("Every hit", "", [this, id] { cutAtHits(id); }));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label("Part of this clip"));
+    menu->addChild(menus::item(icons::kSplit, "Split here", shortcutLabel(Action::Split), [this, at] { cutAt(at); }));
+    menu->addChild(menus::submenu(icons::kSplit, "Split at…", "", [this, id](rack::ui::Menu* sub) {
+        sub->addChild(menus::item("Every hit", "", [this, id] { cutAtHits(id); }));
         TesseraModule* m = ctx.module();
         Tick beat = m ? ticksPerBeat(m->song().timeSig) : kPpq;
-        sub->addChild(rack::createMenuItem("Every 1/16", "", [this, id] { cutEvery(id, kPpq / 4); }));
-        sub->addChild(rack::createMenuItem("Every 1/8", "", [this, id] { cutEvery(id, kPpq / 2); }));
-        sub->addChild(rack::createMenuItem("Every beat", "", [this, id, beat] { cutEvery(id, beat); }));
+        sub->addChild(menus::item("Every 1/16", "", [this, id] { cutEvery(id, kPpq / 4); }));
+        sub->addChild(menus::item("Every 1/8", "", [this, id] { cutEvery(id, kPpq / 2); }));
+        sub->addChild(menus::item(icons::kSplit, "Every beat", "", [this, id, beat] { cutEvery(id, beat); }));
     }));
-    menu->addChild(new rack::ui::MenuSeparator);
+    menu->addChild(menus::separator());
     bool muted = r->muted, backwards = r->reverse;
-    menu->addChild(rack::createMenuItem(muted ? "Unmute" : "Mute", "", [this, id, muted] {
+    menu->addChild(menus::item(muted ? "Unmute" : "Mute", "", [this, id, muted] {
         regions::List next = parts();
         for (AudioRegion& p : next)
             if (p.id == id)
                 p.muted = !muted;
         store(next, muted ? "Unmute part" : "Mute part");
     }));
-    menu->addChild(rack::createMenuItem(backwards ? "Play forwards" : "Reverse", "", [this, id, backwards] {
+    menu->addChild(menus::item(backwards ? "Play forwards" : "Reverse", "", [this, id, backwards] {
         regions::List next = parts();
         for (AudioRegion& p : next)
             if (p.id == id) {
@@ -1250,14 +1279,14 @@ void AudioEditor::partMenu(const Hit& hit, Tick at) {
             }
         store(next, backwards ? "Play part forwards" : "Reverse part");
     }));
-    menu->addChild(new rack::ui::MenuSeparator);
+    menu->addChild(menus::separator());
     regions::Ids ids = selected.count(id) ? selected : regions::Ids{id};
     appendRangeItems(menu);
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuItem("Delete", shortcutLabel(Action::Delete),
-                                        [this, ids] { removeParts(ids, false); }));
-    menu->addChild(rack::createMenuItem("Delete and close the gap", shortcutLabel(Action::DeleteClosingGap),
-                                        [this, ids] { removeParts(ids, true); }));
+    menu->addChild(menus::separator());
+    menu->addChild(
+        menus::item(icons::kDelete, "Delete", shortcutLabel(Action::Delete), [this, ids] { removeParts(ids, false); }));
+    menu->addChild(menus::item(icons::kDelete, "Delete and close the gap", shortcutLabel(Action::DeleteClosingGap),
+                               [this, ids] { removeParts(ids, true); }));
 }
 
 void AudioEditor::click(Vec pos, int button, Modifiers mods) {
@@ -1265,7 +1294,7 @@ void AudioEditor::click(Vec pos, int button, Modifiers mods) {
     if (!m || !source())
         return;
     Hit hit = hitTest(pos);
-    Tick step = mods.alt ? 0 : gridStep();
+    double step = mods.alt ? 0 : gridStep();
     Tick at = step > 0 ? snapPosition(xToTick(pos.x), step) : Tick(std::llround(xToTick(pos.x)));
     if (button == GLFW_MOUSE_BUTTON_RIGHT) {
         const Clip* c = shownClip();
@@ -1276,18 +1305,18 @@ void AudioEditor::click(Vec pos, int button, Modifiers mods) {
             std::vector<WarpMarker> warps = regions::warpsOf(*c->audio, take);
             int index = hit.warp;
             ClipId id = clip;
-            rack::ui::Menu* menu = rack::createMenu();
-            menu->addChild(rack::createMenuLabel("Warp marker"));
-            menu->addChild(rack::createMenuItem("Remove this marker", "", [m, id, warps, index, take] {
+            rack::ui::Menu* menu = menus::open();
+            menu->addChild(menus::label("Warp marker"));
+            menu->addChild(menus::item(icons::kDelete, "Remove this marker", "", [m, id, warps, index, take] {
                 std::vector<WarpMarker> rest = warps;
                 rest.erase(rest.begin() + index);
                 m->perform(setWarps(m->song(), id, rest, "Remove warp marker", take));
             }));
-            menu->addChild(rack::createMenuItem("Remove all markers", "", [m, id, take] {
+            menu->addChild(menus::item(icons::kDelete, "Remove all markers", "", [m, id, take] {
                 m->perform(setWarps(m->song(), id, {}, "Remove warp markers", take));
             }));
         } else if (hit.part == Part::Range) {
-            appendRangeItems(rack::createMenu());
+            appendRangeItems(menus::open());
         } else if (pos.y >= kRulerHeight && hit.part != Part::None) {
             partMenu(hit, at);
         }
@@ -1401,7 +1430,7 @@ bool AudioEditor::handleAction(Action action) {
     case Action::Paste:
     case Action::PasteAtMouse: {
         Vec mouse = localMouse();
-        Tick step = gridStep();
+        double step = gridStep();
         std::optional<std::pair<Tick, Tick>> active = activeRange();
         double tick = box.zeroPos().contains(mouse) || !active ? xToTick(mouse.x) : double(active->second);
         pasteAt(step > 0 ? snapPosition(tick, step) : Tick(std::llround(tick)));
@@ -1417,7 +1446,7 @@ bool AudioEditor::handleAction(Action action) {
         audioActions::quantizeClip(ctx, clip);
         return true;
     case Action::QuantizeDialog:
-        audioActions::appendWarpItems(rack::createMenu(), ctx, clip);
+        audioActions::appendWarpItems(menus::open(), ctx, clip);
         return true;
     case Action::ToggleTakes:
         if (shownClip()->audio->takes.empty()) {
@@ -1457,7 +1486,7 @@ bool AudioEditor::handleAction(Action action) {
             selected.insert(r.id);
         return true;
     case Action::Split: {
-        Tick step = gridStep();
+        double step = gridStep();
         double tick = xToTick(localMouse().x);
         cutAt(step > 0 ? snapPosition(tick, step) : Tick(std::llround(tick)));
         return true;
@@ -1954,7 +1983,7 @@ void AudioEditor::drawView(const DrawArgs& args) {
     if (ctx.state().tool == Tool::Slice && !hasGesture()) {
         Vec mouse = localMouse();
         if (box.zeroPos().contains(mouse) && mouse.y >= kRulerHeight && hitTest(mouse).part != Part::None) {
-            Tick step = gridStep();
+            double step = gridStep();
             double tick = step > 0 ? double(snapPosition(xToTick(mouse.x), step)) : xToTick(mouse.x);
             nvgBeginPath(vg);
             nvgRect(vg, float(tickToX(tick)) - 0.5f, wave.pos.y, 1, wave.size.y);
@@ -1995,20 +2024,25 @@ void AudioEditor::drawView(const DrawArgs& args) {
         nvgFillColor(vg, c.play);
         nvgFill(vg);
     }
-    // Where playback is in the clip, while the timeline copy plays.
-    if (const ArrangerClip* inst = instance(); inst && m->playing() && m->playMode() == PlayMode::Arranger) {
+    // Where playback is in the clip: launched from its slot, or while the timeline copy plays.
+    double playing = launchedPosition(*m, clip, *cl, a);
+    if (const ArrangerClip* inst = instance();
+        !std::isfinite(playing) && inst && m->playing() && m->playMode() == PlayMode::Arranger) {
         double t = m->playheadTicks();
         double perClip = songTicksPerClipTick(a, m->tempo() > 0 ? m->tempo() : 120);
         if (t >= double(inst->position) && t < double(inst->position) + double(inst->length) * perClip) {
             double u = double(inst->offset) + (t - double(inst->position)) / perClip;
             if (cl->loopMode == LoopMode::Loop && cl->loopEnd > cl->loopStart && u >= double(cl->loopEnd))
                 u = double(cl->loopStart) + std::fmod(u - double(cl->loopStart), double(cl->loopEnd - cl->loopStart));
-            float x = float(tickToX(u));
-            nvgBeginPath(vg);
-            nvgRect(vg, x - 0.5f, 0, 1, box.size.y);
-            nvgFillColor(vg, c.play);
-            nvgFill(vg);
+            playing = u;
         }
+    }
+    if (std::isfinite(playing)) {
+        float x = float(tickToX(playing));
+        nvgBeginPath(vg);
+        nvgRect(vg, x - 0.5f, 0, 1, box.size.y);
+        nvgFillColor(vg, c.play);
+        nvgFill(vg);
     }
     nvgRestore(vg);
 }

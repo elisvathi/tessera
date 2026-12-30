@@ -53,7 +53,10 @@ class StepInput {
     void back(PianoRollView& view);
 
   private:
-    Tick step(PianoRollView& view);
+    /// How long the step starting at `at` is: to the next grid line, so steps on a tuplet grid stay on its lines.
+    Tick step(PianoRollView& view, Tick at);
+    /// The grid line one step before `at`.
+    Tick stepBack(PianoRollView& view, Tick at);
 
     std::set<int> down;                // pitches held now
     edits::IdSet chord;                // notes written for the step being played

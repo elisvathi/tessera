@@ -8,7 +8,7 @@ A tie joins a note to the one before it: the gate stays high and the envelope is
 
 - **On the note.** `Note::tied` means "this note continues the note before it".
 - **Its partner** is the note on the same note channel that starts earlier and ends where the tied note starts, or
-  overlaps it. With several, the one nearest in pitch; each note continues at most one. `ties::partners()` is the
+  overlaps it. With several, the one nearest to `Note::tieStep` from its pitch (DECISIONS §259); each note continues at most one. `ties::partners()` is the
   one rule, used by the editor, the snapshot, export and the tests.
 - **No partner** (the notes were dragged apart): the tie is drawn broken (a dim open dot) and the note plays as a
   normal note.
@@ -30,7 +30,7 @@ The glide belongs to the tie. It is stored on the tied note:
 Both 0 = the pitch jumps at the joint. There is no track-wide glide time: a slew limiter does that job.
 
 - While tied, the tie owns the glide: moving or transposing either note keeps the line joined.
-- Each note's own pitch curve plays on top of the glide.
+- One line moves the pitch: next to a drawn pitch curve, the glide is written into that curve (DECISIONS §231).
 - **Untie, keep the glide** (J) writes the line into the two notes' own pitch curves. **Untie, remove the glide**
   (right-click) drops it.
 

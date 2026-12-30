@@ -37,6 +37,9 @@ void groupSelected(EditorContext& ctx);
 /// (`pan` false) or pan lane, starting at the strip's current value, and opens its lanes. A track that has one already
 /// just opens it.
 void automateMix(EditorContext& ctx, TrackId track, bool pan, SendFrom part = {});
+/// Adds the song's Tempo lane under the Master row (flat at the TEMPO knob, so nothing changes until points are
+/// drawn) and opens it; a song that has one just opens it.
+void automateTempo(EditorContext& ctx);
 
 void toggleMute(EditorContext& ctx, TrackId clicked);
 /// Toggles solo, keeping the other soloed tracks with `additive` (a click on S) or un-soloing them (Shift+click).
@@ -56,12 +59,24 @@ std::string midiControlMenuName(MidiControl control);
 /// A new lane on `owner` (a track or one of `track`'s clips) that records `control`: pitch bend and pressure play
 /// into the voices, a CC on the next free AUTO channel. If the owner already has one, that lane is shown instead.
 void addMidiLane(EditorContext& ctx, TrackId track, LaneOwner owner, MidiControl control);
-/// The "add a lane" items: an empty lane to draw, a knob to automate (track lanes), and a MIDI control by name or
-/// CC number.
+/// The MIDI controls a lane can record and send, by name or CC number; picking one adds its lane and shows it.
+void appendMidiLaneItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId track, LaneOwner owner);
+/// The "add a lane" items: an empty lane to draw, a lane a modulator moves and a knob to automate (track lanes), and
+/// a MIDI control by name or CC number.
 void appendAddLaneItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId track, LaneOwner owner);
 /// A new lane that waits for a knob touched in the rack: it maps the knob, takes its name, and records it when the
 /// track records.
 void automateKnob(EditorContext& ctx, TrackId track);
+/// A new lane moved by a new track modulator of `type` and named after it, as one undo step; the modulator's settings
+/// open (docs/DECISIONS.md §211). Mapping a knob to the lane is left to the lane menu.
+void addModulatorLane(EditorContext& ctx, TrackId track, ModulatorType type);
+/// A new note curve on the track (docs/DECISIONS.md §212), shown in the lower lane. A toast says why when there is
+/// no room.
+void addNoteCurve(EditorContext& ctx, TrackId track);
+/// Opens a field to rename note curve `slot` of the track.
+void startRenameNoteCurve(EditorContext& ctx, TrackId track, int slot);
+/// Rename, its AUTO channel and delete, for note curve `slot` of the track.
+void appendNoteCurveItems(rack::ui::Menu* menu, EditorContext& ctx, TrackId track, int slot);
 /// Arm, input, MIDI channel and monitoring items for a track menu.
 void appendRecordMenu(rack::ui::Menu* menu, EditorContext& ctx, const std::vector<TrackId>& ids);
 /// The voice counts (Auto, 1..16) for the track menu and the inspector.

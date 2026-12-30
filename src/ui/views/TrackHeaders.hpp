@@ -65,23 +65,26 @@ class TrackHeaders : public InteractiveView {
         AddRow,
         Empty,
         LaneMute,
+        AddLane,   // "+ Add automation": under an open track, or in the arrow's place on one with nothing under it
         LaneState, // the mark that says whether the lane records: not a button
-        AddLane,
-        Level, // an audio track's level bar: its fader and meter in one (docs/design/AUDIO_MIXER.md §7.5)
+        Level,     // an audio track's level bar: its fader and meter in one (docs/design/AUDIO_MIXER.md §7.5)
         Pan,
-        Master,      // the Master row, outside its level bar
-        MasterLevel, // the Master row's level bar
-        MixFold,     // a track's or a part's fold for its mix rows, with a dot per row it hides
-        MixLevel,    // a mix row's level: a part's, or a send's
-        MixPan,      // a part's pan
-        MixMute,     // an input's M
-        MixSolo,     // an input's S
-        WidthEdge,   // the column's right edge: drag to widen the headers
-        From         // the words that say where the track's notes or sound come from: opens the menu that sets it
+        Master,       // the Master row, outside its level bar
+        MasterLevel,  // the Master row's level bar
+        MixFold,      // a track's or a part's fold for its mix rows, with a dot per row it hides
+        MixLevel,     // a mix row's level: a part's, or a send's
+        MixPan,       // a part's pan
+        MixMute,      // an input's M
+        MixSolo,      // an input's S
+        WidthEdge,    // the column's right edge: drag to widen the headers
+        From,         // the words that say where the track's notes or sound come from: opens the menu that sets it
+        LaneModulator // a lane's modulator chip: opens that modulator's settings (DECISIONS §211)
     };
     struct Hit {
         int row = -1;
         Part part = Part::None;
+        uint64_t modulator = 0; // LaneModulator: which one
+        int button = -1;        // AddRow: which of its buttons, -1 beside them
     };
     Hit hitTest(rack::math::Vec pos);
     float lineY(float top, float height);
@@ -104,10 +107,21 @@ class TrackHeaders : public InteractiveView {
     void drawLevelLine(NVGcontext* vg, const Track& t, int row, float top, float height);
     void drawTrackRow(NVGcontext* vg, int row, float top, float height);
     void drawGroupRow(NVGcontext* vg, int row, float top, float height);
-    /// An automation lane's header: name, output, value now, mute. And the "+ Add lane" row under them.
+    /// An automation lane's header: name, output, value now, mute.
     void drawLaneRow(NVGcontext* vg, int row, float top, float height);
+    /// The "+ Add automation" row under an open track.
     void drawAddLaneRow(NVGcontext* vg, int row, float top, float height);
     void drawAddRow(NVGcontext* vg);
+    /// One icon of the row under the tracks: what it adds.
+    struct AddButton {
+        const char* paths = nullptr;
+        std::string tooltip;
+        std::function<void()> action;
+        rack::math::Rect box;
+    };
+    /// The tracks that can be added.
+    std::vector<AddButton> trackButtons();
+    void drawAddButtons(NVGcontext* vg, const std::vector<AddButton>& buttons, int hot);
     rack::math::Rect masterRowRect();
     rack::math::Rect masterLevelRect();
     /// The Master row's lanes arrow, between its name and its level bar.
@@ -141,6 +155,14 @@ class TrackHeaders : public InteractiveView {
     void commitMix(const TrackRow& row, Channel value, const std::string& name);
 
   private:
+    /// A modulator chip as last drawn on a lane row, for clicks to find.
+    struct LaneChip {
+        int row;
+        rack::math::Rect rect;
+        uint64_t modulator;
+    };
+    std::vector<LaneChip> laneChips;
+
     MixGeometry mixGeometry(int row, float top, float height);
     /// The fold of a track row with mix rows to show, or an empty rect.
     rack::math::Rect trackMixFold(int row, float top, float height);

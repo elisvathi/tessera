@@ -11,8 +11,8 @@ the scene's ▶ and name on top.
 
 ![Clips playing: the Chorus scene is running](images/clips-playing.png)
 
-The clips form a grid: each slot fills its track's row. At the usual height a slot is one line: ▶, the name and
-its notes in miniature. The ▶ is a strip down the slot's whole left side, so it is an easy target at any height.
+The clips form a grid: each slot fills its track's row. At the usual height a slot shows ▶, the name, and
+its notes in miniature under the name (beside it in a wide slot), with a line for its automation. The ▶ is a strip down the slot's whole left side, so it is an easy target at any height.
 Make a track taller (drag the bottom edge of its header) and its slots grow with it: from about twice the usual
 height the name sits on its own line at the top, right of the strip, and the notes fill the room below it.
 
@@ -29,7 +29,7 @@ A slot can look like this:
 ![Verse queued: its triangles blink yellow until the next launch line](images/clips-queued.png)
 
 **F2** (or the **›** handle on the clips' right edge) widens the clips across the song pane, for performing; the
-timeline keeps whatever room the scenes leave. Press it again to narrow them. You can also drag the clips' right
+timeline keeps whatever room the scenes leave. Press it again to go back to where you were. You can also drag the clips' right
 edge. **Shift+wheel** scrolls through scenes.
 
 ## Making clips
@@ -45,9 +45,12 @@ edge. **Shift+wheel** scrolls through scenes.
   - While playing, it waits for the next **launch line** (by default the next bar), blinking yellow. Then it starts
     exactly on time.
   - While stopped, it starts at once and starts the transport.
+- **From the keyboard:** with the mouse over the clips, or after **F2**, the **arrows** move from clip to clip and
+  **Enter** launches the selected one. A bright outline shows it. On an empty slot, Enter stops the track. **Delete**
+  and **Ctrl+D** delete and duplicate the clip.
 - **Click ▶ on a scene's header** to launch the whole column. Tracks with an empty slot in that scene stop.
 - **Click the ■ in an empty slot** to stop that track (at the launch line).
-- **Stop all** (the ■ next to "Launch 1 bar" above the track names) stops every clip at the launch line.
+- **Stop all** (the ■ next to launch quantize above the track names) stops every clip at the launch line.
 - Only one clip plays per track. Launching another one replaces it at the launch line.
 - A clip with looping off plays once, then the track stops.
 
@@ -57,7 +60,7 @@ plays something.
 
 ## Launch quantize: when clips start
 
-Click **Launch 1 bar ▾** (above the track names) to choose the launch line.
+Click the clock (above the track names; it reads **1 bar**) to choose the launch line.
 
 ![The launch quantize menu](images/launch-menu.png)
 
@@ -92,15 +95,17 @@ Right-click a clip in a slot:
 | **Edit this scene's clips together** | On a note clip: shows the other clips of the scene dimmed in the piano roll, so you can write parts that fit. See [The piano roll](07-piano-roll.md#editing-several-clips-together). |
 | **Rename** | A new name for the clip. Every place that uses the clip shows it. |
 | **Colour** | **Track colour** (the default: it follows the track) or one of 16 colours, for the slot and every copy of the clip on the timeline. Handy to tell takes apart, such as record, overdub and play clips. Notes keep the track's colour. |
-| **Devices** | Whether the clip plays through the track's devices or its own, and deleting its own (see [A clip's own devices](13-devices.md#a-clips-own-devices)). A slot with its own devices shows a small device card at the right of its name. Hover it to be told what it means. |
-| **Place on the timeline at the playhead** | Puts a linked copy on the timeline at the playhead. |
 | **Duplicate**, **Delete** | As above. |
-| **Export as MIDI…** | Saves this clip as a MIDI file. |
 | **Loop** | On: the clip repeats. Off: it plays once and stops. |
 | **Launch quantize** | This clip's own launch line. |
 | **Next action** | What the clip does by itself after a few loops: play the next clip, a random one, and more. See [Next actions](#next-actions-clips-that-move-on-by-themselves). |
 | **Length** | **×2 longer** (half speed), **×½ shorter** (double speed), or a typed percentage. Notes, loop and automation all stretch, and every timeline use grows or shrinks with it. |
-| **Save as / Replace with Tessera clip file…** | A `.tessera-clip` file, to reuse a clip in another patch. |
+| **Key…** | The clip's own key, or the song's. |
+| **Devices** | Whether the clip plays through the track's devices or its own, and deleting its own (see [A clip's own devices](13-devices.md#a-clips-own-devices)). A slot with its own devices shows a small device card at the right of its name. Hover it to be told what it means. |
+| **Automation ▸** | The clip's curves: open one, or add one. See [Automation](12-automation.md). |
+| **Place on the timeline at the playhead** | Puts a linked copy on the timeline at the playhead. |
+| **Files ▸** | **Export as MIDI…** saves this clip as a MIDI file. **Save as Tessera clip file…** and **Replace with Tessera clip file…** reuse a clip in another patch, as a `.tessera-clip` file. |
+| **Learn MIDI** | Then press a pad or key: it launches this clip. |
 
 On a note clip, **Bounce notes to a new track…** makes a new clip from what it plays, on a new track in the same scene.
 
@@ -157,8 +162,8 @@ In the same menu:
   one track can hold two groups of clips, for example verse parts and chorus parts, and the next actions stay in
   their own group.
 
-The inspector (**I**) shows the same settings under **NEXT ACTION** when a clip in a slot is selected, with a
-sentence that says what will happen, such as "Plays 4 times, then Bass 2."
+The inspector (**I**) has the same settings on its **Clip** tab, under **Playback**, when a clip in a slot is selected,
+with a sentence that says what will happen, such as "Plays 4 times, then Bass 2."
 
 **On the slot.** A clip with a next action shows a small tag at its right: the action's icon and its count, such as
 → **4** (4 loops) or ↻ **8 bars**. While the clip plays, the tag counts: **2/4** means the second of four loops. One
@@ -166,7 +171,7 @@ launch line before the action, the clip that comes next blinks yellow, as a laun
 shows before it plays. A narrow slot shows the icon alone.
 
 **You stay in charge.** Launching a clip yourself always wins over a next action. To hold everything where it is,
-turn off **Next actions** in the **Launch 1 bar ▾** menu. The tags fade, and every clip keeps looping until you turn it
+turn off **Next actions** in the launch quantize menu. The tags fade, and every clip keeps looping until you turn it
 back on.
 
 Next actions work in the launcher. A track that plays the timeline doesn't use them, and **Record into timeline**

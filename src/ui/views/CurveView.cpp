@@ -1,15 +1,22 @@
 #include "CurveView.hpp"
 
+#include "../interaction/PointReach.hpp"
+
 #include "../../model/Arrangement.hpp"
 #include "../../model/Automation.hpp"
 #include "../../model/DeviceLookup.hpp"
 #include "../../model/Modulators.hpp"
 #include "../../module/TesseraModule.hpp"
 #include "../Theme.hpp"
+#include "../editing/CurveCanvas.hpp"
 #include "../editing/DeviceActions.hpp"
 #include "../interaction/ClickOrDrag.hpp"
 #include "../interaction/Navigation.hpp"
+#include "../widgets/CurveToolbox.hpp"
 #include "../widgets/Draw.hpp"
+#include "../widgets/Icons.hpp"
+#include "../widgets/Menus.hpp"
+#include "AutomationEditor.hpp"
 #include "PianoRoll.hpp"
 #include "TimelineDraw.hpp"
 
@@ -49,19 +56,53 @@ std::vector<float> stepsOf(const devices::ParamInfo& info) {
     return out;
 }
 
-/// Whether a point is a Step (holds until the next point) rather than a Ramp.
-bool isStep(const AutoPoint& p) { return p.curve == CurveType::Hold; }
+/// How far a Curve moves one of its further settings, -100% to +100%.
+struct RouteAmountQuantity : rack::Quantity {
+    float amount = 0;
 
-/// Ready shapes, over the segment and across the rows shown: (place in the segment, value) pairs.
-struct Shape {
-    const char* name;
-    std::vector<std::pair<double, float>> points;
-    CurveType curve;
+    float getValue() override { return amount; }
+    void setValue(float value) override { amount = std::clamp(value, -1.f, 1.f); }
+    float getMinValue() override { return -1; }
+    float getMaxValue() override { return 1; }
+    float getDefaultValue() override { return 0.5f; } // what mapping gives a setting
+    std::string getLabel() override { return "Amount"; }
+    std::string getDisplayValueString() override { return rack::string::f("%+.0f%%", double(amount) * 100); }
 };
-const Shape kShapes[] = {{"Rise", {{0, 0}, {1, 1}}, CurveType::Linear},
-                         {"Fall", {{0, 1}, {1, 0}}, CurveType::Linear},
-                         {"Up and down", {{0, 0.5f}, {0.25, 1}, {0.75, 0}, {1, 0.5f}}, CurveType::Linear},
-                         {"Two steps", {{0, 0.5f}, {0.5, 1}}, CurveType::Hold}};
+
+/// That amount in the Moves menu: one undo step on release; a double-click puts it back to +50%.
+struct RouteAmountSlider : rack::ui::Slider {
+    EditorContext& ctx;
+    ModulatorId id;
+    int index;
+    RouteAmountQuantity value;
+
+    RouteAmountSlider(EditorContext& ctx, ModulatorId id, int index) : ctx(ctx), id(id), index(index) {
+        TesseraModule* m = ctx.module();
+        const Modulator* mod = m ? findModulator(m->song(), id) : nullptr;
+        if (mod && size_t(index) < mod->routes.size())
+            value.amount = mod->routes[size_t(index)].amount;
+        quantity = &value;
+        box.size.x = 200;
+    }
+    /// Stores the amount shown, if it changed.
+    void commit() {
+        TesseraModule* m = ctx.module();
+        const Modulator* mod = m ? findModulator(m->song(), id) : nullptr;
+        if (mod && size_t(index) < mod->routes.size() && mod->routes[size_t(index)].amount != value.amount)
+            m->perform(setRouteAmount(m->song(), id, index, value.amount));
+    }
+    void onDragEnd(const DragEndEvent& e) override {
+        Slider::onDragEnd(e);
+        commit();
+    }
+    void onDoubleClick(const DoubleClickEvent& e) override {
+        Slider::onDoubleClick(e);
+        commit();
+    }
+};
+
+/// Whether a point holds until the next one (drawn as a square) rather than going straight or curved to it.
+bool isStep(const AutoPoint& p) { return p.curve == CurveType::Hold; }
 
 /// Dragging a point, or an end of the segment, or the whole segment. One undo step on release.
 class CurveDrag : public DragGesture {
@@ -72,10 +113,10 @@ class CurveDrag : public DragGesture {
         view.preview = this->drawing;
     }
     void update(Vec pos, Modifiers mods) override {
-        Tick snap = mods.alt ? 1 : view.snap();
+        double snap = mods.alt ? 1 : view.snap();
         double t = view.tAt(pos.x);
-        auto snapped = [&](double v) { return Tick(std::llround(v / double(snap))) * snap; };
-        Tick shortest = std::max<Tick>(snap, kPpq / 4);
+        auto snapped = [&](double v) { return snapPosition(v, snap); };
+        Tick shortest = std::max<Tick>(Tick(std::llround(snap)), kPpq / 4);
         switch (mode) {
         case Mode::Point: {
             // The grabbed point follows the mouse; the other picked points move by as much. Each stays between the
@@ -157,22 +198,6 @@ class CurveDrag : public DragGesture {
     bool moved = false;
 };
 
-/// Dragging the pane's top edge: up makes it taller. No undo: it is how the editor looks.
-class CurveResize : public DragGesture {
-  public:
-    CurveResize(CurveView& view, Vec press) : view(view), startY(press.y + view.box.pos.y), startH(view.box.size.y) {}
-    void update(Vec pos, Modifiers mods) override {
-        // The pane moves as it grows, so the pointer is measured from where the drag began, not from the pane.
-        float y = pos.y + view.box.pos.y;
-        view.setHeight(std::max(60.0, double(startH + (startY - y))));
-    }
-    CursorShape cursor() const override { return CursorShape::ResizeV; }
-
-  private:
-    CurveView& view;
-    float startY, startH;
-};
-
 /// A drag from empty space: picks the points inside the box (Shift adds to the picked ones).
 class CurvePick : public DragGesture {
   public:
@@ -215,20 +240,78 @@ class CurvePick : public DragGesture {
 
 } // namespace
 
-void CurveView::setHeight(double height) { ctx.view().curveHeight = height; }
-
-void CurveView::setPickedKind(CurveType kind) {
-    CurveDrawing d = shown();
-    bool changed = false;
-    for (size_t i : picked)
-        if (i < d.points.size() && d.points[i].curve != kind) {
-            d.points[i].curve = kind;
-            d.points[i].tension = 0;
-            changed = true;
+/// The curve toolbox's gestures and handles on the modulator's drawing. Values are the drawing's own (0.5: the knob
+/// as set), times are ticks into the drawing.
+class CurveView::Canvas : public CurveCanvas {
+  public:
+    Canvas(EditorContext& ctx, CurveView& view) : CurveCanvas(ctx), view(view) {}
+    curveEdits::Points points() override { return view.shown().points; }
+    void preview(std::optional<curveEdits::Points> p) override {
+        if (!p) {
+            view.preview.reset();
+            return;
         }
-    if (changed)
-        commit(d);
+        CurveDrawing d = view.shown();
+        d.points = *p;
+        view.preview = d;
+    }
+    void commit(const curveEdits::Points& p, const std::string& name) override {
+        CurveDrawing d = view.shown();
+        d.points = p;
+        view.commit(d, name);
+    }
+    float xOf(double t) override { return view.xOf(t); }
+    double tickAt(float x) override { return view.tAt(x); }
+    float yOf(float value) override { return view.yOf(value); }
+    float valueAt(float y, bool free) override { return view.valueAt(y, free); }
+    Rect area() override {
+        return Rect(view.left, kHead + kBar, view.box.size.x - view.left, view.box.size.y - kHead - kBar);
+    }
+    float rest() override { return 0.5f; }
+    double snap() override { return view.snap(); }
+    curveEdits::Part bounds() override { return {0, kMaxCurveLength}; }
+    std::string deltaText(float delta) override { return view.deltaText(delta); }
+    std::string noun() override { return "curve"; }
+    std::string restText() override { return "the knob as set"; }
+    bool stepped() override { return view.stepped(); }
+    float startDepth() override { return std::max(0.02f, (view.high - view.low) / 4); }
+    LiveCurveShape tag(const curveEdits::LiveShape& shape) override {
+        LiveCurveShape live;
+        live.shape = shape;
+        if (const Modulator* mod = view.modulator())
+            live.modulator = mod->id;
+        return live;
+    }
+    bool owns(const LiveCurveShape& live) override {
+        const Modulator* mod = view.modulator();
+        return mod && live.modulator == mod->id;
+    }
+    autoEdits::Selection pickedPoints() override { return {view.picked.begin(), view.picked.end()}; }
+    void setPickedPoints(autoEdits::Selection points) override { view.picked.assign(points.begin(), points.end()); }
+
+  private:
+    CurveView& view;
+};
+
+CurveView::CurveView(EditorContext& ctx, PianoRollView& owner)
+    : InteractiveView(ctx), owner(owner), canvas(std::make_unique<Canvas>(ctx, *this)) {
+    Canvas* cv = canvas.get();
+    EditorContext* c = &ctx;
+    CurveToolboxHost host; // no back button: this pane is always a curve editor
+    host.change = [cv](curveEdits::Change change) { cv->change(change); };
+    host.copy = [cv] { cv->copyShape(); };
+    host.paste = [cv] { cv->pasteShape(); };
+    host.shape = [cv](curveEdits::ShapeKind kind) { cv->placeShape(kind); };
+    host.settle = [c] { AutomationEditor::keepShape(*c); };
+    host.target = CurveTarget::Canvas;
+    host.picked = [cv] { return cv->picked(); };
+    host.kind = [cv] { return cv->kind(); };
+    host.hasPoints = [cv] { return cv->hasCurve(); };
+    tools = new CurveToolbox(ctx, host);
+    addChild(tools);
 }
+
+CurveView::~CurveView() = default;
 
 const Modulator* CurveView::modulator(ModulatorPlace* place) {
     TesseraModule* m = ctx.module();
@@ -295,10 +378,10 @@ CurveDrawing CurveView::shown() {
     return {};
 }
 
-void CurveView::commit(CurveDrawing drawing) {
+void CurveView::commit(CurveDrawing drawing, const std::string& name) {
     TesseraModule* m = ctx.module();
     if (const Modulator* mod = m ? modulator() : nullptr)
-        m->perform(setCurve(m->song(), mod->id, std::move(drawing)));
+        m->perform(setCurve(m->song(), mod->id, std::move(drawing), name));
 }
 
 float CurveView::xOf(double t) { return left + float(time.tickToX(t)); }
@@ -362,23 +445,40 @@ std::string CurveView::format(float v) {
     return devices::format(*info, std::clamp(base + amount * (2 * v - 1), 0.f, 1.f));
 }
 
-Tick CurveView::snap() { return std::clamp<Tick>(owner.snapStep(), 1, kPpq); }
+double CurveView::snap() { return std::clamp<double>(owner.snapStep(), 1, kPpq); }
 
 CurveType CurveView::kindAt(const std::vector<AutoPoint>& points, Tick t) {
-    const AutoPoint* before = nullptr;
-    for (const AutoPoint& p : points)
-        if (p.t <= t)
-            before = &p;
-    if (before)
-        return isStep(*before) ? CurveType::Hold : CurveType::Linear;
-    return stepped() ? CurveType::Hold : CurveType::Linear;
+    return curveEdits::kindAt(points, t, stepped() ? CurveType::Hold : ctx.state().pointKind);
+}
+
+std::string CurveView::deltaText(float delta) {
+    float base = 0, amount = 1;
+    const devices::ParamInfo* info = targetInfo(&base, &amount);
+    char text[48];
+    using K = devices::ParamInfo::Kind;
+    // The setting reads base + amount * (2v - 1): a change of `delta` moves it by 2 * amount * delta of its range.
+    if (info && (info->kind == K::Number || info->kind == K::Integer)) {
+        float change = 2 * amount * delta * (info->max - info->min);
+        const char* unit = info->unit ? info->unit : "";
+        snprintf(text, sizeof(text), info->kind == K::Integer ? "%+.0f%s%s" : "%+.2f%s%s", double(change),
+                 *unit ? " " : "", unit);
+        return text;
+    }
+    snprintf(text, sizeof(text), "%+.0f%%", double(2 * amount * delta) * 100);
+    return text;
 }
 
 int CurveView::pointAt(Vec pos) {
     CurveDrawing d = shown();
-    for (size_t i = 0; i < d.points.size(); i++)
-        if (std::fabs(xOf(double(d.points[i].t)) - pos.x) <= kHit && std::fabs(yOf(d.points[i].value) - pos.y) <= kHit)
+    auto at = [&](size_t i) { return Vec(xOf(double(d.points[i].t)), yOf(d.points[i].value)); };
+    for (size_t i = 0; i < d.points.size(); i++) {
+        Vec p = at(i);
+        double reach = kHit;
+        if (size_t next = pos.x < p.x ? i - 1 : i + 1; next < d.points.size()) // i - 1 wraps past the end at the first
+            reach = pointReach(kHit, at(next).minus(p).norm());
+        if (std::fabs(p.x - pos.x) <= reach && std::fabs(p.y - pos.y) <= reach)
             return int(i);
+    }
     return -1;
 }
 
@@ -455,9 +555,14 @@ void CurveView::step() {
     uint64_t id = modulator() ? modulator()->id.value : 0;
     size_t count = d.points.size();
     picked.erase(std::remove_if(picked.begin(), picked.end(), [count](size_t i) { return i >= count; }), picked.end());
+    tools->visible = hasCurve();
+    if (tools->visible)
+        layoutTools();
     if (hasCurve() && visible && (!fitted || id != fittedModulator)) {
-        if (fitted && id != fittedModulator && fittedModulator != 0)
+        if (fitted && id != fittedModulator && fittedModulator != 0) {
             picked.clear();
+            ctx.state().canvasPart = curveEdits::Part();
+        }
         // A curve already open in the other editor stays where it was; a new one lines up under the notes.
         if (ctx.module() && id != 0 && ctx.state().curveTimeFor == id && ctx.state().curveTime.pxPerTick > 0)
             time.restore(ctx.state().curveTime);
@@ -502,8 +607,6 @@ double CurveView::sinceClipStart() {
 std::unique_ptr<DragGesture> CurveView::startGesture(Vec pos, int button, Modifiers mods) {
     if (button != GLFW_MOUSE_BUTTON_LEFT || !hasCurve())
         return nullptr;
-    if (pos.y < kEdge && pos.x >= left)
-        return std::make_unique<CurveResize>(*this, pos);
     CurveDrawing d = shown();
     if (pos.y < kHead) // the header's buttons act on click
         return nullptr;
@@ -521,42 +624,57 @@ std::unique_ptr<DragGesture> CurveView::startGesture(Vec pos, int button, Modifi
     }
     if (pos.x < left) // the row labels
         return nullptr;
-    int index = pointAt(pos);
+    // A live shape, an armed one and the part's Scale chip take presses first, as on every curve.
+    bool handled = false;
+    if (std::unique_ptr<DragGesture> g = canvas->handleGesture(pos, mods, handled))
+        return g;
+    if (handled)
+        return nullptr;
+    Tool tool = ctx.state().tool;
+    int index = tool == Tool::Erase ? -1 : pointAt(pos);
     if (index >= 0) {
-        // A press on a point picks it (Shift adds or takes it away); a drag moves every picked point.
-        size_t i = size_t(index);
-        if (mods.shift) {
-            if (isPicked(i))
-                picked.erase(std::find(picked.begin(), picked.end(), i));
-            else
-                picked.insert(std::upper_bound(picked.begin(), picked.end(), i), i);
-            return nullptr;
-        }
-        if (!isPicked(i))
-            picked = {i};
-        return std::make_unique<CurveDrag>(*this, d, CurveDrag::Mode::Point, index, 0);
+        CurveView* view = this;
+        return canvas->pointPress(size_t(index), pos, mods, [&] {
+            return std::make_unique<CurveDrag>(*view, d, CurveDrag::Mode::Point, index, 0);
+        });
     }
-    // Empty space: a click adds a point (and picks it), a drag picks the points in a box.
-    double t = tAt(pos.x);
+    // Select on empty space: Shift+drag picks the points in a box, as on lanes.
+    if (tool != Tool::Draw && tool != Tool::Paint && tool != Tool::Erase && mods.shift)
+        return std::make_unique<CurvePick>(*this, pos, true);
+    // Otherwise the toolbox's tools: Draw strokes, Line, Erase, and Select's drag across to pick a part. A Select
+    // click adds a point (and picks it).
     CurveView* view = this;
     bool alt = mods.alt;
-    std::function<void()> add = [view, pos, t, alt] {
-        CurveDrawing now = view->shown();
-        if (t < 0 || t > double(kMaxCurveLength))
-            return;
-        Tick at = std::clamp<Tick>(Tick(std::llround(t / double(view->snap()))) * view->snap(), 0, kMaxCurveLength);
-        // The first point keeps the setting where it is: the curve starts from no change.
-        if (now.points.empty() && at > 0)
-            now.points.push_back({0, 0.5f, view->kindAt(now.points, 0), 0});
-        AutoPoint pt{at, view->valueAt(pos.y, alt), view->kindAt(now.points, at), 0};
-        auto it = std::upper_bound(now.points.begin(), now.points.end(), pt.t,
-                                   [](Tick v, const AutoPoint& q) { return v < q.t; });
-        size_t index = size_t(it - now.points.begin());
-        now.points.insert(it, pt);
-        view->picked = {index};
-        view->commit(now);
-    };
-    return std::make_unique<ClickOrDrag>(std::make_unique<CurvePick>(*this, pos, mods.shift), pos, add);
+    std::function<void()> add = [view, pos, alt] { view->addPointAt(pos, alt); };
+    return canvas->toolGesture(pos, mods, add);
+}
+
+bool CurveView::handleAction(Action action) {
+    if (!hasCurve())
+        return false;
+    if (runCurveShortcut(ctx, tools->actions(), action))
+        return true;
+    bool part = !ctx.state().canvasPart.empty();
+    switch (action) {
+    case Action::Delete:
+        if (part)
+            canvas->change(curveEdits::Change::Clear);
+        else
+            deletePicked();
+        return true;
+    case Action::Quantize:
+        canvas->change(curveEdits::Change::Quantize);
+        return true;
+    case Action::Copy:
+        canvas->copyShape();
+        return true;
+    case Action::Paste:
+    case Action::PasteAtMouse:
+        canvas->pasteShape();
+        return true;
+    default:
+        return false;
+    }
 }
 
 void CurveView::deletePicked() {
@@ -571,18 +689,40 @@ void CurveView::deletePicked() {
     commit(d);
 }
 
-void CurveView::doubleClick(Vec pos, Modifiers mods) {
-    if (pos.y < kEdge && pos.x >= left) {
-        setHeight(0);
+void CurveView::addPointAt(Vec pos, bool free) {
+    CurveDrawing now = shown();
+    double t = tAt(pos.x);
+    if (t < 0 || t > double(kMaxCurveLength))
         return;
-    }
+    Tick at = std::clamp<Tick>(free ? Tick(std::llround(t)) : snapPosition(t, snap()), 0, kMaxCurveLength);
+    // Between two points closer than the grid the snapped place is taken: the new point goes where the click was.
+    if (std::any_of(now.points.begin(), now.points.end(), [at](const AutoPoint& p) { return p.t == at; }))
+        at = std::clamp<Tick>(Tick(std::llround(t)), 0, kMaxCurveLength);
+    // The first point keeps the setting where it is: the curve starts from no change.
+    if (now.points.empty() && at > 0)
+        now.points.push_back({0, 0.5f, kindAt(now.points, 0), 0});
+    AutoPoint pt{at, valueAt(pos.y, free), kindAt(now.points, at), 0};
+    auto it = std::upper_bound(now.points.begin(), now.points.end(), pt.t,
+                               [](Tick v, const AutoPoint& q) { return v < q.t; });
+    size_t index = size_t(it - now.points.begin());
+    now.points.insert(it, pt);
+    picked = {index};
+    commit(now);
+    markPointAdded();
+}
+
+void CurveView::doubleClick(Vec pos, Modifiers mods) {
     if (pos.y >= kHead && pos.y < kHead + kBar) {
         fitAll();
         return;
     }
-    int index = pointAt(pos);
-    if (index < 0 || !modulator())
+    if (!modulator() || pos.y < kHead + kBar || pos.x < left || pointJustAdded() || !canvas->takesPoint(pos))
         return;
+    int index = pointAt(pos);
+    if (index < 0) {
+        addPointAt(pos, mods.alt);
+        return;
+    }
     CurveDrawing d = shown();
     d.points.erase(d.points.begin() + index);
     picked.clear();
@@ -607,18 +747,9 @@ void CurveView::click(Vec pos, int button, Modifiers mods) {
         case HeaderPart::Kind::Length:
             openLengthMenu();
             break;
-        case HeaderPart::Kind::Step:
-            setPickedKind(CurveType::Hold);
-            break;
-        case HeaderPart::Kind::Ramp:
-            setPickedKind(CurveType::Linear);
-            break;
         case HeaderPart::Kind::Close:
             // Back to the note lane shown before the curve.
             ctx.state().lowerLane = 0;
-            break;
-        case HeaderPart::Kind::Shape:
-            applyShape(part.shape);
             break;
         case HeaderPart::Kind::Remove:
             if (const Modulator* mod = modulator())
@@ -652,37 +783,27 @@ std::vector<CurveView::HeaderPart> CurveView::headerParts() {
     float y = 3, h = kHead - 6;
     float x = left + kPad + 44; // "Length"
     parts.push_back({HeaderPart::Kind::Length, Rect(x, y, 70, h)});
-    x += 70 + 16;
-    parts.push_back({HeaderPart::Kind::Step, Rect(x, y, 42, h)});
-    parts.push_back({HeaderPart::Kind::Ramp, Rect(x + 42, y, 46, h)});
-    x += 88 + 96 + 46; // the picked count, then "Shapes"
-    for (int i = 0; i < int(std::size(kShapes)); i++)
-        parts.push_back({HeaderPart::Kind::Shape, Rect(x + float(i) * 30, y, 26, h), i});
-    float shapesEnd = x + float(std::size(kShapes)) * 30;
     parts.push_back({HeaderPart::Kind::Close, Rect(box.size.x - kPad - 20, y, 20, h)});
     float right = box.size.x - kPad - 20 - 6;
     if (modulator()) {
-        parts.push_back({HeaderPart::Kind::Remove, Rect(right - 96, y, 96, h)});
-        right -= 96 + 6;
+        parts.push_back({HeaderPart::Kind::Remove, Rect(right - 112, y, 112, h)});
+        right -= 112 + 6;
     }
-    // What it moves, where there is room after the shapes.
-    float moves = std::min(220.f, right - shapesEnd - 12);
+    // What it moves, where there is room after the toolbox.
+    float toolsEnd = tools->box.pos.x + tools->usedWidth();
+    float moves = std::min(220.f, right - toolsEnd - 12);
     if (moves >= 90)
         parts.push_back({HeaderPart::Kind::Moves, Rect(right - moves, y, moves, h)});
     return parts;
 }
 
-void CurveView::applyShape(int index) {
-    if (index < 0 || index >= int(std::size(kShapes)))
-        return;
-    CurveDrawing d = shown();
-    // Across the segment that plays, from the lowest row shown to the highest.
-    double from = double(d.segmentStart), span = double(d.segmentEnd - d.segmentStart);
-    float lo = std::max(low, reachable().first), hi = std::min(high, reachable().second);
-    d.points.clear();
-    for (auto [at, v] : kShapes[index].points)
-        d.points.push_back({Tick(std::llround(from + at * span)), heard(lo + v * (hi - lo)), kShapes[index].curve, 0});
-    commit(d);
+void CurveView::layoutTools() {
+    float x = left + kPad + 44 + 70 + 14;
+    float right = box.size.x - kPad - 20 - 6 - (modulator() ? 118 : 0);
+    // Moves keeps at least its smallest width; the toolbox folds groups into its "more" button before that.
+    float width = std::max(kHead - 6, right - x - 102);
+    tools->box.pos = Vec(x, 3);
+    tools->layout(width, kHead - 6);
 }
 
 void CurveView::setLength(Tick length) {
@@ -711,14 +832,18 @@ void CurveView::openLengthMenu() {
     CurveView* view = this;
     Tick bar = std::max<Tick>(1, ticksPerBar(owner.timeSig()));
     Tick now = shown().length;
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel("How long the drawing is"));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label("Drawing length"));
     for (int bars : {1, 2, 4, 8, 16, 32, 64, 128, 256}) {
         Tick length = std::min<Tick>(kMaxCurveLength, Tick(bars) * bar);
-        menu->addChild(rack::createCheckMenuItem(
+        menu->addChild(menus::check(
             lengthLabel(length), "", [=] { return now == length; }, [view, length] { view->setLength(length); }));
     }
-    menu->addChild(rack::createMenuLabel("The segment on the ruler says which part plays"));
+    menu->addChild(menus::hint("The segment on the ruler sets the part that plays"));
+}
+
+ShapeSpot CurveView::wholeSpot() {
+    return {"whole curve", [this] { ctx.state().canvasPart = curveEdits::Part{0, shown().length}; }};
 }
 
 void CurveView::openPointMenu(int index) {
@@ -726,25 +851,35 @@ void CurveView::openPointMenu(int index) {
     CurveDrawing d = shown();
     if (index < 0 || index >= int(d.points.size()))
         return;
-    bool step = isStep(d.points[size_t(index)]);
-    // On a picked point it acts on every picked point, as the header's Step | Ramp does.
-    if (!isPicked(size_t(index)))
+    CurveType kind = d.points[size_t(index)].curve;
+    // On a picked point it acts on every picked point, as the toolbox's point kinds do.
+    if (!isPicked(size_t(index))) {
         picked = {size_t(index)};
-    auto setKind = [view](CurveType kind) { view->setPickedKind(kind); };
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel(format(d.points[size_t(index)].value)));
-    menu->addChild(rack::createCheckMenuItem(
-        "Step", "holds until the next point", [step] { return step; }, [setKind] { setKind(CurveType::Hold); }));
-    menu->addChild(rack::createCheckMenuItem(
-        "Ramp", "glides to the next point", [step] { return !step; }, [setKind] { setKind(CurveType::Linear); }));
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuItem("Delete point", "", [view, index] {
-        CurveDrawing now = view->shown();
-        if (index < int(now.points.size())) {
-            now.points.erase(now.points.begin() + index);
-            view->commit(now);
-        }
-    }));
+        ctx.state().canvasPart = curveEdits::Part();
+    }
+    auto setKind = [view](curveEdits::Change kind) { view->canvas->change(kind); };
+    rack::ui::Menu* menu = menus::open();
+    std::string value = picked.size() > 1 ? std::to_string(picked.size()) + " points"
+                                          : "point at " + format(d.points[size_t(index)].value);
+    menu->addChild(menus::label(title() + " \u00b7 " + value));
+    menu->addChild(menus::check(
+        icons::kHold, "Hold", "until the next point", [kind] { return kind == CurveType::Hold; },
+        [setKind] { setKind(curveEdits::Change::Hold); }));
+    menu->addChild(menus::check(
+        icons::kStraight, "Straight", "to the next point", [kind] { return kind == CurveType::Linear; },
+        [setKind] { setKind(curveEdits::Change::Straight); }));
+    menu->addChild(menus::check(
+        icons::kCurved, "Curved", "easing into the next point", [kind] { return kind == CurveType::SCurve; },
+        [setKind] { setKind(curveEdits::Change::Curved); }));
+    menu->addChild(menus::separator());
+    bool several = picked.size() > 1;
+    menu->addChild(menus::item(icons::kDelete, several ? "Delete points" : "Delete point",
+                               several ? shortcutLabel(Action::Delete) : "double-click",
+                               [view] { view->deletePicked(); }));
+    CurveMenu about;
+    about.spot = wholeSpot();
+    about.forPoint = true;
+    appendCurveTools(menu, ctx, tools->actions(), about);
 }
 
 std::string CurveView::movesText() {
@@ -771,10 +906,10 @@ void CurveView::openMovesMenu() {
     EditorContext* c = &ctx;
     ModulatorId id = mod->id;
     int drawn = mods::drawnRoute(*mod);
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel(mod->name + " moves"));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label(mod->name + " moves"));
     if (mod->routes.empty())
-        menu->addChild(rack::createMenuLabel("Nothing yet"));
+        menu->addChild(menus::hint("No targets"));
     for (size_t r = 0; r < mod->routes.size(); r++) {
         std::string amount;
         if (int(r) == drawn) {
@@ -785,20 +920,25 @@ void CurveView::openMovesMenu() {
             amount = text;
         }
         int index = int(r);
-        menu->addChild(rack::createSubmenuItem(deviceActions::targetName(m->song(), mod->routes[r]), amount,
-                                               [c, id, index](rack::ui::Menu* sub) {
-                                                   sub->addChild(rack::createMenuItem("Remove", "", [c, id, index] {
-                                                       if (TesseraModule* mm = c->module())
-                                                           mm->perform(removeRoute(mm->song(), id, index));
-                                                   }));
-                                               }));
+        bool asDrawn = int(r) == drawn;
+        menu->addChild(menus::submenu(deviceActions::targetName(m->song(), mod->routes[r]), amount,
+                                      [c, id, index, asDrawn](rack::ui::Menu* sub) {
+                                          if (!asDrawn) {
+                                              sub->addChild(new RouteAmountSlider(*c, id, index));
+                                              sub->addChild(menus::separator());
+                                          }
+                                          sub->addChild(menus::item(icons::kDelete, "Remove", "", [c, id, index] {
+                                              if (TesseraModule* mm = c->module())
+                                                  mm->perform(removeRoute(mm->song(), id, index));
+                                          }));
+                                      }));
     }
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuItem("Map to more knobs", "", [c, id] {
+    menu->addChild(menus::separator());
+    menu->addChild(menus::item(icons::kTurnKnob, "Map to settings", "", [c, id] {
         c->mappingModulator = id.value;
         c->state().openModulator = 0;
     }));
-    menu->addChild(rack::createMenuItem("CV out…", "", [c, id] { deviceActions::openCvOutMenu(*c, id); }));
+    menu->addChild(menus::item(icons::kJack, "CV out…", "", [c, id] { deviceActions::openCvOutMenu(*c, id); }));
 }
 
 void CurveView::openMenu() {
@@ -806,31 +946,30 @@ void CurveView::openMenu() {
         return;
     EditorContext* c = &ctx;
     CurveView* view = this;
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel(title()));
-    menu->addChild(rack::createSubmenuItem("Shape", "", [=](rack::ui::Menu* sub) {
-        for (int i = 0; i < int(std::size(kShapes)); i++)
-            sub->addChild(rack::createMenuItem(kShapes[i].name, "", [view, i] { view->applyShape(i); }));
-    }));
-    menu->addChild(rack::createMenuItem("Show the whole drawing", "", [view] { view->fitAll(); }));
-    menu->addChild(rack::createMenuItem("Line up under the notes", "", [view] { view->fit(); }));
+    rack::ui::Menu* menu = menus::open();
+    if (modulator()) {
+        CurveMenu about;
+        about.name = title();
+        about.spot = wholeSpot();
+        appendCurveTitle(menu, tools->actions(), about);
+        appendCurveTools(menu, ctx, tools->actions(), about);
+    } else {
+        menu->addChild(menus::label(title()));
+    }
+    menu->addChild(menus::item(icons::kFullSize, "Fit the drawing", "", [view] { view->fitAll(); }));
+    menu->addChild(menus::item(icons::kPosition, "Align with the notes", "", [view] { view->fit(); }));
     if (const Modulator* mod = modulator()) {
         ModulatorId id = mod->id;
-        menu->addChild(rack::createMenuItem("Remove curve", "", [c, id] {
+        menu->addChild(menus::item(icons::kDelete, "Delete modulator", "", [c, id] {
             if (TesseraModule* m = c->module())
                 m->perform(removeModulator(m->song(), id));
         }));
     }
-    menu->addChild(rack::createMenuLabel("Click to add a point, double-click to delete; Alt: off the grid"));
-    menu->addChild(rack::createMenuLabel("Right-click a point: Step or Ramp"));
-    menu->addChild(rack::createMenuLabel("Ctrl+wheel zooms across, Alt+wheel up and down"));
 }
 
 CursorShape CurveView::hoverCursor(Vec pos, Modifiers mods) {
     if (!hasCurve())
         return CursorShape::Arrow;
-    if (pos.y < kEdge && pos.x >= left)
-        return CursorShape::ResizeV;
     if (pos.y < kHead) {
         for (const HeaderPart& part : headerParts())
             if (part.rect.contains(pos))
@@ -848,7 +987,7 @@ CursorShape CurveView::hoverCursor(Vec pos, Modifiers mods) {
     }
     if (pos.x < left)
         return CursorShape::Arrow;
-    return pointAt(pos) >= 0 ? CursorShape::Move : CursorShape::AddPoint;
+    return canvas->cursorAt(pos, pointAt(pos) >= 0, CursorShape::AddPoint);
 }
 
 void CurveView::drawHeader(NVGcontext* vg, NVGcolor color) {
@@ -860,7 +999,6 @@ void CurveView::drawHeader(NVGcontext* vg, NVGcolor color) {
     draw::TextStyle label{theme::fonts::ui(), theme::metrics::kTextRuler, c.text2, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
     draw::TextStyle choice{theme::fonts::uiStrong(), theme::metrics::kTextRuler, c.text1,
                            NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE};
-    bool labelledShapes = false;
     for (const HeaderPart& part : headerParts()) {
         Rect r = part.rect;
         switch (part.kind) {
@@ -882,26 +1020,6 @@ void CurveView::drawHeader(NVGcontext* vg, NVGcolor color) {
             nvgFill(vg);
             break;
         }
-        case HeaderPart::Kind::Step:
-        case HeaderPart::Kind::Ramp: {
-            // Lit when every picked point is that kind; dim when nothing is picked.
-            CurveDrawing d = shown();
-            bool step = part.kind == HeaderPart::Kind::Step, all = !picked.empty();
-            for (size_t i : picked)
-                if (i < d.points.size() && isStep(d.points[i]) != step)
-                    all = false;
-            draw::roundedRect(vg, r, 3, all ? color : c.bg2);
-            draw::TextStyle kind = choice;
-            kind.color = all ? c.onTile : picked.empty() ? c.text2 : c.text1;
-            draw::text(vg, kind, r.getCenter().x, r.getCenter().y, step ? "Step" : "Ramp");
-            if (!step) {
-                std::string count = picked.empty()       ? "no point picked"
-                                    : picked.size() == 1 ? "1 point"
-                                                         : std::to_string(picked.size()) + " points";
-                draw::text(vg, label, r.getRight() + 8, r.getCenter().y, count);
-            }
-            break;
-        }
         case HeaderPart::Kind::Close: {
             Vec m = r.getCenter();
             nvgBeginPath(vg);
@@ -914,38 +1032,10 @@ void CurveView::drawHeader(NVGcontext* vg, NVGcolor color) {
             nvgStroke(vg);
             break;
         }
-        case HeaderPart::Kind::Shape: {
-            if (!labelledShapes) {
-                draw::text(vg, label, r.pos.x - 42, r.getCenter().y, "Shapes");
-                labelledShapes = true;
-            }
-            draw::roundedRect(vg, r, 3, c.bg2);
-            // The shape in small, inside its button.
-            Rect icon = r.shrink(Vec(5, 4));
-            const Shape& shape = kShapes[part.shape];
-            nvgBeginPath(vg);
-            for (size_t i = 0; i < shape.points.size(); i++) {
-                float x = icon.pos.x + float(shape.points[i].first) * icon.size.x;
-                float y = icon.getBottom() - shape.points[i].second * icon.size.y;
-                if (i == 0) {
-                    nvgMoveTo(vg, x, y);
-                    continue;
-                }
-                if (shape.curve == CurveType::Hold) // a step: across at the last value, then up or down
-                    nvgLineTo(vg, x, icon.getBottom() - shape.points[i - 1].second * icon.size.y);
-                nvgLineTo(vg, x, y);
-            }
-            if (shape.curve == CurveType::Hold)
-                nvgLineTo(vg, icon.getRight(), icon.getBottom() - shape.points.back().second * icon.size.y);
-            nvgStrokeColor(vg, c.text1);
-            nvgStrokeWidth(vg, 1.3f);
-            nvgStroke(vg);
-            break;
-        }
         case HeaderPart::Kind::Remove:
             draw::roundedRectStroke(vg, r, 3, c.line2, 1);
             choice.color = c.text1;
-            draw::text(vg, choice, r.getCenter().x, r.getCenter().y, "Remove curve");
+            draw::text(vg, choice, r.getCenter().x, r.getCenter().y, "Delete modulator");
             break;
         case HeaderPart::Kind::Moves: {
             draw::roundedRect(vg, r, 3, c.bg2);
@@ -1068,7 +1158,7 @@ void CurveView::drawRows(NVGcontext* vg) {
         draw::text(vg, label, box.size.x - 6, mid - 2, "as set: " + format(0.5f));
 }
 
-void CurveView::drawCurve(NVGcontext* vg, NVGcolor color, const CurveDrawing& d) {
+void CurveView::drawCurve(NVGcontext* vg, NVGcolor color, const CurveDrawing& d, bool points) {
     const theme::Palette& c = theme::colors();
     float top = kHead + kBar, bottom = box.size.y;
     // The segment lit across the rows; past the drawing's end, darker.
@@ -1118,8 +1208,9 @@ void CurveView::drawCurve(NVGcontext* vg, NVGcolor color, const CurveDrawing& d)
             if (!prev || isStep(*prev)) {
                 nvgLineTo(vg, xOf(t), yOf(prev ? prev->value : firstValue));
             } else if (prev->curve != CurveType::Linear || prev->tension != 0) {
-                for (int k = 1; k < 24; k++) {
-                    double u = double(prev->t) + (t - double(prev->t)) * k / 24;
+                const int pieces = std::clamp(int(xOf(t) - xOf(double(prev->t))), 2, 24);
+                for (int k = 1; k < pieces; k++) {
+                    double u = double(prev->t) + (t - double(prev->t)) * k / pieces;
                     if (u > a)
                         nvgLineTo(vg, xOf(u), yOf(mods::drawnAt(drawn, u)));
                 }
@@ -1165,28 +1256,25 @@ void CurveView::drawCurve(NVGcontext* vg, NVGcolor color, const CurveDrawing& d)
         }
     }
 
-    // Points: a square is a step, a circle a ramp; dim outside the segment and past the end.
-    for (size_t i = 0; i < pts.size(); i++) {
+    // Points: a square holds, a circle goes on to the next; dim outside the segment and past the end.
+    Vec mouse = localMouse();
+    bool over = Rect(Vec(), box.size).contains(mouse);
+    draw::CurvePoints marks(vg, over ? std::optional<Vec>(mouse) : std::nullopt, c.bg0);
+    for (size_t i = 0; points && i < pts.size(); i++) {
         const AutoPoint& p = pts[i];
         float x = xOf(double(p.t)), y = yOf(p.value);
         if (x < -6 || x > box.size.x + 6)
             continue;
         bool inside = p.t >= d.segmentStart && p.t <= d.segmentEnd;
         float alpha = p.t > d.length ? 0.3f : inside ? 1.f : 0.5f;
-        nvgBeginPath(vg);
-        if (isStep(p))
-            nvgRect(vg, x - 3.5f, y - 3.5f, 7, 7);
-        else
-            nvgCircle(vg, x, y, 3.8f);
-        nvgFillColor(vg, c.bg0);
-        nvgFill(vg);
         bool on = isPicked(i);
-        nvgFillColor(vg, nvgTransRGBAf(color, on ? 1.f : alpha * 0.6f));
-        nvgFill(vg);
-        nvgStrokeColor(vg, on ? c.text0 : nvgTransRGBAf(color, alpha));
-        nvgStrokeWidth(vg, on ? 1.6f : 1.4f);
-        nvgStroke(vg);
+        float before = i > 0 ? xOf(double(pts[i - 1].t)) : x - box.size.x;
+        float after = i + 1 < pts.size() ? xOf(double(pts[i + 1].t)) : x + box.size.x;
+        marks.add(Vec(x, y), draw::roomFor(x, before, after),
+                  on ? c.select : nvgTransRGBAf(nvgLerpRGBA(color, c.text0, 0.4f), alpha),
+                  on ? draw::CurvePoints::Look::Picked : draw::CurvePoints::Look::Plain, isStep(p));
     }
+    marks.draw();
 }
 
 void CurveView::drawView(const DrawArgs& args) {
@@ -1216,7 +1304,12 @@ void CurveView::drawView(const DrawArgs& args) {
     drawRows(vg);
     nvgSave(vg);
     nvgIntersectScissor(vg, left, kHead + kBar, box.size.x - left, box.size.y - kHead - kBar);
-    drawCurve(vg, color, d);
+    // A live shape shows on the line as it would be kept, with its handles; a picked part shows its band.
+    CurveDrawing drawn = d;
+    if (curveEdits::Points live = canvas->withLive(); !live.empty())
+        drawn.points = live;
+    drawCurve(vg, color, drawn, !canvas->live());
+    canvas->drawHandles(vg);
     // The curve's own playhead: where it reads now, counted from when its clip started.
     double since = sinceClipStart();
     if (std::isfinite(since)) {
@@ -1230,13 +1323,10 @@ void CurveView::drawView(const DrawArgs& args) {
     nvgRestore(vg);
     drawRuler(vg, color, d);
     drawHeader(vg, color);
-    // The top edge drags to resize the pane: a small grip in its middle.
-    float gx = (left + box.size.x) / 2;
-    draw::roundedRect(vg, Rect(gx - 18, 1, 36, 3), 1.5f, c.line2);
     if (d.points.empty()) {
         draw::TextStyle hint{theme::fonts::ui(), 11, c.text1, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE};
         draw::text(vg, hint, (left + box.size.x) / 2, (kHead + kBar + box.size.y) / 2 - 14,
-                   "Click to add a point, or pick a shape above: " + title() + " starts moving.");
+                   "Click to add a point, draw, or place a shape from the toolbox: " + title() + " starts moving.");
     }
     nvgRestore(vg);
 }

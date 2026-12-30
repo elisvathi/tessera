@@ -1,8 +1,10 @@
 #include "ImportMidi.hpp"
 
+#include "../../model/ArrangementEdits.hpp"
 #include "../../model/LauncherCommands.hpp"
 #include "../../model/MidiImport.hpp"
 #include "../../module/TesseraModule.hpp"
+#include "../widgets/Menus.hpp"
 #include "ClipActions.hpp"
 
 #include <osdialog.h>
@@ -48,14 +50,14 @@ void chooseClip(EditorContext& ctx, const std::string& path, std::function<void(
         return;
     }
     auto notes = [](size_t n) { return std::to_string(n) + (n == 1 ? " note" : " notes"); };
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel("Import from " + file));
-    menu->addChild(rack::createMenuItem("All parts, as one clip", notes(midiImport::noteCount(*in)), [make] { make(-1); }));
-    menu->addChild(new rack::ui::MenuSeparator);
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label("Import from " + file));
+    menu->addChild(menus::item("All parts, as one clip", notes(midiImport::noteCount(*in)), [make] { make(-1); }));
+    menu->addChild(menus::separator());
     for (size_t i = 0; i < in->parts.size(); i++) {
         int part = int(i);
         std::string name = in->parts[i].name + (in->parts[i].drum ? "  (drums)" : "");
-        menu->addChild(rack::createMenuItem(name, notes(in->parts[i].notes.size()), [make, part] { make(part); }));
+        menu->addChild(menus::item(name, notes(in->parts[i].notes.size()), [make, part] { make(part); }));
     }
 }
 
@@ -73,6 +75,26 @@ void toSlot(EditorContext& ctx, TrackId track, int slot) {
         const Track* t = m->song().findTrack(track);
         if (t && slot >= 0 && slot < int(t->slots.size()) && t->slots[size_t(slot)].clip)
             clipActions::select(*c, track, *t->slots[size_t(slot)].clip);
+    });
+}
+
+void toTrack(EditorContext& ctx, TrackId track) {
+    std::string path = pickFile(); // the dialog blocks; the module may be gone when it returns
+    if (path.empty() || !ctx.module())
+        return;
+    EditorContext* c = &ctx;
+    chooseClip(ctx, path, [c, track](Clip clip) {
+        TesseraModule* m = c->module();
+        if (!m || !m->song().findTrack(track))
+            return;
+        Tick at = arrange::firstFreeBar(m->song(), track, clip.playEnd() - clip.playStart());
+        ClipId id = clip.id;
+        std::string name = clip.name;
+        m->perform(arrange::placeNewClip(
+            m->song(), track, at, std::move(clip), m->newId<ArrangementId>(), [m] { return m->newId<ArrangementId>(); },
+            false, "Import MIDI file"));
+        clipActions::select(*c, track, id);
+        c->toast("Imported " + name + " at bar " + std::to_string(m->song().meter().barIndex(at) + 1));
     });
 }
 

@@ -329,7 +329,7 @@ inline float loopWet(float mix) { return std::clamp(2 * mix, 0.f, 1.f); }
 struct MasterChannel {
     TrackId id;
     float volumeDb = 0;
-    /// Its automation: only a Volume lane (the master has no pan), shown under the Master row.
+    /// Its automation: a Volume lane (the master has no pan) and the song's Tempo lane, shown under the Master row.
     std::vector<AutomationEnvelope> automation;
     /// The mix of every track as a source of the master, beside what comes back on its Track Out's IN (§7.8).
     SourceLevel mix;

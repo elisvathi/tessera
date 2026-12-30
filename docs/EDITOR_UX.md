@@ -92,7 +92,9 @@ Implement interactions as small gesture objects (`DragGesture` subclasses: `Move
 | Home / End | Jump view and playhead to song (or clip) start / end |
 | Page Up / Page Down | Scroll one screen horizontally |
 
-- Zoom is smoothed over 80 ms for wheel and keyboard input (eased, still anchored), immediate for ruler drags.
+- Zoom is smoothed over 80 ms for wheel and keyboard input (eased, still anchored), immediate for ruler drags. Jumps
+  (zoom to fit, zoom history, page keys, Home / End, revealing a track, scene or clip) glide for 120 ms. A press, a
+  scroll or a drag ends a glide where it is, so a click never waits (DECISIONS §225).
 - Horizontal zoom range: 1 bar fills the screen at max zoom-in → whole song with 8 px per bar at max zoom-out. Grid and labels adapt so lines never get closer than 6 px.
 - Vertical piano roll row height: 6–40 px. Arranger track height: 24–240 px per track, plus "fit all tracks" (`Shift+F`).
 
@@ -175,13 +177,14 @@ Pointer behaviors in detail:
 - **Length**: Shift+Alt+Left/Right shortens/lengthens by one grid step.
 - **Velocity**: Ctrl/Cmd+Alt+Up/Down ±5%, with Shift ±1%.
 - **Cycle selection**: Alt+Up/Down/Left/Right moves the selection to the next note in that direction (keyboard-only editing of individual notes).
-- **Clipboard**: Copy, Cut, Paste at playhead (or at the mouse with `Ctrl/Cmd+Shift+V`). Pasting into a different clip keeps relative timing; pasting into a drum track maps pitches to lanes by lane pitch.
+- **Clipboard**: Copy, Cut, Paste at playhead (or at the mouse with `Ctrl/Cmd+Shift+V`). `Ctrl/Cmd+Alt+V` pastes at the original time, and so does any paste of notes in the song pane or on a track with no clip, which gets one (DECISIONS §256). Pasting into a different clip keeps relative timing; pasting into a drum track maps pitches to lanes by lane pitch.
 - **Overlap rule**: when a moved or created note fully overlaps another note of the same pitch, the old note is trimmed (shortened) rather than stacked. When fully covered, it is replaced. Configurable.
 
 ### 4.4 Snap and grid
 
-- Snap dropdown: Off, Adaptive (default; grid follows zoom), Bar, 1/2, 1/4, 1/8, 1/16, 1/32, 1/64, each with straight / triplet / dotted variants, plus "Events" (snap to other notes' starts and ends — magnetic snap).
-- Keyboard: `Ctrl/Cmd+1` narrows the grid, `Ctrl/Cmd+2` widens it, `Ctrl/Cmd+3` toggles triplet, `Ctrl/Cmd+4` toggles snap on/off.
+- Snap dropdown: Off, Adaptive (default; grid follows zoom), Bar, 1/2, 1/4, 1/8, 1/16, 1/32, 1/64, each straight, dotted, or as a tuplet (a Tuplet submenu: 3, 5, 6, 7, 9, 11, 13 or any number 3–32 typed; N steps in the time of the power of two below N, so 1/16 with 7 is seven a beat; the chip reads "1/16 7:4"), plus "Events" (snap to other notes' starts and ends — magnetic snap). A tuplet step can be a fraction of a tick: every grid line is rounded on its own (DECISIONS §204).
+- Keyboard: `Ctrl/Cmd+1` narrows the grid, `Ctrl/Cmd+2` widens it, `Ctrl/Cmd+3` toggles triplet, `Ctrl/Cmd+4` toggles snap on/off. They act on the pane under the mouse.
+- Two grids (DECISIONS §205): the song pane (timeline, its lanes, the loop and markers) has its own snap setting and chip (in the top bar; in the in-panel editor, a grid icon after the song pane's tools); the lower pane's editors share the other. On the song timeline every stretch of one time signature counts its own grid lines from where it starts (TimeGrid).
 - The grid's visual density and the snap value are linked by default; a lock icon decouples them.
 - Swing preview: when the global swing is above zero, grid sub-lines that are swung are drawn at their swung positions (thin) to show where notes will actually fall.
 
@@ -223,19 +226,69 @@ Per-note expression curves (Pitch, Timbre, Pressure):
 - Shown as small envelopes **inside each note** in the grid when the lane is active, and as editable curves in the lane.
 - Click to add points, drag to move, drag segment midpoints to curve, double-click a point to delete. The curve spans the note's duration and moves with the note.
 - Pitch curves snap to semitones with Shift (and to scale degrees when scale snap is on).
-- **On the notes:** pitch curves are also drawn in the note grid at the pitch they really play, so a glide visibly
-  lands on the row it heads for. While the lower pane shows Pitch, pressing a note in the grid bends it (Select and
-  Draw alike); timbre and pressure are shaped in a strip above the selected notes while the lower pane shows them
-  (docs/DECISIONS.md §63–66).
+- **On the notes** (docs/DECISIONS.md §216, docs/design/CURVES.md step 4): a switch beside the
+  clip's name, Notes or Curves (N, DECISIONS §228), says what the mouse works on. In Curves the notes fade to pale boxes
+  without names, every note shows its curve over its whole length (flat when nothing is drawn), and the tool strip is the
+  curve toolbox. Notes the edit doesn't reach are fainter still. N, Notes or Esc goes back to the note tool that was on,
+  and the curve stays drawn, thin. Picking a curve in the lower pane goes there too. A curve rests on
+  its note's row (the row is 0 V); every note shares one scale, kept per curve and set by the grip on the
+  box around the hovered note's curve (with Draw and Line: its whole range). Pitch is drawn at the pitch it plays, in
+  rows, with no such box. Select drags a box over the notes, which picks the notes it touches and the time it covers; a
+  click on a curve's line adds a point, a click on the note beside the line picks it, and picked notes limit every edit, so one note of a
+  chord can be shaped alone. Draw, Line and Erase work on the note under the pointer: over a chord, only the note
+  whose curve they pass over (docs/DECISIONS.md §219). The box, Scale, shapes, Change, the point kinds and
+  Copy / Paste shape work as on lanes; a shape across a phrase is one shape, each note taking its slice. Delete
+  clears curves and never deletes notes. While a shape on picked notes shows its handles, a click on another note keeps
+  it and picks that note. The old strips above the selection are gone.
+- **On a track lane** the toolbox is a strip over the rows, right under the lane being edited, or above it with no room under it
+  (docs/DECISIONS.md §220, §253): no row ever moves or changes height for it; the corner's
+  tools stay. A right-click never opens it, and a lane that only a modulator moves opens the modulator's settings
+  instead (§251). Every curve editor shares one set of handles (`ShapeHandles`, docs/DECISIONS.md §229): a box
+  that hugs the curve, never the pane's full height. Around a picked part, or two or more picked points, it is blue: top
+  and bottom scale, sides stretch, corners do both (Ctrl on a top corner tilts), the inside moves, and a Scale chip
+  sits by it. Around a live shape it is yellow: depth, speed, Keep and Discard chips, two round fade dots, the sides
+  stretch and the inside moves it. Over several notes the box only moves the curves up and down, and Scale and the
+  depth chip change them all. A drag on a curve's line picks a part (or moves the box) when it goes sideways and shapes
+  the line when it goes up or down; a click adds a point. On the notes a drag draws a box, which picks the notes it
+  touches and the time it covers (docs/DECISIONS.md §235). A line of help after the icons says
+  what to do next.
+- **What the curve buttons change** (docs/DECISIONS.md §238): the picked points, else the picked part, else the whole
+  curve, on every curve. Click picks a point, Shift+click adds or takes one out (of a part too, which then becomes
+  points). Hold, Straight and Curved set the line after a point, or only the lines between neighbours; the picked
+  points' kind is lit, and Hold points are square (docs/DECISIONS.md §245). The mouse over a
+  button lights up the lines it would change.
+- **Notes or curves is kept per clip** (docs/DECISIONS.md §239) while the patch is open. A clip not opened before shows
+  its notes.
+- **In the lower lane** (docs/DECISIONS.md §237) the toolbox is a strip above the lane and its bar, for clip automation and for a
+  note curve. On a note curve it follows the last press: on the lane it comes down with the box and the handles, on the
+  notes it goes back up. All notes share one scale there, so every tool reaches each note under the pointer, or only the
+  picked ones. A divider above the lane drags it to any height; double-click: the default. A Curve modulator and a drum
+  hit's curve keep their own heights. In a pane too short for the strip the toolbox stays at the top.
+- **The lower pane's own curve editors** (docs/DECISIONS.md §217): a Curve modulator's drawing and a zoomed drum
+  hit carry the curve toolbox in their own header, with the same tools, shapes, handles, keys and readouts as lanes
+  (`CurveCanvas`). The tool is the editor's one tool, so picking Draw there also draws notes above.
 - Output: per voice, the Pitch curve is added to the V/OCT output; Timbre and Pressure go to Track Out's **TIMBRE** and **PRESS** poly outputs (see DESIGN.md §6).
 - **Ties and glides** (docs/design/TIES_VOICES.md, DECISIONS §176): a tie is a dot on the joint with the jump or
   glide line, an arc for the same pitch, an open dot when nothing is there to continue. Drag the dot sideways to
   open a glide evenly; on a selected tie drag its start or end handle, or its hollow middle handle to bend it. These
   handles go before note edges. J ties or unties; the tie's right-click menu removes the glide or unties without it.
+  The glide is part of the notes' one pitch line: in the pitch curve it has points (DECISIONS §231).
 
-### 4.7 Inspector (selection editing panel)
+### 4.7 Inspector
 
-The inspector shows the current note selection and is the main place for multi-note edits.
+Three tabs: **Note**, **Clip** and **Track** (DECISIONS §223).
+
+- **The tab follows the user's selection.** Selecting notes shows Note, letting go of them shows Clip, clicking a clip
+  shows Clip, clicking a track's name shows Track. Playback, launches, undo and loading never change it. A tab clicked
+  by hand stays until something else is selected. Note is greyed out while no notes are selected.
+- Each tab has a header (colour, name, where it is; click the name to rename) and sections with an icon, a title and a
+  fold arrow. Folds are saved with the patch.
+- **Note**: Position, Sound, Conditions, Motion. **Clip**: Content, Audio and File (audio clips), Playback, On the
+  timeline (one copy selected there), Automation, Devices. **Track**: Voices, Input, Output, Sends.
+- One row is one setting: label left, control right. A list opens under its control, or above it with no room below.
+  Volume, pan and send levels are bars: drag, double-click to reset, click to type.
+
+The Note tab is the main place for multi-note edits:
 
 - Fields: start, length, pitch, velocity, release velocity, plus every operator from §4.5.
 - **Single note**: values shown and editable directly (drag the field vertically, or click and type).
@@ -263,7 +316,7 @@ Menu: `Notes` in the toolbar's `⋯`, and the right-click menu on selected notes
 | **Chop** | split each note into N parts or at a grid; optional velocity ramp across parts |
 | **Glue** | join touching notes of the same pitch |
 | **Arpeggiate** | render chords into an arpeggio: pattern (up, down, up-down, random, as played), rate, gate, octaves |
-| **Strum / Span / Connect** | fill gaps between notes with passing notes in scale |
+| **Strum / Span / Fill gaps** | fill gaps between notes with passing notes in scale |
 | **Reverse / Invert / Retrograde** | time-reverse; pitch-invert around a pivot (scale-aware) |
 | **Transpose** | semitones or scale degrees; "fit to scale" (moves out-of-scale notes to nearest scale note) |
 | **Scale velocity / length** | percent, or set to fixed |
@@ -298,7 +351,8 @@ Menu: `Notes` in the toolbar's `⋯`, and the right-click menu on selected notes
 The drum editor is the piano roll of a drum track (docs/DECISIONS.md §81): everything above applies, with lane rows
 instead of pitch rows (DESIGN.md §9). Differences:
 
-- Lane headers replace the keys: color, name, output, mute, solo, then "+ Add lane". Click a name to audition the
+- Lane headers replace the keys: color, name, output, mute, solo, then "+ Add lane" (drum lanes only; a track adds automation
+  from its menu and the inspector, docs/DECISIONS.md §248). Click a name to audition the
   lane (and show its hits in the velocity lane), Ctrl/Cmd+click to select its hits, double-click to rename,
   right-click for the lane menu. Rows keep the lanes' order; notes on no lane get a "(no lane)" row below.
 - Draw (and Paint): click an empty step to add a hit one lane step long, click a hit to remove it, drag to paint or
@@ -307,12 +361,14 @@ instead of pitch rows (DESIGN.md §9). Differences:
   when cells would be under 5 px). A hit fills its cell to its velocity. Muted and solo-silenced lanes are dimmed.
 - Lanes with their own loop (polymeter) show a line where it ends, then faded repeats until the clip loop ends (the
   clip's end when it doesn't loop).
-- The velocity lane edits the lane last clicked when nothing is selected; the others are faded.
+- The velocity lane edits the lane last clicked when nothing is selected; the others are faded. Dragging a faded stem goes
+  to its lane, and a lane without hits gives way to all hits (docs/DECISIONS.md §234).
 - Hit values (docs/DECISIONS.md §88): with the lower pane on Pitch, Timbre or Pressure, each hit is a stem (one
   value per hit, the velocity lane's gestures, drags move from where the value was). Pitch snaps to semitones
   (Shift: tenths) in a ±2 to ±48 window shared with the curve view. A shaped curve shows a wave by its stem and moves
   as a whole. Cells show the value (+3, or a bar for timbre and pressure). Double-click a stem zooms the lane onto
-  that hit's curve (header with ← Back, Esc goes back); right-click a stem: Shape curve…, Flatten to one value,
+  that hit's curve and makes it taller, with the hit's row kept in view (docs/DECISIONS.md §237); its header holds the curve toolbox (docs/DECISIONS.md §217), whose first button, Back, goes back
+  (Esc too, after letting go of a picked part); right-click a stem: Shape curve…, Flatten to one value,
   Clear. Pitch curves aren't drawn on the grid rows, which are lanes. The inspector adds Pitch, Timbre and Pressure
   rows and calls the note's own pitch "Note".
 - "Lanes | Keys" (G) switches to the plain piano roll of the same notes, on the keys, and back.
@@ -330,7 +386,7 @@ instead of pitch rows (DESIGN.md §9). Differences:
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────┐
-│ Toolbar: tools │ snap ▾ │ edit mode (normal/ripple) │ follow │ ⋯           │
+│ Corner: tools ▾ │ Launch 1 bar ▾ │ stop   (in-panel: tools ▾ ▦ grid ♯ key) │
 ├────────────────┬─────────────────────────────────────────────────────────┤
 │                │ markers / loop strip / ruler / overview                  │
 │ track headers  ├─────────────────────────────────────────────────────────┤
@@ -370,7 +426,7 @@ instead of pitch rows (DESIGN.md §9). Differences:
 
 - `Ctrl/Cmd+D`: duplicate selection after itself. `Ctrl/Cmd+E`: split at the playhead or mouse. `Ctrl/Cmd+J`: consolidate (glue) the selected clips on a track into one clip. `Ctrl/Cmd+U`: make unique.
 - Magnetic snap: in addition to the grid, clip edges snap to other clips' edges, markers, the loop edges and the playhead when within 8 px (Alt bypasses).
-- Instance properties (inspector when a clip is selected): name, color, loop on/off, start offset, transpose, time-stretch factor, mute, link status, "Show in launcher slot".
+- Instance properties (inspector, **Clip** tab, On the timeline): name, color, loop on/off, start offset, transpose, time-stretch factor, mute, link status, "Show in launcher slot".
 
 ### 6.4 Time selection and range editing
 
@@ -387,7 +443,7 @@ instead of pitch rows (DESIGN.md §9). Differences:
 
 ### 6.6 Automation editor (shared by arranger lanes and clip lanes)
 
-The same automation editing component is used in three places: track lanes in the arranger (arranger time), clip automation lanes in the piano roll's lower pane (clip time, loops with the clip), and a **maximized automation view** (double-click a lane name, or `A` with a lane selected) that fills the detail pane for precise work. DESIGN.md §12 defines the data and outputs; this section defines the editing.
+The same automation editing component is used in three places: track lanes in the arranger (arranger time), clip automation lanes in the piano roll's lower pane (clip time, loops with the clip), and a **maximized automation view** (double-click a lane name) that fills the detail pane for precise work. DESIGN.md §12 defines the data and outputs; this section defines the editing.
 
 **Lane display**
 - The curve is drawn with its lane color, the area under it filled at 12% (from the lane's zero point: bottom for unipolar, center for bipolar).
@@ -399,12 +455,12 @@ The same automation editing component is used in three places: track lanes in th
 **Point editing**
 | Gesture | Result |
 |---|---|
-| Click empty lane (Pointer) | Add a point on the curve at the click time, value from the click height |
+| Click empty lane (Pointer) | Add a point at the click time, value from the click height. On the line it keeps the curve's shape, and works with a part picked too (DECISIONS §235) |
 | Double-click a point | Delete it |
 | Drag point | Move in time and value (time snaps; Alt bypasses snap; Shift constrains axis then fine-adjusts value) |
 | Drag segment midpoint (the small handle shown on hover) | Bend the curve (tension), live preview |
 | Alt + click a segment | Insert a point exactly on the existing curve (does not change the shape) |
-| Right-click point | Curve type for the following segment (Hold, Linear, Exponential, S-curve), set value exactly, delete |
+| Right-click anywhere on a curve | The shapes, Adjust ▸, Point type ▸, copy and paste, then the lane's items. On a point: its kind, exact value and delete first, with the shapes under Shape ▸. With no part picked, a shape goes on the bar, note or drawing under the pointer |
 | Drag a whole segment vertically (Ctrl/Cmd+drag on the line between points) | Move both its points' values together |
 
 **Drawing**
@@ -415,7 +471,10 @@ The same automation editing component is used in three places: track lanes in th
 
 **Selection and transforms**
 - Rubber band selects points (also across stacked lanes). Range selection (`Alt+R`) selects all points in the time range, including on multiple lanes and tracks.
-- **Automation transform box** (appears around 2+ selected points): drag top edge to scale values toward the bottom, bottom edge toward the top, side edges to stretch time; **corner handles tilt** the top-left/top-right independently (fade in/out a modulation's depth). Alt+drag the top edge compresses/expands around the center.
+- **The box** (around a picked part, or 2+ selected points; docs/DECISIONS.md §229): the top edge scales values from the
+  bottom, the bottom edge from the top, the sides stretch time, the corners do both. Ctrl on a top corner tilts it
+  (fade in/out a modulation's depth). Alt+drag the top or bottom edge scales around the middle. The box changes the
+  points in it and adds none; the lines beside it stretch, and it stops at the next point (docs/DECISIONS.md §245).
 - Keyboard: Up/Down nudges values by 1% (Shift 0.1%), Left/Right nudges time by grid (Alt fine).
 - **Clipboard**: copy/paste points between lanes and between tracks; pasting into a lane with a different voltage range keeps normalized values (with an option to keep volts).
 - Functions in the lane menu: Thin (reduce points with tolerance), Quantize point times to grid, Smooth, Invert (flip around the center), Reverse, Randomize values, Set all to value, Clear.
@@ -424,7 +483,7 @@ The same automation editing component is used in three places: track lanes in th
 - Lane header: name, color, value readout, output (AUTO channel, V/OCT or PRESS), source, voltage range, bipolar flag, mute, record mark, mapped targets, lane menu.
 - `+` at the bottom of a track's lanes adds a lane; drag lane headers to reorder (changes nothing in output routing — the output channel is a separate setting).
 - Show only lanes that have data: "Show used lanes" toggle per track (`Shift+A`).
-- Clip vs track automation: a small "clip / track" toggle in the clip's lower-pane lane header, and "Move clip automation to track" / "Move track automation into clip" in the lane menu.
+- Clip automation is a view of the piano roll's lower lane (DECISIONS §221): a bar on top of the lane switches note values and automation (`A`) and lists everything the track can move, the same for every clip. Drawing makes the clip's lane. Also "Move clip automation to track" / "Move track automation into clip" in the lane menu.
 
 **Recording automation** (writes into the lane being edited)
 - Arm the track; each lane with a source records (MIDI control, mapped knob or AUTO REC channel; Learn picks one), with Latch / Touch / Write for knobs and CV. While recording, the curve draws live in red ahead of the existing curve. Recorded data is thinned on commit, one undoable command per pass.
@@ -455,6 +514,7 @@ Shortcuts are active only while the editor overlay is focused. They are defined 
 | | Keyboard play | Ctrl/Cmd+K |
 | Edit | Undo / redo | Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z |
 | | Cut / copy / paste / paste at mouse | Ctrl/Cmd+X / C / V, Ctrl/Cmd+Shift+V |
+| | Paste notes at original time | Ctrl/Cmd+Alt+V |
 | | Duplicate | Ctrl/Cmd+D |
 | | Delete | Delete / Backspace |
 | | Select all / none / invert | Ctrl/Cmd+A, Ctrl/Cmd+Shift+A, Ctrl/Cmd+I |
@@ -472,14 +532,20 @@ Shortcuts are active only while the editor overlay is focused. They are defined 
 | | Zoom history | Ctrl/Cmd+[ / ] |
 | | Fit all tracks | Shift+F |
 | | Show used automation lanes | Shift+A |
-| | Maximize automation lane in detail pane | A |
+| | Clip automation, or the note values | A |
 | | Narrow / widen grid, triplet, snap | Ctrl/Cmd+1 / 2 / 3 / 4 |
 | | Scale fold | Ctrl/Cmd+Shift+F |
 | | Inspector | I |
-| | Switch focus arranger ↔ detail | Tab |
+| | Next pane: the keys stay there until the mouse moves 24 px | Tab |
 | | Maximize focused pane | Shift+Tab or double-click splitter |
-| | Lower pane shows the notes / devices / the mixer | F3 / F4 / F5, or Notes · Devices · Mixer in its header |
-| | Widen / narrow the clips beside the timeline | F2, or the › / ‹ handle on the clips' right edge |
+| Views | Clips / Timeline / Notes / Devices / Mixer; the same key again goes back to where the user was (DECISIONS §224) | F2 / F6 / F3 / F4 / F5 |
+| | Find: clips, tracks, commands, devices, automation (DECISIONS §226) | Ctrl/Cmd+P |
+| | Notes pane: the notes, or the curves on them (DECISIONS §228) | N |
+| Curves | Wobble / Ramp / Swell / Steps / Jitter / Fade, in the curve being edited (DECISIONS §258) | 1 / 2 / 3 / 4 / 5 / 6 |
+| | Smooth / Simplify / Reverse / Invert | 7 / 8 / 9 / 0 |
+| Clips panel | Move from clip to clip | Arrows |
+| | Launch the selected clip; stop the track on an empty slot | Enter |
+| | Delete / duplicate the slot's clip | Delete, Ctrl/Cmd+D |
 | | A folded pane (the other one maximized) | its bar keeps its switch: a click brings both panes back |
 | Tracks | Add instrument / drum track | Ctrl/Cmd+T, Ctrl/Cmd+Shift+T |
 | | Select next/prev track | Ctrl/Cmd+Up/Down |
@@ -487,7 +553,11 @@ Shortcuts are active only while the editor overlay is focused. They are defined 
 | | Add marker / jump to marker 1–9 | Ctrl/Cmd+M, Ctrl/Cmd+1–9 in arranger with Alt (Alt+1–9) |
 | General | Help overlay | ? |
 | | Export MIDI (opens the export dialog, DESIGN.md §17) | Ctrl/Cmd+Shift+E |
+| | Keep / drop the shape on show on a curve | Enter / Esc or Ctrl/Cmd+Z (docs/DECISIONS.md §236) |
 | | Close editor | Esc (first Esc clears selection / cancels drag; with nothing left, Esc twice within 1.5 s closes) |
+
+**Before adding a key**, run `*keymap*` in the tests: it fails when two bindings clash in one place, and when a key is one
+Rack keeps for itself. The few pairs that share a key on purpose are listed in the test, with why.
 
 Rule: when two DAWs disagree, prefer the binding that doesn't need a modifier for the most frequent action, then the most common convention among DAWs.
 

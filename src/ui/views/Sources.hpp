@@ -16,6 +16,9 @@ class ArrangerSource : public TimelineSource {
     Tick fitEnd();
 
     TimeSig timeSig() override;
+    Meter meter() override;
+    bool hasMeterChanges() override { return true; }
+    void setMeter(TimeSig first, std::vector<MeterChange> changes, const std::string& undoName) override;
     double contentEnd() override;
     Tick loopStart() override;
     Tick loopEnd() override;
@@ -49,6 +52,7 @@ class ClipSource : public TimelineSource {
     TrackId track;
 
     TimeSig timeSig() override;
+    Meter meter() override;
     double contentEnd() override;
     Tick loopStart() override;
     /// The clip's loop end, or the end of its lane cycle on a drum track.
@@ -70,6 +74,7 @@ class ClipSource : public TimelineSource {
     /// with the timeline playing, the song jumps to where the timeline plays that point of this clip.
     bool canSeek() override;
     void seek(double tick, bool play) override;
+    void explainNoSeek() override;
 
     /// The timeline clip the piano roll was opened from: the one selected in the arranger, when it plays this clip.
     const ArrangerClip* instance();
@@ -80,6 +85,9 @@ class ClipSource : public TimelineSource {
 
   private:
     const Clip* current();
+    /// A track with no clip while the timeline plays: there is no clip time to show, so the view shows the song's, and
+    /// its playhead moves like the one above (docs/DECISIONS.md §257).
+    bool showsSong();
     /// The track's drum lanes, which can make the clip loop their whole cycle; nullptr on other tracks.
     const std::vector<DrumLane>* lanes();
     /// The slot to restart for a seek: the playing one when it holds this clip, else the first that does; -1 when

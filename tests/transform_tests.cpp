@@ -36,6 +36,23 @@ constexpr Tick k16 = kPpq / 4;
 
 } // namespace
 
+TEST_CASE("transforms: quantize to septuplets lands on lines that meet every beat") {
+    // Seven a beat: the lines of beat 100 are 96000, 96137, 96274, 96411, 96549, 96686, 96823, then 96960.
+    NoteList notes{note(1, 96000 + 140, 100, 60), note(2, 96000 + 545, 100, 62), note(3, 96000 + 950, 100, 64)};
+    QuantizeOptions o;
+    o.grid = double(kPpq) / 7;
+    NoteList q = quantize(notes, all(notes), o);
+    CHECK(byId(q, 1).start == 96137);
+    CHECK(byId(q, 2).start == 96549);
+    CHECK(byId(q, 3).start == 96960);
+
+    SelectOptions on;
+    on.by = SelectBy::OnBeats;
+    on.grid = double(kPpq) / 7;
+    CHECK(select(q, {}, on).size() == 3);
+    CHECK(select(notes, {}, on).empty());
+}
+
 TEST_CASE("transforms: quantize moves starts toward the grid, with strength and range") {
     NoteList notes{note(1, 250, 100, 60), note(2, 10, 100, 62), note(3, 470, 100, 64)};
     QuantizeOptions o;

@@ -16,10 +16,10 @@ Roll records them into clips.
 A track records only when it is **armed**.
 
 - Click the **ring** in the track header, or choose **Recording ▸ Armed for recording** in the track menu (also in
-  the inspector's **Recording** chip). The ring turns red.
+  **Arm** on the inspector's **Track** tab). The ring turns red.
 - Arming one track disarms the others. **Ctrl+click** arms more than one.
 
-In the track menu's **Recording ▸** (or the inspector's **Recording** chip):
+In the track menu's **Recording ▸** (or **Record from** on the inspector's **Track** tab):
 
 - **Record from**: **Any** (CV and MIDI), **REC CV inputs**, or **MIDI**. Audio tracks have their own choices: see
   [Recording audio](17-audio.md#recording-audio).
@@ -128,7 +128,7 @@ nothing to set up.
   range and name.
 - If all 8 AUTO channels are in use, the control isn't recorded and a message says so.
 - **MIDI controls with no lane** in the record button's ▾ menu: **Add a lane in the clip** (the default) or **Leave
-  out**. With **Leave out**, only lanes you added (**Add automation lane → MIDI control**) record. A message after
+  out**. With **Leave out**, only lanes you added (**Add MIDI control** under the track) record. A message after
   the take names what was left out, with an **Add lane** button.
 - The pitch bend and pressure lanes go back to 0 when no clip plays them, so a track never stays bent.
 - The sustain pedal is recorded as a lane that steps on and off. It doesn't make notes longer. Patch its AUTO channel

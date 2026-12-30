@@ -15,6 +15,7 @@ lanes on the left instead of the keys.
 - The lane header shows the lane's name, its output ("→1"), and **M** (mute) and **S** (solo). Muted lanes are dimmed.
 - **Click a lane's name** to hear it. **Ctrl+click** it to select all its hits.
 - Under the grid, the velocity lane shows the hits of the lane you clicked last. The other lanes' hits are faded.
+  Drag a faded stem to go to its lane. If the lane has no hits, all hits can be changed.
 - **+ Add lane** under the last lane adds a lane.
 
 It zooms and scrolls like the piano roll. **Ctrl+wheel** zooms in time, **=** and **-** zoom in and out, and **F**
@@ -27,8 +28,8 @@ Move it onto a lane, or delete it.
 
 **Lanes | Keys** in the header switches how the same notes are shown. **G** does the same.
 
-- **Lanes** (the default) is the drum editor described here.
-- **Keys** shows them on the piano keys as plain notes, like any piano roll, with all 128 notes. The keys of the
+- **Drum lanes** (the default) is the drum editor described here.
+- **Piano keys** shows them on the piano keys as plain notes, like any piano roll, with all 128 notes. The keys of the
   lanes carry the lanes' names. Use it for free timing, long notes, or notes on no lane.
 
 Zoom, selection and tools carry over when you switch. Roll remembers your choice.
@@ -42,7 +43,7 @@ With the **Draw** tool (D):
 - **Right-click** or **right-drag** removes hits.
 - **Alt+drag** a hit to change its velocity.
 
-A new hit is one step of its lane long, at the last velocity you set. With **Snap Adaptive**, hits land on the lane's
+A new hit is one step of its lane long, at the last velocity you set. With the **Adaptive** grid, hits land on the lane's
 own steps (see **Rate** below), however far you zoom. Pick a fixed snap, like 1/32, to draw finer hits. Hold **Alt**
 while you draw to place hits off the grid.
 
@@ -60,7 +61,8 @@ editing**. Each drag is one undo step.
 
 - **Alt+drag** a hit up or down to change its velocity (Shift for fine steps). If the hit is selected, the whole
   selection changes.
-- Or drag across the **velocity lane** under the grid.
+- Or drag a stem, or across several, in the **velocity lane** under the grid. You don't need to select hits first. When
+  some are selected, only they change.
 
 ### Hit menu
 
@@ -77,7 +79,7 @@ inputs.
 
 ![Hits with pitch values: the stems under the grid, and +2, -2 and +7~ on the cells](images/drum-hit-values.png)
 
-- Choose **Pitch**, **Timbre** or **Pressure** in the lower lane's menu. Each hit gets a stem, as in the velocity
+- Choose **Pitch**, **Timbre** or **Pressure** on the lower lane's bar. Each hit gets a stem, as in the velocity
   lane. Drag a stem up or down to give that hit a value. Pitch moves in whole semitones; hold **Shift** for tenths.
 - With hits selected, dragging one stem moves them all.
 - **Shift+drag** (or the Draw tool) draws values across the stems. **Alt+drag** draws a straight ramp, for a tom
@@ -92,17 +94,27 @@ inputs.
 A hit's value holds on the Drum Out until the lane's next hit. A hit with no value sends 0 V there, which means
 "as the drum is tuned".
 
+For more than these three, use **Add note curve** in the same menu (see
+[Note curves](08-shaping-notes.md#note-curves)). Its hits get stems and curves just like timbre, and the inspector
+shows a row for the note curve the lane shows. It comes out of Auto Out, with one channel for each drum output, so
+each drum gets its own value.
+
 ### Shaping a hit's curve
 
 A value can also change across the hit, like a falling tom.
 
-![The curve of one snare hit, zoomed to fill the lane](images/drum-hit-curve.png)
+![The curve of one snare hit, zoomed to fill the lane, with the curve toolbox in its header and a part of the hit picked](images/drum-hit-curve.png)
 
-- **Double-click** a stem. The lane zooms onto that hit, so its curve fills the width. Click to add a point, drag
-  points to move them, drag a hollow middle handle to arch a segment, and right-click or double-click a point to
-  delete it.
+- **Double-click** a stem. The lane zooms onto that hit and grows taller, so its curve has room, and its header holds the
+  curve toolbox, the same as on every other curve (see [The curve toolbox](12-automation.md#the-curve-toolbox)).
+  With **Select**, click to add a point, drag points to move them, drag a hollow middle handle to arch a segment, or
+  drag across the hit to pick a part for the toolbox (a **Wobble** with fades on the end of a tom, say). **Draw**,
+  **Line** and **Erase** work as on lanes. Right-click or double-click a point to delete it.
 - The curve plays across the hit's written length (shown at the right), even on a trigger lane, then holds.
-- Click **← Back** or press **Esc** to return to the stems.
+- Drag the line above the lane to make it taller or shorter: hit curves open at that height from then on. Double-click
+  the line to go back to the default height.
+- Click **Back** at the left of the header or press **Esc** to return to the stems, at their usual height (with a part
+  picked, the first **Esc** lets go of it).
 - A hit with a curve has a small wave by its stem and **~** after its number on the cell. Dragging its stem moves
   the whole curve and keeps its shape.
 - Right-click a stem for **Shape curve…**, **Flatten to one value** and **Clear**.
@@ -120,7 +132,7 @@ Right-click a lane's name for its menu.
 | **Note** | The MIDI note this lane plays. A lane plays the clip's notes of this pitch. |
 | **Output** | Which Drum Out output (1 to 16) the lane uses. Outputs 1 to 8 have their own jacks; 9 to 16 are on the poly jacks only. Lanes on the same output share it. |
 | **Steps** | The lane's own loop length, in steps. "Clip" follows the clip's loop. See [Polymeter](#polymeter). |
-| **Rate** | How long a step is for this lane: 1/64 to 1/2, triplets and dotted too. |
+| **Rate** | How long a step is for this lane: 1/64 to 1/2, with triplets, dotted values and quintuplets (1/16 5:4 is five steps a beat). Septuplets aren't offered here: their steps aren't a whole number of ticks, so a lane's loop would drift. Draw septuplet hits with a tuplet snap grid instead ([The piano roll](07-piano-roll.md#snap-and-grid)). |
 | **Choke group** | 1 to 8, or none. When a lane in a group plays, it cuts the other lanes of the same group. In the kits, closed and open hats share group 1, so a closed hat cuts a ringing open hat. |
 | **Output length** | **Trigger** (1 ms, the default), a gate of a fixed length in milliseconds, or **Note length**: the gate is high for exactly as long as the hit's note, so notes of different lengths sound different. A letter before the output number in the lane header shows the mode: **T** trigger, **G** gate, **N** note length. |
 
@@ -144,10 +156,25 @@ instead of hitting step 1 again right after step 16. The other tools work on the
 
 ## Kits
 
-The **Kit** button in the header loads a set of lanes:
+The drum icon in the header loads a set of lanes:
 
 - **Standard 8**: Kick, Snare, Clap, Closed hat, Open hat, Low tom, High tom, Rim. New drum tracks start with it.
-- **16 GM-ish**: 16 lanes on General MIDI drum notes.
+- **16 GM-ish**: 16 common sounds: the drum kit plus cowbell, shaker and tambourine.
+- **Acoustic 16**: a rock kit. Kick, Snare, Rimshot, Side stick, three hi-hat sounds (closed, pedal, open), two rack
+  toms, two floor toms, two crashes, China, Ride and Ride bell. E-drum kits and acoustic drum samplers use this
+  layout, and drum grooves made for a kit play on it as recorded.
+- **Classic machine 16**: the sixteen voices of the classic analog drum machine: Kick, Rim, Snare, Clap, two hats,
+  three toms, three congas, Claves, Maracas, Cowbell and Cymbal.
+- **Dance machine 11**: the eleven voices of the classic dance-music drum machine: Kick, Rim, Snare, Clap, three
+  toms, two hats, Crash and Ride.
+- **Pads 36-51**: one lane per pad of a 4×4 pad grid, notes 36 to 51 from the bottom left. Pad controllers and
+  samplers send these notes, so each lane plays one pad.
+- **Percussion 16**: bongos, congas, timbales, agogos, Cabasa, Maracas, Guiro, Claves, Woodblock, Cowbell and
+  Tambourine.
+
+Every kit uses the General MIDI drum notes (36 is the kick, 38 the snare, 42 the closed hat…). So a drum module or
+sampler set up for General MIDI plays the right sound on each lane. In every kit the hi-hats cut each other off: a
+closed hat stops an open one that is still ringing.
 
 Loading a kit changes the lanes only. Notes stay, so lanes with the same notes pick them up again.
 

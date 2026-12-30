@@ -9,6 +9,7 @@
 #include "../editing/ClipActions.hpp"
 #include "../widgets/Draw.hpp"
 #include "../widgets/MenuTextField.hpp"
+#include "../widgets/Menus.hpp"
 #include "Arranger.hpp"
 #include "ArrangerLanes.hpp"
 #include "SlotDraw.hpp"
@@ -28,8 +29,8 @@ constexpr float kQuietAlpha = 0.55f; // slots that don't play while the timeline
 
 /// A name field in its own menu, for the scene menu's "Rename".
 void openRename(const std::string& title, const std::string& current, std::function<void(const std::string&)> done) {
-    rack::ui::Menu* menu = rack::createMenu();
-    menu->addChild(rack::createMenuLabel(title));
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label(title));
     auto* field = new MenuTextField(current, std::move(done));
     menu->addChild(field);
     APP->event->setSelectedWidget(field);
@@ -302,10 +303,9 @@ std::unique_ptr<DragGesture> LauncherPanel::startGesture(Vec pos, int button, Mo
     const Clip* clip = t ? slotClip(ctx.module()->song(), *t, h.scene) : nullptr;
     if (!clip)
         return nullptr;
-    // The press selects, as in the arranger: a click without a drag ends the gesture, so click() never runs. A slot's
-    // clip has no timeline length, so the timeline's selection goes (the piano roll would show its length).
+    // The press selects, as in the arranger: a click without a drag ends the gesture, so click() never runs.
     clipActions::select(ctx, h.track, clip->id);
-    ctx.state().clipSelection.clear();
+    clipActions::pickSlot(ctx, h.track, h.scene);
     return std::make_unique<SlotDragGesture>(*this, h.track, h.scene, clip->id, pos);
 }
 
@@ -335,7 +335,7 @@ void LauncherPanel::click(Vec pos, int button, Modifiers mods) {
     }
     if (h.part == Hit::Part::SceneLaunch || h.part == Hit::Part::SceneName) {
         if (button == GLFW_MOUSE_BUTTON_RIGHT) {
-            rack::ui::Menu* menu = rack::createMenu();
+            rack::ui::Menu* menu = menus::open();
             int scene = h.scene;
             clipActions::appendSceneMenu(menu, ctx, scene, [c, scene] {
                 TesseraModule* mod = c->module();
@@ -364,7 +364,7 @@ void LauncherPanel::click(Vec pos, int button, Modifiers mods) {
     const Track* t = song.findTrack(h.track);
     const Clip* clip = t ? slotClip(song, *t, h.scene) : nullptr;
     if (button == GLFW_MOUSE_BUTTON_RIGHT) {
-        rack::ui::Menu* menu = rack::createMenu();
+        rack::ui::Menu* menu = menus::open();
         if (clip)
             clipActions::appendClipMenu(menu, ctx, h.track, h.scene);
         else
@@ -387,8 +387,79 @@ void LauncherPanel::click(Vec pos, int button, Modifiers mods) {
     }
     if (clip)
         clipActions::select(*c, h.track, clip->id);
-    else
-        ctx.state().selectedTrack = h.track;
+    clipActions::pickSlot(ctx, h.track, h.scene);
+}
+
+// ---- Keys ---------------------------------------------------------------------------------------------------
+
+bool LauncherPanel::handleAction(Action action) {
+    TesseraModule* m = ctx.module();
+    if (!m || sceneCount() == 0)
+        return false;
+    TrackId track = ctx.state().selectedTrack;
+    int scene = std::clamp(clipActions::pickedScene(ctx), 0, sceneCount() - 1);
+    const Track* t = m->song().findTrack(track);
+    const Clip* clip = t ? slotClip(m->song(), *t, scene) : nullptr;
+    auto move = [&](int rows, int scenes) {
+        int count = int(owner.rows.size()), row = -1;
+        for (int i = 0; i < count; i++)
+            if (owner.rows[size_t(i)].kind == TrackRow::Kind::Track && owner.rows[size_t(i)].track == track)
+                row = i;
+        // Groups, lanes and the parts under a track have no slots: the keys step over them.
+        auto isTrack = [&](int i) {
+            return i >= 0 && i < count && owner.rows[size_t(i)].kind == TrackRow::Kind::Track;
+        };
+        int to = row;
+        if (rows != 0)
+            for (to = row + rows; to >= 0 && to < count && !isTrack(to);)
+                to += rows;
+        if (!isTrack(to))
+            to = row; // the first or last track
+        if (!isTrack(to))
+            return true; // no track shows (an empty song, or it sits in a folded group)
+        scene = std::clamp(scene + scenes, 0, sceneCount() - 1);
+        clipActions::pickSlot(ctx, owner.rows[size_t(to)].track, scene, true);
+        return true;
+    };
+    switch (action) {
+    case Action::ClipLeft:
+        return move(0, -1);
+    case Action::ClipRight:
+        return move(0, +1);
+    case Action::ClipUp:
+        return move(-1, 0);
+    case Action::ClipDown:
+        return move(+1, 0);
+    case Action::LaunchClip:
+        // What a click on the slot's launch button does: an empty slot's stop button stops the track.
+        if (clip)
+            m->launchSlot(track, scene);
+        else if (t && scene < int(t->slots.size()) && t->slots[size_t(scene)].stop)
+            m->stopTrack(track, scene);
+        return true;
+    case Action::Delete:
+        if (clip)
+            clipActions::remove(ctx, track, scene);
+        return true;
+    case Action::Duplicate:
+        if (clip) {
+            clipActions::duplicate(ctx, track, scene);
+            clipActions::pickSlot(ctx, track, scene + 1, true);
+        }
+        return true;
+    case Action::SelectAll:
+        return true; // one slot at a time; selecting every track from here would surprise the next Delete
+    default:
+        return false;
+    }
+}
+
+void LauncherPanel::revealScene(int scene) {
+    float room = box.size.x - kEdge - backColumn();
+    float left = float(scene) * kSlotWidth, right = left + kSlotWidth + theme::metrics::kSlotGap;
+    float to = left < scrollX ? left : right > scrollX + room ? right - room : scrollX;
+    if (to != scrollX)
+        sceneGlide.to(std::clamp(to, 0.f, std::max(0.f, contentWidth() - box.size.x)));
 }
 
 void LauncherPanel::doubleClick(Vec pos, Modifiers mods) {
@@ -455,6 +526,14 @@ CursorShape LauncherPanel::hoverCursor(Vec pos, Modifiers mods) {
 
 void LauncherPanel::step() {
     backTip.step();
+    if (SlotCursor& cursor = ctx.state().slotCursor; cursor.reveal && visible) {
+        cursor.reveal = false;
+        revealScene(cursor.scene);
+    }
+    double now = EditorContext::now();
+    if (auto x = sceneGlide.step(scrollX, now - lastStep))
+        scrollX = float(*x);
+    lastStep = now;
     InteractiveView::step();
 }
 
@@ -528,6 +607,9 @@ void LauncherPanel::drawView(const DrawArgs& args) {
     if (!m)
         return;
     bool timelineMode = m->playMode() == PlayMode::Arranger;
+    // The slot the keys act on, while the clips panel has them.
+    bool hasKeys = ctx.state().focus == Pane::Top && ctx.state().songTarget == SongTarget::Slots;
+    int picked = hasKeys ? clipActions::pickedScene(ctx) : -1;
     nvgSave(vg);
     float back = backColumn();
     if (back > 0) {
@@ -616,6 +698,9 @@ void LauncherPanel::drawView(const DrawArgs& args) {
                 nvgFillColor(vg, nvgTransRGBAf(background, kQuietAlpha));
                 nvgFill(vg);
             }
+            if (s == picked && r.track == ctx.state().selectedTrack)
+                draw::roundedRectStroke(vg, cell.shrink(Vec(0.75f, 0.75f)), theme::metrics::kRadiusItem, c.accent,
+                                        1.5f);
         }
         // The part of the launcher a grid controller shows: an outline around its 8 tracks by 8 scenes.
         if (inWindow && window.scene < sceneCount()) {

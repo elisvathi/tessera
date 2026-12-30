@@ -274,7 +274,7 @@ TEST_CASE("on the timeline a lane with its own loop repeats for the whole clip, 
 }
 
 TEST_CASE("a new kit gives each lane its own colour, and neighbours differ") {
-    for (DrumKitPreset preset : {DrumKitPreset::Standard8, DrumKitPreset::Gm16}) {
+    for (DrumKitPreset preset : kDrumKits) {
         std::vector<DrumLane> kit = drumKit(preset);
         for (size_t i = 0; i < kit.size(); i++) {
             CHECK(kit[i].color != 0);
@@ -282,4 +282,36 @@ TEST_CASE("a new kit gives each lane its own colour, and neighbours differ") {
                 CHECK(kit[i].color != kit[i - 1].color);
         }
     }
+}
+
+TEST_CASE("every kit fits a drum track: named lanes on different notes, outputs in order, hats choke together") {
+    for (DrumKitPreset preset : kDrumKits) {
+        std::vector<DrumLane> kit = drumKit(preset);
+        CAPTURE(drumKitName(preset));
+        CHECK(std::string(drumKitName(preset)) != "");
+        REQUIRE(!kit.empty());
+        CHECK(int(kit.size()) <= kMaxDrumLanes);
+        for (size_t i = 0; i < kit.size(); i++) {
+            CHECK(!kit[i].name.empty());
+            CHECK(kit[i].outputIndex == int(i));
+            CHECK(laneOfPitch(kit, kit[i].pitch) == int(i));
+            bool hat = kit[i].pitch == 42 || kit[i].pitch == 44 || kit[i].pitch == 46;
+            CHECK(kit[i].chokeGroup == (hat ? 1 : 0));
+        }
+    }
+    CHECK(drumKit(DrumKitPreset::Acoustic16).size() == 16);
+    CHECK(drumKit(DrumKitPreset::Machine11).size() == 11);
+    std::vector<DrumLane> pads = drumKit(DrumKitPreset::Pads16);
+    CHECK(pads.front().pitch == 36);
+    CHECK(pads.back().pitch == 51);
+}
+
+TEST_CASE("General MIDI drum names cover notes 27 to 87") {
+    CHECK(gmDrumName(26) == nullptr);
+    CHECK(std::string(gmDrumName(27)) == "High Q");
+    CHECK(std::string(gmDrumName(36)) == "Kick");
+    CHECK(std::string(gmDrumName(53)) == "Ride bell");
+    CHECK(std::string(gmDrumName(81)) == "Open triangle");
+    CHECK(std::string(gmDrumName(87)) == "Open surdo");
+    CHECK(gmDrumName(88) == nullptr);
 }

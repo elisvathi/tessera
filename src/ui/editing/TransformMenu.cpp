@@ -3,6 +3,8 @@
 #include "../../model/Transforms.hpp"
 #include "../Theme.hpp"
 #include "../views/PianoRoll.hpp"
+#include "../widgets/Icons.hpp"
+#include "../widgets/Menus.hpp"
 #include "../widgets/SettingsPanel.hpp"
 
 #include <cmath>
@@ -39,6 +41,24 @@ auto ofSixteenth = [](double v) { return printf1("%.0f%% of 1/16", v); };
 auto plain = [](double v) { return printf1("%.0f", v); };
 
 Tick gridTicks(double v) { return kGridTicks[std::clamp(int(v), 0, 5)]; }
+
+// Quantize and select-by-grid also offer quintuplets and septuplets (five or seven in the time of four). Only these:
+// the other transforms lay notes one step after another, which a step of 137.14 ticks would let drift.
+const char* const kTupletGridNames[] = {"1/8 quintuplet", "1/16 quintuplet", "1/8 septuplet", "1/16 septuplet"};
+const double kTupletGridTicks[] = {kPpq / 2 * 4.0 / 5, kPpq / 4 * 4.0 / 5, kPpq / 2 * 4.0 / 7, kPpq / 4 * 4.0 / 7};
+
+/// A grid choice with the tuplets after the usual ones, so earlier choices keep their place.
+Param tupletGrid(std::string name, int value) {
+    std::vector<std::string> names(std::begin(kGridNames), std::end(kGridNames));
+    names.insert(names.end(), std::begin(kTupletGridNames), std::end(kTupletGridNames));
+    return choice(std::move(name), names, value);
+}
+
+/// The ticks of tupletGrid() choice `v`, a fraction for septuplets.
+double tupletGridTicks(double v) {
+    int k = std::clamp(int(v), 0, int(std::size(kGridTicks) + std::size(kTupletGridTicks)) - 1);
+    return k < int(std::size(kGridTicks)) ? double(kGridTicks[k]) : kTupletGridTicks[k - int(std::size(kGridTicks))];
+}
 Tick sixteenths(double percentOfSixteenth) { return Tick(std::llround(percentOfSixteenth / 100 * kSixteenth)); }
 
 /// What a transform works on.
@@ -143,16 +163,16 @@ void applyNow(PianoRollView& view, const std::string& name,
 
 Transform quantize() {
     return {"Quantize",
-            {grid("Grid", 2), number("Strength", 0, 100, 5, 100, percent), number("Swing", 0, 100, 5, 0, percent),
+            {tupletGrid("Grid", 2), number("Strength", 0, 100, 5, 100, percent), number("Swing", 0, 100, 5, 0, percent),
              choice("Move", {"Starts", "Ends", "Starts and ends"}, 0),
              number("Leave notes closer than", 0, 50, 5, 0, [](double v) { return printf1("%.0f%% of grid", v); })},
             [](const Context& c, const std::vector<double>& v) {
                 tf::QuantizeOptions o;
-                o.grid = gridTicks(v[0]);
+                o.grid = tupletGridTicks(v[0]);
                 o.strength = float(v[1] / 100);
                 o.swing = float(v[2] / 100);
                 o.ends = tf::Ends(int(v[3]));
-                o.range = Tick(std::llround(double(o.grid) * v[4] / 100));
+                o.range = Tick(std::llround(o.grid * v[4] / 100));
                 return tf::quantize(c.notes, c.ids, o);
             }};
 }
@@ -237,7 +257,7 @@ Transform arpeggiate() {
 }
 
 Transform connect() {
-    return {"Connect", {grid("Rate", 2)}, [](const Context& c, const std::vector<double>& v) {
+    return {"Fill gaps", {grid("Rate", 2)}, [](const Context& c, const std::vector<double>& v) {
                 return tf::connect(c.notes, c.ids, c.scale, gridTicks(v[0]), c.newId);
             }};
 }
@@ -343,7 +363,7 @@ void addSelectItems(rack::ui::Menu* menu, PianoRollView& view) {
     muted.by = tf::SelectBy::Muted;
     tf::SelectOptions ops;
     ops.by = tf::SelectBy::WithOperators;
-    menu->addChild(rack::createMenuItem("Velocity range…", "", [v] {
+    menu->addChild(menus::item("Velocity range…", "", [v] {
         openPanel(*v, selectBy("Select by velocity",
                                {number("From", 0, 100, 1, 0, percent), number("To", 0, 100, 1, 100, percent)},
                                [](const std::vector<double>& x) {
@@ -355,16 +375,16 @@ void addSelectItems(rack::ui::Menu* menu, PianoRollView& view) {
                                }));
     }));
     for (bool off : {true, false})
-        menu->addChild(rack::createMenuItem(off ? "Off the grid…" : "On the grid…", "", [v, off] {
-            openPanel(*v, selectBy(off ? "Select off the grid" : "Select on the grid", {grid("Grid", 0)},
+        menu->addChild(menus::item(off ? "Off the grid…" : "On the grid…", "", [v, off] {
+            openPanel(*v, selectBy(off ? "Select off the grid" : "Select on the grid", {tupletGrid("Grid", 0)},
                                    [off](const std::vector<double>& x) {
                                        tf::SelectOptions o;
                                        o.by = off ? tf::SelectBy::OffBeats : tf::SelectBy::OnBeats;
-                                       o.grid = gridTicks(x[0]);
+                                       o.grid = tupletGridTicks(x[0]);
                                        return o;
                                    }));
         }));
-    menu->addChild(rack::createMenuItem("Every Nth note…", "", [v] {
+    menu->addChild(menus::item(icons::kSelect, "Every Nth note…", "", [v] {
         openPanel(*v,
                   selectBy("Select every Nth",
                            {number("Every", 2, 16, 1, 2, plain),
@@ -377,55 +397,83 @@ void addSelectItems(rack::ui::Menu* menu, PianoRollView& view) {
                                return o;
                            }));
     }));
-    menu->addChild(rack::createMenuItem("Muted notes", "", now(muted)));
-    menu->addChild(rack::createMenuItem("Notes with operators", "", now(ops)));
+    menu->addChild(menus::item(icons::kMute, "Muted notes", "", now(muted)));
+    menu->addChild(menus::item("Notes with operators", "", now(ops)));
+}
+
+/// One transform of the menu: with settings (`make`), or done at once (`direct`).
+struct Entry {
+    const char* group;
+    std::string name;
+    std::function<Transform()> make;
+    std::function<NoteList(const NoteList&, const IdSet&)> direct;
+};
+
+/// Every transform, in the menu's order. The menu and Find both read it.
+std::vector<Entry> entries(PianoRollView& view) {
+    PianoRollView* v = &view;
+    return {
+        {"Timing", "Quantize", quantize, nullptr},
+        {"Timing", "Humanize", humanize, nullptr},
+        {"Timing", "Legato", legato, nullptr},
+        {"Timing", "Strum", strum, nullptr},
+        {"Timing", "Flam", flam, nullptr},
+        {"Timing", "Chop", chop, nullptr},
+        {"Timing", "Glue", nullptr, tf::glue},
+        {"Pitch", "Transpose", transpose, nullptr},
+        {"Pitch", "Arpeggiate", arpeggiate, nullptr},
+        {"Pitch", "Fill gaps", connect, nullptr},
+        {"Pitch", "Invert", [v] { return invert(contextOf(*v)); }, nullptr},
+        {"Pitch", "Reverse", nullptr, tf::reverse},
+        {"Pitch", "Retrograde", nullptr, tf::retrograde},
+        {"Values", "Scale velocity", scaleVelocity, nullptr},
+        {"Values", "Shape velocity", shaper, nullptr},
+        {"Values", "Scale length", scaleLength, nullptr},
+        {"Values", "Randomize", randomize, nullptr},
+    };
+}
+
+std::string labelOf(const Entry& e) { return e.make ? e.name + "…" : e.name; }
+
+std::function<void()> runOf(PianoRollView& view, const Entry& e) {
+    PianoRollView* v = &view;
+    if (e.make)
+        return [v, make = e.make] { openPanel(*v, make()); };
+    return [v, name = e.name, direct = e.direct] { applyNow(*v, name, direct); };
 }
 
 } // namespace
 
+std::vector<Command> commands(PianoRollView& view) {
+    std::vector<Command> out;
+    if (view.clip() && !view.committedNotes().empty())
+        for (const Entry& e : entries(view))
+            out.push_back({labelOf(e), runOf(view, e)});
+    return out;
+}
+
 void addItems(rack::ui::Menu* menu, PianoRollView& view) {
     PianoRollView* v = &view;
     bool any = !view.committedNotes().empty();
-    auto panel = [&](const std::string& label, std::function<Transform()> make) {
-        auto* item = rack::createMenuItem(label + "…", "", [v, make] { openPanel(*v, make()); });
+    menu->addChild(menus::label(view.selectedIds().empty() ? "Transform the whole clip"
+                                                           : "Transform " + countNotes(view.selectedIds().size())));
+    std::string group;
+    for (const Entry& e : entries(view)) {
+        if (group != e.group) {
+            if (!group.empty())
+                menu->addChild(menus::separator());
+            group = e.group;
+            menu->addChild(menus::label(group));
+        }
+        auto* item = menus::item(labelOf(e), "", runOf(view, e));
         item->disabled = !any;
         menu->addChild(item);
-    };
-    auto direct = [&](const std::string& label, std::function<NoteList(const NoteList&, const IdSet&)> f) {
-        auto* item = rack::createMenuItem(label, "", [v, label, f] { applyNow(*v, label, f); });
-        item->disabled = !any;
-        menu->addChild(item);
-    };
-    menu->addChild(rack::createMenuLabel(view.selectedIds().empty()
-                                             ? "Transform the whole clip"
-                                             : "Transform " + countNotes(view.selectedIds().size())));
-    menu->addChild(rack::createMenuLabel("Timing"));
-    panel("Quantize", quantize);
-    panel("Humanize", humanize);
-    panel("Legato", legato);
-    panel("Strum", strum);
-    panel("Flam", flam);
-    panel("Chop", chop);
-    direct("Glue", tf::glue);
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuLabel("Pitch"));
-    panel("Transpose", transpose);
-    panel("Arpeggiate", arpeggiate);
-    panel("Connect", connect);
-    panel("Invert", [v] { return invert(contextOf(*v)); });
-    direct("Reverse", tf::reverse);
-    direct("Retrograde", tf::retrograde);
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuLabel("Values"));
-    panel("Scale velocity", scaleVelocity);
-    panel("Shape velocity", shaper);
-    panel("Scale length", scaleLength);
-    panel("Randomize", randomize);
-    menu->addChild(new rack::ui::MenuSeparator);
-    auto* euclid = rack::createMenuItem("Euclidean fill…", "", [v] { openPanel(*v, euclidean(*v, contextOf(*v))); });
+    }
+    menu->addChild(menus::separator());
+    auto* euclid = menus::item("Euclidean fill…", "", [v] { openPanel(*v, euclidean(*v, contextOf(*v))); });
     euclid->disabled = !view.clip();
     menu->addChild(euclid);
-    menu->addChild(rack::createSubmenuItem("Select", "", [v](rack::ui::Menu* sub) { addSelectItems(sub, *v); }));
+    menu->addChild(menus::submenu(icons::kSelect, "Select", "", [v](rack::ui::Menu* sub) { addSelectItems(sub, *v); }));
 }
 
 void quantizeNow(PianoRollView& view) {
@@ -438,11 +486,11 @@ void quantizeNow(PianoRollView& view) {
         values = it->second;
     Context c = contextOf(view);
     tf::QuantizeOptions o;
-    o.grid = view.snapStep() > 0 ? view.snapStep() : kSixteenth;
+    o.grid = view.snapStep() > 0 ? view.snapStep() : double(kSixteenth);
     o.strength = float(values[1] / 100);
     o.swing = float(values[2] / 100);
     o.ends = tf::Ends(int(values[3]));
-    o.range = Tick(std::llround(double(o.grid) * values[4] / 100));
+    o.range = Tick(std::llround(o.grid * values[4] / 100));
     NoteList after = tf::quantize(c.notes, c.ids, o);
     if (!(after == c.notes))
         view.commit("Quantize " + countNotes(c.ids.size()), c.notes, after, view.selectedIds());
@@ -456,7 +504,7 @@ void openQuantize(PianoRollView& view) {
 void open(PianoRollView& view) {
     if (!view.clip())
         return;
-    rack::ui::Menu* menu = rack::createMenu();
+    rack::ui::Menu* menu = menus::open();
     addItems(menu, view);
 }
 

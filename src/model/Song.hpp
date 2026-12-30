@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Clip.hpp"
+#include "Meter.hpp"
 #include "ScaleRef.hpp"
 #include "Track.hpp"
 
@@ -59,12 +60,15 @@ struct Marker {
 /// notes are sorted, and nextId is above every ID in use.
 struct Song {
     // 7 was taken twice, on two branches: the Playheads device and audio. 8: more playhead rates and lengths.
-    // 9: more Arpeggiator patterns.
-    static constexpr int kSchemaVersion = 16;
+    // 9: more Arpeggiator patterns. 18: the Note modulator's Follows lists the note curves. 19: lanes rest at 0 V
+    // and note curves have a range (§213); lanes no longer save "bipolar", so an older build reads them wrongly.
+    // 20: notes' curve points have a kind (Hold, Straight, Curved; §216), which an older build plays straight.
+    static constexpr int kSchemaVersion = 20;
 
-    TimeSig timeSig;
-    float swing = 0;           // 0..1, shown as 50..75% (Swing.hpp)
-    Tick swingStep = kPpq / 4; // the swung grid: a 1/16 or a 1/8
+    TimeSig timeSig;                       // from the song start; clips count their bars in it
+    std::vector<MeterChange> meterChanges; // later time signatures on the timeline, sorted
+    float swing = 0;                       // 0..1, shown as 50..75% (Swing.hpp)
+    Tick swingStep = kPpq / 4;             // the swung grid: a 1/16 or a 1/8
     ScaleRef scale;
     std::vector<CustomScale> customScales;
     Tick loopStart = 0;
@@ -75,11 +79,11 @@ struct Song {
     std::vector<TrackGroup> groups;
     std::vector<Scene> scenes;
     ClipPool clips;
-    std::vector<Marker> markers;       // sorted by position
-    std::vector<Modulator> modulators; // song level: reach every track (docs/DEVICES.md)
+    std::vector<Marker> markers;           // sorted by position
+    std::vector<Modulator> modulators;     // song level: reach every track (docs/DEVICES.md)
     std::vector<AudioSource> audioSources; // sorted by id; kept while the session runs, so undo can bring clips back
     MasterChannel master;
-    uint64_t nextId = 1;               // one counter for every kind of ID, so IDs never repeat
+    uint64_t nextId = 1; // one counter for every kind of ID, so IDs never repeat
 
     template <typename IdT>
     IdT newId() {
@@ -127,15 +131,18 @@ struct Song {
     /// Whether any clip in the track's slots or on its timeline has a note: the track has something to play.
     bool hasNotes(const Track& track) const;
 
+    /// The timeline's bars: the time signature and its changes.
+    Meter meter() const { return Meter(timeSig, meterChanges); }
+
     bool anySolo() const;
     /// A track is heard when it isn't muted and either nothing is soloed or it is.
     bool isAudible(const Track& track) const;
 
     bool operator==(const Song& o) const {
-        return timeSig == o.timeSig && swing == o.swing && swingStep == o.swingStep && scale == o.scale &&
-               customScales == o.customScales && loopStart == o.loopStart && loopEnd == o.loopEnd && seed == o.seed &&
-               launchQuantize == o.launchQuantize && tracks == o.tracks && groups == o.groups && scenes == o.scenes &&
-               clips == o.clips && markers == o.markers && modulators == o.modulators &&
+        return timeSig == o.timeSig && meterChanges == o.meterChanges && swing == o.swing && swingStep == o.swingStep &&
+               scale == o.scale && customScales == o.customScales && loopStart == o.loopStart && loopEnd == o.loopEnd &&
+               seed == o.seed && launchQuantize == o.launchQuantize && tracks == o.tracks && groups == o.groups &&
+               scenes == o.scenes && clips == o.clips && markers == o.markers && modulators == o.modulators &&
                audioSources == o.audioSources && master == o.master && nextId == o.nextId;
     }
     bool operator!=(const Song& o) const { return !(*this == o); }

@@ -3,13 +3,11 @@
 #include "ParamRef.hpp"
 #include "Types.hpp"
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
 namespace tessera {
-
-/// Shape of the segment that starts at a point.
-enum class CurveType : uint8_t { Hold, Linear, Exponential, SCurve };
 
 struct AutoPoint {
     Tick t = 0;
@@ -47,8 +45,9 @@ enum class AutoRecordMode : uint8_t { Touch, Latch, Write };
 /// Where a lane's value goes: an AUTO channel, or into every voice of the track (pitch bend added to V/OCT,
 /// pressure on PRESS where it is above the note's own).
 /// What a lane plays: an AUTO channel, the voices' pitch bend or pressure, or the track's fader or pan (a lane value
-/// of 0..1 is the fader's travel, or pan from hard left to hard right).
-enum class LaneDrive : uint8_t { Auto, Pitch, Pressure, Volume, Pan, Send };
+/// of 0..1 is the fader's travel, or pan from hard left to hard right). Tempo is the master's tempo lane: its range
+/// is in BPM added to the TEMPO knob (TempoMap.hpp).
+enum class LaneDrive : uint8_t { Auto, Pitch, Pressure, Volume, Pan, Send, Tempo };
 
 /// The MIDI control a lane records from (docs/design/EXPRESSION_INPUT.md).
 struct MidiControl {
@@ -68,7 +67,6 @@ struct AutomationEnvelope {
     int outputIndex = 0; // AUTO channel on the track's output modules, 0..7
     float rangeMin = 0;  // output volts at value 0
     float rangeMax = 10; // output volts at value 1
-    bool bipolar = false;
     bool mute = false;
     float slewMs = 0; // 0..100
     CombineMode combine = CombineMode::Override;
@@ -90,11 +88,10 @@ struct AutomationEnvelope {
 
     bool operator==(const AutomationEnvelope& o) const {
         return id == o.id && name == o.name && color == o.color && outputIndex == o.outputIndex &&
-               rangeMin == o.rangeMin && rangeMax == o.rangeMax && bipolar == o.bipolar && mute == o.mute &&
-               slewMs == o.slewMs && combine == o.combine && source == o.source && recInput == o.recInput &&
-               recordMode == o.recordMode && targets == o.targets && points == o.points &&
-               paramTarget == o.paramTarget && drive == o.drive && midi == o.midi && noRecord == o.noRecord &&
-               sendTo == o.sendTo && part == o.part;
+               rangeMin == o.rangeMin && rangeMax == o.rangeMax && mute == o.mute && slewMs == o.slewMs &&
+               combine == o.combine && source == o.source && recInput == o.recInput && recordMode == o.recordMode &&
+               targets == o.targets && points == o.points && paramTarget == o.paramTarget && drive == o.drive &&
+               midi == o.midi && noRecord == o.noRecord && sendTo == o.sendTo && part == o.part;
     }
 };
 
@@ -115,8 +112,24 @@ inline bool sameTarget(const AutomationEnvelope& a, const AutomationEnvelope& b)
     return a.drive != LaneDrive::Auto || a.outputIndex == b.outputIndex;
 }
 
-/// The value a lane rests at with no points: the middle for bipolar lanes, the bottom otherwise.
-inline float restValue(const AutomationEnvelope& lane) { return lane.bipolar ? 0.5f : 0.f; }
+/// Where 0 V falls in a range from `lo` to `hi` volts, as a value 0..1, kept inside the range: a curve sends 0 V
+/// where nothing is drawn, or the end of its range nearest 0 V (docs/design/CURVES.md, DECISIONS.md §213).
+inline float restInRange(float lo, float hi) {
+    float span = hi - lo;
+    return span != 0 ? std::clamp(-lo / span, 0.f, 1.f) : 0.f;
+}
+
+/// Where a value (0..1 of the range `lo` to `hi`) sends the same volts in the range `bottom` to `top`: the nearest end
+/// when they are outside it.
+inline float sameVolts(float value, float lo, float hi, float bottom, float top) {
+    return std::clamp((lo + value * (hi - lo) - bottom) / (top - bottom), 0.f, 1.f);
+}
+
+/// The value a lane rests at with no points: where 0 V (or 0 BPM on the tempo lane) falls in its range, or the centre
+/// for a pan. A lane on a device setting: laneRest() (DeviceLookup.hpp), which knows the setting.
+inline float restValue(const AutomationEnvelope& lane) {
+    return lane.drive == LaneDrive::Pan ? 0.5f : restInRange(lane.rangeMin, lane.rangeMax);
+}
 
 /// Where a segment of `curve` with `tension` is at `x` (0..1 across the segment), also 0..1. Tension -1..1 bends
 /// it: positive pushes the curve toward the end value early (above a rising line).

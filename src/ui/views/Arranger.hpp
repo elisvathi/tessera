@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../Theme.hpp"
 #include "../interaction/TrackRows.hpp"
 #include "../widgets/EditTools.hpp"
 #include "../widgets/PaintedButton.hpp"
@@ -14,6 +15,7 @@ namespace tessera {
 class CachedLayer;
 class ArrangerLanes;
 class ToolButton;
+class LaneStrip;
 class LauncherPanel;
 
 /// The top pane, the song (EDITOR_UX §6): track headers, the clips (LauncherPanel) and the timeline (ruler and one
@@ -27,6 +29,7 @@ class ArrangerView : public EditorPane {
     void layout() override;
     void step() override;
     void draw(const DrawArgs& args) override;
+    rack::math::Rect keyFrame() const override;
 
     TimeViewport viewport;
     TrackAxis tracks; // one entry per row
@@ -36,8 +39,8 @@ class ArrangerView : public EditorPane {
     static constexpr double kMixRowHeight = 24;
 
     static constexpr double kGroupRowHeight = 26;
-    static constexpr double kMinStackRow = 28; // a track with stacked clips grows so each sub-row keeps this
     static constexpr double kAddLaneRowHeight = 24;
+    static constexpr double kMinStackRow = 28; // a track with stacked clips grows so each sub-row keeps this
 
     /// Stores the track rows' heights (after a vertical zoom) in the view state.
     void writeHeights();
@@ -53,18 +56,20 @@ class ArrangerView : public EditorPane {
     /// The tick under the mouse, or NaN when the mouse isn't over the lanes.
     double tickUnderMouse();
 
-    /// What Delete, Ctrl/Cmd+D and Ctrl/Cmd+A act on: clips after a click in the lanes, tracks after a click
-    /// in the headers.
-    enum class Target { Clips, Tracks, Automation, Range };
-    Target target = Target::Tracks;
+    /// The track lane being edited (a press in it or on its name), or none.
+    AutomationId editedLane() const;
 
     /// Room the in-panel editor keeps at the corner's left for its transport buttons.
     float cornerInset = 0;
     /// Whether the timeline is folded to its tab (the clips widened past the room): the in-panel editor then stacks
     /// its full-editor button under the pane's maximise, on the tab.
     bool timelineFolded() const;
+    /// Whether the clips are widened and show more scenes than beside the timeline (F2).
+    bool clipsWidened() const { return widened; }
     /// The pane's maximise button, in this view's coordinates.
     rack::math::Rect maximizeRect() const;
+    /// The corner's top row of tools, in this view's coordinates: the in-panel editor lines its transport up with it.
+    rack::math::Rect cornerTopRow() const;
 
   private:
     void syncFromState();
@@ -78,14 +83,24 @@ class ArrangerView : public EditorPane {
     /// The tool caret's menu after the tools: Range, the timeline's settings, and the clips' when the corner has
     /// no room for them.
     void appendSongMenu(rack::ui::Menu* menu);
+    /// Gives the lane being edited its strip, or takes it back. No row changes its height or its place for it.
+    void openLaneStrip();
+    /// Places the strip against its lane, over the rows, once the rows are laid out.
+    void layoutLaneStrip();
+    /// The row of a track lane, or -1.
+    int laneRow(AutomationId lane) const;
     void drawPlayingSection(NVGcontext* vg);
     /// The tab that stands for the folded clips in a narrow song pane, and the RIPPLE tag.
     void drawCornerLabels(NVGcontext* vg);
 
     TrackHeaders* headers;
     ToolSwitch toolSwitch;
+    LaneStrip* laneStrip;       // the curve toolbox, right under the lane being edited
     ToolButton* quantizeButton; // "Launch 1 bar": launch quantize, and recording the clips into the timeline
     ToolButton* stopAllButton;
+    // The corner's second row: the song pane's own grid, and the song's key.
+    ToolButton* snapButton;
+    ToolButton* keyButton;
     PaintedButton* edgeTab;     // on the clips' right edge: › widens them across the song pane, ‹ narrows (F2)
     PaintedButton* timelineTab; // the whole timeline strip while the clips are widened past it: brings it back
     /// Paints the folded timeline tab: an arrow back and the word TIMELINE.
@@ -99,6 +114,10 @@ class ArrangerView : public EditorPane {
     bool restored = false;
     double lastStep = 0;
     TrackId revealedTrack;
+    ScrollGlide rowGlide; // brings a track selected by key into view
+    bool widened = false;
+    static constexpr float kStrip = 24; // as tall as the "+ Add automation" row, which it usually covers
+    AutomationId stripLane;             // the lane the strip belongs to now
 };
 
 } // namespace tessera

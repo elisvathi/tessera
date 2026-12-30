@@ -41,6 +41,10 @@ NVGcolor colorOf(ModulatorId id);
 /// An automation lane's colour: its own, or its track's.
 NVGcolor laneColor(const Song& song, const FoundLane& lane);
 
+/// Adds a device at `index` of a chain (-1 = the end) and shows the devices.
+void addDeviceTo(EditorContext& ctx, ChainOwner owner, DeviceType type, int index);
+/// Adds a modulator and opens its settings; a Curve opens its drawing too.
+void addModulatorTo(EditorContext& ctx, const ModulatorPlace& place, ModulatorType type);
 /// The searchable list of devices; the pick goes in at `index` of the track's chain (-1 = the end).
 void openDeviceBrowser(EditorContext& ctx, ChainOwner owner, int index);
 /// The device list, adding the picked device to a playhead's branch at `index` (-1 = the end).
@@ -64,11 +68,14 @@ uint32_t freshRoll();
 /// was on "New every play", which fixes those switches to what was baked.
 void offerKeepRoll(EditorContext& ctx, std::string text, uint32_t roll, const std::vector<TrackId>& tracks);
 
-/// A device's menu; `top`, when set, adds items first (the strip's Copy, Paste, Duplicate and Delete).
-void openDeviceMenu(EditorContext& ctx, DeviceId device, std::function<void(rack::ui::Menu*)> top = nullptr);
+/// A device's menu. The strip adds its own groups: `view` after the switch (Fold), `edit` at the end (Copy, Paste,
+/// Duplicate, Move left and right, Delete).
+void openDeviceMenu(EditorContext& ctx, DeviceId device, std::function<void(rack::ui::Menu*)> view,
+                    std::function<void(rack::ui::Menu*)> edit);
 /// Performs a device or modulator edit; `done` is its toast. When the edit emptied a clip's own chain, the clip plays
-/// through its track's devices again (docs/DECISIONS.md §189), and the toast says so.
-void performChainEdit(EditorContext& ctx, CommandPtr command, const std::string& done = "");
+/// through its track's devices again (docs/DECISIONS.md §189), and the toast says so. With `offerUndo` the toast has
+/// an Undo button.
+void performChainEdit(EditorContext& ctx, CommandPtr command, const std::string& done = "", bool offerUndo = false);
 void openKnobMenu(EditorContext& ctx, const ParamRef& ref);
 /// "Drift per pass" on a motion knob: a Steps modulator on its track, set to Per pass and mapped four steps up the
 /// knob, either rising then falling back (`bounce`) or rising then starting again. One undo step.
@@ -94,6 +101,11 @@ std::string directionText(const Playhead& p);
 void drawCurveIcon(NVGcontext* vg, rack::math::Rect r, int index, NVGcolor color, float width);
 /// Shows a Curve modulator's shape in the piano roll's lower pane.
 void showCurve(EditorContext& ctx, ModulatorId id);
+/// Opens a modulator's settings beside its row in the device strip. A Curve also shows its drawing in the lower pane.
+void openModulatorSettings(EditorContext& ctx, ModulatorId id);
+/// Opens a modulator's settings beside its section in the device strip, selecting its track and opening the strip
+/// (a lane's modulator chip). A Curve also shows its drawing in the lower pane.
+void showModulator(EditorContext& ctx, ModulatorId id);
 /// Whether the lower pane shows Curve modulator `id` now.
 bool curveShown(EditorContext& ctx, ModulatorId id);
 /// The name a new Curve modulator on `target` gets: what it moves, such as "Echo Time" or "Melody Rate".
@@ -117,9 +129,12 @@ void togglePlayheadOn(EditorContext& ctx, bool solo = false);
 bool playheadPlaysNow(EditorContext& ctx, const Playhead& p);
 /// A choice knob's choices, the current one ticked.
 void openChoiceMenu(EditorContext& ctx, const ParamRef& ref);
+/// The text of choice `i` of the setting at `ref`: a Note modulator's note curve choices take the names of its
+/// track's note curves ("Cutoff"), and say "none" for a curve the track doesn't have (docs/DECISIONS.md §212).
+std::string choiceText(const Song& song, const ParamRef& ref, const devices::ParamInfo& p, int i);
 /// Type a value in the knob's units ("75", "1/16" for choices by name).
 void openTyping(EditorContext& ctx, const ParamRef& ref);
-/// "CV out": an AUTO output channel, or a Rack knob by learn.
+/// "CV out": an automation lane of a track (or a new one), or a Rack knob through a new lane.
 void openCvOutMenu(EditorContext& ctx, ModulatorId id);
 
 /// One undo step setting a knob (normalized).

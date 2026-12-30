@@ -121,7 +121,9 @@ CommandPtr bounceNotes(const Song& song, const NoteBounce& what, double tempo, c
         n.pitchExpr = p.pitchExpr;
         n.timbreExpr = p.timbreExpr;
         n.pressureExpr = p.pressureExpr;
+        n.curves = p.curves;
         n.tied = p.tied;
+        n.tieStep = p.tieStep;
         n.glideBefore = p.glideBefore;
         n.glideAfter = p.glideAfter;
         n.glideShape = p.glideShape;

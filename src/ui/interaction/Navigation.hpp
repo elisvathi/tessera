@@ -63,6 +63,37 @@ inline std::optional<double> followScroll(FollowMode mode, double playhead, cons
     return std::nullopt;
 }
 
+/// A scroll in pixels that glides to where it was sent (a row brought into view by a key). Anything else that scrolls
+/// in the meantime ends it.
+class ScrollGlide {
+  public:
+    void to(double px) {
+        target = px;
+        running = true;
+        last = NAN;
+    }
+    void stop() { running = false; }
+    /// The next position after `dt` seconds, from `current`, or nothing when it isn't moving.
+    std::optional<double> step(double current, double dt) {
+        if (running && std::isfinite(last) && std::abs(current - last) > 0.01)
+            running = false; // scrolled by hand
+        if (!running)
+            return std::nullopt;
+        constexpr double kSeconds = 0.035; // two thirds of the way in this long
+        double next = current + (target - current) * (1 - std::exp(-std::max(0.0, dt) / kSeconds));
+        if (std::abs(target - next) < 0.5) {
+            running = false;
+            return target;
+        }
+        last = next;
+        return next;
+    }
+
+  private:
+    double target = 0, last = NAN;
+    bool running = false;
+};
+
 /// Edge auto-scroll while dragging: speed in px per second for one axis, from the pointer position.
 /// Zero away from the edges, rising to `maxSpeed` at `band` px into the edge zone, and past the edge.
 inline double autoScrollSpeed(double pos, double size, double band = 24, double maxSpeed = 1500) {

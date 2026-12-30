@@ -33,10 +33,12 @@ a later feature).
 
 ### 1.1 The device strip
 
-> **Since 14 Nov 2026 the cards are pictures with tags, not knobs: see DECISIONS §154.** The knob layout below is the
-> earlier design; the strip, browser, modulator list and mapping still work as described, with tags in place of knobs.
-> As built: `ui/views/DeviceStrip` (cards, tags, frame, rows), `ui/views/DeviceTiles` (the pictures, cached per
-> picture), `ui/widgets/TagPanel` (a tag's panel), `ui/interaction/DeviceTags` (what goes on which picture, value
+> **Since 23 Dec 2026 each device is a low, flat block: see DECISIONS §240.** A title row (grip, power, name, wave
+> button for its own modulators, ⋯), a band of pictures, and its settings in small boxes under them. The strip is
+> 105 px tall. The knob layout below is the first design; the browser, the levels of modulators and mapping still work as
+> described, with boxes in place of knobs. As built: `ui/views/DeviceStrip` (blocks, boxes, frame, rows),
+> `ui/views/DeviceTiles` (the pictures, cached per picture), `ui/views/ModulatorPopover` (a modulator's settings, in
+> columns), `ui/widgets/TagPanel` (a setting's panel), `ui/interaction/DeviceTags` (what goes on which picture, value
 > lists, typing, captions; no Rack, unit tested).
 
 Agreed with the user on a design canvas (claude.ai artifact "Tessera Devices view"). The devices sit in a strip of
@@ -75,8 +77,10 @@ Velocity · 3 modulators"; clicking it opens the strip. The in-panel editor star
   lives ("song", "track", or its device's name), a live mini graph, and the ↗ map arrow. "+ Add" asks for the
   level (the whole song, this track, or one of its devices) and the type. Clicking a row (or a device's dot)
   opens the modulator's settings in a column beside its section (DECISIONS §163; it used to be a **popover** over the notes): its settings, the Steps editor for Steps, and its "Moves"
-  list (target, amount, ×), with "Map to knobs" and "CV out ▾" (an AUTO output, or a Rack knob by learn).
-  Right-click a row: rename, remove.
+  list (target, amount, ×), with "Map to settings" and "CV out ▾" (a lane of the track, a new lane, or a Rack
+  knob through a new lane: everything that leaves Tessera goes through a lane, DECISIONS §211).
+  Right-click a row: rename, remove. The column stands right beside the rows; in a device the pictures move over for it
+  (DECISIONS §250). A Curve also opens its drawing in the lower pane.
 - **Mapping:** click a modulator's ↗; the pane header shows "Mapping LFO 1 · drag a lit knob up
   or down" in its colour, the knobs it may reach light up and the others dim (a device modulator lights only its
   own device). Drag a lit knob to set the amount (up positive, down negative); a click adds +50%. Esc or a click
@@ -196,10 +200,11 @@ on.
 | **Random** | 0..1 | rate, smooth, seeded per pass |
 | **Ramp** | 0..1 | rises (or falls) over N bars, then holds or loops: builds and fades |
 | **Macro** | 0..1 | one knob you turn or automate; drives many knobs at once |
-| **Note** | 0..1 | follows the last note: velocity, pitch (key tracking), release velocity, timbre, pressure |
+| **Note** | 0..1 | follows the last note: velocity, pitch (key tracking), release velocity, timbre, pressure, or a note curve by slot (timbre, pressure and note curves are read along the note as it plays; DECISIONS §212) |
 
 - Song-level modulators run on the song position, so every track sees the same LFO phase; they restart with
-  the transport.
+  the transport. A synced LFO on Restart: Free counts the song loop's passes as if the loop never jumped back
+  (DECISIONS §210).
 - Modulators are **monophonic**: one value per modulator, not one per note. (Per-note modulation can come
   later.)
 - Modulators update every 32 samples (0.7 ms at 48 kHz), like automation; device knobs follow smoothly.

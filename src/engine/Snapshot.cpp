@@ -1,5 +1,8 @@
 #include "Snapshot.hpp"
 
+#include "../model/LaneModulators.hpp"
+#include "../model/TempoMap.hpp"
+
 #include "../model/Arrangement.hpp"
 #include "../model/ArrangementEdits.hpp"
 #include "../model/DeviceLookup.hpp"
@@ -11,6 +14,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <functional>
 #include <limits>
 #include <map>
 
@@ -47,12 +51,13 @@ int transposeOf(const Track& track) { return track.type == TrackType::Drum ? 0 :
 /// gate length, and runs a hair past it (and past `end`, into the next pass) so its voice is still sounding when
 /// the tied note takes it over.
 NoteEvent noteEvent(const Note& note, const Track& track, Tick end, bool continued = false) {
-    Tick length = continued ? note.length + ties::kTieOverlap
-                            : std::max<Tick>(1, Tick(note.length * track.gateLengthScale));
+    Tick length =
+        continued ? note.length + ties::kTieOverlap : std::max<Tick>(1, Tick(note.length * track.gateLengthScale));
     NoteEvent e;
     e.start = note.start;
     e.end = std::min(note.start + length, continued ? end + ties::kTieOverlap : end);
     e.tied = note.tied;
+    e.tieStep = note.tieStep;
     e.pitch = int8_t(std::clamp(note.pitch + transposeOf(track), 0, 127));
     e.velocity = note.velocity;
     e.releaseVelocity = note.releaseVelocity;
@@ -60,11 +65,22 @@ NoteEvent noteEvent(const Note& note, const Track& track, Tick end, bool continu
     return e;
 }
 
-std::vector<LanePlayback> flattenLanes(const std::vector<AutomationEnvelope>& lanes) {
+/// Whether a lane with no points stays out of the way: a clip's lane, and a track lane that only maps a knob, leave
+/// what they move alone until something is drawn (docs/DECISIONS.md §221). Other empty track lanes send their rest.
+bool leavesAlone(const AutomationEnvelope& lane, bool ofClip) {
+    return lane.points.empty() && (ofClip || !lane.targets.empty());
+}
+
+/// The lanes that play, ready for the engine. `modulated` says whether a modulator adds onto an AUTO channel: a
+/// mapped lane without points still plays its rest then, for the modulator to move around.
+std::vector<LanePlayback> flattenLanes(const std::vector<AutomationEnvelope>& lanes, bool ofClip,
+                                       const std::function<bool(int)>& modulated = nullptr) {
     std::vector<LanePlayback> out;
     for (const AutomationEnvelope& l : lanes) {
         // Send lanes, and the levels and pans of a track's parts, play in the audio player beside what they move.
         if (l.mute || l.paramTarget.valid() || l.drive == LaneDrive::Send || l.part != 0)
+            continue;
+        if (leavesAlone(l, ofClip) && !(modulated && drivesOutput(l) && modulated(l.outputIndex)))
             continue;
         LanePlayback p;
         p.output = l.drive == LaneDrive::Pitch      ? kPitchLaneSlot
@@ -85,7 +101,8 @@ std::vector<LanePlayback> flattenLanes(const std::vector<AutomationEnvelope>& la
 
 bool hasExtras(const Note& n) {
     return !(n.ops == NoteOperators()) || n.microOffset != 0 || !n.pitchExpr.empty() || !n.timbreExpr.empty() ||
-           !n.pressureExpr.empty() || n.motion.valid() || (n.tied && (n.glideBefore > 0 || n.glideAfter > 0));
+           !n.pressureExpr.empty() || n.hasCurves() || n.motion.valid() ||
+           (n.tied && (n.glideBefore > 0 || n.glideAfter > 0));
 }
 
 /// The glide the tied note `b` starts inside `a`, which it continues; `joint` is where `b` starts, in ticks from
@@ -172,14 +189,17 @@ void sortEvents(std::vector<NoteEvent>& events) {
                      [](const NoteEvent& a, const NoteEvent& b) { return a.start < b.start; });
 }
 
-std::vector<KnobLanePlayback> flattenKnobLanes(const std::vector<AutomationEnvelope>& lanes) {
+/// The lanes that turn device settings, ready for the engine. `song` says where an empty lane rests; a clip's empty
+/// lanes don't play, so a clip needs none.
+std::vector<KnobLanePlayback> flattenKnobLanes(const Song* song, const std::vector<AutomationEnvelope>& lanes,
+                                               bool ofClip) {
     std::vector<KnobLanePlayback> out;
     for (const AutomationEnvelope& l : lanes) {
-        if (l.mute || !l.paramTarget.valid() || int(out.size()) >= kMaxKnobLanes)
+        if (l.mute || !l.paramTarget.valid() || int(out.size()) >= kMaxKnobLanes || leavesAlone(l, ofClip))
             continue;
         KnobLanePlayback p;
         p.target = l.paramTarget;
-        p.rest = restValue(l);
+        p.rest = song ? laneRest(*song, l) : restValue(l);
         p.combine = l.combine;
         p.points = l.points;
         out.push_back(std::move(p));
@@ -271,8 +291,8 @@ ClipPlayback flattenClip(const Clip& clip, const Track& track, float swing, Tick
     if (!out.looping && !out.laneLoops.empty())
         out.loopEnd = std::max(out.loopEnd, laneLoopsEnd(clip));
 
-    out.lanes = flattenLanes(clip.automation);
-    out.knobLanes = flattenKnobLanes(clip.automation);
+    out.lanes = flattenLanes(clip.automation, true);
+    out.knobLanes = flattenKnobLanes(nullptr, clip.automation, true);
     // Playheads read the piano roll as a canvas: every note where it is written, the loop's edges don't cut it.
     // The clip plays through the playheads then, so its own loop never reads this list.
     bool canvas = activePlayheads(track) != nullptr;
@@ -421,7 +441,7 @@ std::shared_ptr<const TrackPlayback> buildTrack(const Song& song, const Track& t
                     flat->next = clip->next;
                     // A clip that plays once does its next action when it ends, whatever the count.
                     Tick count = Tick(std::max<uint16_t>(clip->next.count, 1));
-                    flat->nextSpan = !flat->looping                              ? flat->loopLength()
+                    flat->nextSpan = !flat->looping                            ? flat->loopLength()
                                      : clip->next.unit == NextActionUnit::Bars ? count * ticksPerBar(song.timeSig)
                                                                                : count * flat->loopLength();
                 }
@@ -434,10 +454,18 @@ std::shared_ptr<const TrackPlayback> buildTrack(const Song& song, const Track& t
         tp->slots.push_back(playback);
     }
 
-    tp->lanes = flattenLanes(track.automation);
-    tp->knobLanes = flattenKnobLanes(track.automation);
+    tp->lanes =
+        flattenLanes(track.automation, false, [&](int channel) { return channelModulated(song, track.id, channel); });
+    tp->knobLanes = flattenKnobLanes(&song, track.automation, false);
     tp->autoChannels = channelsOf(tp->lanes);
     tp->voiceLanes = playsIntoVoices(tp->lanes);
+    tp->noteCurveCount = 0;
+    for (const NoteCurveDef& c : track.noteCurves) {
+        if (tp->noteCurveCount >= kMaxNoteCurves)
+            break;
+        tp->noteCurves[size_t(tp->noteCurveCount++)] = {int8_t(c.slot), int8_t(c.outputIndex), c.rangeMin, c.rangeMax};
+        tp->autoChannels = std::max(tp->autoChannels, c.outputIndex + 1);
+    }
     for (const auto& slot : tp->slots)
         if (slot) {
             tp->autoChannels = std::max(tp->autoChannels, channelsOf(slot->lanes));
@@ -509,6 +537,7 @@ std::shared_ptr<const TrackPlayback> buildTrack(const Song& song, const Track& t
             size_t at = n.source ? size_t(n.source - clip->notes.data()) : clip->notes.size();
             bool known = at < clip->notes.size();
             e.tied = n.source && n.source->tied;
+            e.tieStep = n.source ? n.source->tieStep : 0;
             Tick limit = instanceEnd(a) + (known && continued[at] ? ties::kTieOverlap : 0);
             swingEvent(e, songSwingFor(song, track), song.swingStep, limit);
             attachExtras(e, *n.source, tp->arrangementExtras, *clip, 0, 0, false,
@@ -661,11 +690,12 @@ void buildModulation(const Song& song, Snapshot& snap, const ModulatorSlots& slo
         mp.segmentStart = m.segmentStart;
         mp.segmentEnd = m.segmentEnd;
         snap.modulators.push_back(mp);
-        snap.turnsRackKnobs = snap.turnsRackKnobs || std::any_of(m.routes.begin(), m.routes.end(), [](const Modulation& r) {
-                                  return r.kind == Modulation::Kind::RackKnob;
-                              });
+        snap.turnsRackKnobs = snap.turnsRackKnobs ||
+                              std::any_of(m.routes.begin(), m.routes.end(),
+                                          [](const Modulation& r) { return r.kind == Modulation::Kind::RackKnob; });
         // A clip's modulators (and its devices' own) restart with the notes that go through its chain.
-        ChainPlayback* own = place.clip.valid() ? const_cast<ChainPlayback*>(snap.ownChainOf(place.clip.value)) : nullptr;
+        ChainPlayback* own =
+            place.clip.valid() ? const_cast<ChainPlayback*>(snap.ownChainOf(place.clip.value)) : nullptr;
         if (own)
             own->modulatorSlots.push_back(slot);
         else if (mp.track >= 0)
@@ -803,6 +833,12 @@ std::unique_ptr<Snapshot> SnapshotBuilder::build(const Song& song, const BusSlot
 
     auto snap = std::make_unique<Snapshot>();
     snap->timeSig = song.timeSig;
+    snap->meter = song.meter();
+    if (const AutomationEnvelope* tempo = playingTempoLane(song)) {
+        snap->tempoLane = tempo->points;
+        snap->tempoMin = tempo->rangeMin;
+        snap->tempoMax = tempo->rangeMax;
+    }
     snap->loopStart = song.loopStart;
     snap->loopEnd = song.loopEnd;
     snap->launchQuantize = launchQuantizeTicks(song.launchQuantize, song.timeSig);

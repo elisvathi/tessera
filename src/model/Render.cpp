@@ -1,4 +1,5 @@
 #include "Render.hpp"
+#include "TempoMap.hpp"
 
 #include "Arrangement.hpp"
 #include "Automation.hpp"
@@ -25,6 +26,11 @@ namespace tessera::render {
 using namespace tessera::json;
 
 namespace {
+
+// How many sweeps one step of reading may have. The engine reads one sample at a time and never needs more than
+// playheads::kMaxSweeps, but these read 1/8 of a beat at once: at 64x a short Piece wraps a couple of hundred times.
+// About 15 KB of stack, off the audio thread.
+constexpr int kRenderSweeps = 256;
 
 const char* const kTimingNames[] = {"written", "played"};
 const char* const kOperatorNames[] = {"written", "rendered"};
@@ -129,8 +135,12 @@ void knobsAt(const Song& song, const Track& track, ParamRef::Kind kind, uint64_t
     add(song.modulators);
     clock.sinceClip = sinceClip;
     add(track.modulators);
-    for (const Device& d : track.devices)
+    for (const Device& d : track.devices) {
         add(d.modulators);
+        for (const Playhead& p : d.playheads)
+            for (const Device& b : p.branch)
+                add(b.modulators);
+    }
     for (size_t i = 0; i < count; i++)
         out[i] = std::clamp(out[i], 0.f, 1.f);
 }
@@ -196,8 +206,12 @@ MovedBy movedFrom(const Song& song, const Track& track, const Device& motion, st
     };
     add(song.modulators);
     add(track.modulators);
-    for (const Device& d : track.devices)
+    for (const Device& d : track.devices) {
         add(d.modulators);
+        for (const Playhead& p : d.playheads)
+            for (const Device& b : p.branch)
+                add(b.modulators);
+    }
     auto value = [&](int k) {
         return devices::display(devices::motionInfo().params[size_t(k)], std::clamp(knobs[size_t(k)], 0.f, 1.f));
     };
@@ -492,8 +506,8 @@ std::vector<Played> playheadNotes(const Song& song, const Track& t, const Device
                     double ownA = ownTime;
                     ownTime += rate * (segB - segA);
                     readUntil = segB;
-                    playheads::Sweep sweeps[playheads::kMaxSweeps];
-                    int count = playheads::sweeps(ownM, ownA, ownTime, sweeps, playheads::kMaxSweeps, lastPos);
+                    playheads::Sweep sweeps[kRenderSweeps];
+                    int count = playheads::sweeps(ownM, ownA, ownTime, sweeps, kRenderSweeps, lastPos);
                     if (count > 0)
                         lastPos = sweeps[count - 1].to;
                     for (int i = 0; i < count && on; i++)
@@ -601,11 +615,10 @@ std::vector<Track> chainParts(const Song& song, const Track& t) {
     std::vector<Track> parts;
     parts.push_back(t);
     auto& base = parts.back().arrangement;
-    base.erase(std::remove_if(base.begin(), base.end(),
-                              [&](const ArrangerClip& a) {
-                                  return std::find(own.begin(), own.end(), a.clip) != own.end();
-                              }),
-               base.end());
+    base.erase(
+        std::remove_if(base.begin(), base.end(),
+                       [&](const ArrangerClip& a) { return std::find(own.begin(), own.end(), a.clip) != own.end(); }),
+        base.end());
     for (ClipId id : own) {
         const Clip& clip = *song.findClip(id);
         Track part = t;
@@ -687,21 +700,24 @@ std::vector<Played> trackPlayed(const Song& song, const Track& t, const Options&
 }
 
 /// For each of `notes` (sorted by start), the earlier note its tie continues, or -1: on the same channel, starting
-/// before it and still sounding at its start, the nearest in pitch, each continued once (as ties::partners).
-template <typename N, typename Tied>
-std::vector<int> tiePartners(const std::vector<N>& notes, Tied tied) {
+/// before it and still sounding at its start, the nearest to its tie's step from its pitch, each continued once (as
+/// ties::partners). `stepOf` gives a note's Note::tieStep, or nothing when it isn't tied.
+template <typename N, typename StepOf>
+std::vector<int> tiePartners(const std::vector<N>& notes, StepOf stepOf) {
     std::vector<int> out(notes.size(), -1);
     std::vector<char> taken(notes.size(), 0);
     for (size_t i = 0; i < notes.size(); i++) {
-        if (!tied(notes[i]))
+        std::optional<int> step = stepOf(notes[i]);
+        if (!step)
             continue;
         const N& b = notes[i];
+        int want = b.pitch + *step;
         int best = -1;
         for (size_t j = 0; j < notes.size() && notes[j].start < b.start; j++) {
             const N& a = notes[j];
             if (taken[j] || a.channel != b.channel || a.end < b.start - 0.5 || a.end >= b.end)
                 continue;
-            if (best < 0 || std::abs(a.pitch - b.pitch) < std::abs(notes[size_t(best)].pitch - b.pitch))
+            if (best < 0 || std::abs(a.pitch - want) < std::abs(notes[size_t(best)].pitch - want))
                 best = int(j);
         }
         if (best >= 0) {
@@ -805,7 +821,9 @@ void mergeTies(std::vector<Played>& notes, const std::vector<int>& partners, Tic
 
 /// Writes ties the way the options ask: overlapping, or (with MPE) merged into one note with bend.
 void writeTies(std::vector<Played>& notes, const Options& o) {
-    std::vector<int> partners = tiePartners(notes, [](const Played& n) { return n.source && n.source->tied; });
+    std::vector<int> partners = tiePartners(notes, [](const Played& n) {
+        return n.source && n.source->tied ? std::optional<int>(n.source->tieStep) : std::nullopt;
+    });
     if (std::all_of(partners.begin(), partners.end(), [](int p) { return p < 0; }))
         return;
     if (o.ties == TieMode::Bend && o.expressions == ExpressionMode::Mpe) {
@@ -834,7 +852,10 @@ void sampleCurve(const std::vector<ExprPoint>& curve, float rest, Tick s, Tick e
     }
 }
 
-void emitNotes(smf::Track& out, const std::vector<Played>& notes, int ch, Tick from, Tick to, const Options& o) {
+/// Writes one track's notes into `out` between `from` and `to`, with their expressions as `o` asks (MPE hands each
+/// note a member channel of its own).
+void emitNotes(smf::Track& out, const Track& track, const std::vector<Played>& notes, int ch, Tick from, Tick to,
+               const Options& o) {
     std::array<Tick, 16> busyUntil{};
     std::array<Tick, 16> lastUsed{};
     if (o.expressions == ExpressionMode::Mpe) {
@@ -900,6 +921,20 @@ void emitNotes(smf::Track& out, const std::vector<Played>& notes, int ch, Tick f
                     out.events.push_back(smf::channelPressure(t, c, x));
                 return x;
             });
+            // Note curves have no MPE message of their own: each goes out as its AUTO channel's CC on the note's
+            // channel (docs/DECISIONS.md §212). Without MPE a note channel would mix voices, so they are left out.
+            for (const NoteCurveDef& curve : track.noteCurves) {
+                if (curve.outputIndex < 0 || curve.outputIndex >= kLanes)
+                    continue;
+                int cc = o.laneCc[size_t(curve.outputIndex)];
+                sampleCurve(src ? src->curveIn(curve.slot) : none, restInRange(curve.rangeMin, curve.rangeMax), s, e,
+                            o.ccStep, true, [&](Tick t, float v, int last) {
+                                int x = smf::value7(v);
+                                if (x != last)
+                                    out.events.push_back(smf::controlChange(t, c, cc, x));
+                                return x;
+                            });
+            }
         } else if (o.expressions == ExpressionMode::Flatten) {
             sampleCurve(timbreCurve, 0, s, e, o.ccStep, false, [&](Tick t, float v, int last) {
                 int x = smf::value7(v);
@@ -1114,8 +1149,14 @@ Song soloSong(const Song& song, const Track& t, const Clip& clip) {
 smf::Track conductor(const Song& song, const Context& ctx, Tick from, Tick to) {
     smf::Track c;
     c.events.push_back(smf::trackName(0, ctx.title.empty() ? "Tessera" : ctx.title));
-    c.events.push_back(smf::tempo(0, ctx.tempo));
-    c.events.push_back(smf::timeSignature(0, song.timeSig.num, song.timeSig.den));
+    // Ramps go in as a step every 1/16 note.
+    for (const TempoMap::Step& step : TempoMap(ctx.tempo, song).steps(from, std::max(to, from + 1), kPpq / 4))
+        c.events.push_back(smf::tempo(step.at - from, step.bpm));
+    Meter meter = song.meter();
+    c.events.push_back(smf::timeSignature(0, meter.at(from).num, meter.at(from).den));
+    for (const Meter::Section& section : meter.all())
+        if (section.start > from && section.start < to)
+            c.events.push_back(smf::timeSignature(section.start - from, section.sig.num, section.sig.den));
     for (const Marker& m : song.markers)
         if (m.position >= from && m.position < to)
             c.events.push_back(smf::marker(m.position - from, m.name.empty() ? "Marker" : m.name));
@@ -1166,8 +1207,8 @@ std::vector<int> heardPitches(const Song& song, const Track& track, const Device
         if (playheads::wantsDrawnPath(knobs.data()))
             m.path = &p.path;
         playheads::NoteShape shape = playheads::noteShapeFrom(knobs.data());
-        playheads::Sweep sweeps[playheads::kMaxSweeps];
-        int count = playheads::sweeps(m, e, e + kStep, sweeps);
+        playheads::Sweep sweeps[kRenderSweeps];
+        int count = playheads::sweeps(m, e, e + kStep, sweeps, kRenderSweeps);
         for (int i = 0; i < count; i++)
             playheads::crossed(sweeps[i], notes, byEnd, [&](const Readable& n, double) {
                 if (heard[n.index] >= 0 || !playheads::picked(shape.pick, n.role))
@@ -1256,7 +1297,7 @@ smf::File renderSong(const Song& song, const Options& o, const Context& ctx, con
         out.events.push_back(smf::trackName(0, t.name));
         std::vector<Played> played = trackPlayed(song, t, o, double(to), ctx.tempo);
         writeTies(played, o);
-        emitNotes(out, played, ch, from, to, o);
+        emitNotes(out, t, played, ch, from, to, o);
         emitAutomation(out, song, t, ch, from, to, o);
         // Bend and pressure lanes act on the channel: with MPE on its master channel, which every note follows;
         // with note channels on each channel the notes use.
@@ -1293,7 +1334,8 @@ smf::File renderClip(const Song& song, const Options& o, const Context& ctx, Tra
 }
 
 void overlapTies(std::vector<ExportNote>& notes, bool glides) {
-    std::vector<int> partners = tiePartners(notes, [](const ExportNote& n) { return n.tied; });
+    std::vector<int> partners =
+        tiePartners(notes, [](const ExportNote& n) { return n.tied ? std::optional<int>(n.tieStep) : std::nullopt; });
     for (size_t i = 0; glides && i < notes.size(); i++) {
         int p = partners[i];
         if (p < 0)
@@ -1328,7 +1370,9 @@ std::vector<ExportNote> trackNotes(const Song& song, TrackId track, const Option
             n.pitchExpr = p.source->pitchExpr;
             n.timbreExpr = p.source->timbreExpr;
             n.pressureExpr = p.source->pressureExpr;
+            n.curves = p.source->curves;
             n.tied = p.source->tied;
+            n.tieStep = p.source->tieStep;
             n.glideBefore = p.source->glideBefore;
             n.glideAfter = p.source->glideAfter;
             n.glideShape = p.source->glideShape;
@@ -1370,8 +1414,23 @@ bool modulatedOutput(const Song& song, TrackId track, int output) {
     return t && !routesTo(song, *t, output).empty();
 }
 
-std::vector<std::pair<Tick, float>> controlSamples(const Song& song, const Track& t, LaneDrive drive,
-                                                    const Options& o, Tick from, Tick to, int* range) {
+bool followsSong(const Modulator& m) { return movesWithSong(m); }
+
+std::vector<float> modulationAt(const Song& song, TrackId track, int output, const std::vector<Tick>& ticks) {
+    std::vector<float> out(ticks.size(), 0.f);
+    const Track* t = song.findTrack(track);
+    if (!t)
+        return out;
+    std::vector<AutoRoute> routes = routesTo(song, *t, output);
+    if (routes.empty())
+        return out;
+    for (size_t i = 0; i < ticks.size(); i++)
+        out[i] = addedAt(song, routes, ticks[i]);
+    return out;
+}
+
+std::vector<std::pair<Tick, float>> controlSamples(const Song& song, const Track& t, LaneDrive drive, const Options& o,
+                                                   Tick from, Tick to, int* range) {
     auto which = [drive](const AutomationEnvelope& lane) { return !lane.paramTarget.valid() && lane.drive == drive; };
     std::vector<std::pair<Tick, float>> out;
     const AutomationEnvelope* first = nullptr;
@@ -1386,8 +1445,8 @@ std::vector<std::pair<Tick, float>> controlSamples(const Song& song, const Track
     if (!first)
         return out;
     if (range)
-        *range = std::clamp(int(std::lround(std::max(std::fabs(first->rangeMin), std::fabs(first->rangeMax)) * 12)),
-                            1, 96);
+        *range =
+            std::clamp(int(std::lround(std::max(std::fabs(first->rangeMin), std::fabs(first->rangeMax)) * 12)), 1, 96);
     // Where no lane plays, the engine rests the bend in the middle and the pressure at 0.
     float rest = drive == LaneDrive::Pitch ? 0.5f : 0.f;
     std::vector<Tick> ticks;
@@ -1475,8 +1534,8 @@ Options Options::fromJson(const json_t* j) {
 bool Options::operator==(const Options& o) const {
     return timing == o.timing && operators == o.operators && automation == o.automation &&
            expressions == o.expressions && range == o.range && split == o.split && devices == o.devices &&
-           includeMuted == o.includeMuted && noteChannels == o.noteChannels && ties == o.ties && from == o.from && to == o.to &&
-           ccStep == o.ccStep && bendRange == o.bendRange && laneCc == o.laneCc && channels == o.channels;
+           includeMuted == o.includeMuted && noteChannels == o.noteChannels && ties == o.ties && from == o.from &&
+           to == o.to && ccStep == o.ccStep && bendRange == o.bendRange && laneCc == o.laneCc && channels == o.channels;
 }
 
 namespace {
@@ -1554,7 +1613,7 @@ MotionMove motionMoveAt(const Song& song, const Track& track, const Clip& clip, 
     int pitch = n.pitch;
     if (moved.steps != 0)
         pitch = moved.inKey ? keyOf(song, clip).stepBy(pitch, moved.steps) : pitch + moved.steps;
-    return {std::clamp(pitch, 0, 127), moved.delay, std::max(0.01, moved.lengthScale)};
+    return {std::clamp(pitch, 0, 127), moved.delay, std::max(0.01, moved.lengthScale), moved.inKey ? moved.steps : 0};
 }
 
 namespace {
@@ -1574,7 +1633,8 @@ const Device* findMotion(const std::vector<Device>& devices, DeviceId id) {
 
 /// Calls `visit(modulator, song level)` for every modulator that may reach a device of `track` or `clip`: the song's,
 /// the track's and the clip's own, and those of every device in either chain (playheads' own devices too).
-template <typename Visit> void forEachReachingModulator(const Song& song, const Track& track, const Clip& clip, Visit visit) {
+template <typename Visit>
+void forEachReachingModulator(const Song& song, const Track& track, const Clip& clip, Visit visit) {
     for (const Modulator& m : song.modulators)
         visit(m, true);
     auto chain = [&](const std::vector<Modulator>& own, const std::vector<Device>& devices) {
@@ -1607,8 +1667,8 @@ MotionMove motionMoveLive(const Song& song, const Track& track, const Clip& clip
     size_t count = motion->params.size();
     auto routes = [&](const Modulator& m, auto add) {
         for (const Modulation& r : m.routes)
-            if (r.kind == Modulation::Kind::Param && r.target.kind == ParamRef::Kind::Device && r.target.owner == owner &&
-                r.target.param < count)
+            if (r.kind == Modulation::Kind::Param && r.target.kind == ParamRef::Kind::Device &&
+                r.target.owner == owner && r.target.param < count)
                 add(r.target.param, r.amount);
     };
     // A modulator's settings as they are now: another modulator or a lane may be moving them.
@@ -1616,7 +1676,8 @@ MotionMove motionMoveLive(const Song& song, const Track& track, const Clip& clip
         std::vector<float> settings = m.params;
         if (engine.knob)
             for (size_t k = 0; k < settings.size(); k++)
-                settings[k] = engine.knob(ParamRef{ParamRef::Kind::Modulator, m.id.value, uint16_t(k)}).value_or(m.params[k]);
+                settings[k] =
+                    engine.knob(ParamRef{ParamRef::Kind::Modulator, m.id.value, uint16_t(k)}).value_or(m.params[k]);
         return settings;
     };
     std::vector<float> knobs = motion->params;
@@ -1678,11 +1739,12 @@ MotionMove motionMoveLive(const Song& song, const Track& track, const Clip& clip
     };
     int steps = int(std::lround(value(chain::knob::kMotionPitch)));
     int pitch = n.pitch;
+    bool inKey = value(chain::knob::kMotionInKey) > 0.5f;
     if (steps != 0)
-        pitch = value(chain::knob::kMotionInKey) > 0.5f ? keyOf(song, clip).stepBy(pitch, steps) : pitch + steps;
+        pitch = inKey ? keyOf(song, clip).stepBy(pitch, steps) : pitch + steps;
     double delay = double(value(chain::knob::kMotionTime)) * double(kPpq / 4);
     double lengthScale = 1 + double(value(chain::knob::kMotionLength)) / 100;
-    return {std::clamp(pitch, 0, 127), delay, std::max(0.01, lengthScale)};
+    return {std::clamp(pitch, 0, 127), delay, std::max(0.01, lengthScale), inKey ? steps : 0};
 }
 
 std::vector<std::vector<MotionMove>> motionMoves(const Song& song, const Track& track, const Clip& clip) {

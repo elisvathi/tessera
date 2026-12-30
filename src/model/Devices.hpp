@@ -119,6 +119,7 @@ struct ChainNote {
     uint64_t motion = 0; // the Motion device the written note moves with; 0 = none
     bool tied = false;   // continues the note before it with no new gate (docs/design/TIES_VOICES.md)
     uint8_t lowerLater = 0; // lower notes of its strummed chord still to come (NoteEvent::lowerLater)
+    int8_t tieStep = 0;     // Note::tieStep
 
     bool open() const { return !std::isfinite(end); }
 };

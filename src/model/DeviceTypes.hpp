@@ -63,13 +63,15 @@ Modulator makeModulator(ModulatorType type, ModulatorId id);
 Playhead makePlayhead(PlayheadId id, int index);
 
 /// The lengths and rates note devices offer (Note Length, Arpeggiator, Note Repeat, Echo): 1/64 to 8 bars with the
-/// triplets and dotted values, short to long (Lengths.hpp).
+/// triplets, dotted values, quintuplets and septuplets, short to long (Lengths.hpp).
 const std::vector<std::string>& rateNames();
-/// The length of rate choice `index` in ticks (bars follow the time signature).
-Tick rateTicks(int index, TimeSig ts);
+/// The length of rate choice `index` in ticks (bars follow the time signature), at least one. Not rounded: a 1/16 7:4
+/// is 137.14 ticks, so seven of them still make a beat.
+double rateTicks(int index, TimeSig ts);
 /// The synced rates modulators offer (LFO, Steps, Random): the same, on to 32 bars.
 const std::vector<std::string>& slowRateNames();
-Tick slowRateTicks(int index, TimeSig ts);
+/// The length of slow rate choice `index` in ticks, not rounded, at least one.
+double slowRateTicks(int index, TimeSig ts);
 /// The choice of length `name` ("1/16", "1/8 T", "2 bars") in either list: they agree up to 8 bars.
 int rateIndex(const std::string& name);
 

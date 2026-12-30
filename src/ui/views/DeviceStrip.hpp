@@ -2,6 +2,7 @@
 
 #include "../../model/DeviceCommands.hpp"
 #include "../../model/DeviceLookup.hpp"
+#include "../Theme.hpp"
 #include "../editing/DeviceActions.hpp"
 #include "../interaction/DeviceTags.hpp"
 #include "../interaction/InteractiveView.hpp"
@@ -19,23 +20,26 @@ namespace tessera {
 class TileLayer;
 class CachedLayer;
 
-/// The selected track's devices, in a strip of fixed height above its notes (docs/DEVICES.md §1.1): on the left the
-/// song's modulator section, the TRACK | CLIP switch and the track's (or clip's) section, then the device cards left to
-/// right in the order notes flow, each with its own modulator section on its left edge (docs/DECISIONS.md §163). Each
-/// card shows what its device does as one to three small pictures, with its settings as tags on them that you drag,
-/// scroll, or click for a panel. A playhead's own devices sit in a frame in its colour after the Playheads card.
-/// Closed, a thin bar names the chain.
+/// The selected track's devices, in a low strip above its notes (docs/DEVICES.md §1.1): on the left the song's
+/// modulator section, the TRACK | CLIP switch and the track's (or clip's) section, then the devices left to right in
+/// the order notes flow. Each device is a flat block: a title row (grip, power, name, its modulators, menu), a
+/// band with one to four small pictures of what it does, and its settings in a row under them, which you drag, scroll,
+/// or click for a panel. A playhead's own devices sit in a frame in its colour after the Playheads block. Closed, a
+/// thin bar names the chain.
 class DeviceStrip : public InteractiveView {
   public:
     explicit DeviceStrip(EditorContext& ctx);
 
-    /// A card's height (header, pictures, padding), and the room above and below the row for a playhead frame.
-    static constexpr float kCardHeight = 198;
-    static constexpr float kTop = 10;
-    /// The open strip's height: one row of cards, which scrolls sideways when they don't fit.
+    /// A block's height (title row, pictures, settings), and the room above and below it.
+    static constexpr float kCardHeight = 89;
+    static constexpr float kTop = 8;
+    /// The open strip's height: one row of blocks, which scrolls sideways when they don't fit.
     static constexpr float kOpenHeight = kCardHeight + 2 * kTop;
-    /// The notes need this much under the strip; with less room the open strip takes the whole pane (devices only).
-    static constexpr float kMinNotes = 110;
+    /// The open strip's height now: taller while an Arpeggiator shows its Pattern grid.
+    float openHeight();
+    /// The notes need this much under the strip: the bar numbers and a few rows. With less room the open strip takes
+    /// the whole pane (devices only).
+    static constexpr float kMinNotes = 66;
     /// Card indices from here on are devices in the shown playhead's branch (index - kBranchBase).
     static constexpr int kBranchBase = 1000;
     static constexpr float kClosedHeight = 24;
@@ -76,35 +80,35 @@ class DeviceStrip : public InteractiveView {
             ModulatorRow,
             ModulatorMap,
             Card,
-            CardHeader,
-            CardFold, // the arrow before a card's power dot: folds the whole device to a rail, or opens it
+            CardHeader, // a block's title row: drag it to move the device, double-click it to fold
             Power,
+            Modulators, // the wave button in a title row: shows or hides the device's own modulators
             Menu,
+            Caption, // what the device does, in words, in its title row (only drawn)
             Dot,
             TagBadge,     // the "A" on an automated tag: shows its lane
-            Insert,       // the + on a link: adds a device there
+            Insert,       // the + between two blocks: adds a device there
             AddTile,      // "+ Add device" at the chain's end
             Tile,         // a picture: a click selects its device
             Tag,          // a setting on a picture
             Switch,       // an on/off setting on a picture
             PlayheadChip, // one playhead of a Playheads device: click to show its settings
             AddPlayhead,
-            Frame,       // the shown playhead's own devices, in its colour; only drawn
-            FramePlus,   // the round + at the frame's end
-            Slot,        // the empty frame: a dashed slot that adds the playhead's first own device
-            MotionNotes, // a Motion card's "6 notes": selects them in the piano roll
-            MotionJoin,  // a Motion card's "+ Selected": the selected notes join it
-            MotionLeave, // a Motion card's "− Selected": the selected notes leave it
-            SourceCard,  // where the shown clip's notes enter: which chain they go through (only drawn)
-            SourceTrack, // its "Track" half: the clip plays through the track's devices
-            SourceOwn,   // its "Own" half: the clip plays through its own (the first time a copy of the track's)
-            ChainStub,   // the chain not shown, folded at the end: a click opens it or switches to it
-            ModSection,  // a modulator section (song, track or clip, a device's): only drawn, its parts take clicks
-            ModFold,     // a section's fold arrow: open it, or fold it to a rail
-            Settings,    // the room for the open modulator's settings, right of its section
-            DiceRoll,    // a random device's dice: rolls another number and keeps it
-            DiceFixed,   // its switch's number: the same every time (double-click to type one)
-            DiceNew,     // its switch's New: new every play and loop pass
+            Frame,         // the shown playhead's own devices, in its colour; only drawn
+            FramePlus,     // the + at the frame's end
+            Slot,          // the empty frame: a dashed slot that adds the playhead's first own device
+            MotionNotes,   // a Motion card's "6 notes": selects them in the piano roll
+            MotionJoin,    // a Motion card's "+ Selected": the selected notes join it
+            MotionLeave,   // a Motion card's "− Selected": the selected notes leave it
+            SourceTrack,   // the switch's TRACK half: the clip plays through the track's devices
+            SourceOwn,     // its CLIP half: the clip plays through its own (the first time a copy of the track's)
+            ChainStub,     // the chain not shown, folded at the end: a click opens it or switches to it
+            ModSection,    // a modulator section (song, track or clip, a device's): only drawn, its parts take clicks
+            ModFold,       // a section's fold arrow: open it, or fold it to a rail
+            Settings,      // the room for the open modulator's settings, right of its section
+            DiceRoll,      // a random device's dice: rolls another number and keeps it
+            DiceFixed,     // its switch's number: the same every time (double-click to type one)
+            DiceNew,       // its switch's New: new every play and loop pass
             PatternGrid,   // an Arpeggiator on Pattern: its line's note rows and value rows (Vel, Gate, Oct, Semi)
             PatternColumn, // its settings beside the grid (Pattern, Rate, Swing, Hold), one under another
             PatternReset   // "Reset" in its header: a plain rising line again
@@ -127,7 +131,8 @@ class DeviceStrip : public InteractiveView {
     std::optional<std::pair<ParamRef, float>> amountPreview; // the mapped modulator's amount on a tag
     std::optional<std::pair<uint64_t, int>> directionPreview; // a playhead's Direction tag (its 0..7 value)
     std::optional<std::pair<uint64_t, uint16_t>> channelPreview; // a Note Filter's channels being typed
-    int dropIndex = -1;                                          // where a dragged card would land
+    int dropIndex = -1;                                          // where a dragged device would land
+    uint64_t draggedDevice = 0;                                  // the one being moved, 0 while Ctrl copies it
     /// A modulator being dragged to another section: which, where the pointer is, whether Ctrl copies it, and the
     /// section under the pointer (its key, 0 for none) with how it would land there.
     struct ModulatorDragShown {
@@ -202,16 +207,30 @@ class DeviceStrip : public InteractiveView {
     void layoutParts();
     /// A device's card at `x` with its top at `top`, in `tint`. Returns its right edge.
     float layoutCard(const Device& d, int index, float x, float top, NVGcolor tint);
-    /// A folded card: one rail with its fold arrow, power dot, name and a dot per modulator at its foot, and the open
-    /// modulator's settings beside it. Returns its right edge.
-    float layoutFoldedCard(const Device& d, int index, float x, float top);
-    /// Whether the device's card is folded to a rail.
+    /// Whether the device is folded to its title row.
     bool cardFolded(DeviceId id) const;
-    /// Folds a card to a rail or opens it again; folding it closes its modulator's open settings.
+    /// Folds a device to its title row or opens it again; folding it closes its modulator's open settings.
     void toggleCardFold(DeviceId id);
+    /// Whether the device shows its own modulators, and showing or hiding them. Hiding closes their settings too.
+    bool deviceModsShown(DeviceId id) const;
+    /// The modulator of this device whose settings are open, or nullptr.
+    const Modulator* openOn(DeviceId id) const;
+    void toggleDeviceMods(DeviceId id);
+    /// Moves a device one place left (-1) or right (1) in its chain.
+    void moveCard(DeviceId id, int way);
+    /// A device's menu, the same from its ⋯ and from a right-click anywhere on it.
+    void openCardMenu(const Part& card);
     /// The tiles of a card, with their tags, from `x`; `tagOwner` is what the tags' settings belong to.
     float layoutTiles(const Device& d, int index, float x, float top, ParamRef::Kind kind, uint64_t owner,
                       const tags::Values& values, NVGcolor tint, float minWidth);
+    /// Adds a setting's box to the layout, with its "A" when a lane sets it.
+    void pushTag(const TagRef& t, rack::math::Rect r, int index, bool first, bool dim);
+    /// A setting's box at its widest value, so it holds still while the value changes.
+    float boxWidth(DeviceType type, const tags::TagSpec& spec, ParamRef::Kind kind, uint64_t owner);
+    /// Works out a device's caption when what it says changed.
+    void noteCaption(const Device& d, const tags::Values& values, uint64_t hash);
+    /// The captions in the title rows: drawn every frame, for the devices something moves.
+    void drawCaptions(NVGcontext* vg);
     /// How wide picture `spec` must be for its tags at their widest.
     float tileWidth(DeviceType type, const tags::TileSpec& spec, ParamRef::Kind kind, uint64_t owner);
     /// The device a card index stands for: in the chain, or (from kBranchBase) in the shown playhead's branch.
@@ -266,18 +285,21 @@ class DeviceStrip : public InteractiveView {
         std::string railLabel;
         uint64_t key = 0;
     };
-    /// Lays out a section at `x` from `top`, `height` tall: open, its header (fold arrow, label, +) over a row per
-    /// modulator; folded, a rail with a dot per modulator and a small upright fader per Macro. Returns its width.
-    float layoutSection(const SectionSpec& spec, float x, float top, float height, float width, bool open, bool fixed,
-                        int device);
-    /// A folded song, track or clip section (docs/DECISIONS.md §167): its fold arrow and icon at the top, its word
-    /// under them only when it fits whole, then a dot per modulator, or rows of small dots when the rail is short,
-    /// and + at the bottom when there is room. Clears its label in `sectionLabels` when the word doesn't fit.
-    void layoutIconRail(const SectionSpec& spec, size_t label, float x, float top, float height, int device);
-    /// Words show on every folded song or track rail and in the switch, or on none, so the bars always match: clears
-    /// the rails' words unless all of them, and the switch's, fit a strip part `height` tall.
-    void fitRailWords(bool withSwitch, float height);
-    bool switchWords = true; // from fitRailWords: the switch shows TRACK and CLIP under its icons
+    /// Lays out the song's, track's or clip's section at `x` from `top`, `height` tall: open, its header (fold arrow,
+    /// label, +) over a row per modulator; folded, a rail. Returns its width.
+    float layoutSection(const SectionSpec& spec, float x, float top, float height, bool open);
+    /// A section's rows, one per modulator, in `area`; more than fit scroll.
+    void layoutRows(const SectionSpec& spec, rack::math::Rect area, int device, bool fixed);
+    /// A device's own modulators, in a column at its block's left end under its title.
+    void layoutDeviceSection(const Device& d, int index, float x, float top, float height);
+    /// A folded song, track or clip section: its word (its icon when the words don't fit), then a dot per modulator, or
+    /// rows of small dots when there are many, and + at the bottom.
+    void layoutRail(const SectionSpec& spec, float x, float top, float height);
+    /// Decides whether the rails and the switch show words, for sections `height` tall: all of them do or none, so
+    /// they always match (docs/DECISIONS.md §167).
+    void layoutRailWords(bool withSwitch, float height);
+    bool railWords = true;
+    float railWordRoom = 0; // the length of a rail's word with the room around it
     /// Where a section's new modulators go: its level, and for a device section the device.
     ModulatorPlace sectionPlace(const Part& p);
     /// The sections in the part that stays put (`fixed`), or the cards' sections, over what is drawn under them.
@@ -302,6 +324,8 @@ class DeviceStrip : public InteractiveView {
     Copied gatherSelection();
     /// Puts the selection on the strip's clipboard; says so unless `quiet`.
     void copySelection(bool quiet = false);
+    /// Copies of the selected devices and modulators after them, as one undo step (Ctrl+D).
+    void duplicateSelection();
     /// Copies the selection and removes it, as one undo step (Ctrl+X while the strip has the focus).
     void cutSelection();
     /// Selects every card of the shown chain (Ctrl+A while the strip has the focus).
@@ -324,7 +348,8 @@ class DeviceStrip : public InteractiveView {
     float layoutPattern(const Device& d, int index, float x, float top, NVGcolor tint);
     /// How many held-note rows an Arpeggiator's Pattern grid shows (4 to 8, docs/DECISIONS.md §171): the most notes
     /// its clips send it at once, the most it has held while playing this session, and the highest row its line uses.
-    int patternNotes(const Device& d, int index);
+    /// Without `live` only what the song holds counts, not what was heard.
+    int patternNotes(const Device& d, int index, bool live = true);
     std::map<uint64_t, int> arpHeard;                           // per Arpeggiator: the most notes it held
     std::map<uint64_t, std::pair<uint64_t, int>> arpNotesCounted; // per Arpeggiator: song revision + 1, notes in
     /// A click in the grid: on the Move row's name it cycles the row's unit (semitones, key steps, chord notes).
@@ -336,8 +361,12 @@ class DeviceStrip : public InteractiveView {
                          std::optional<ModulatorPlace> into = std::nullopt);
     void drawCard(NVGcontext* vg, const Part& card);
     void drawPlayheadChip(NVGcontext* vg, const Device& d, const Part& part, bool hot);
-    /// Shows the tooltip for the part under the mouse: a playhead chip's dot or name.
+    /// Shows the tooltip for the part under the mouse.
     void updateTip();
+    /// What a setting's box says on hover: its name, how to change it, and what moves it between which values.
+    std::string tagTip(const TagRef& t);
+    /// What a button, a title or a picture says on hover.
+    std::string cardTip(const Part& p);
     void drawTag(NVGcontext* vg, const Part& part, bool hot);
     /// The folded block of the chain not shown.
     void drawStub(NVGcontext* vg, const Part& part, bool hot);
@@ -357,11 +386,21 @@ class DeviceStrip : public InteractiveView {
         DeviceType type;
         tags::Values values;
         NVGcolor tint;
-        float width, alpha;
+        float alpha;
     };
     std::vector<PendingTile> pending;
+    /// What a device does, in words, by its ID: worked out again when a value changes, cut to fit when the room does.
+    struct Caption {
+        uint64_t hash = 0;
+        std::string text, shown;
+        float shownWidth = -1;
+        tags::Values values; // for the other pictures' captions, on hover
+    };
+    std::map<uint64_t, Caption> captions;
+    // This frame's rows: shorter than they ask for in a pane too short for them.
+    float cardTop = kTop, cardHeight = kCardHeight, tileHeight = theme::metrics::kDeviceTile;
+    uint64_t revealedModulator = 0; // the modulator whose settings were last scrolled into view
 
-  private:
     int hovered = -1;
     HoverTooltip tip{""};
     std::string tipText; // what the tooltip says now; empty when none shows

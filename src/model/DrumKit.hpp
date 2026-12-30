@@ -13,11 +13,17 @@ namespace tessera {
 
 constexpr int kMaxChokeGroups = 8;
 
-enum class DrumKitPreset { Standard8, Gm16 };
-/// "Standard 8" (kick, snare, clap, closed hat, open hat, low tom, high tom, rim) or "16 GM-ish". The hats
-/// share choke group 1, so a closed hat cuts an open one.
+enum class DrumKitPreset { Standard8, Gm16, Acoustic16, Machine16, Machine11, Pads16, Percussion16 };
+/// Every kit, in the order the Kit menu lists them.
+constexpr DrumKitPreset kDrumKits[] = {DrumKitPreset::Standard8,   DrumKitPreset::Gm16,      DrumKitPreset::Acoustic16,
+                                       DrumKitPreset::Machine16,   DrumKitPreset::Machine11, DrumKitPreset::Pads16,
+                                       DrumKitPreset::Percussion16};
+/// A kit's lanes. All of them sit on General MIDI drum notes, so a drum MIDI file or a sampler set up for General
+/// MIDI plays the right sounds. The hats share choke group 1, so a closed hat cuts an open one.
 std::vector<DrumLane> drumKit(DrumKitPreset preset);
 const char* drumKitName(DrumKitPreset preset);
+/// The General MIDI name of a drum note (with the GM2 extras 27-34 and 82-87), or nullptr outside them.
+const char* gmDrumName(int pitch);
 
 /// The lane a pitch plays, or -1.
 int laneOfPitch(const std::vector<DrumLane>& lanes, int pitch);

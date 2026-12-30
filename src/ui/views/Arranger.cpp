@@ -3,14 +3,20 @@
 #include "../../module/TesseraModule.hpp"
 #include "../Theme.hpp"
 #include "../editing/ClipActions.hpp"
+#include "../editing/KeyActions.hpp"
+#include "../editing/PasteActions.hpp"
 #include "../editing/RecordActions.hpp"
 #include "../editing/SendActions.hpp"
 #include "../editing/TrackActions.hpp"
 #include "../widgets/CachedLayer.hpp"
 #include "../widgets/Draw.hpp"
 #include "../widgets/EditTools.hpp"
+#include "../widgets/Icons.hpp"
+#include "../widgets/LaneStrip.hpp"
+#include "../widgets/Menus.hpp"
 #include "../widgets/ToolButton.hpp"
 #include "ArrangerLanes.hpp"
+#include "AutomationEditor.hpp"
 #include "LauncherPanel.hpp"
 #include "TimelineDraw.hpp"
 
@@ -29,11 +35,11 @@ constexpr float kQuantizeWidth = 84;
 constexpr float kNarrowWidth = 600; // narrower song panes fold the clips while the timeline plays
 constexpr float kFoldTabWidth = 14;
 constexpr float kFoldedTimeline = 48; // what is left of the timeline while the clips take the width
-constexpr float kEdgeTabWidth = 14;    // the clips' edge handle: widen / narrow (§190)
+constexpr float kEdgeTabWidth = 14;   // the clips' edge handle: widen / narrow (§190)
 constexpr float kEdgeTabHeight = 20;
-constexpr float kTimelineTabArrow = 16; // the folded timeline tab's arrow, this far under the ruler's height
+constexpr float kTimelineTabArrow = 16;    // the folded timeline tab's arrow, this far under the ruler's height
 constexpr float kTimelineTabArrowMin = 66; // and never higher: clear of two stacked buttons
-constexpr float kQuietAlpha = 0.45f;  // the section that doesn't play
+constexpr float kQuietAlpha = 0.45f;       // the section that doesn't play
 
 /// A chevron pointing left (`left`) or right, about 8 px tall, centred on `c`.
 void drawChevron(NVGcontext* vg, rack::math::Vec c, bool left, NVGcolor color) {
@@ -72,18 +78,43 @@ ArrangerView::ArrangerView(EditorContext& ctx) : EditorPane(ctx, Pane::Top), sou
     toolSwitch = makeToolSwitch(
         ctx, {Tool::Erase, Tool::Slice, Tool::Mute}, [this](rack::ui::Menu* menu) { appendSongMenu(menu); },
         [c] { return c->module() && c->state().rangeTool ? Icon::Range : Icon::None; }, nullptr,
-        [this] { return target == Target::Clips && !lanes->selection().empty() && lanes->clipAction(Action::Delete); });
+        [this, c] {
+            return c->state().songTarget == SongTarget::Clips && !lanes->selection().empty() &&
+                   lanes->clipAction(Action::Delete);
+        });
     for (ToolButton* b : {toolSwitch.select, toolSwitch.draw, toolSwitch.more})
         addChild(b);
+
+    CurveToolboxHost curve;
+    curve.backLabel = "Done";
+    curve.backTooltip = withShortcut("Done with this lane: closes its tools, the curve stays", Action::Close);
+    curve.hints = true;
+    curve.back = [this, c] {
+        AutomationEditor::keepShape(*c);
+        c->state().autoSelection = AutoSelection{};
+        c->state().armedShape.reset();
+        c->state().songTarget = SongTarget::Clips;
+    };
+    curve.change = [this, c](curveEdits::Change change) { AutomationEditor::change(*c, change, lanes->snapStep()); };
+    curve.copy = [c] { AutomationEditor::copyShape(*c); };
+    curve.paste = [c] { AutomationEditor::pasteShape(*c); };
+    curve.shape = [c](curveEdits::ShapeKind kind) { AutomationEditor::placeShape(*c, kind); };
+    curve.settle = [c] { AutomationEditor::keepShape(*c); };
+    curve.picked = [c] { return AutomationEditor::picked(*c); };
+    curve.kind = [c] { return AutomationEditor::pickedKind(*c); };
+    curve.hasPoints = [c] { return AutomationEditor::hasCurve(*c); };
+    laneStrip = new LaneStrip(ctx, curve);
+    laneStrip->visible = false;
+    addChild(laneStrip);
 
     ToolButton::Options quantize;
     quantize.tooltip = "Launch quantize: launched clips start on the next line of this grid. Red while the clips are "
                        "recorded into the timeline";
     quantize.action = [c] {
-        rack::ui::Menu* menu = rack::createMenu();
+        rack::ui::Menu* menu = menus::open();
         clipActions::appendQuantizeMenu(menu, *c);
-        menu->addChild(new rack::ui::MenuSeparator);
-        menu->addChild(rack::createCheckMenuItem(
+        menu->addChild(menus::separator());
+        menu->addChild(menus::check(
             "Record into timeline", "", [c] { return c->module() && c->module()->recordingArrangement(); },
             [c] {
                 if (TesseraModule* m = c->module())
@@ -91,7 +122,7 @@ ArrangerView::ArrangerView(EditorContext& ctx) : EditorPane(ctx, Pane::Top), sou
             }));
         clipActions::appendNextActionsSwitch(menu, *c);
     };
-    quantize.caret = true;
+    quantize.paths = icons::kLaunchQuantize;
     quantize.activeColor = &theme::Palette::record;
     quantize.active = [c] { return c->module() && c->module()->recordingArrangement(); };
     quantizeButton = new ToolButton(quantize);
@@ -109,6 +140,19 @@ ArrangerView::ArrangerView(EditorContext& ctx) : EditorPane(ctx, Pane::Top), sou
     addChild(quantizeButton);
     addChild(stopAllButton);
 
+    // The in-panel editor has no top bar: the song's key and the timeline's grid are two icons after its tools.
+    ToolButton::Options snap;
+    snap.paths = icons::kSnap;
+    snap.action = [c] { openSnapMenu(c, Pane::Top); };
+    snapButton = new ToolButton(snap);
+    addChild(snapButton);
+
+    ToolButton::Options key;
+    key.paths = icons::kKey;
+    key.action = [c] { keyActions::openKeyPicker(*c, std::nullopt, false); };
+    keyButton = new ToolButton(key);
+    addChild(keyButton);
+
     ToolButton::Options fold;
     fold.tooltip = "Clips: open or fold them. A narrow song pane folds them while the timeline plays";
     fold.action = [c] { c->clipsOpenNarrow = !c->clipsOpenNarrow; };
@@ -116,11 +160,10 @@ ArrangerView::ArrangerView(EditorContext& ctx) : EditorPane(ctx, Pane::Top), sou
     foldTab->visible = false;
     addChild(foldTab);
     // Widened with more scenes than fit, the timeline is this tab, top to bottom: a click brings it back.
-    timelineTab = new PaintedButton(withShortcut("Timeline: bring it back beside the clips", Action::WidenClips),
-                                    [c] { c->state().clipsWide = false; },
-                                    [this](NVGcontext* vg, rack::math::Vec size, bool hot) {
-                                        drawTimelineTab(vg, size, hot);
-                                    });
+    timelineTab = new PaintedButton(
+        withShortcut("Timeline: bring it back beside the clips", Action::WidenClips),
+        [c] { c->state().clipsWide = false; },
+        [this](NVGcontext* vg, rack::math::Vec size, bool hot) { drawTimelineTab(vg, size, hot); });
     timelineTab->visible = false;
     addChild(timelineTab);
     maximizeButton = makeMaximizeButton(ctx, Pane::Top);
@@ -137,8 +180,8 @@ ArrangerView::ArrangerView(EditorContext& ctx) : EditorPane(ctx, Pane::Top), sou
             const theme::Palette& p = theme::colors();
             rack::math::Rect r(0, 0, size.x, size.y);
             draw::roundedRect(vg, r, theme::metrics::kRadiusControl, hot ? p.line2 : p.bg2);
-            draw::roundedRectStroke(vg, r.shrink(rack::math::Vec(0.5f, 0.5f)), theme::metrics::kRadiusControl,
-                                    p.line2, 1);
+            draw::roundedRectStroke(vg, r.shrink(rack::math::Vec(0.5f, 0.5f)), theme::metrics::kRadiusControl, p.line2,
+                                    1);
             drawChevron(vg, r.getCenter(), c->module() && c->state().clipsWide, hot ? p.text0 : p.text1);
         });
     edgeTab->visible = false;
@@ -163,8 +206,7 @@ void ArrangerView::layout() {
     float room = std::max(0.f, box.size.x - headerWidth - tab);
     float most = ctx.state().clipsWide ? room - kFoldedTimeline : room * 0.5f;
     // The saved width is the scenes' room; the back column comes on top, so old patches show the scenes they did.
-    float wanted =
-        ctx.state().clipsWide ? panel->contentWidth() : ctx.view().launcherPanelWidth + panel->backColumn();
+    float wanted = ctx.state().clipsWide ? panel->contentWidth() : ctx.view().launcherPanelWidth + panel->backColumn();
     // Widened, the clips take the room their scenes need and the timeline keeps the rest: a next action can send a
     // track back to it (docs/DECISIONS.md §190). With more scenes than fit, the timeline folds to its strip.
     float panelWidth = std::max(0.f, std::min({wanted, panel->contentWidth(), most}));
@@ -188,13 +230,14 @@ void ArrangerView::layout() {
     // The handle sits on the clips' right edge, in the scene buttons' row, half over each side.
     float tabHeight = std::min(kEdgeTabHeight, rulerHeight - panel->headerTop - 2);
     // Only while widening shows more than now (or narrowing goes back): with every scene in view it would do nothing.
-    float normalWidth = std::min({ctx.view().launcherPanelWidth + panel->backColumn(), panel->contentWidth(),
-                                  std::max(0.f, room) * 0.5f});
+    float normalWidth = std::min(
+        {ctx.view().launcherPanelWidth + panel->backColumn(), panel->contentWidth(), std::max(0.f, room) * 0.5f});
+    widened = ctx.state().clipsWide && panel->contentWidth() > normalWidth + 1;
     bool more = ctx.state().clipsWide || panel->contentWidth() > normalWidth + 1;
     edgeTab->visible = panel->visible && tabHeight >= 10 && more;
-    edgeTab->box = rack::math::Rect(panel->box.getRight() - kEdgeTabWidth / 2,
-                                    panel->headerTop + (rulerHeight - panel->headerTop - tabHeight) / 2, kEdgeTabWidth,
-                                    tabHeight);
+    edgeTab->box =
+        rack::math::Rect(panel->box.getRight() - kEdgeTabWidth / 2,
+                         panel->headerTop + (rulerHeight - panel->headerTop - tabHeight) / 2, kEdgeTabWidth, tabHeight);
     lanes->box = rack::math::Rect(timeline, rulerHeight, box.size.x - timeline, box.size.y - rulerHeight);
     layoutCorner(rulerHeight);
 }
@@ -203,9 +246,10 @@ void ArrangerView::layoutCorner(float rulerHeight) {
     float headerWidth = ctx.view().headerWidth;
     // The in-panel editor's corner also holds the transport, so its tools are a little smaller.
     float tool = ctx.surface == Surface::Panel ? kToolSizePanel : kToolSize;
-    float y = (rulerHeight - tool) / 2;
     // After the in-panel editor's transport, a gap and a divider (drawCornerLabels) keep the two groups apart.
     float x = cornerInset + (cornerInset > 0 ? 7 : theme::metrics::kSpacing);
+    float right = headerWidth - 6;
+    float y = (rulerHeight - tool) / 2;
     float caret = toolSwitchCaretWidth(toolSwitch, tool);
     toolSwitch.select->box = rack::math::Rect(x, y, tool, tool);
     toolSwitch.draw->box = rack::math::Rect(x + tool + 1, y, tool, tool);
@@ -214,26 +258,95 @@ void ArrangerView::layoutCorner(float rulerHeight) {
     for (ToolButton* b : {toolSwitch.select, toolSwitch.draw, toolSwitch.more})
         b->visible = b->box.getRight() <= headerWidth - 2;
 
-    float right = headerWidth - 6;
+    // The full editor has the song's key and grid in its top bar. The in-panel editor shows them as two icons after
+    // the tools, when they fit; otherwise the ▾ menu holds them.
+    snapButton->box = rack::math::Rect(switchRight + 3, y, tool, tool);
+    keyButton->box = rack::math::Rect(snapButton->box.getRight() + 1, y, tool, tool);
+    bool iconsFit = ctx.surface == Surface::Panel && keyButton->box.getRight() <= headerWidth - 2;
+    snapButton->visible = iconsFit;
+    keyButton->visible = iconsFit;
+    if (iconsFit) {
+        switchRight = keyButton->box.getRight();
+        if (TesseraModule* m = ctx.module()) {
+            snapButton->setTooltip("Timeline snap: " + snapLabel(ctx.state().songSnap) +
+                                   ". Where clips, the loop and lane points land; the notes have their own grid. Alt "
+                                   "bypasses it while dragging");
+            keyButton->setTooltip("Song key: " + keyActions::keyLabel(m->song(), m->song().scale) +
+                                  ". The piano roll, devices that follow the song key and playheads use it");
+        }
+    }
+
     stopAllButton->box.pos = rack::math::Vec(right - kToolSize, y);
-    quantizeButton->box.pos = rack::math::Vec(stopAllButton->box.pos.x - 2 - kQuantizeWidth, y);
+    quantizeButton->box.size.x = quantizeButton->wantedWidth(kQuantizeWidth);
+    quantizeButton->box.pos = rack::math::Vec(stopAllButton->box.pos.x - 2 - quantizeButton->box.size.x, y);
     bool clipsFit = quantizeButton->box.pos.x >= switchRight + 6;
     quantizeButton->visible = clipsFit;
     stopAllButton->visible = clipsFit;
 
     float tagRight = clipsFit ? quantizeButton->box.pos.x - 6 : right;
     rippleTagX = ctx.module() && ctx.state().ripple && tagRight - switchRight >= 46 ? switchRight + 6 : -1;
+
 }
+
+AutomationId ArrangerView::editedLane() const {
+    const AutoSelection& s = ctx.state().autoSelection;
+    TesseraModule* m = ctx.module();
+    return m && ctx.state().songTarget == SongTarget::Automation && s.owner.track.valid() &&
+                   findLane(m->song(), s.owner, s.lane)
+               ? s.lane
+               : AutomationId();
+}
+
+void ArrangerView::layoutLaneStrip() {
+    laneStrip->visible = false;
+    int row = laneRow(stripLane);
+    if (row < 0 || timelineFolded() || lanes->box.size.x < kMinViewSize)
+        return;
+    double view = double(lanes->box.size.y), top = tracks.trackTop(row), bottom = top + tracks.trackHeight(row);
+    if (bottom <= 0 || top >= view)
+        return;
+    // Over the rows, right under the lane, so no row moves for it; above the lane where there is no room under it.
+    double at = bottom + double(kStrip) <= view ? bottom : top >= double(kStrip) ? top - double(kStrip) : view - kStrip;
+    float y = lanes->box.pos.y + float(std::max(0.0, at));
+    // Beside the clips, the timeline can be too narrow for the tools: the strip then starts at the headers' edge.
+    float x = lanes->box.pos.x;
+    if (box.size.x - x < laneStrip->neededWidth())
+        x = headers->box.getRight();
+    laneStrip->visible = true;
+    laneStrip->box = rack::math::Rect(x, y, box.size.x - x, std::min(kStrip, box.size.y - y));
+    laneStrip->layout();
+}
+
+int ArrangerView::laneRow(AutomationId lane) const {
+    if (lane.valid())
+        for (size_t i = 0; i < rows.size() && i < tracks.heights().size(); i++)
+            if (rows[i].isLane() && rows[i].lane == lane)
+                return int(i);
+    return -1;
+}
+
+rack::math::Rect ArrangerView::cornerTopRow() const { return toolSwitch.select->box; }
 
 void ArrangerView::appendSongMenu(rack::ui::Menu* menu) {
     EditorContext* c = &ctx;
-    menu->addChild(rack::createCheckMenuItem(
+    // In the in-panel editor, on a corner too narrow for the grid and key icons, they live here instead.
+    if (ctx.surface == Surface::Panel && (!snapButton->visible || !keyButton->visible)) {
+        if (!snapButton->visible)
+            menu->addChild(menus::submenu(icons::kSnap, "Snap", snapLabel(c->state().songSnap),
+                                          [c](rack::ui::Menu* sub) { appendSnapItems(sub, c, Pane::Top); }));
+        if (!keyButton->visible && c->module())
+            menu->addChild(menus::item(icons::kKey, "Song key",
+                                       keyActions::keyLabel(c->module()->song(), c->module()->song().scale),
+                                       [c] { keyActions::openKeyPicker(*c, std::nullopt, false); }));
+        menu->addChild(menus::separator());
+    }
+    menu->addChild(menus::check(
         "Range: select time across tracks", shortcutLabel(Action::ToolRange),
         [c] { return c->module() && c->state().rangeTool; }, [c] { c->state().rangeTool = !c->state().rangeTool; }));
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuLabel("Timeline"));
+    menu->addChild(menus::separator());
+    menu->addChild(menus::label("Timeline"));
     auto flag = [c, menu](std::string text, bool EditorState::* field, std::string right = "") {
-        menu->addChild(rack::createCheckMenuItem(
+        menu->addChild(menus::check(
             text, right, [c, field] { return c->module() && c->state().*field; },
             [c, field] { c->state().*field = !(c->state().*field); }));
     };
@@ -244,16 +357,16 @@ void ArrangerView::appendSongMenu(rack::ui::Menu* menu) {
     if (quantizeButton->visible)
         return;
     // The corner has no room for the clips' own controls (the in-panel editor): they live here.
-    menu->addChild(new rack::ui::MenuSeparator);
-    menu->addChild(rack::createMenuLabel("Clips"));
+    menu->addChild(menus::separator());
+    menu->addChild(menus::label("Clips"));
     std::string quantize = c->module() ? clipActions::quantizeLabel(c->module()->song().launchQuantize) : "";
-    menu->addChild(rack::createSubmenuItem("Launch quantize", quantize,
-                                           [c](rack::ui::Menu* sub) { clipActions::appendQuantizeMenu(sub, *c); }));
-    menu->addChild(rack::createMenuItem("Stop all clips", "", [c] {
+    menu->addChild(menus::submenu(icons::kLaunchQuantize, "Launch quantize", quantize,
+                                  [c](rack::ui::Menu* sub) { clipActions::appendQuantizeMenu(sub, *c); }));
+    menu->addChild(menus::item(icons::kStop, "Stop all clips", "", [c] {
         if (TesseraModule* m = c->module())
             m->stopAllClips();
     }));
-    menu->addChild(rack::createCheckMenuItem(
+    menu->addChild(menus::check(
         "Record into timeline", "", [c] { return c->module() && c->module()->recordingArrangement(); },
         [c] {
             if (TesseraModule* m = c->module())
@@ -269,6 +382,23 @@ void ArrangerView::applyZoomLimits() {
     // From 8 px per bar out to one bar filling the view (EDITOR_UX §3).
     viewport.time.setZoomLimits(kMinPxPerBar / double(bar), width / double(bar));
     viewport.time.setContentEnd(source.contentEnd());
+}
+
+void ArrangerView::openLaneStrip() {
+    AutomationId lane = editedLane();
+    // Not while the mouse is down: the press that opens the strip may be drawing on the lane.
+    if (lane == stripLane || ctx.dragging)
+        return;
+    stripLane = lane;
+    // A lane you can see stays where it is. One opened from a menu or the inspector may be out of sight.
+    int row = laneRow(lane);
+    if (row < 0 || !ctx.drivesView())
+        return;
+    double view = double(lanes->box.size.y), top = tracks.trackTop(row), bottom = top + tracks.trackHeight(row);
+    if (top < view && bottom > 0)
+        return;
+    tracks.scrollByPx(top < 0 ? top : std::min(top, bottom + double(kStrip) - view));
+    ctx.state().trackScroll = tracks.scroll();
 }
 
 void ArrangerView::syncFromState() {
@@ -392,19 +522,39 @@ void ArrangerView::step() {
             EditorPane::step();
             return;
         }
-        quantizeButton->setText("Launch " + clipActions::quantizeLabel(m->song().launchQuantize));
+        quantizeButton->setText(clipActions::quantizeLabel(m->song().launchQuantize));
+        // Leaving a track lane any way at all (a click on a clip, another pane) keeps its live shape. Only the editor
+        // in use decides: the in-panel one runs behind the full editor and must not finish a shape made there.
+        const std::optional<LiveCurveShape>& live = ctx.state().liveShape;
+        if (ctx.drivesView() && live && live->owner.track.valid() && !editedLane().valid())
+            AutomationEditor::keepShape(ctx);
+        // The lane that was left lets go of its part and points, or their handles would stay with no tools to use.
+        if (ctx.drivesView() && ctx.state().autoSelection.owner.track.valid() && !editedLane().valid())
+            ctx.state().autoSelection = AutoSelection{};
         applyZoomLimits();
         syncFromState();
+        openLaneStrip();
         revealSelectedTrack();
 
+        if (ctx.drivesView() && ctx.state().revealSpan) {
+            auto [from, to] = *std::exchange(ctx.state().revealSpan, std::nullopt);
+            TimeAxis& time = viewport.time;
+            // In view already, it stays put; else its start comes in a little from the left edge.
+            if (double(from) < time.left() || double(std::min(to, from + Tick(time.visibleTicks() / 2))) > time.right())
+                lanes->glide([&] { time.scrollTo(double(from) - time.visibleTicks() * 0.1); });
+            ctx.touchNavigation();
+        }
         double now = EditorContext::now();
         viewport.time.step(lastStep > 0 ? now - lastStep : 0);
+        if (auto y = rowGlide.step(tracks.scroll(), now - lastStep))
+            tracks.scrollTo(*y);
         lastStep = now;
 
         if (ctx.drivesView() && m->playing() && !ctx.followPaused())
             if (auto left = followScroll(ctx.state().follow, source.playhead(), viewport.time))
                 viewport.time.scrollTo(*left);
         saveToState();
+        layoutLaneStrip();
     }
     EditorPane::step();
 }
@@ -422,9 +572,13 @@ void ArrangerView::revealSelectedTrack() {
     double top = tracks.trackTop(row);
     double bottom = top + tracks.trackHeight(row);
     if (top < 0)
-        tracks.scrollByPx(top);
+        rowGlide.to(tracks.scroll() + top);
     else if (bottom > double(lanes->box.size.y))
-        tracks.scrollByPx(std::min(top, bottom - double(lanes->box.size.y)));
+        rowGlide.to(tracks.scroll() + std::min(top, bottom - double(lanes->box.size.y)));
+}
+
+rack::math::Rect ArrangerView::keyFrame() const {
+    return ctx.state().songTarget == SongTarget::Slots && panel->visible ? panel->box : EditorPane::keyFrame();
 }
 
 void ArrangerView::draw(const DrawArgs& args) {
@@ -543,11 +697,15 @@ double ArrangerView::tickUnderMouse() {
 
 bool ArrangerView::handleAction(Action action) {
     TesseraModule* m = ctx.module();
-    if (target == Target::Clips && lanes->clipAction(action))
+    if (isCurveAction(action))
+        return lanes->automationAction(action); // the lane whose toolbox shows, also after a click elsewhere
+    if (ctx.state().songTarget == SongTarget::Slots && panel->visible && panel->handleAction(action))
         return true;
-    if (target == Target::Automation && lanes->automationAction(action))
+    if (ctx.state().songTarget == SongTarget::Clips && lanes->clipAction(action))
         return true;
-    if (target == Target::Range && lanes->rangeAction(action))
+    if (ctx.state().songTarget == SongTarget::Automation && lanes->automationAction(action))
+        return true;
+    if (ctx.state().songTarget == SongTarget::Range && lanes->rangeAction(action))
         return true;
     switch (action) {
     case Action::Delete:
@@ -556,6 +714,14 @@ bool ArrangerView::handleAction(Action action) {
     case Action::Duplicate:
         trackActions::duplicateSelected(ctx);
         return true;
+    case Action::Paste:
+    case Action::PasteAtMouse:
+    case Action::PasteAtOriginalTime:
+        // The usual way to paste somewhere else is to click that track first, which gives the keys to the tracks. In
+        // the clips panel only notes have a place to go.
+        if (ctx.state().songTarget == SongTarget::Slots && !pasteActions::notesCopiedLast())
+            return true;
+        return lanes->clipAction(action);
     case Action::SelectAll:
         for (const Track& t : m->song().tracks)
             if (std::find(ctx.state().selectedTracks.begin(), ctx.state().selectedTracks.end(), t.id) ==
@@ -569,12 +735,12 @@ bool ArrangerView::handleAction(Action action) {
         return true;
     case Action::GoToStart:
         source.seek(0, false);
-        viewport.time.scrollTo(0);
+        lanes->glide([this] { viewport.time.scrollTo(0); });
         return true;
     case Action::GoToEnd: {
         double end = double(source.songEnd());
         source.seek(end, false);
-        viewport.time.scrollTo(end - viewport.time.visibleTicks() * 0.8);
+        lanes->glide([&] { viewport.time.scrollTo(end - viewport.time.visibleTicks() * 0.8); });
         return true;
     }
     case Action::AddMarker:

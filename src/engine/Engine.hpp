@@ -153,7 +153,10 @@ class Engine {
     Engine();
 
     void setSampleRate(double sampleRate);
+    /// The TEMPO knob's tempo, or the external clock's. While the timeline plays, the tempo lane adds to it.
     void setTempo(double bpm);
+    /// Off while an external clock sets the tempo: the tempo lane then waits.
+    void setTempoLaneOn(bool on) { tempoLaneOn = on; }
     /// External clock: the song moves this many ticks on the next sample instead of following the tempo.
     void setStep(double ticks) { stepOverride = ticks; }
     void setLoopEnabled(bool on) {
@@ -209,6 +212,10 @@ class Engine {
 
     bool isPlaying() const { return playing; }
     double tempo() const { return bpm; }
+    /// Whether the tempo lane sets the tempo now.
+    bool tempoFromLane() const {
+        return tempoLaneOn && mode == PlayMode::Arranger && snapshot && !snapshot->tempoLane.empty();
+    }
     double position() const { return songTick; }
     /// Ticks played since the last reset; clips loop relative to this.
     double playPosition() const { return playTick; }
@@ -300,7 +307,9 @@ class Engine {
     /// The same by output-bus slot (stable for a track's lifetime); -1 when no track has that slot.
     float automationValueOfSlot(int slot, int output) const {
         int i = slot >= 0 && slot < kMaxTracks ? indexOfSlot[size_t(slot)] : -1;
-        return i >= 0 ? tracks[size_t(i)].autoOut[size_t(output) & 7] : -1.f;
+        if (i < 0 || !(tracks[size_t(i)].autoPlays >> (output & 7) & 1))
+            return -1.f;
+        return tracks[size_t(i)].autoOut[size_t(output) & 7];
     }
 
     // Devices and modulators (docs/DEVICES.md §5)
@@ -376,8 +385,8 @@ class Engine {
         uint64_t autoChanges = 0;
         int curvedVoices = 0;  // voices playing expression curves change their outputs every sample
         int glidingVoices = 0; // so do voices with a glide (VoiceGlide)
-        int auditions = 0;    // voices with an audition, so the per-sample countdown is skipped when there are none
-        int busSlot = -1;     // the track's frame on the bus (a copy of TrackPlayback::busSlot, kept close at hand)
+        int auditions = 0;     // voices with an audition, so the per-sample countdown is skipped when there are none
+        int busSlot = -1;      // the track's frame on the bus (a copy of TrackPlayback::busSlot, kept close at hand)
         std::array<uint64_t, 2> written{~uint64_t(0), ~uint64_t(0)};
         DrumVoices drums; // drum tracks: one trigger or gate per lane
         VoiceAllocator voices;
@@ -389,9 +398,9 @@ class Engine {
         ClipId playingClip; // to find the clip again when slots move (a scene inserted above it)
         int queued = kNothingQueued;
         ClipId queuedClip;
-        double queuedAt = 0;     // playTick when the queued change happens
+        double queuedAt = 0;         // playTick when the queued change happens
         double queuedClipTime = NAN; // the queued clip starts from this clip time (a ruler click); NaN = its start
-        double launchTick = 0;   // playTick when the playing clip started
+        double launchTick = 0;       // playTick when the playing clip started
         // Next actions (docs/DECISIONS.md §184): where the playing clip's count started (NaN: it has no next action),
         // the clip that played before it, whether the queued launch is one a next action picked, and whether this
         // count's roll came out "keep looping" (the count starts over when it ends).
@@ -408,6 +417,7 @@ class Engine {
         std::array<float, kMaxPlayedLanes> autoValue{};
         std::array<float, kMaxPlayedLanes> autoOut{}; // with modulators added
         int autoChannels = 0;                         // the lanes' channels and the modulated ones
+        uint8_t autoPlays = 0;                        // bit per AUTO channel: a lane or a modulator plays on it now
         std::array<float, kMaxPlayedLanes> autoVolts{};
         std::array<bool, 2> mixAutomated{}; // a fader lane, a pan lane plays now (their values are in autoValue)
         std::array<float, kMaxPlayedLanes> autoLow{}, autoHigh{};
@@ -428,9 +438,10 @@ class Engine {
             int64_t pass;
             uint8_t key;
             uint8_t channel;
-            uint8_t lane; // the playhead that read it, for its branch; 0 = none
+            uint8_t lane;           // the playhead that read it, for its branch; 0 = none
             bool tied = false;      // continues the note before it (only a note's first hit)
             uint8_t lowerLater = 0; // NoteEvent::lowerLater
+            int8_t tieStep = 0;     // Note::tieStep
         };
         std::array<PendingHit, kMaxPendingHits> pending{};
         /// How far ahead the playheads have read the launched clip (ticks since it started): they read a control
@@ -481,14 +492,17 @@ class Engine {
         // outputs. A curve plays across its note; then its last values hold until the lane's next hit, without
         // the curve, so a snapshot swap after it can't change them.
         struct DrumCurve {
-            const NoteExtras* extras = nullptr;    // set only while the curve plays
-            double start = 0, length = 1;          // play ticks
-            double scale = 1;                      // play ticks per written tick, as for voices
-            uint64_t clip = 0, note = 0;           // find a playing curve again in a new snapshot
-            float bend = 0, timbre = 0, press = 0; // what the outputs send now: semitones, 0..1, 0..1
+            const NoteExtras* extras = nullptr;         // set only while the curve plays
+            double start = 0, length = 1;               // play ticks
+            double scale = 1;                           // play ticks per written tick, as for voices
+            uint64_t clip = 0, note = 0;                // find a playing curve again in a new snapshot
+            float bend = 0, timbre = 0, press = 0;      // what the outputs send now: semitones, 0..1, 0..1
+            std::array<float, kMaxNoteCurves> curves{}; // the note curves by slot, 0..1
+            uint8_t drawn = 0; // bit per slot: the hit has that note curve drawn; otherwise it sends rest
         };
         std::array<DrumCurve, kMaxDrumLanes> drumCurves{};
-        int curvedLanes = 0; // lanes playing expression curves change their outputs every sample
+        int lastHitLane = -1; // the drum lane hit last, whose note curves a Track Out's AUTO jack sends
+        int curvedLanes = 0;  // lanes playing expression curves change their outputs every sample
         std::array<size_t, kMaxDrumLanes> laneCursor{}; // per own-loop lane of the playing clip
         // The device chain: what the snapshot says, and the runtime (an index into `chains`, -1 for none).
         const ChainPlayback* chainInfo = nullptr;
@@ -683,9 +697,17 @@ class Engine {
     /// Points the track's cursors at where it plays at play tick `play`.
     void seekTrackAt(const TrackPlayback& track, TrackState& state, double play);
     /// Ticks until the song is at `phase` within the launch grid `q` (0 when it is there now).
+    /// The tempo now: the knob's, plus the tempo lane at the song position when it plays.
+    void updateTempo();
+    /// Ticks from the song position to the next launch line of a grid `q` long (0 on a line): bar grids count bars
+    /// of each time signature on the timeline.
+    double untilLaunchLine(double q) const;
     double waitForPhase(double phase, double q) const;
     void seekAll();
     void writeFrame(const TrackPlayback& track, const TrackState& state, TrackFrame& frame) const;
+    /// Writes each note curve per voice, from the note each voice plays, and the last started note's value as the
+    /// channel's own (docs/DECISIONS.md §212).
+    void writeNoteCurves(const TrackPlayback& track, const TrackState& state, TrackFrame& frame) const;
     /// Track lanes play while the track follows the arrangement; clip lanes while their clip plays. A clip lane
     /// on the same channel as a track lane overrides or modulates it.
     void advanceAutomation(const TrackPlayback& track, TrackState& state);
@@ -819,7 +841,10 @@ class Engine {
     static constexpr int kMaxForwardDepth = 4;
 
     double sampleRate = 48000;
-    double bpm = 120;
+    double bpm = 120;     // the tempo playing now
+    double knobBpm = 120; // what setTempo gave: bpm without the tempo lane
+    bool tempoLaneOn = true;
+    size_t tempoCursor = 0;
     double ticksPerSample = 0;
     double stepOverride = -1;                     // set for one sample by setStep
     static constexpr uint64_t kControlBlock = 32; // samples between automation updates (a power of two)
@@ -860,6 +885,7 @@ class Engine {
     uint64_t actionDraws = 0; // next actions' dice: how many were drawn
     bool resetPending = false;
     double songTick = 0;
+    double loopShift = 0;   // ticks the song loop has jumped back since the last reset or seek
     double windowStart = 0; // song tick where the current sample's window begins
     double playTick = 0;
     uint64_t activeMask = 0;
@@ -895,9 +921,9 @@ class Engine {
     std::unique_ptr<std::array<ChainRuntime, kChainRuntimes>> chains;
     std::unique_ptr<float[]> knobValues; // knob table with modulation, as the devices read it
     std::unique_ptr<std::array<mods::State, kMaxModulatorSlots>> modStates;
-    std::unique_ptr<std::atomic<float>[]> liveKnobs;      // for the UI
-    std::unique_ptr<std::atomic<float>[]> liveBases;      // for the UI: knob lane values
-    std::unique_ptr<std::atomic<float>[]> liveModulators; // for the UI
+    std::unique_ptr<std::atomic<float>[]> liveKnobs;             // for the UI
+    std::unique_ptr<std::atomic<float>[]> liveBases;             // for the UI: knob lane values
+    std::unique_ptr<std::atomic<float>[]> liveModulators;        // for the UI
     std::array<std::atomic<int64_t>, kMaxArpSlots> liveArpSteps; // for the UI: each Arpeggiator's last step
     std::array<std::atomic<int>, kMaxArpSlots> liveArpHeld;      // for the UI: how many notes each one holds
     ParamRef overrideRef;

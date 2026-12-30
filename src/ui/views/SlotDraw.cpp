@@ -26,7 +26,13 @@ namespace {
 
 constexpr float kTextPad = 5;
 constexpr float kPreviewAlpha = 0.45f;
+constexpr float kCurveUnderName = 6; // height of a clip's automation curve under its name
 constexpr float kMinPreviewWidth = 16;
+// A one-line slot narrower than this has its name on top and its notes under it, full width. The slot's width decides,
+// not the name's, so the names of a row stay on one line.
+constexpr float kStackedWidth = 110;
+constexpr float kStackedName = 15; // the name's line there
+constexpr float kStackedNotes = 6; // the least height left for the notes
 constexpr size_t kMaxPreviewNotes = 256;
 constexpr double kBlinkHz = 2;
 
@@ -357,6 +363,26 @@ void drawPlayheadPaths(NVGcontext* vg, const Song& song, const Track& track, con
     nvgRestore(vg);
 }
 
+/// The clip's first automation curve as a thin line over the notes, so a clip that moves something shows it.
+void drawAutomationPreview(NVGcontext* vg, const Clip& clip, const ClipSpan& span, Rect area, NVGcolor color) {
+    for (const AutomationEnvelope& lane : clip.automation) {
+        if (lane.points.empty() || lane.mute || area.size.x <= 0 || span.length() <= 0)
+            continue;
+        float rest = restValue(lane);
+        size_t cursor = 0;
+        nvgBeginPath(vg);
+        draw::sampleSpan(area.pos.x, area.getRight(), area.pos.x, area.getRight(), 2, [&](float x, bool first) {
+            double t = double(span.start) + double(x - area.pos.x) / double(area.size.x) * double(span.length());
+            float y = area.getBottom() - evaluateAt(lane.points, span.patternTime(t), cursor, rest) * area.size.y;
+            first ? nvgMoveTo(vg, x, y) : nvgLineTo(vg, x, y);
+        });
+        nvgStrokeColor(vg, color);
+        nvgStrokeWidth(vg, 1.2f);
+        nvgStroke(vg);
+        return;
+    }
+}
+
 void drawSlot(NVGcontext* vg, EditorContext& ctx, Rect cell, TrackId trackId, int scene, const LauncherStatus& st,
               bool hovered, bool hotLaunch) {
     const LauncherStatus* status = &st;
@@ -476,26 +502,37 @@ void drawSlot(NVGcontext* vg, EditorContext& ctx, Rect cell, TrackId trackId, in
     float tagRoom = actionRoom > 0 ? actionRoom + 3 + (markRoom > 0 ? 0 : stripes) : 0;
     std::string label = draw::ellipsize(vg, name, clip->name.empty() ? "Clip" : clip->name,
                                         body.size.x - kTextPad - markRoom - tagRoom);
-    draw::text(vg, name, body.pos.x + 3, body.getCenter().y, label);
+    bool content = clip->audio || !clip->notes.empty() || !clip->automation.empty();
+    bool stacked =
+        content && !titleBar && body.size.x < kStackedWidth && body.size.y >= kStackedName + kStackedNotes + 3;
+    draw::text(vg, name, body.pos.x + 3, stacked ? body.pos.y + 1 + kStackedName / 2 : body.getCenter().y, label);
     // The notes (or the waveform) in miniature, in the room the name leaves; with playheads, where they go over one
     // pass of the clip instead (its notes as written aren't what plays).
-    // Under a name row the notes take the width right of the launch strip; else the room right of the name.
-    float previewLeft = titleBar ? body.pos.x + 3 : body.pos.x + 3 + draw::textWidth(vg, name, label) + kTextPad;
+    // Under a name row, or stacked, the notes take the width right of the launch strip; else the room right of the
+    // name.
+    float previewLeft =
+        titleBar || stacked ? body.pos.x + 3 : body.pos.x + 3 + draw::textWidth(vg, name, label) + kTextPad;
     const std::vector<DrumLane>* lanes = track->type == TrackType::Drum ? &track->drumLanes : nullptr;
     Rect preview = titleBar ? Rect(previewLeft, body.getBottom() + 2, body.size.x - 6,
                                    cell.getBottom() - body.getBottom() - 4)
                             : Rect(previewLeft, body.pos.y + 3, body.getRight() - previewLeft - 3 - markRoom - tagRoom,
                                    body.size.y - 6);
-    float previewRoom = titleBar ? preview.size.x : body.getRight() - previewLeft;
+    if (stacked)
+        preview = Rect(previewLeft, body.pos.y + 1 + kStackedName, body.size.x - 6 - markRoom - tagRoom,
+                       body.size.y - kStackedName - 4);
+    float previewRoom = titleBar || stacked ? preview.size.x : body.getRight() - previewLeft;
     const Device* readers = clip->audio ? nullptr : activePlayheads(*track, clip);
     if (clip->audio) {
         audioDraw::ClipState state = audioDraw::stateOf(*ctx.module(), *clip);
         std::string mark = audioDraw::stateText(state);
-        if (!mark.empty() && previewRoom >= kMinPreviewWidth) {
+        // Stacked, the state goes on the name's line, where the name leaves room for it.
+        float markSpace = stacked ? body.size.x - 3 - draw::textWidth(vg, name, label) - kTextPad - 24 : previewRoom;
+        if (!mark.empty() && markSpace >= kMinPreviewWidth) {
             draw::TextStyle small{theme::fonts::mono(), theme::metrics::kTextRuler - 1,
                                   audioDraw::stateWarns(state) ? c.queue : c.onTile, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE};
-            draw::text(vg, small, body.getRight() - 3, body.getCenter().y, mark);
-            if (!titleBar)
+            draw::text(vg, small, body.getRight() - 3, stacked ? body.pos.y + 1 + kStackedName / 2 : body.getCenter().y,
+                       mark);
+            if (!titleBar && !stacked)
                 preview.size.x -= draw::textWidth(vg, small, mark) + 4;
         }
         if (preview.size.x >= kMinPreviewWidth && state.source) {
@@ -523,6 +560,11 @@ void drawSlot(NVGcontext* vg, EditorContext& ctx, Rect cell, TrackId trackId, in
     } else if (previewRoom >= kMinPreviewWidth) {
         drawNotePreview(vg, *clip, lanes, preview, nvgTransRGBAf(c.onTile, kPreviewAlpha));
     }
+    // With no room beside the name, the curve runs under it.
+    if (preview.size.x < kMinPreviewWidth)
+        preview = Rect(body.pos.x + 3, body.getBottom() - kCurveUnderName - 2, body.size.x - 6, kCurveUnderName);
+    if (preview.size.x >= kMinPreviewWidth)
+        drawAutomationPreview(vg, *clip, clipSpan(*clip, lanes), preview, nvgTransRGBAf(c.onTile, 0.75f));
     nvgRestore(vg);
     drawPlayheadMark(vg, activePlayheads(*track, clip), Vec(body.getRight() - 4, body.pos.y + 4), body.size.y - 8);
 

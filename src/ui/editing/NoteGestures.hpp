@@ -44,15 +44,15 @@ std::unique_ptr<DragGesture> velocity(PianoRollView& view, rack::math::Vec press
 /// one is added there. When the note is selected, the selection bends with it, by the same amount or the same
 /// key steps, so a chord glides to another chord.
 std::unique_ptr<DragGesture> bend(PianoRollView& view, rack::math::Vec press, const BendHit& hit);
-/// The same for a timbre or pressure curve drawn in a strip: `valueAt` gives the curve value at a height of the
-/// strip. Up and down is free (no rows to snap to); sideways and the selection work as for bend.
+/// The same for a timbre, pressure or note curve drawn on the notes: `valueAt` gives the curve value at a height on
+/// the grabbed note. Up and down is free (no rows to snap to); sideways and the selection work as for bend.
 std::unique_ptr<DragGesture> shapeCurve(PianoRollView& view, rack::math::Vec press, const BendHit& hit,
                                         expr::Curve curve, std::function<double(double)> valueAt);
 /// Drag a curve segment's arch handle (or Alt+drag the segment): up and down arches it, from a straight line to
 /// a curve that starts slow or fast. A selected note arches the selection's segments under the same spot.
 /// Shift is fine adjustment.
 std::unique_ptr<DragGesture> arch(PianoRollView& view, rack::math::Vec press, const BendHit& hit, expr::Curve curve);
-/// Bend tool from empty space, or a strip away from its curves: picks the curve points inside the rectangle (Shift
+/// Pitch on the notes, from empty space: picks the curve points inside the rectangle (Shift
 /// adds to them); dragging one picked point then moves them all. Only notes `inScope` allows count. With
 /// `selectNotes` (the pitch grid), the notes the rectangle touches and the picked points' notes are selected too,
 /// so a chord can be bent together.

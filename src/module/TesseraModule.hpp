@@ -274,9 +274,14 @@ class TesseraModule : public rack::engine::Module {
     void startLearn(ModulatorId modulator);
     void cancelLearn() {
         learnLane = AutomationId();
+        learnTrack = TrackId();
         learnModulator = ModulatorId();
     }
-    bool learning() const { return learnLane.valid() || learnModulator.valid(); }
+    bool learning() const { return learnLane.valid() || learnModulator.valid() || learnTrack.valid(); }
+    /// The next knob touched in the rack becomes something every clip of `track` can move: a mapped lane on the
+    /// track, with no points, which the clips' automation view then shows (docs/DECISIONS.md §221). Nothing is made
+    /// until a knob is touched.
+    void startLearnForClip(TrackId track);
     AutomationId learningLane() const { return learnLane; }
     /// "VCF · Frequency", or "(missing module)".
     static std::string targetName(const ParamTarget& target);
@@ -485,6 +490,8 @@ class TesseraModule : public rack::engine::Module {
     double playTicks() const { return uiPlayTick.load(std::memory_order_relaxed); }
     bool playing() const { return uiPlaying.load(std::memory_order_relaxed); }
     double tempo() const { return uiTempo.load(std::memory_order_relaxed); }
+    /// Whether the tempo lane sets the tempo now (the timeline is the one playing, with no clock patched).
+    bool tempoFromLane() const { return uiTempoLane.load(std::memory_order_relaxed); }
     /// A cable on CLOCK: the tempo is the clock's, and the song follows its pulses.
     bool externalClock() const { return uiExternalClock.load(std::memory_order_relaxed); }
     int clockInputPpqn() const { return clockInPpqn.load(); }
@@ -505,6 +512,11 @@ class TesseraModule : public rack::engine::Module {
     void commitCapture();
     void restoreLauncher(const json_t* launcherJ);
     void publish(const ChangeSet& changes);
+    /// Hands the engine a new snapshot. A live curve shape (Wobble and so on) plays as if it were kept, while the song
+    /// itself stays without it. A bounce hears the song only.
+    void publishSnapshot(ChangeSet changes);
+    /// Publishes again when the live shape changed since the last snapshot, at most every kHearSeconds in a drag.
+    void hearLiveShape();
     void readRecordInputs(const ProcessArgs& args);
     /// One thing a MIDI message meant, played into the engine: a note, or a value for a note or the channel.
     void playMidiEvent(const MidiEvent& event);
@@ -513,6 +525,8 @@ class TesseraModule : public rack::engine::Module {
     void learnTouchedParam();
     /// The edit that adds the touched knob to the lane being learned, or null.
     CommandPtr learnLaneCommand(const ParamTarget& target);
+    /// The same for startLearnForClip: the new mapped lane, or null when the track already turns that knob.
+    CommandPtr learnTrackCommand(const ParamTarget& target);
     /// While learning a lane: a MIDI control moved since learning started becomes the lane's source.
     void learnMovedControl();
     /// Armed lanes record their source while the transport records; a loop wrap or stop ends the pass.
@@ -525,6 +539,8 @@ class TesseraModule : public rack::engine::Module {
     /// The knob, device knob and AUTO REC lanes an armed track records: its own, and the playing clip's device
     /// knob lanes. None when the track isn't armed or a lane is marked "don't record".
     std::vector<const AutomationEnvelope*> recordableLanes(const Track& track) const;
+    /// The launcher clip `track` plays now, or nullptr.
+    const Clip* playingClip(const Track& track) const;
 
     /// The recorder's view of this module.
     class Host : public RecorderHost {
@@ -569,6 +585,9 @@ class TesseraModule : public rack::engine::Module {
     int64_t savedId = -1; // this module's ID when its JSON was written; differs after paste or duplicate
     EditorState editorState;
     uint64_t revision = 0;
+    std::optional<LiveCurveShape> heardShape; // the live shape in the last snapshot
+    ChangeSet heardChanges;                   // what it changed there: built again once it moves or goes
+    double hearAgainAt = 0;
     std::map<std::pair<uint64_t, int>, Channel> drumInputHolds; // mixer drags on lane strips (UI thread)
     std::vector<TrackId> soundTracks; // the tracks of the last audio snapshot, in its order (UI thread)
     std::vector<GroupId> soundGroups; // its group strips, in its order
@@ -728,6 +747,7 @@ class TesseraModule : public rack::engine::Module {
     uint64_t mappedRevision = ~uint64_t(0);
     LaneOwner learnOwner;
     AutomationId learnLane;
+    TrackId learnTrack;          // startLearnForClip: the track whose clips get the knob
     uint32_t learnMidiMoves = 0; // midiMoves when learning started: a later count is a control moved since
     // Audio thread -> UI: the last MIDI control that moved, as (kind << 8 | cc), and how many moves so far.
     std::atomic<uint32_t> lastMidiControl{0};
@@ -815,6 +835,7 @@ class TesseraModule : public rack::engine::Module {
     std::atomic<double> uiPlayTick{0};
     std::atomic<bool> uiPlaying{false};
     std::atomic<double> uiTempo{120};
+    std::atomic<bool> uiTempoLane{false};
     std::atomic<uint64_t> uiActiveTracks{0};
     std::atomic<bool> uiRecording{false};
     std::atomic<bool> uiCountingIn{false};

@@ -146,8 +146,30 @@ double TimelineView::zoomAnchorX() {
     return box.size.x / 2;
 }
 
+void TimelineView::onButton(const ButtonEvent& e) {
+    // A press never waits for a movement to end: the view stops, and what is under the mouse stays under it.
+    if (e.action == GLFW_PRESS)
+        stopGlide();
+    InteractiveView::onButton(e);
+}
+
+void TimelineView::glide(const std::function<void()>& move) {
+    TimeAxis::State from = time().state();
+    move();
+    TimeAxis::State to = time().destination();
+    time().restore(from);
+    time().glideTo(to, kGlideSeconds);
+}
+
 bool TimelineView::handleAction(Action action) {
     TimeAxis& t = time();
+    // A key pressed again during a glide goes on from where that glide was going: Page Down twice is two pages.
+    auto page = [&](double by) {
+        ctx.touchNavigation();
+        TimeAxis::State to = t.destination();
+        to.left += by * t.viewWidth() / to.pxPerTick;
+        t.glideTo(to, kGlideSeconds);
+    };
     switch (action) {
     case Action::ZoomIn:
         ctx.touchNavigation();
@@ -160,25 +182,23 @@ bool TimelineView::handleAction(Action action) {
     case Action::ZoomToFit:
     case Action::ZoomToSelection:
         ctx.touchNavigation();
-        zoomToFit();
+        glide([this] { zoomToFit(); });
         return true;
     case Action::ZoomBack:
-        if (auto s = viewport.history.back(t.state()))
-            t.restore(*s);
+        if (auto s = viewport.history.back(t.destination()))
+            t.glideTo(*s, kGlideSeconds);
         ctx.touchNavigation();
         return true;
     case Action::ZoomForward:
         if (auto s = viewport.history.forward())
-            t.restore(*s);
+            t.glideTo(*s, kGlideSeconds);
         ctx.touchNavigation();
         return true;
     case Action::PageLeft:
-        ctx.touchNavigation();
-        t.scrollTo(t.left() - t.visibleTicks());
+        page(-1);
         return true;
     case Action::PageRight:
-        ctx.touchNavigation();
-        t.scrollTo(t.left() + t.visibleTicks());
+        page(+1);
         return true;
     default:
         return false;

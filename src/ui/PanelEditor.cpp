@@ -10,7 +10,9 @@
 #include "views/Arranger.hpp"
 #include "views/DetailPane.hpp"
 #include "views/PaneStack.hpp"
+#include "views/PianoRoll.hpp"
 #include "views/TopPane.hpp"
+#include "widgets/Draw.hpp"
 #include "widgets/EditTools.hpp"
 #include "widgets/ToolButton.hpp"
 
@@ -20,7 +22,7 @@ namespace {
 
 constexpr float kMinPaneHeight = 70;
 constexpr float kCornerButton = 20;    // the Full editor button in the top-right corner
-constexpr float kTransportButton = 18; // play, stop, record, loop: top-left, beside the song pane's tools
+constexpr float kTransportButton = 16; // play, stop, record, loop: top-left, beside the song pane's tools
 constexpr float kCornerGroupGap = 8;   // between the transport and Full editor
 
 /// Undo step for a panel width change. Neighbour moves are recorded next to it by Rack.
@@ -180,6 +182,8 @@ EditorPane* PanelEditor::focusedPane() {
 
 EditorPane* PanelEditor::paneUnderMouse() { return pickUnderMouse({top, detail}); }
 
+PianoRollView* PanelEditor::pianoRoll() { return detail->pianoRoll(); }
+
 ArrangerView* PanelEditor::arrangerPane() { return top->arranger(); }
 
 bool PanelEditor::mouseInside() {
@@ -195,28 +199,32 @@ void PanelEditor::step() {
         return;
     panes->box = rack::math::Rect(rack::math::Vec(), box.size);
     // Full editor sits left of the top pane's maximize button. The transport sits top-left, above the track names,
-    // where the eye starts. With the notes maximized both move into the notes header (which keeps the room free).
+    // where the eye starts. With the notes maximized both move to the right end of the bar the song pane folds to.
     bool notesOnTop = ctx.state().maximized == Pane::Detail;
     float transportWidth = float(transport.size()) * (kTransportButton + 2) - 2;
-    float groupWidth = kCornerButton + kCornerGroupGap + transportWidth;
-    detail->reserveHeader(notesOnTop ? groupWidth + 6 : 0);
     ArrangerView* song = top->arranger();
     song->cornerInset = notesOnTop ? 0 : transportWidth + 4;
     panes->layout();
     detail->layout();
-    float rulerHeight = Ruler::heightFor(song->source, ctx.surface);
-    float buttonY = notesOnTop ? (theme::metrics::kPaneHeader - kCornerButton) / 2 : (rulerHeight - kCornerButton) / 2;
-    float maximizeRoom = notesOnTop ? 6 + kMaximizeButton + 6 : 3 + kMaximizeButton + 4;
-    float x = box.size.x - maximizeRoom - kCornerButton;
-    fullEditor->box = rack::math::Rect(x, buttonY, kCornerButton, kCornerButton);
-    if (!notesOnTop && song->timelineFolded()) {
+    float x = 4, transportY = 0;
+    if (notesOnTop) {
+        rack::math::Rect restore = panes->restoreRect();
+        transportY = restore.getCenter().y - kTransportButton / 2;
+        x = restore.pos.x - 6 - kTransportButton;
+        fullEditor->box = rack::math::Rect(x, transportY, kTransportButton, kTransportButton);
+        x -= kCornerGroupGap + transportWidth;
+    } else if (song->timelineFolded()) {
         // The timeline is a narrow tab: the button goes under the pane's maximise, on the tab.
         rack::math::Rect max = song->maximizeRect();
         fullEditor->box = rack::math::Rect(max.getCenter().x - kCornerButton / 2, max.getBottom() + 4, kCornerButton,
                                            kCornerButton);
+    } else {
+        float rulerHeight = Ruler::heightFor(song->source, ctx.surface);
+        fullEditor->box = rack::math::Rect(box.size.x - 3 - kMaximizeButton - 4 - kCornerButton,
+                                           (rulerHeight - kCornerButton) / 2, kCornerButton, kCornerButton);
     }
-    x = notesOnTop ? x - kCornerGroupGap - transportWidth : 4;
-    float transportY = notesOnTop ? buttonY + 1 : (rulerHeight - kTransportButton) / 2;
+    if (!notesOnTop)
+        transportY = song->cornerTopRow().getCenter().y - kTransportButton / 2;
     for (ToolButton* b : transport) {
         b->box = rack::math::Rect(x, transportY, kTransportButton, kTransportButton);
         x += kTransportButton + 2;
@@ -228,12 +236,18 @@ void PanelEditor::step() {
         ctx.spaceHeld = false;
         ctx.zoomToolHeld = false;
     }
-    claimKeyboard(this, false);
+    // Rack's scene takes F3 (its CPU meters) and F4 (zoom to the modules) before a hovered widget gets them, so the
+    // panel takes the keyboard as soon as the mouse is on it, not only after a click.
+    rack::widget::Widget* hovered = APP->event->getHoveredWidget();
+    claimKeyboard(this, hovered && ctx.drivesView() && (hovered == this || hovered->isDescendantOf(this)));
     trackHolds();
+    if (inside && ctx.drivesView())
+        followMouse();
     showNotices();
     OpaqueWidget::step();
     std::optional<CursorShape> splitterCursor;
-    if (!ctx.dragging && panes->splitterActive())
+    PianoRollView* roll = pianoRoll();
+    if (!ctx.dragging && (panes->splitterActive() || (roll && roll->laneDividerActive())))
         splitterCursor = CursorShape::ResizeV;
     updateCursor(inside, splitterCursor);
 }
@@ -244,6 +258,7 @@ void PanelEditor::drawLayer(const DrawArgs& args, int layer) {
         return;
     nvgSave(args.vg);
     nvgScissor(args.vg, 0, 0, box.size.x, box.size.y);
+    tessera::draw::clearFillMarks(args.vg, box.size);
     OpaqueWidget::draw(args);
     nvgRestore(args.vg);
     drawReadout(args.vg, box.size);
@@ -268,6 +283,10 @@ void PanelEditor::onSelectKey(const SelectKeyEvent& e) {
 }
 
 void PanelEditor::onHoverScroll(const HoverScrollEvent& e) {
+    if (scrollHelp(e.scrollDelta.y)) {
+        e.consume(this);
+        return;
+    }
     OpaqueWidget::onHoverScroll(e);
     if (!e.isConsumed())
         e.consume(this);

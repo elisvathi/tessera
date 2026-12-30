@@ -84,11 +84,13 @@ struct ExportNote {
     float velocity, release;
     uint8_t channel = 1;
     std::vector<ExprPoint> pitchExpr, timbreExpr, pressureExpr; // the note's own curves, across its length
+    std::vector<std::vector<ExprPoint>> curves;                 // its note curves by slot (Note::curves)
     double span = 0; // the length its curves stretch across: the note as it plays, before a tie's overlap
     // It continues the note before it, with this glide (as Note's own fields).
     bool tied = false;
     Tick glideBefore = 0, glideAfter = 0;
     float glideShape = 0;
+    int8_t tieStep = 0;
 };
 /// The overlap a tie is written with: the earlier note ends this long after the tied one starts.
 constexpr Tick kTieOverlap = kPpq / 32;
@@ -115,6 +117,12 @@ std::vector<std::pair<Tick, float>> clipLaneSamples(const Song& song, TrackId tr
                                                     const Options& o, Tick to);
 /// Whether a modulator that moves with the song is sent to AUTO channel `output` of `track`.
 bool modulatedOutput(const Song& song, TrackId track, int output);
+/// Whether a modulator's output follows the song position, so it can be drawn over a lane or turned into points. A
+/// free-running LFO, or one that starts again with each note, doesn't.
+bool followsSong(const Modulator& m);
+/// What the modulators sent to AUTO channel `output` of `track` that follow the song add to it at each of `ticks`
+/// (song ticks), as the engine adds them. All zeros when none are sent there.
+std::vector<float> modulationAt(const Song& song, TrackId track, int output, const std::vector<Tick>& ticks);
 /// A track's pitch or pressure lane (`drive` says which) over [from, to), sampled as laneSamples does.
 std::vector<std::pair<Tick, float>> driveSamples(const Song& song, TrackId track, LaneDrive drive, const Options& o,
                                                  Tick from, Tick to);
@@ -133,6 +141,7 @@ struct MotionMove {
     int pitch = -1;
     double delay = 0;
     double lengthScale = 1;
+    int keySteps = 0; // how many steps of the key it moves, with the Motion's In key on; 0: it moves by semitones
 };
 /// For each of `clip`'s notes that moves with a Motion device on `track`: where it moves on each pass of the clip,
 /// pass 1 first, over one cycle of the curves on that Motion (Per pass ones and ones that count in time), as the

@@ -38,8 +38,8 @@ TEST_SUITE("device tags") {
 
     TEST_CASE("a device's lengths drag from short to long, and read typeset") {
         ValueList rates = valueList(DeviceType::Echo, specOf(DeviceType::Echo, chain::knob::kTime));
-        REQUIRE(rates.size() == 20);
-        CHECK(rates.labels.front() == "1/64");
+        REQUIRE(rates.size() == 32);
+        CHECK(rates.labels.front() == "1/64 7:4");
         CHECK(rates.labels.back() == "8 bars");
         for (int k = 1; k < rates.size(); k++)
             CHECK(sixteenthsOf(DeviceType::Echo, chain::knob::kTime, rates.values[size_t(k)]) >
@@ -51,6 +51,10 @@ TEST_SUITE("device tags") {
         CHECK(t.den == "16");
         CHECK(t.mark == "T");
         ValueText semis = splitLabel("−3 st");
+        ValueText septuplet = splitLabel("1/16 7:4");
+        CHECK(septuplet.num == "1");
+        CHECK(septuplet.den == "16");
+        CHECK(septuplet.mark == "7:4");
         CHECK(semis.sign == "−");
         CHECK(semis.text == "3");
         CHECK(semis.unit == "st");
@@ -65,7 +69,14 @@ TEST_SUITE("device tags") {
         CHECK(match(lengths, "3/16")->exact);
         CHECK(found(lengths, "1 bar") == "1 bar");
         CHECK(found(lengths, "2bars") == "2 bars");
-        CHECK(!match(lengths, "1/7")->exact);
+        CHECK(!match(lengths, "1/9")->exact);
+        // Tuplets, by their mark, by name, or as the part of a whole note they are.
+        CHECK(found(lengths, "1/16 7:4") == "1/16 7:4");
+        CHECK(found(lengths, "1/16 sept") == "1/16 7:4");
+        CHECK(found(lengths, "1/28") == "1/16 7:4");
+        CHECK(match(lengths, "1/28")->exact);
+        CHECK(found(lengths, "1/8 quint") == "1/8 5:4");
+        CHECK(found(lengths, "1/20") == "1/16 5:4");
 
         ValueList over = valueList(DeviceType::Playheads, specOf(DeviceType::Playheads, playheads::knob::kSpeedOver));
         CHECK(found(over, "1/2") == "1/2");
@@ -74,6 +85,9 @@ TEST_SUITE("device tags") {
         ValueList rate = valueList(DeviceType::Playheads, specOf(DeviceType::Playheads, playheads::knob::kRate));
         CHECK(found(rate, "1.5") == "3/2x");
         CHECK(found(rate, "2") == "2x");
+        CHECK(found(rate, "7") == "7x");
+        CHECK(found(rate, "5/2") == "5/2x");
+        CHECK(found(rate, "64x") == "64x");
 
         CHECK(found(directionList(), "reverse") == "Backward");
         CHECK(found(directionList(), "shuffle") == "Shuffle");

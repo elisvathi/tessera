@@ -104,7 +104,7 @@ file (with their gains and fades, quicker than real time) that takes their place
 undo step.
 
 The clip's settings (gain, follow tempo, sound type, tempo) belong to the clip, so every linked copy of it changes
-together. The inspector says **all 3 copies** when there are several.
+together. The inspector's **Clip** tab counts them under **Linked copies**.
 
 Cutting an audio clip always makes separate clips. After a **Split**, a clip dropped inside another, or a deleted
 range, each part has its own settings: turn one part down and the others stay as they were. If the clip you cut was
@@ -151,7 +151,7 @@ clip's name and menu on the left, the maximize button on the right.
 - **The header holds the clip's settings**, in words: **Tempo 112 BPM**, **Follow Stretch**, **Sound Drums**,
   **Pitch 0 st**, **Gain 0 dB**, **Reverse** (lit while on), **Quantize**, **Takes**, and **∞ 3 linked copies** with
   **Make unique**. Then the same tools as the notes header: **Select**, **Slice** and **▾** (with **Mute** and
-  **Erase**), and **Snap**, which sets what splits, part edges and warp markers stick to. As the pane narrows, the
+  **Erase**), and the snap grid (the magnet), which sets what splits, part edges and warp markers stick to. As the pane narrows, the
   settings drop their names ("112 BPM", "Stretch"), then fold into one **Clip settings ▾** menu, then Snap moves
   into that menu.
 - **The clip's menu** (the ▾ beside its name) has the same audio items as its right-click menu on the timeline:
@@ -159,7 +159,7 @@ clip's name and menu on the left, the maximize button on the right.
 - **The ruler sets the clip tempo.** Drag any beat line, low in the ruler, other than beat 1: the beats stretch from beat 1 so that the
   beat you hold lands where you let go ("112 → 103 BPM"). Use it to line the grid up with the drum hits.
 - **Click in the ruler** to play from there: the song plays from that point of the clip's timeline copy (the selected
-  copy, or the first). While the timeline plays it, a green line shows where it is.
+  copy, or the first). While it plays, from the timeline or launched from its slot, a green line shows where it is.
 - **Hear a clip alone while stopped:** **Alt+click** the ruler, or just click it on a clip that isn't on the timeline. The clip
   plays through its track's fader. Click again, or start the song, to stop.
 - A loop over part of the clip shows as two amber lines.
@@ -200,12 +200,12 @@ plays the same file, so it takes no extra space.
 
 ## The inspector
 
-With an audio clip selected, the inspector shows its **Tempo**, **Follow**, **Sound**, **Pitch** (Stretch clips),
+With an audio clip selected, the inspector's **Clip** tab shows its **Tempo**, **Follow**, **Sound**, **Pitch** (Stretch clips),
 **Gain** and **Reverse** (click one to change it), its length and loop, and its file: name, length, sample rate, mono or stereo. With a
 timeline copy selected, it shows that copy's fade in and fade out too; where the copy crossfades with a neighbour,
 that side says **Crossfade** and with which clip.
 
-For the track, it shows its **Volume**, **Pan** and **Output** (MAIN).
+For the track, its **Track** tab has **Volume** and **Pan** bars to drag, where it plays to (MAIN), and its sends.
 
 ## What a clip's marks mean
 

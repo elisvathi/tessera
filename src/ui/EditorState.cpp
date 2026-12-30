@@ -10,12 +10,39 @@ using namespace json;
 
 namespace {
 
+/// A snap setting as saved with the editor.
+json_t* snapToJson(const SnapSetting& snap) {
+    json_t* j = json_object();
+    setBool(j, "enabled", snap.enabled);
+    setBool(j, "adaptive", snap.adaptive);
+    setInt(j, "division", int(snap.division));
+    setInt(j, "feel", int(snap.feel));
+    setInt(j, "tuplet", snap.tuplet);
+    setBool(j, "events", snap.events);
+    return j;
+}
+
+/// A saved snap setting, keeping `s` where something is missing or out of range.
+SnapSetting snapFromJson(const json_t* j, SnapSetting s) {
+    s.enabled = getBool(j, "enabled", s.enabled);
+    s.adaptive = getBool(j, "adaptive", s.adaptive);
+    s.division =
+        GridDivision(std::clamp<int64_t>(getInt(j, "division", int(s.division)), 0, int(GridDivision::SixtyFourth)));
+    s.feel = GridFeel(std::clamp<int64_t>(getInt(j, "feel", int(s.feel)), 0, int(GridFeel::Tuplet)));
+    int tuplet = int(std::clamp<int64_t>(getInt(j, "tuplet", s.tuplet), kMinTuplet, kMaxTuplet));
+    if (validTuplet(tuplet))
+        s.tuplet = tuplet;
+    s.events = getBool(j, "events", s.events);
+    return s;
+}
+
 json_t* pair(double a, double b) { return json_pack("[ff]", a, b); }
 
 const char* const kPaneNames[] = {"top", "detail", "mixer"};
 const char* const kGhostNames[] = {"none", "track", "allTracks", "otherClips"};
-const char* const kNoteLaneNames[] = {"velocity", "release", "chance", "velocitySpread", "repeats",
-                                      "micro",    "pitch",   "timbre", "pressure"};
+const char* const kNoteLaneNames[] = {"velocity", "release", "chance",   "velocitySpread", "repeats", "micro",
+                                      "pitch",    "timbre",  "pressure", "curve1",         "curve2",  "curve3",
+                                      "curve4",   "curve5",  "curve6",   "curve7",         "curve8"};
 const char* const kFollowNames[] = {"off", "page", "continuous"};
 const char* const kToolNames[] = {"pointer", "draw", "paint", "erase", "slice", "mute", "velocity"};
 
@@ -32,6 +59,10 @@ E fromName(const json_t* j, const char* const (&names)[N], E fallback) {
 void viewsToJson(const EditorState& s, json_t* j) {
     setNumber(j, "topFraction", s.topFraction);
     setBool(j, "inspector", s.inspectorOpen);
+    json_t* sections = json_object();
+    for (const auto& [name, isOpen] : s.inspector.sections)
+        json_object_set_new(sections, name.c_str(), json_boolean(isOpen));
+    set(j, "inspectorSections", sections);
     setString(j, "focus", kPaneNames[int(s.focus)]);
     if (s.maximized)
         setString(j, "maximized", kPaneNames[int(*s.maximized)]);
@@ -41,6 +72,12 @@ void viewsToJson(const EditorState& s, json_t* j) {
     set(j, "pitch", pair(s.pitch.top, s.pitch.rowHeight));
     setNumber(j, "pitchViewHeight", s.pitchViewHeight);
     setNumber(j, "trackScroll", s.trackScroll);
+    json_t* views = json_array();
+    for (const auto& [id, v] : s.clipViews)
+        json_array_append_new(views, json_pack("[Ifffffsb]", static_cast<json_int_t>(id), v.time.left, v.time.pxPerTick,
+                                               v.pitch.top, v.pitch.rowHeight, v.pitchHeight,
+                                               kNoteLaneNames[int(v.lane)], int(v.automation)));
+    set(j, "clipViews", views);
     json_t* heights = json_array();
     for (const auto& [id, h] : s.trackHeights)
         json_array_append_new(heights, json_pack("[If]", static_cast<json_int_t>(id), h));
@@ -49,6 +86,10 @@ void viewsToJson(const EditorState& s, json_t* j) {
     for (const auto& [id, h] : s.laneHeights)
         json_array_append_new(lanes, json_pack("[If]", static_cast<json_int_t>(id), h));
     set(j, "laneHeights", lanes);
+    json_t* rows = json_array();
+    for (const auto& [curve, r] : s.noteCurveRows)
+        json_array_append_new(rows, json_pack("[Iif]", static_cast<json_int_t>(curve.first), curve.second, double(r)));
+    set(j, "noteCurveRows", rows);
     json_t* folded = json_array();
     for (uint64_t id : s.foldedGroups)
         json_array_append_new(folded, json_integer(static_cast<json_int_t>(id)));
@@ -80,6 +121,11 @@ void viewsFromJson(const json_t* j, EditorState& s) {
     };
     s.topFraction = std::clamp(getFloat(j, "topFraction", s.topFraction), 0.f, 1.f);
     s.inspectorOpen = getBool(j, "inspector", s.inspectorOpen);
+    const char* section;
+    json_t* isOpen;
+    json_object_foreach(const_cast<json_t*>(get(j, "inspectorSections")), section, isOpen) {
+        s.inspector.setSection(section, json_is_true(isOpen));
+    }
     s.focus = fromName(get(j, "focus"), kPaneNames, s.focus);
     if (json_is_string(get(j, "maximized")))
         s.maximized = fromName(get(j, "maximized"), kPaneNames, Pane::Detail);
@@ -94,6 +140,17 @@ void viewsFromJson(const json_t* j, EditorState& s) {
     readPair("pitch", s.pitch.top, s.pitch.rowHeight);
     s.pitchViewHeight = getNumber(j, "pitchViewHeight", s.pitchViewHeight);
     s.trackScroll = getNumber(j, "trackScroll", s.trackScroll);
+    forEach(get(j, "clipViews"), [&](const json_t* p) {
+        ClipView v;
+        v.time = {numberAt(p, 1, 0), numberAt(p, 2, 0)};
+        v.pitch = {numberAt(p, 3, 0), numberAt(p, 4, 0)};
+        v.pitchHeight = numberAt(p, 5, 0);
+        v.lane = fromName(json_array_get(p, 6), kNoteLaneNames, NoteLane::Velocity);
+        v.automation = json_is_true(json_array_get(p, 7));
+        int64_t id = intAt(p, 0, 0);
+        if (id > 0 && v.time.pxPerTick > 0 && v.pitch.rowHeight > 0)
+            s.rememberClipView(ClipId(uint64_t(id)), v);
+    });
     forEach(get(j, "trackHeights"), [&](const json_t* p) {
         int64_t id = intAt(p, 0, 0);
         if (id > 0)
@@ -102,7 +159,12 @@ void viewsFromJson(const json_t* j, EditorState& s) {
     forEach(get(j, "laneHeights"), [&](const json_t* p) {
         int64_t id = intAt(p, 0, 0);
         if (id > 0)
-            s.laneHeights[uint64_t(id)] = numberAt(p, 1, EditorState::kDefaultTrackHeight);
+            s.laneHeights[uint64_t(id)] = numberAt(p, 1, EditorState::kDefaultLaneHeight);
+    });
+    forEach(get(j, "noteCurveRows"), [&](const json_t* p) {
+        int64_t id = intAt(p, 0, 0), curve = intAt(p, 1, -1);
+        if (id > 0 && curve >= 0 && curve <= int(expr::Curve::Note8))
+            s.setCurveRows(TrackId(uint64_t(id)), expr::Curve(curve), float(numberAt(p, 2, EditorState::kCurveRows)));
     });
     forEach(get(j, "foldedGroups"), [&](const json_t* g) {
         if (asInt(g, 0) > 0)
@@ -134,7 +196,9 @@ json_t* viewToJson(const ViewState& v) {
     set(j, "launcherScroll", pair(v.launcherScrollX, v.launcherScrollY));
     setNumber(j, "launcherPanelWidth", v.launcherPanelWidth);
     setNumber(j, "mixerHeight", v.mixerHeight);
+    setNumber(j, "lowerLaneHeight", v.lowerLaneHeight);
     setNumber(j, "curveHeight", v.curveHeight);
+    setNumber(j, "hitCurveHeight", v.hitCurveHeight);
     return j;
 }
 
@@ -147,7 +211,9 @@ ViewState viewFromJson(const json_t* j, ViewState v = ViewState()) {
     v.launcherPanelWidth = std::clamp(getFloat(j, "launcherPanelWidth", v.launcherPanelWidth), 40.f, 4000.f);
     v.launcherScrollX = std::max(0.0, numberAt(get(j, "launcherScroll"), 0, 0));
     v.launcherScrollY = std::max(0.0, numberAt(get(j, "launcherScroll"), 1, 0));
+    v.lowerLaneHeight = std::clamp(getNumber(j, "lowerLaneHeight", 0), 0.0, 4000.0);
     v.curveHeight = std::clamp(getNumber(j, "curveHeight", 0), 0.0, 4000.0);
+    v.hitCurveHeight = std::clamp(getNumber(j, "hitCurveHeight", 0), 0.0, 4000.0);
     return v;
 }
 
@@ -161,13 +227,8 @@ json_t* EditorState::toJson() const {
     setNumber(j, "uiScale", uiScale);
     setInt(j, "panelHp", panelHp);
     setString(j, "tool", kToolNames[int(tool)]);
-    json_t* snapJ = json_object();
-    setBool(snapJ, "enabled", snap.enabled);
-    setBool(snapJ, "adaptive", snap.adaptive);
-    setInt(snapJ, "division", int(snap.division));
-    setInt(snapJ, "feel", int(snap.feel));
-    setBool(snapJ, "events", snap.events);
-    set(j, "snap", snapJ);
+    set(j, "snap", snapToJson(snap));
+    set(j, "songSnap", snapToJson(songSnap));
     setInt(j, "lastLength", lastLength);
     setNumber(j, "lastVelocity", lastVelocity);
     setInt(j, "lastChannel", lastChannel);
@@ -225,14 +286,10 @@ EditorState EditorState::fromJson(const json_t* j) {
     s.uiScale = std::clamp(getFloat(j, "uiScale", s.uiScale), 0.f, 2.f);
     s.panelHp = int(std::clamp<int64_t>(getInt(j, "panelHp", s.panelHp), kPanelMinHp, kPanelMaxHp));
     s.tool = fromName(get(j, "tool"), kToolNames, s.tool);
-    if (const json_t* snapJ = get(j, "snap")) {
-        s.snap.enabled = getBool(snapJ, "enabled", s.snap.enabled);
-        s.snap.adaptive = getBool(snapJ, "adaptive", s.snap.adaptive);
-        s.snap.division = GridDivision(
-            std::clamp<int64_t>(getInt(snapJ, "division", int(s.snap.division)), 0, int(GridDivision::SixtyFourth)));
-        s.snap.feel = GridFeel(std::clamp<int64_t>(getInt(snapJ, "feel", int(s.snap.feel)), 0, int(GridFeel::Dotted)));
-        s.snap.events = getBool(snapJ, "events", s.snap.events);
-    }
+    if (const json_t* snapJ = get(j, "snap"))
+        s.snap = snapFromJson(snapJ, s.snap);
+    if (const json_t* snapJ = get(j, "songSnap"))
+        s.songSnap = snapFromJson(snapJ, s.songSnap);
     s.lastLength = std::max<int64_t>(1, getInt(j, "lastLength", s.lastLength));
     s.lastVelocity = std::clamp(getFloat(j, "lastVelocity", s.lastVelocity), 0.f, 1.f);
     s.lastChannel = uint8_t(std::clamp<int64_t>(getInt(j, "lastChannel", s.lastChannel), 1, kMaxNoteChannel));
@@ -260,6 +317,10 @@ EditorState EditorState::fromJson(const json_t* j) {
     viewsFromJson(j, s);
     s.overlay = viewFromJson(json_is_object(get(j, "overlay")) ? get(j, "overlay") : j);
     s.panel = viewFromJson(get(j, "panel"), ViewState::compact());
+    // 150 was the default before the grid and key icons joined the corner: a patch that kept it gets the new one,
+    // so the icons show. A width the user dragged to stays.
+    if (s.panel.headerWidth == 150)
+        s.panel.headerWidth = ViewState::compact().headerWidth;
     return s;
 }
 
@@ -276,6 +337,32 @@ void EditorState::closeCurveIfTrackChanged() {
     curveOpenedOn = TrackId();
 }
 
+void EditorState::restoreLayout(const ViewLayout& l) {
+    focus = l.focus;
+    maximized = l.maximized;
+    clipsWide = l.clipsWide;
+    mixerOpen = l.mixerOpen;
+    deviceStrip = l.deviceStrip;
+    stripOpenedFor = l.stripOpenedFor;
+    songTarget = l.songTarget;
+}
+
+void EditorState::rememberClipView(ClipId clip, const ClipView& view) {
+    clipViews[clip.value] = view;
+    // Deleted clips leave theirs behind; the oldest IDs go first.
+    if (clipViews.size() > kMaxClipViews)
+        clipViews.erase(clipViews.begin()->first == clip.value ? std::next(clipViews.begin()) : clipViews.begin());
+}
+
+float EditorState::curveRowsOf(TrackId track, expr::Curve curve) const {
+    auto it = noteCurveRows.find({track.value, int(curve)});
+    return it == noteCurveRows.end() ? EditorState::kCurveRows : it->second;
+}
+
+void EditorState::setCurveRows(TrackId track, expr::Curve curve, float rows) {
+    noteCurveRows[{track.value, int(curve)}] = std::clamp(rows, kMinCurveRows, kMaxCurveRows);
+}
+
 void EditorState::forgetSong() {
     arranger = detail = curveTime = TimeAxis::State{0, 0};
     pitch = PitchAxis::State{0, 0};
@@ -283,6 +370,7 @@ void EditorState::forgetSong() {
     curveTimeFor = 0;
     trackHeights.clear();
     laneHeights.clear();
+    noteCurveRows.clear();
     foldedGroups.clear();
     foldedInputs.clear();
     foldedMixerGroups.clear();
@@ -310,7 +398,16 @@ void EditorState::forgetSong() {
     selection = NoteSelection();
     clipSelection.clear();
     autoSelection = AutoSelection();
-    stampShape.reset();
+    armedShape.reset();
+    liveShape.reset();
+    songTarget = SongTarget::Tracks;
+    slotCursor = SlotCursor();
+    revealSpan.reset();
+    clipViews.clear();
+    viewBack = {};
+    clipLaneFocus = false;
+    noteCurve = NoteCurvePick{};
+    canvasPart = curveEdits::Part();
     range = ArrangerRange();
     stepInput = false;
     stepCursor = 0;
