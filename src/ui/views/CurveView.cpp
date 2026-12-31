@@ -987,7 +987,9 @@ CursorShape CurveView::hoverCursor(Vec pos, Modifiers mods) {
     }
     if (pos.x < left)
         return CursorShape::Arrow;
-    return canvas->cursorAt(pos, pointAt(pos) >= 0, CursorShape::AddPoint);
+    int point = pointAt(pos);
+    return canvas->cursorAt(pos, point >= 0 ? std::optional<size_t>(size_t(point)) : std::nullopt,
+                            CursorShape::AddPoint);
 }
 
 void CurveView::drawHeader(NVGcontext* vg, NVGcolor color) {

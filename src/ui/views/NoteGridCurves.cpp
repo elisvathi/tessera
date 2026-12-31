@@ -9,6 +9,7 @@
 #include "../editing/NoteCurveActions.hpp"
 #include "../editing/NoteCurveDraw.hpp"
 #include "../interaction/ClickOrDrag.hpp"
+#include "../interaction/PointReach.hpp"
 #include "../interaction/Snap.hpp"
 #include "../widgets/Draw.hpp"
 #include "AutomationEditor.hpp"
@@ -64,9 +65,10 @@ class CurveGesture : public DragGesture {
 /// once, so a part of one chord note takes one drag. A box over nothing picks nothing.
 class PickNotePart : public CurveGesture {
   public:
-    PickNotePart(PianoRollView& view, expr::Curve curve, CurveY yOf, Vec press)
+    /// `grabbed`: the note whose curve the press was on, picked when the box is too thin to touch a note.
+    PickNotePart(PianoRollView& view, expr::Curve curve, CurveY yOf, Vec press, NoteId grabbed = NoteId())
         : CurveGesture(view, curve), yOf(std::move(yOf)), pressTick(tickAt(press)), press(press), current(press),
-          was(ctx.state().noteCurve.part), wasPicked(view.selectedIds()) {}
+          grabbed(grabbed), was(ctx.state().noteCurve.part), wasPicked(view.selectedIds()) {}
     void update(Vec pos, Modifiers mods) override {
         current = pos;
         Tick a = snapped(pressTick, mods.alt), b = snapped(tickAt(pos), mods.alt);
@@ -77,6 +79,8 @@ class PickNotePart : public CurveGesture {
         double x1 = part.empty() ? pos.x : time.tickToX(double(part.to));
         IdSet touched = notesInCurveBox(view.committedNotes(), time, curve, curveRest(view.track(), curve), yOf,
                                         view.pitch.rowHeight(), x0, press.y, x1, pos.y);
+        if (touched.empty() && grabbed.valid())
+            touched.insert(grabbed);
         if (touched.empty())
             part = curveEdits::Part{};
         if (touched != view.selectedIds())
@@ -105,6 +109,7 @@ class PickNotePart : public CurveGesture {
     CurveY yOf;
     double pressTick;
     Vec press, current;
+    NoteId grabbed;
     curveEdits::Part was, part;
     IdSet wasPicked;
 };
@@ -663,7 +668,7 @@ std::unique_ptr<DragGesture> NoteGrid::noteCurveGesture(Vec pos, int button, Mod
     auto across = [&]() -> std::unique_ptr<DragGesture> {
         if (grip == Grip::Body)
             return dragBox(curveBoxHost(curve), pos, grip);
-        return std::make_unique<PickNotePart>(owner, curve, noteCurveY(curve), pos);
+        return std::make_unique<PickNotePart>(owner, curve, noteCurveY(curve), pos, hit.id);
     };
     // A click on the line adds a point there, as on a lane. Pitch's line is easy to grab over the note's whole height,
     // but a click only counts near it: beside it a click picks the note.
@@ -677,7 +682,15 @@ std::unique_ptr<DragGesture> NoteGrid::noteCurveGesture(Vec pos, int button, Mod
             return std::make_unique<DragEitherWay>(across(), std::move(upDown), pos, click);
         };
         bool onPoint = hit.point >= 0 && !hit.segment;
-        if (!onPoint) {
+        std::optional<expr::PointRef> crowd =
+            onPoint && !mods.shift ? pointInCrowd(hit.id, hit.point, curve) : std::nullopt;
+        if (crowd) {
+            // One of many points too close to aim at: sideways picks a part, as on the line, and a click picks it.
+            PianoRollView* view = &owner;
+            click = [view, ref = *crowd, curve] { view->pickCurvePoint(ref, curve, false); };
+            onPoint = false;
+        }
+        if (!onPoint && !crowd) {
             if (std::unique_ptr<DragGesture> g = edge())
                 return g;
             // Inside the box the line moves with the rest of the part; only its bend handles stay its own.
@@ -713,6 +726,20 @@ std::unique_ptr<DragGesture> NoteGrid::noteCurveGesture(Vec pos, int button, Mod
     if (std::unique_ptr<DragGesture> g = edge())
         return g;
     return std::make_unique<ClickOrDrag>(across(), pos, pick);
+}
+
+std::optional<expr::PointRef> NoteGrid::pointInCrowd(NoteId note, int point, expr::Curve curve) {
+    const Note* n = committedNote(note);
+    if (!n || point < 0 || size_t(point) >= expr::points(*n, curve).size())
+        return std::nullopt;
+    const std::vector<ExprPoint>& points = expr::points(*n, curve);
+    const ExprPoint& p = points[size_t(point)];
+    double width = double(n->length) * time().pxPerTick();
+    float space =
+        crowding(size_t(point), points.size(), [&](size_t i) { return float(double(points[i].pos) * width); });
+    if (space >= theme::metrics::kCurveCrowdGrab || owner.pointPicked(note, curve, p))
+        return std::nullopt;
+    return expr::PointRef{note, p.pos, p.value};
 }
 
 BoxDragHost NoteGrid::curveBoxHost(expr::Curve curve) {
@@ -848,12 +875,14 @@ CursorShape NoteGrid::noteCurveCursor(Vec pos, Modifiers mods) {
         if (ShapeHandles::Grip frame = h.shape.frameAt(pos); frame != ShapeHandles::Grip::None)
             return gripCursor(frame);
         BendHit hit = noteCurveHit(pos);
-        if (hit.any() && hit.point >= 0 && !hit.segment)
+        bool onPoint = hit.any() && hit.point >= 0 && !hit.segment;
+        bool inCrowd = onPoint && !mods.shift && pointInCrowd(hit.id, hit.point, *curve);
+        if (onPoint && !inCrowd)
             return CursorShape::Move;
         ShapeHandles::Grip grip = mods.shift ? ShapeHandles::Grip::None : h.shape.at(pos);
         if (grip != ShapeHandles::Grip::None && (grip != ShapeHandles::Grip::Body || !hit.segment))
             return gripCursor(grip);
-        if (hit.any())
+        if (hit.any() && !inCrowd)
             return hit.segment      ? CursorShape::ResizeV
                    : hit.point >= 0 ? CursorShape::Move
                    : curveNear(pos) ? CursorShape::AddPoint

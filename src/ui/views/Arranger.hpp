@@ -95,7 +95,7 @@ class ArrangerView : public EditorPane {
 
     TrackHeaders* headers;
     ToolSwitch toolSwitch;
-    LaneStrip* laneStrip;       // the curve toolbox, right under the lane being edited
+    LaneStrip* laneStrip;       // the curve toolbox, on top of the lane being edited
     ToolButton* quantizeButton; // "Launch 1 bar": launch quantize, and recording the clips into the timeline
     ToolButton* stopAllButton;
     // The corner's second row: the song pane's own grid, and the song's key.
@@ -106,7 +106,9 @@ class ArrangerView : public EditorPane {
     /// Paints the folded timeline tab: an arrow back and the word TIMELINE.
     void drawTimelineTab(NVGcontext* vg, rack::math::Vec size, bool hot);
     ToolButton* foldTab; // a narrow pane folds the clips while the timeline plays; this opens and closes them
-    ToolButton* maximizeButton;
+    ToolButton* maximizeButton; // only in the in-panel editor
+    class CornerGround;
+    CornerGround* cornerGround;
     float rippleTagX = -1; // where the RIPPLE tag goes, or -1 when there is no room
     Ruler* ruler;
     ArrangerLanes* lanes;
@@ -116,7 +118,7 @@ class ArrangerView : public EditorPane {
     TrackId revealedTrack;
     ScrollGlide rowGlide; // brings a track selected by key into view
     bool widened = false;
-    static constexpr float kStrip = 24; // as tall as the "+ Add automation" row, which it usually covers
+    static constexpr float kStrip = 24; // the curve toolbox's height
     AutomationId stripLane;             // the lane the strip belongs to now
 };
 

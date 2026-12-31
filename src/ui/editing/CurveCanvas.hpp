@@ -98,6 +98,7 @@ class CurveCanvas {
     std::unique_ptr<DragGesture> handleGesture(rack::math::Vec pos, Modifiers mods, bool& handled);
     /// A press on a point: picks it and lets go of a picked part, or keeps every picked point when it is one of them;
     /// then `drag` moves what is picked. A click leaves just that point picked; with Shift it adds or takes it out.
+    /// In a crowd of points a sideways drag picks a part, or moves the box, and only up or down moves the point.
     std::unique_ptr<DragGesture> pointPress(size_t point, rack::math::Vec pos, Modifiers mods,
                                             const std::function<std::unique_ptr<DragGesture>()>& drag);
     /// Moves all picked points together, by the inside of their box.
@@ -113,8 +114,8 @@ class CurveCanvas {
     /// The handles of the live shape, or the box around the picked part or points.
     ShapeHandles handles();
     /// The cursor at `pos`: the handles', the tool's, or `otherwise` (the host's own) where neither says.
-    /// `onPoint`: the host has a point there.
-    CursorShape cursorAt(rack::math::Vec pos, bool onPoint, CursorShape otherwise);
+    /// `point`: the host's point there, if any.
+    CursorShape cursorAt(rack::math::Vec pos, std::optional<size_t> point, CursorShape otherwise);
     /// A press on the curve's line or a bend handle: up or down runs the host's drag, sideways moves the box
     /// or picks a part, and a click runs `onClick`.
     std::unique_ptr<DragGesture> orPickPart(std::unique_ptr<DragGesture> upDown, rack::math::Vec pos,
@@ -123,6 +124,8 @@ class CurveCanvas {
     EditorContext& ctx;
 
   private:
+    /// Whether point `i` stands too close to its neighbours to be aimed at, and isn't picked.
+    bool crowded(size_t i);
     /// Whether `pos` is on the curve's line, or a few px from it.
     bool nearLine(rack::math::Vec pos);
     /// What dragging a handle needs to know of this curve.

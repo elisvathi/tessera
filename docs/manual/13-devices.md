@@ -14,10 +14,10 @@ under it. Audio tracks have no note devices, so there it is greyed.
 
 From left to right the strip shows the **SONG** modulators, the **TRACK | CLIP** switch, the **TRACK** (or **CLIP**)
 modulators (see [Modulators](#modulators)), then the selected track's devices, in the order the notes flow through
-them. Each device is a small block in the track's colour: a title row, a band of pictures that show what it does to
-the notes, and its settings under them.
+them. Each device is one block: a title row, then small dark pictures that show what it does to the notes in the
+track's colour, each with its settings in a row of cells under it.
 
-![The device strip: an Arpeggiator and an Echo on the Chords track, and its LFO as a dot on the folded TRACK section](images/device-strip.png)
+![The device strip: an Arpeggiator and an Echo on the Chords track, and its LFO as an icon on the folded TRACK section](images/device-strip.png)
 
 The upright **TRACK | CLIP** switch says which devices the clip on show plays through: the track's or its own (see
 [A clip's own devices](#a-clips-own-devices)). The side that plays is filled.
@@ -42,7 +42,8 @@ curve is drawn in the notes' lower pane; the pane's maximize button gives it mor
 
 ## Adding devices
 
-Click **Add device** at the end of the chain, or the **+** before a device to add one there. A searchable list opens.
+Click the **+** at the end of the chain (**Add device** when the chain is empty), or the faint **+** before a device to
+add one there. A searchable list opens.
 
 ![The device browser](images/device-browser.png)
 
@@ -105,9 +106,10 @@ next chord comes and takes its place. Chords that follow each other without a ga
 Hold only changes the rests. It is most useful when you play the track live from a keyboard: play a chord, let go,
 and the arpeggio plays on.
 
-**Writing a Pattern line.** With **Pattern** picked, the device changes and the strip grows
-a little. Its settings sit in a narrow column on the left
-(**Pattern**, **Rate**, **Swing**, **Hold**), and the rest is the line: 16 steps, everything in one view.
+**Writing a Pattern line.** With **Pattern** picked, the device changes, and the strip grows
+a little for chords of more than four notes. At its left is one picture of how the line sounds, with the settings that
+still apply (**Pattern**, **Rate**, **Swing**, what **Move** counts, **Hold**). The rest is the line: 16 steps, everything
+in one view.
 Octaves, gate and velocity are set per step there, so **Oct**, **Gate** and **Velocity** don't show.
 
 ![An Arpeggiator on Pattern: a chord of notes 1 and 3 on step 1, step 2 moved one chord note up (Move counts chord notes), step 3 silent at Vel 0, and the rest a line from the dice](images/arp-pattern.png)
@@ -124,14 +126,16 @@ Octaves, gate and velocity are set per step there, so **Oct**, **Gate** and **Ve
 - **What plays now.** The lit cells are what each step plays in this pass of the line, with the modulators as they
   are now, so the grid moves while they move. A note you wrote that plays somewhere else now (moved by **Move**), or
   not at all (a rest), shows as an outline where you wrote it.
+- **The value rows** have icons for names, the same as the settings elsewhere: velocity bars for **Vel**, a length for
+  **Gate**, two lines apart for **Oct**, an arrow up and down for **Move**. Hover one to read its name.
 - **Vel** scales the velocity of the note you hold (100% plays it as it is). At **0%** the step is a rest: no note, no
   gate. Its Vel cell reads **rest**, and its notes stay written as outlines. **Gate** is how long each note is, from 5% to 200% of a step; a
   → shows a note that runs into the next step.
-- **Oct** moves a step from three octaves down to three up. **Move** moves it −12 to +12. The small chip by its name
-  says what one step of Move is; click it to change: **semi** (a semitone), **key** (a step of the key: +2 on C in C
-  major plays E, so the line never leaves the key) or **chord** (the next held note: +1 on C in C E G plays E, and
-  past the top it wraps around to the lowest, never changing octave: that is **Oct**'s job). With **chord**, the lit
-  cells move inside the chord as the step moves.
+- **Oct** moves a step from three octaves down to three up. **Move** moves it −12 to +12. The cell between
+  **Swing** and **Hold** says what one step of Move is; click it to change: a semitone, a step of the key (+2 on C in C
+  major plays E, so the line never leaves the key) or a note of the chord (the next held note: +1 on C in C E G plays E,
+  and past the top it wraps around to the lowest, never changing octave: that is **Oct**'s job). With notes of the
+  chord, the lit cells move inside the chord as the step moves.
 - **Changing a value.** Drag up or down in a cell; only that step changes. Start a drag sideways to set a whole run
   of steps to the same value in one move (on **Gate**, sideways makes that step longer or shorter instead, like its
   bar). A click on a cell's top half steps it up, on its bottom half down (Vel by 10%, Gate by 25%, Oct and Move by
@@ -145,19 +149,21 @@ Octaves, gate and velocity are set per step there, so **Oct**, **Gate** and **Ve
 - **Every step can be automated and modulated.** Right-click a Vel, Gate, Oct or Move cell for the same menu a
   setting has: type a value, reset it, **Modulate with**, **Automate in the timeline** or **in this
   clip**. Lanes name it "Step 5 velocity" and so on.
-- **A whole row at once.** Each value row also has one setting that adds to every one of its steps: turn the wheel
-  over the row's name, or right-click the name to type it, modulate it or automate it ("Move, every step"). While
-  mapping, click a row's name to map the modulator to the whole row: an LFO on the Move row's name walks the whole
-  line up and down the chord. When it isn't 0, the value shows by the name, and each step shows what it plays with
-  it: a white line on Vel and Gate, a small number on Oct and Move. Mapping works on steps too: click a modulator's arrow and the
+- **A whole row at once.** Each value row also has one setting that adds to every one of its steps, and the row's icon
+  stands for it. It works like any setting: drag it, turn the wheel over it, click it for every choice, or right-click
+  it to type it, modulate it or automate it ("Move, every step"). While
+  mapping, click a row's icon to map the modulator to the whole row: an LFO on the Move row walks the whole
+  line up and down the chord. When it isn't 0, the icon is lit, and each step shows what it plays with
+  it: a white line on Vel and Gate, a small number on Oct and Move. Mapping works on steps too: click a modulator's **Map** and the
   steps it can reach light up with the settings; click one for +50%, or drag it up or down for how far. A step a modulator
   moves is outlined in its colour and, like a setting, has a depth line along its bottom: the coloured part is how far each
   modulator or lane moves it across its range, the dot is where it is now. A step a lane sets
   wears an **A**.
-- **Reset** in the device's title row starts again from a plain rising arpeggio: notes 1 2 3 4 repeated, every row back to
+- **↺** in the device's title row starts again from a plain rising arpeggio: notes 1 2 3 4 repeated, every row back to
   its default and 16 steps long. One undo step.
-- Once you have edited it, the dice switch reads **Yours**. The dice writes fresh notes for the line (one undo step);
-  **New** plays fresh notes on every play and loop pass, and **Yours** goes back to yours.
+- Once you have edited it, the seed button in the title row reads **Custom**. Click it: **Randomize pattern** writes
+  fresh notes (one undo step), **New each pass** plays fresh notes on every play and loop pass, and **Custom pattern**
+  goes back to yours.
 
 When you change to a new chord, the pattern starts again from its beginning, also with **Hold** on or when the chords
 follow each other without a gap. If only one note of the chord changes (an inner voice moving), the pattern carries
@@ -180,24 +186,28 @@ Everything you do to a device is in its title row, from left to right:
 - **The dots at its left end**: the title is what you drag. **Drag** it to move the device; a line shows where it will
   land. **Ctrl+drag** copies it. **Double-click** the title to fold the device to its title row, to make room in a long
   chain, and again to open it. Folds are saved with the patch.
+- **Wave button**: show or hide the device's own modulators, in a darker part at the block's left end. The number beside
+  it says how many it has. See [Modulators](#modulators).
 - **Power button**: switch the device off or on. While it is off its pictures fade, it says **Off**, and the notes pass
   through unchanged.
-- **Wave button**: show or hide the device's own modulators, at its left end. The number beside it says how many it
-  has. See [Modulators](#modulators).
+- **Its icon and name**.
 - **A few words** say what the device does now, and follow its settings: the notes an arpeggio plays on C E G, the
-  notes of a chord on C, "A fifth up". They are cut short when the title row is narrow.
+  notes of a chord on C, "A fifth up". A device with one picture says it in the picture. They are cut short when there
+  is no room.
 - **⋯**: the device's menu, the same one as a right-click anywhere on the device. It renames the device, switches it
   off or on, adds a modulator, folds it, sets everything back (**Reset all settings**), cuts, copies, pastes and
   duplicates, moves it left or right, and deletes it. The message after a delete has an **Undo** button, and the
   **Delete** key deletes the selected devices. On a drum track some devices also have **Change drum lanes**.
-- **The dice**, on devices that play by chance (Random, Humanize, Velocity with Random above 0%, and the Arpeggiator
-  on Random, Random other, Random once, Shuffle, Walk or Pattern): a dice button and a two-part switch, **[17 | New]**.
-  - **New** (where a new device starts): new choices on every play and every pass of the song loop.
-  - **17**, or any number from 1 to 999: the same choices every time. Click the number half to switch to it,
-    double-click it to type one. The dice rolls another number and keeps it; each roll is one undo step.
-  - A bake, bounce or export of something on **New** rolls fresh; its message offers **Keep it**, which sets the
-    switches to the numbers it used, so you hear what you baked. The Random modulator and an LFO with a random
-    shape have the same dice at the top of their settings.
+- **The seed button**, on devices that play at random (Random, Humanize, Velocity with Random above 0%, and the
+  Arpeggiator on Random, Random other, Random once, Shuffle, Walk or Pattern). Its icon says how the device plays now:
+  two crossing arrows for a new seed each pass, a lock and a number for a fixed one. Click it to choose:
+  - **New each pass** (where a new device starts): new choices on every play and every pass of the song loop.
+  - **Fixed**: the same choices every time. The seed, 1 to 999, says which.
+  - **Randomize**: another fixed seed. Each one is one undo step.
+  - **Set seed…**: type a seed.
+  - A bake, bounce or export of something on **New each pass** rolls fresh; its message offers **Keep it**, which keeps
+    the seeds it used, so you hear what you baked. The Random modulator and an LFO with a random shape have the same
+    button at the top of their settings.
 
 ### Selecting, copying and pasting
 
@@ -229,19 +239,23 @@ or press **Esc**, to clear the selection.
 ### Pictures and settings
 
 Each picture shows one idea with a few flat shapes: grey outlines are the notes going in, shapes in the device's colour
-the notes coming out. Hover a picture to read what it shows in words, such as "A canon, 1/8 behind".
+the notes coming out. Where a device has several pictures, each has its name at the top, and hovering one says what it
+shows in words, such as "A canon, 1/8 behind".
 
-A device's settings sit in small boxes under the picture they change; the first one under each picture is tinted. A
-short word comes before the value only where the number alone would be unclear ("Gate 50%", "× 3"). Each box is wide
-enough for its longest value, so nothing moves while you change one.
+A device's settings sit in the row of cells under the picture they change. There are three kinds:
+
+- **A wide cell** has a small icon for the setting and its value: a clock for a rate, two bars apart for a gate.
+- **A square cell in the device's colour** is a choice shown by its own icon, such as the arpeggio's order.
+- **A square cell that lights up** is a switch: in the device's colour while it is on, dim while it is off.
+
+Hover a cell to read its name and value. Cells never change their width, so nothing moves while you change one.
 Lengths read as fractions, with a small **T** for triplet, **D** for dotted, **5:4** for quintuplet (five in the time
 of four) and **7:4** for septuplet (seven in the time of four). So **1/16 7:4** is seven steps a beat. Every length
 setting uses the same lengths, short to long: the straight ones from 1/64 to whole bars, the triplet and dotted ones
 from 1/64 to 1/2, and the quintuplets and septuplets from 1/64 to 1/4. Each setting offers the stretch that makes sense
 for it: note devices (Note Length, Arpeggiator, Note Repeat, Echo) go up to 8 bars, the LFO, Steps and Random
 modulators on to 32 bars. A setting that does nothing right now is
-faint (Times and Curve while Piece is Off); one that doesn't apply is left out (Note Length shows only the setting its
-Mode uses).
+faint (Times and Curve while Piece is Off, or the Note Length settings its Mode doesn't use).
 
 - **Drag** a setting left, right, up or down to step through its values. The picture redraws as you drag and you hear the
   change; letting go is one undo step. Hold **Shift** for smaller steps.
@@ -249,12 +263,13 @@ Mode uses).
 - **Arrow keys**: one step on the setting you last touched.
 - **Double-click** a setting to set it back to its default (a Note Filter's channels back to any). The first click opens
   its panel; the second closes it again and resets the setting, as one undo step.
-- On/off settings (In key, Hold) are small switches: click to flip them, double-click to set them back to their
+- On/off settings (In key, Hold) are switches: click to flip them, double-click to set them back to their
   default.
 
 ### A setting's panel
 
-Click or right-click a setting to open its panel: its name, a box to type in, and every choice.
+Click or right-click a setting to open its panel: its name, a box to type in, and every choice. A choice shown by its
+icon has the icon and its name here.
 
 ![The panel of Echo's Time: a box to type in, and the lengths in rows of straight, triplet, dotted, quintuplet and septuplet](images/tag-panel.png)
 
@@ -277,12 +292,12 @@ You can also type a set: "1-4, 10", "any" or "all".
 
 ### When something moves a setting
 
-- **A lane sets it:** its box takes the lane's colour, and an **A** sits on its corner. Click the A to see the lane.
-- **A modulator or a curve moves it:** a thin line in the modulator's colour runs along the bottom of its box.
+- **A lane sets it:** its cell takes the lane's colour, and an **A** sits on its corner. Click the A to see the lane.
+- **A modulator or a curve moves it:** a thin line in the modulator's colour runs along the bottom of its cell.
 - **How far:** the line spans the setting's whole range, and its bright part is how far it goes. For a lane that is from
   its lowest to its highest point; for a modulation, how far it reaches from where the setting is set. A white dot shows
-  where the setting is right now. With a second modulator, a second line runs just under the box.
-- The box and its picture show the value as it plays now. Hover the box to read each range in words, such as
+  where the setting is right now. With a second modulator, a second line runs just over the first.
+- The cell and its picture show the value as it plays now. Hover the cell to read each range in words, such as
   "LFO 1: −5 st to +7 st".
 
 ## A clip's own devices
@@ -296,7 +311,7 @@ clip. A clip with its own devices plays only through them; the track's are skipp
 **Switching.** The upright **TRACK | CLIP** switch at the strip's left says which devices the clip on show plays
 through. Click **CLIP**: the first time, the clip gets a copy of the track's devices, with the track's modulators that
 move them, so it sounds the same until you change something. Its devices then wear the clip's colour, and the section
-after the switch becomes **CLIP · Chorus chords**. Hover either half to be told what it does ("Chorus chords skips the
+after the switch becomes **CLIP**. Hover either half to be told what it does ("Chorus chords skips the
 track's devices"). Click **TRACK** to play through the track's devices again. The clip keeps its own, so you can
 switch back and forth while it plays to compare. Both are undoable.
 
@@ -328,7 +343,7 @@ join the track's, and the clip switches to the track's). On the timeline this wo
 
 **What goes with it.**
 
-- A clip's own chain has its own modulators: the section after the switch is the clip's (**CLIP · Chorus chords**)
+- A clip's own chain has its own modulators: the section after the switch is the clip's (**CLIP**)
   instead of the track's. A curve drawn on one of its settings, such as its Playheads' Rate, is a curve of the clip.
 - Its settings are automated in the clip (**Automate in this clip**), so the automation travels with the clip too.
 - Copying, duplicating or moving the clip, to another slot, scene or track, takes its devices along (as copies). A
@@ -460,7 +475,7 @@ orders in the Direction panel, such as Outside in, stay as you pick them.) A Cur
   is as long as the clip, with the segment covering all of it.
 
 Drag points, double-click to delete one. A setting that a curve moves has a line in the curve's colour along the bottom of
-its box, showing how far the curve takes it. While the song
+its cell, showing how far the curve takes it. While the song
 plays, a playhead line crosses the curve where it reads now.
 
 ![A curve on the Bass track's Key steps: 16 bars drawn, bars 5 to 8 play, and a selected part with its box and the Scale chip](images/curve-pane.png)
@@ -524,7 +539,7 @@ bouncing ball; with **Ease out** they start bunched up and slow down. The first 
 so the next group still lands on time. Dots under the hits show where they would land straight.
 
 When a curve, another modulator or a lane moves Piece, Times or Curve, the picture shows them as they play now, and so
-do their boxes.
+do their cells.
 
 Click Curve for its panel; each shape is drawn. **Ease in** and **Ease out** come soft, medium and
 hard; then **Ease in-out** (slow, fast, slow), **Swing light** and **Swing heavy** (the first half lingers) and
@@ -569,7 +584,7 @@ add the first one.
 Echo, or move the fast one up an octave with Transpose, while the devices after them still shape every playhead. Click another tab to see its branch. Branch devices count toward the
 track's 16 devices; they stay in their branch (they can't be dragged out).
 
-Each of these devices has its own modulators behind its wave button, like any other device. Click **+ Modulator** there
+Each of these devices has its own modulators behind its wave button, like any other device. Click the **+** there
 to add one: for example, an LFO on the Transpose that only the fast playhead goes through. A modulator here moves only
 that device's settings. Duplicating the device or the playhead copies its modulators too, set to move the copy.
 
@@ -631,30 +646,31 @@ Modulators live in three places, and each place has the same kind of **section**
 
 - **SONG**, at the strip's left: for every track, for example one LFO that sweeps several tracks together. The same
   list shows whichever track is selected.
-- **TRACK · Chords**, after the TRACK | CLIP switch: it can move any setting of this track's devices. While the clip
-  plays through its own devices, this section is **CLIP · Verse chords** and holds the clip's modulators.
+- **TRACK**, after the TRACK | CLIP switch: it can move any setting of this track's devices. While the clip
+  plays through its own devices, this section is **CLIP** and holds the clip's modulators.
 - **A device's own**, behind the wave button in its title row: they can move only that device's settings, and go with
   the device when you move or duplicate it.
 
 Click a section's **+** to add a modulator there: where you click decides what it can reach. The SONG and TRACK
-sections start folded to a slim bar with their word, a dot per modulator (a small upright fader for a Macro) and a
-**+**. Click the word to open one, or click its **+** to add a modulator, which opens it; the arrow at an open
-section's top left folds it. With many modulators the dots get smaller and sit in rows. In a pane too low for the
+sections start folded to a slim bar with their word, their modulators' icons (or how many there are, when they are more
+than two) and a **+**. Click the word or the number to open one, or click its **+** to add a modulator, which opens it;
+the arrow at an open section's top left folds it. An open list shows three modulators; turn the mouse wheel over it for
+the rest. In a pane too low for the
 words, icons take their place, in the TRACK | CLIP switch too: clips spread over time for SONG, a lane for TRACK, a
 block with notes for CLIP.
 
-Click a device's wave button to see its own modulators, with **+ Modulator** under them, and click it again to hide
-them. Opening a section makes room for it: the devices after it move right and the strip scrolls, but no device gets
+Click a device's wave button to see its own modulators, in a darker part at the left of its block, and click it again to
+hide them. Opening a section makes room for it: the devices after it move right and the strip scrolls, but no device gets
 narrower.
 
 ![The modulator browser](images/modulator-browser.png)
 
 | Modulator | What it makes | Settings |
 |---|---|---|
-| **LFO** | A repeating wave. | Shape (Sine, Triangle, Saw up, Saw down, Square, Sample & hold, Smooth random), Sync, Rate, Phase, Bipolar, Restart (Free, Each bar, Each note). |
+| **LFO** | A repeating wave. | Shape (Sine, Triangle, Saw up, Saw down, Square, Sample & hold, Smooth random), Sync, Rate, Phase, Polarity (Bipolar, Unipolar), Restart (Free, Each bar, Each note). |
 | **Envelope** | A rise and fall started by each note. | Attack, Decay, Sustain, Release. |
-| **Steps** | A row of 1 to 16 values, played one step at a time. | Steps, Rate, Smooth, Bipolar. |
-| **Random** | A new random value at a set rate. | Rate, Smooth, Bipolar. |
+| **Steps** | A row of 1 to 16 values, played one step at a time. | Steps, Rate, Smooth, Polarity (Bipolar, Unipolar). |
+| **Random** | A new random value at a set rate. | Rate, Smooth, Polarity (Bipolar, Unipolar). |
 | **Ramp** | A rise or a fall over a set number of bars. | Length (bars), Direction, Then (Hold or Loop), Curve. |
 | **Macro** | One value, set by hand or by a lane, that moves several settings together. | Value. |
 | **Note** | A value of the last note played. | Follows (Velocity, Pitch, Release, Timbre, Pressure, or one of the track's note curves; timbre, pressure and note curves move along while the note plays), Smooth. |
@@ -664,42 +680,47 @@ A synced **LFO** follows the song's bars. With **Restart: Free** it keeps going 
 16-bar wave in a 4-bar loop takes four passes to go round once. **Each bar** starts it again on every bar.
 
 **Curve** opens its drawing in the piano roll's lower pane, and the same settings as every modulator (what it
-moves with each amount, **Map to settings**, **CV out**): click its row (click it again to close both and put the notes
-back), or pick it in the lower pane's menu under **Curves**. **Moves ▾** in the pane's top row has the same list. It plays the part of the drawing its segment marks, from when its track's clip starts, round and round
+moves with each amount, **Map**, **CV out**): click its row (click it again to close both and put the notes
+back; **Edit curve** in its settings shows or hides the drawing alone), or pick it in the lower pane's menu under **Curves**. **Moves ▾** in the pane's top row has the same list. It plays the part of the drawing its segment marks, from when its track's clip starts, round and round
 (a song modulator counts from the song's start). The pane works as described under [Curves](#playheads) above. For a
 wave that runs at its own speed in Hz, use an **LFO**. The dashed line means "no change": above it moves the setting
 up, below it down. Up and down are the values of the first setting it moves, which it turns all the way (its row
 says **as drawn**, with no amount); other settings it moves follow by their own amounts.
 
-Each row shows the modulator's colour, its name, a small live graph, and a **↗** arrow. Click a row to open its
-settings right of its section (a Curve opens its drawing too, see above); click it again, or the ◂ at their
-corner, to close them. In a device they open right beside the row too, and the device's pictures move over. The strip makes room, so
+Each row shows the modulator's icon in its own colour, its name and a small live graph. Click a row to open its settings
+right beside the list (a Curve opens its drawing too, see above); click it again to close them. The strip makes room, so
 they never cover the notes:
 
 ![An LFO's settings](images/modulator-popover.png)
 
-Right of its settings is what it **moves**: a row per setting, with its amount and a **⋯** menu to remove it. When there are
-more than fit, turn the mouse wheel over them.
-Right-click a row to rename or remove the modulator.
+The settings work like a device's: a picture of what the modulator does over a row of cells. Click a cell to pick from
+its choices or type a value, drag it to change it, double-click it to set it back. An LFO's small metronome switches
+between a rate in the song's tempo and one in Hz.
 
-**Moving and copying.** Drag a modulator row (or a dot on a folded rail) onto another section or a device to move it there; hold
-**Ctrl** to copy it instead (the dragged row shows a green **+ Copy**). A Macro drags by its colour dot. The section
+Right of them is **Moves**: a row per setting it moves, with how far. Drag a row left or right to change how far; its **⋯**
+removes it. When there are more than fit, turn the mouse wheel over them. Under them, **Map** adds more settings and
+**CV out** sends the modulator out of Roll.
+
+The **⋯** by its name, or a right-click on its row, renames, copies or removes the modulator.
+
+**Moving and copying.** Drag a modulator row (or its icon on a folded section) onto another section or a device to move it there; hold
+**Ctrl** to copy it instead (the dragged row shows a green **+ Copy**). A Macro drags by its icon. The section
 under the pointer lights up and says what will happen: a full section says so, and if some of what it moves can't be
 reached from there, the section turns amber and the readout says how many moves will go (Ctrl+Z brings them back). A
 copied Curve keeps its drawing but not what it moves, so one setting is never moved twice.
 
 **A Macro's row is a fader.** Drag it sideways to set it (Shift for fine steps), scroll over it for 1% steps (Ctrl:
 finer), double-click to set it back. Click it without dragging to open its settings. In a folded section, drag its
-small upright fader up or down. While the track is armed and recording, a drag records into the Macro's lane.
+icon up or down: it fills to the value. While the track is armed and recording, a drag records into the Macro's lane.
 
 ### Connecting a modulator to settings
 
-1. Open its section, then click the modulator's **↗** (or **Map to settings** in its settings).
+1. Click the modulator to open its settings, then click **Map** (or right-click it and pick **Map to settings**).
 2. The settings it can reach light up in its colour; the others fade. A message says "Mapping LFO · click a lit setting: LFO
    moves it by 50%".
 3. **Click a lit setting** and the modulator moves it by +50%. Or **drag** it up for a positive amount, down for a
-   negative one. The line along its box shows how far it will reach.
-4. Press **Esc**, or click empty strip space, to finish.
+   negative one. The line along its cell shows how far it will reach.
+4. Press **Esc**, or click **Mapping**, to finish. The settings stay open, and **Moves** lists what you added.
 
 ![Mapping an LFO: the settings it can reach are lit](images/device-mapping.png)
 
@@ -709,7 +730,7 @@ Filter's Channels are only ever picked by hand: modulators, lanes and curves can
 ### Sending a modulator out through a lane
 
 Everything that leaves Roll goes through an automation lane: the lane's AUTO jack, and the knobs in the rack it turns.
-In its settings, **CV out ▾** sends the modulator onto a lane (for a Curve: **Moves ▾** › **CV out…**, or
+In its settings, **CV out** sends the modulator onto a lane (for a Curve: **Moves ▾** › **CV out…**, or
 right-click its row):
 
 - **A lane of the track** (a song modulator: **Lane of** › a track): it adds onto that lane's AUTO channel, on its Track
@@ -734,7 +755,7 @@ Click or right-click a setting, pick **Modulate, automate…** in its panel, and
   Gate".
 - **Automate in this clip**: a lane in the piano roll's lower pane, looping with the clip.
 
-A new lane starts flat at the setting's value, so nothing changes until you draw. Once a setting has a lane, its box
+A new lane starts flat at the setting's value, so nothing changes until you draw. Once a setting has a lane, its cell
 takes the lane's colour and shows an **A**: click the A to see the lane (the menu also says **Show its lane**). Edit
 the lane like any automation lane ([Automation](12-automation.md)); its values are shown in the setting's own units.
 

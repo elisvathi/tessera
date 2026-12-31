@@ -195,11 +195,14 @@ class SearchListWidget : public rack::widget::OpaqueWidget {
                 drawPaletteRow(vg, items[size_t(r.item)], row, on);
                 continue;
             }
+            const SearchItem& it = items[size_t(r.item)];
             Rect icon(row.pos.x + 6, y + 7, 26, 26);
             draw::roundedRect(vg, icon, 5, c.bg2);
             badge.color = on ? c.accent : c.text1;
-            draw::text(vg, badge, icon.getCenter().x, icon.getCenter().y, r.text.substr(0, 2));
-            const SearchItem& it = items[size_t(r.item)];
+            if (it.icon)
+                draw::linePaths(vg, it.icon, icon.shrink(Vec(5, 5)), badge.color);
+            else
+                draw::text(vg, badge, icon.getCenter().x, icon.getCenter().y, r.text.substr(0, 2));
             draw::text(vg, name, icon.getRight() + 9, y + 17, it.name);
             draw::text(vg, what, icon.getRight() + 9, y + 32,
                        draw::ellipsize(vg, what, it.description, row.getRight() - icon.getRight() - 60));

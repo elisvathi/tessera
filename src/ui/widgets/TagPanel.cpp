@@ -22,6 +22,7 @@ constexpr float kField = 30;
 constexpr float kHint = 96;
 constexpr float kChip = 30;
 constexpr float kTileChip = 54;
+constexpr float kIconChip = 42; // a choice's icon over its name
 constexpr float kRowGap = 4;
 constexpr float kSection = 12;
 constexpr float kHead = 58;
@@ -543,12 +544,15 @@ class TagPanelWidget : public rack::widget::OpaqueWidget {
             }
             default: {
                 int n = L.size(), cols = n > 12 ? 5 : n > 6 ? 4 : 3;
+                bool pictured = int(spec.icons.size()) == n;
                 std::vector<Chip> rc;
-                for (int k = 0; k < n; k++)
+                for (int k = 0; k < n; k++) {
                     rc.push_back(value(k));
+                    rc.back().tile = pictured;
+                }
                 for (size_t a = 0; a < rc.size(); a += size_t(cols)) {
                     std::vector<Chip> part(rc.begin() + long(a), rc.begin() + long(std::min(rc.size(), a + size_t(cols))));
-                    row(y, nullptr, part, cols, a == 0);
+                    row(y, nullptr, part, cols, a == 0, pictured ? kIconChip : kChip);
                 }
                 break;
             }
@@ -613,8 +617,11 @@ class TagPanelWidget : public rack::widget::OpaqueWidget {
                 nvgLineCap(vg, NVG_ROUND);
                 nvgLineJoin(vg, NVG_ROUND);
                 nvgStroke(vg);
-            } else {
-                tiles::drawDirectionIcon(vg, Rect(mid.x - 12, ch.rect.pos.y + 10, 24, 18), ch.index, ink);
+            } else if (size_t(ch.index) < spec.icons.size()) {
+                // As in the cell, so the choice is known again there.
+                float top = ch.rect.pos.y + (ch.rect.size.y - 18) / 2 - 8;
+                draw::linePaths(vg, spec.icons[size_t(ch.index)], Rect(mid.x - 8, top, 16, 16),
+                                current ? ink : c.text0);
             }
             draw::TextStyle name{theme::fonts::ui(), 10.5f, c.text1, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE};
             draw::text(vg, name, mid.x, ch.rect.getBottom() - 11, draw::ellipsize(vg, name, ch.label, ch.rect.size.x - 4));

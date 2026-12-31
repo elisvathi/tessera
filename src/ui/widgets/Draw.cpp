@@ -1,6 +1,7 @@
 #include "Draw.hpp"
 
 #include "../Theme.hpp"
+#include "../interaction/PointReach.hpp"
 
 #include <cctype>
 #include <cstdlib>
@@ -83,17 +84,7 @@ void CurvePoints::outline(const Point& p, float radius) {
 }
 
 float CurvePoints::crowding(size_t i) const {
-    constexpr size_t kBeside = 3;
-    constexpr float kAlone = 1e6f; // not INFINITY: Rack builds with unsafe float math
-    size_t from = i > kBeside ? i - kBeside : 0, to = std::min(points.size() - 1, i + kBeside);
-    if (to - from <= kBeside)
-        to = std::min(points.size() - 1, from + 2 * kBeside);
-    if (to - from <= kBeside)
-        return kAlone;
-    for (size_t k = from; k < to; k++)
-        if (points[k + 1].at.x <= points[k].at.x)
-            return kAlone;
-    return (points[to].at.x - points[from].at.x) / float(to - from);
+    return tessera::crowding(i, points.size(), [this](size_t k) { return points[k].at.x; });
 }
 
 void CurvePoints::draw() {

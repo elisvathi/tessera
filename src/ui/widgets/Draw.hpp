@@ -61,8 +61,7 @@ class CurvePoints {
         bool square;
     };
 
-    /// The px between points around point `i` when it stands in a crowd, as on a fast wobble; a huge number otherwise.
-    /// Two points on one place (a step) and points of different notes are no crowd.
+    /// The px between points around point `i` when it stands in a crowd (tessera::crowding).
     float crowding(size_t i) const;
     /// Adds the point's outline, `radius` px wide, to the current path.
     void outline(const Point& p, float radius);
@@ -102,7 +101,7 @@ void sampleSpan(float x0, float x1, float left, float right, float step, Plot&& 
 enum class DicePart { Roll, Fixed, New };
 /// Draws one part of a dice control for a switch holding `variation` (negative: New): the dice, or a half of the
 /// switch, lit when in use, the number half in `tint`.
-/// `fixedLabel`, when set, replaces the number ("Yours" for a line edited by hand).
+/// `fixedLabel`, when set, replaces the number ("Custom" for a line edited by hand).
 void dice(NVGcontext* vg, rack::math::Rect r, DicePart part, int32_t variation, bool hot, NVGcolor tint,
           const char* fixedLabel = nullptr);
 

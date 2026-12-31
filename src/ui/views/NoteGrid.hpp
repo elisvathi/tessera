@@ -63,6 +63,9 @@ class NoteGrid : public TimelineView {
     /// What dragging one of the shape's handles needs to know of the notes' curve. The lower lane, which has another
     /// scale, sets its own `span`.
     ShapeDragHost curveDragHost(expr::Curve curve);
+    /// Point `point` of a note's curve when it stands too close to its neighbours to be aimed at and isn't picked:
+    /// a sideways drag there picks a part. The lower lane uses it too.
+    std::optional<expr::PointRef> pointInCrowd(NoteId note, int point, expr::Curve curve);
     /// What dragging the box around the part needs to know of the notes under it.
     BoxDragHost curveBoxHost(expr::Curve curve);
 

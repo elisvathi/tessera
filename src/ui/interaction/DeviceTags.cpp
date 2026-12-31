@@ -3,7 +3,9 @@
 #include "../../model/Chord.hpp"
 #include "../../model/DeviceTypes.hpp"
 #include "../../model/Devices.hpp"
+#include "../../model/Modulators.hpp"
 #include "../../model/Playheads.hpp"
+#include "../widgets/DeviceIcons.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -19,6 +21,8 @@ namespace {
 using F = Family;
 namespace ph = playheads::knob;
 namespace dk = chain::knob;
+namespace mk = mods::knob;
+namespace ic = icons::dev;
 
 const char* const kMinus = "−";
 const char* const kDirections[] = {"Forward", "Backward", "Ping-pong", "Freeze"};
@@ -36,84 +40,154 @@ constexpr double kSixteenth = double(kPpq) / 4;
 std::vector<TileSpec> buildTiles(DeviceType type) {
     switch (type) {
     case DeviceType::Playheads:
-        return {{120, {{ph::kDirection, F::Direction}, {ph::kRate, F::Rate}}},
-                {120, {{ph::kSpeedCurve, F::Curve}, {ph::kSpeedOver, F::Length, "Over"}}},
-                {100, {{ph::kTimeOffset, F::Length}}},
-                {130, {{ph::kRepeatSize, F::Length}, {ph::kRepeatTimes, F::Number, "×"}, {ph::kCurve, F::Curve}}}};
+        return {{"Move", {{ph::kDirection, F::Direction, ic::kForward, 1}, {ph::kRate, F::Rate, ic::kSpeed}}},
+                {"Speed curve", {{ph::kSpeedCurve, F::Curve, ic::kBend, 1}, {ph::kSpeedOver, F::Length, ic::kOver}}},
+                {"Offset", {{ph::kTimeOffset, F::Length, ic::kOffset}}},
+                {"Repeat",
+                 {{ph::kRepeatSize, F::Length, ic::kPart},
+                  {ph::kRepeatTimes, F::Number, ic::kRepeats},
+                  {ph::kCurve, F::Curve, ic::kBend, 1}}}};
     case DeviceType::Transpose:
-        return {{130, {{dk::kSemitones, F::Number}, {dk::kOctaves, F::Number}, {dk::kKeySteps, F::Number}}}};
+        return {{"",
+                 {{dk::kSemitones, F::Number, ic::kPitch},
+                  {dk::kOctaves, F::Number, ic::kOctave},
+                  {dk::kKeySteps, F::Number, ic::kKeySteps}}}};
     case DeviceType::Scale:
-        return {{160,
-                 {{dk::kKeyFrom, F::Plain, "Key"},
-                  {dk::kRoot, F::Plain},
-                  {dk::kScale, F::Plain},
-                  {dk::kOffKey, F::Plain, "Off key"}}}};
+        return {{"",
+                 {{dk::kKeyFrom, F::Plain, ic::kKey},
+                  {dk::kRoot, F::Plain, ic::kNote},
+                  {dk::kScale, F::Plain, ic::kKeySteps, 3},
+                  {dk::kOffKey, F::Plain, ic::kNearest, 1}}}};
     case DeviceType::Chord:
-        return {{180,
-                 {{dk::kChord, F::Plain},
-                  {dk::kInversion, F::Number, "Inv"},
-                  {dk::kVoicing, F::Plain},
-                  {dk::kStrum, F::Number, "Strum"},
-                  {dk::kInKey, F::Toggle}}}};
+        return {{"",
+                 {{dk::kChord, F::Plain, ic::kChord, 3},
+                  {dk::kInversion, F::Number, ic::kInversion},
+                  {dk::kVoicing, F::Plain, ic::kClose, 1},
+                  {dk::kStrum, F::Number, ic::kStrum},
+                  {dk::kInKey, F::Toggle, ic::kKey, 1}}}};
     case DeviceType::NoteLength:
-        return {{130,
-                 {{dk::kMode, F::Plain},
-                  {dk::kScaleBy, F::Number, "", 5},
-                  {dk::kLength, F::Length},
-                  {dk::kOverlap, F::Number, "Overlap"}}}};
+        return {{"",
+                 {{dk::kMode, F::Plain, ic::kScaled, 1},
+                  {dk::kScaleBy, F::Number, ic::kLength, 2, 5},
+                  {dk::kLength, F::Length, ic::kRate},
+                  {dk::kOverlap, F::Number, ic::kOverlap}}}};
     case DeviceType::Arpeggiator:
-        return {{132, {{dk::kPattern, F::Plain}, {dk::kArpOctaves, F::Number, "Oct"}, {dk::kHold, F::Toggle}}},
-                {164,
-                 {{dk::kRate, F::Length},
-                  {dk::kGate, F::Number, "Gate", 5},
-                  {dk::kSwing, F::Number, "Swing"},
-                  {dk::kArpVelocity, F::Plain}}}};
+        return {{"Order",
+                 {{dk::kPattern, F::Plain, ic::kArpeggiator, 1},
+                  {dk::kArpOctaves, F::Number, ic::kOctave},
+                  {dk::kHold, F::Toggle, ic::kLatch, 1}}},
+                {"Rhythm",
+                 {{dk::kRate, F::Length, ic::kRate},
+                  {dk::kGate, F::Number, ic::kLength, 2, 5},
+                  {dk::kSwing, F::Number, ic::kSwing},
+                  {dk::kArpVelocity, F::Plain, ic::kVelocity, 1}}}};
     case DeviceType::NoteRepeat:
-        return {{140,
-                 {{dk::kRepeatRate, F::Length},
-                  {dk::kRepeatGate, F::Number, "Gate", 5},
-                  {dk::kRepeatDecay, F::Number, "Decay"}}}};
+        return {{"",
+                 {{dk::kRepeatRate, F::Length, ic::kRate},
+                  {dk::kRepeatGate, F::Number, ic::kLength, 2, 5},
+                  {dk::kRepeatDecay, F::Number, ic::kFade}}}};
     case DeviceType::Echo:
-        return {{196,
-                 {{dk::kTime, F::Length},
-                  {dk::kRepeats, F::Number, "×"},
-                  {dk::kDecay, F::Number, "Decay"},
-                  {dk::kEchoPitch, F::Number, "Pitch"},
-                  {dk::kEchoGate, F::Number, "Gate", 5}}}};
+        return {{"",
+                 {{dk::kTime, F::Length, ic::kRate},
+                  {dk::kRepeats, F::Number, ic::kRepeats},
+                  {dk::kDecay, F::Number, ic::kFade},
+                  {dk::kEchoPitch, F::Number, ic::kPitch},
+                  {dk::kEchoGate, F::Number, ic::kLength, 2, 5}}}};
     case DeviceType::Velocity:
-        return {{150,
-                 {{dk::kCurve, F::Number, "Curve"},
-                  {dk::kMin, F::Number, "Min"},
-                  {dk::kMax, F::Number, "Max"},
-                  {dk::kRandom, F::Number, "Random"}}}};
+        return {{"",
+                 {{dk::kCurve, F::Number, ic::kBend},
+                  {dk::kMin, F::Number, ic::kLowest},
+                  {dk::kMax, F::Number, ic::kHighest},
+                  {dk::kRandom, F::Number, ic::kDice}}}};
     case DeviceType::Humanize:
-        return {{150,
-                 {{dk::kHumanizeTiming, F::Number, "Timing"},
-                  {dk::kHumanizeVelocity, F::Number, "Velocity"},
-                  {dk::kHumanizeLength, F::Number, "Length"}}}};
+        return {{"",
+                 {{dk::kHumanizeTiming, F::Number, ic::kOffset},
+                  {dk::kHumanizeVelocity, F::Number, ic::kVelocity},
+                  {dk::kHumanizeLength, F::Number, ic::kLength}}}};
     case DeviceType::Random:
-        return {
-            {140,
-             {{dk::kRandomPitch, F::Number, "Pitch"}, {dk::kRandomInKey, F::Toggle}, {dk::kDrop, F::Number, "Drop"}}}};
+        return {{"",
+                 {{dk::kRandomPitch, F::Number, ic::kPitch},
+                  {dk::kRandomInKey, F::Toggle, ic::kKey, 1},
+                  {dk::kDrop, F::Number, ic::kLeftOut, 3}}}};
     case DeviceType::Groove:
-        return {{120, {{dk::kGrooveSwing, F::Number, "Swing"}, {dk::kGrooveGrid, F::Plain, "Grid"}}}};
+        return {{"", {{dk::kGrooveSwing, F::Number, ic::kSwing, 3}, {dk::kGrooveGrid, F::Plain, ic::kGrid}}}};
     case DeviceType::NoteFilter:
-        return {
-            {170,
-             {{dk::kLowest, F::Number, "From"},
-              {dk::kHighest, F::Number, "To"},
-              {dk::kMinVelocity, F::Number, "Vel ≥"},
-              {dk::kMaxVelocity, F::Number, "Vel ≤"}}},
-            {130,
-             {{dk::kEvery, F::Number, "Every"}, {dk::kOffset, F::Number, "From"}, {dk::kChannel, F::Channels, "Ch"}}}};
+        return {{"Range",
+                 {{dk::kLowest, F::Number, ic::kLowNote},
+                  {dk::kHighest, F::Number, ic::kHighNote},
+                  {dk::kMinVelocity, F::Number, ic::kLowest},
+                  {dk::kMaxVelocity, F::Number, ic::kHighest}}},
+                {"Notes",
+                 {{dk::kEvery, F::Number, ic::kEvery},
+                  {dk::kOffset, F::Number, ic::kOffset},
+                  {dk::kChannel, F::Channels, ic::kChannel}}}};
     case DeviceType::Motion:
-        return {{150,
-                 {{dk::kMotionPitch, F::Number, "Pitch"},
-                  {dk::kMotionTime, F::Number, "Time"},
-                  {dk::kMotionInKey, F::Toggle}}},
-                {130, {{dk::kMotionLength, F::Number, "Length", 10}, {dk::kMotionVelocity, F::Number, "Velocity"}}}};
+        return {
+            {"Pitch and time",
+             {{dk::kMotionPitch, F::Number, ic::kPitch},
+              {dk::kMotionTime, F::Number, ic::kOffset},
+              {dk::kMotionInKey, F::Toggle, ic::kKey, 1}}},
+            {"Length and velocity",
+             {{dk::kMotionLength, F::Number, ic::kLength, 2, 10}, {dk::kMotionVelocity, F::Number, ic::kVelocity}}}};
     }
     return {};
+}
+
+std::vector<TagSpec> buildCells(ModulatorType type) {
+    switch (type) {
+    case ModulatorType::Lfo:
+        return {{mk::kShape, F::Plain, ic::kWave, 1},    {mk::kRate, F::Number, ic::kRate},
+                {mk::kSyncedRate, F::Length, ic::kRate}, {mk::kSync, F::Toggle, ic::kTempo, 1},
+                {mk::kPhase, F::Number, ic::kPhase},     {mk::kBipolar, F::Plain, ic::kUpAndDown, 1},
+                {mk::kRestart, F::Plain, ic::kFree, 1}};
+    case ModulatorType::Envelope:
+        return {{mk::kAttack, F::Number, ic::kAttack},
+                {mk::kDecay, F::Number, ic::kDecay},
+                {mk::kSustain, F::Number, ic::kSustain},
+                {mk::kRelease, F::Number, ic::kRelease}};
+    case ModulatorType::Steps:
+        return {{mk::kStepCount, F::Number, ic::kCount},
+                {mk::kStepRate, F::Length, ic::kRate},
+                {mk::kStepSmooth, F::Number, ic::kSmooth},
+                {mk::kStepBipolar, F::Plain, ic::kUp, 1},
+                {mk::kStepPerPass, F::Toggle, ic::kRepeats, 1}};
+    case ModulatorType::Random:
+        return {{mk::kRandomRate, F::Length, ic::kRate},
+                {mk::kRandomSmooth, F::Number, ic::kSmooth},
+                {mk::kRandomBipolar, F::Plain, ic::kUp, 1}};
+    case ModulatorType::Ramp:
+        return {{mk::kBars, F::Number, ic::kOver},
+                {mk::kDirection, F::Plain, ic::kRises, 1},
+                {mk::kThen, F::Plain, ic::kStays, 1},
+                {mk::kCurve, F::Number, ic::kBend},
+                {mk::kRampPerPass, F::Toggle, ic::kRepeats, 1}};
+    case ModulatorType::Macro:
+        return {{mk::kValue, F::Number, ic::kKnob, 4}};
+    case ModulatorType::Note:
+        return {{mk::kFollows, F::Plain, ic::kFollows, 3}, {mk::kSmooth, F::Number, ic::kSmooth}};
+    case ModulatorType::Curve:
+        break; // its settings are drawn, not set
+    }
+    return {};
+}
+
+/// The icon at `index` of a list, or the last one's.
+template <size_t N>
+const char* at(const char* const (&list)[N], int index) {
+    return list[size_t(std::clamp(index, 0, int(N) - 1))];
+}
+
+/// The icon of the Pattern value row a step's setting or a whole-row setting belongs to, or nullptr.
+const char* arpRowIcon(int param) {
+    static const char* const kRows[] = {ic::kVelocity, ic::kLength, ic::kOctave, ic::kPitch};
+    for (int l = 0; l < chain::kArpLaneCount; l++) {
+        auto lane = chain::ArpLane(l);
+        int first = chain::arpLaneFirst(lane);
+        if (param == chain::arpLaneShift(lane) || param == chain::arpLaneSteps(lane) ||
+            (param >= first && param < first + chain::kMaxLineSteps))
+            return kRows[l];
+    }
+    return nullptr;
 }
 
 const devices::ParamInfo* infoOf(DeviceType type, int param) {
@@ -372,6 +446,221 @@ const std::vector<TileSpec>& tilesOf(DeviceType type) {
     return all[size_t(std::clamp(int(type), 0, kDeviceTypeCount - 1))];
 }
 
+int TileSpec::units() const {
+    int sum = 0;
+    for (const TagSpec& t : tags)
+        sum += t.units;
+    return sum;
+}
+
+const TileSpec& patternTile() {
+    static const TileSpec tile{"",
+                               {{dk::kPattern, F::Plain, ic::kArpeggiator, 1},
+                                {dk::kRate, F::Length, ic::kRate},
+                                {dk::kSwing, F::Number, ic::kSwing},
+                                {dk::kArpMoveUnit, F::Plain, ic::kPitch, 1},
+                                {dk::kHold, F::Toggle, ic::kLatch, 1}}};
+    return tile;
+}
+
+const std::vector<TagSpec>& cellsOf(ModulatorType type) {
+    static const std::vector<std::vector<TagSpec>> all = [] {
+        std::vector<std::vector<TagSpec>> out;
+        for (int t = 0; t < kModulatorTypeCount; t++)
+            out.push_back(buildCells(ModulatorType(t)));
+        return out;
+    }();
+    return all[size_t(std::clamp(int(type), 0, kModulatorTypeCount - 1))];
+}
+
+const char* iconOf(DeviceType type) {
+    switch (type) {
+    case DeviceType::Playheads:
+        return ic::kPlayheads;
+    case DeviceType::Motion:
+        return ic::kMotion;
+    case DeviceType::Transpose:
+        return ic::kTranspose;
+    case DeviceType::Scale:
+        return ic::kKey;
+    case DeviceType::Chord:
+        return ic::kChord;
+    case DeviceType::Arpeggiator:
+        return ic::kArpeggiator;
+    case DeviceType::Echo:
+        return ic::kFade;
+    case DeviceType::NoteRepeat:
+        return ic::kRepeats;
+    case DeviceType::NoteLength:
+        return ic::kLength;
+    case DeviceType::Velocity:
+        return ic::kVelocity;
+    case DeviceType::Humanize:
+        return ic::kHumanize;
+    case DeviceType::Groove:
+        return ic::kSwing;
+    case DeviceType::Random:
+        return ic::kDice;
+    case DeviceType::NoteFilter:
+        return ic::kFilter;
+    }
+    return ic::kKnob;
+}
+
+const char* iconOf(ModulatorType type) {
+    switch (type) {
+    case ModulatorType::Lfo:
+        return ic::kWave;
+    case ModulatorType::Envelope:
+        return ic::kEnvelope;
+    case ModulatorType::Steps:
+        return ic::kCount;
+    case ModulatorType::Random:
+        return ic::kDice;
+    case ModulatorType::Ramp:
+        return ic::kRises;
+    case ModulatorType::Macro:
+        return ic::kKnob;
+    case ModulatorType::Note:
+        return ic::kNote;
+    case ModulatorType::Curve:
+        return ic::kCurve;
+    }
+    return ic::kKnob;
+}
+
+const char* settingIcon(DeviceType type, int param) {
+    for (const TileSpec& tile : tilesOf(type))
+        for (const TagSpec& t : tile.tags)
+            if (t.param == param)
+                return t.icon;
+    if (type == DeviceType::Arpeggiator) {
+        if (const char* row = arpRowIcon(param))
+            return row;
+        if (param == dk::kArpMoveUnit)
+            return ic::kPitch;
+    }
+    return ic::kKnob;
+}
+
+const char* settingIcon(ModulatorType type, int param) {
+    for (const TagSpec& t : cellsOf(type))
+        if (t.param == param)
+            return t.icon;
+    return ic::kKnob;
+}
+
+const char* curveIcon(int index) {
+    static const std::vector<std::string> shapes = [] {
+        std::vector<std::string> out;
+        for (size_t k = 0; k < playheads::curveNames().size(); k++) {
+            auto [bend, strength] = playheads::curveShape(int(k));
+            std::string path;
+            for (int q = 0; q <= 14; q++) {
+                double t = double(q) / 14;
+                char point[32];
+                snprintf(point, sizeof(point), "%c%.1f %.1f", q == 0 ? 'M' : 'L', 3 + 14 * t,
+                         16 - 12 * playheads::warp(bend, strength, t));
+                path += point;
+            }
+            out.push_back(path);
+        }
+        return out;
+    }();
+    return shapes[size_t(std::clamp(index, 0, int(shapes.size()) - 1))].c_str();
+}
+
+const char* choiceIcon(DeviceType type, int param, int index) {
+    static const char* const kWays[] = {ic::kForward, ic::kBackward, ic::kPingPong, ic::kFreeze};
+    static const char* const kOffKeys[] = {ic::kNearest, ic::kUp, ic::kDown, ic::kLeftOut};
+    static const char* const kVoicings[] = {ic::kClose, ic::kOpen, ic::kDropTwo};
+    static const char* const kLengths[] = {ic::kScaled, ic::kLatch, ic::kLegato};
+    static const char* const kVelocities[] = {ic::kVelocity, ic::kLowest, ic::kAccent};
+    static const char* const kMoves[] = {ic::kPitch, ic::kKey, ic::kNote};
+    if (type == DeviceType::Playheads) {
+        if (param == ph::kDirection)
+            return index < 4 ? at(kWays, index) : at(ic::kStepOrders, index - 4);
+        return param == ph::kCurve || param == ph::kSpeedCurve ? curveIcon(index) : "";
+    }
+    if (type == DeviceType::Scale && param == dk::kOffKey)
+        return at(kOffKeys, index);
+    if (type == DeviceType::Chord && param == dk::kVoicing)
+        return at(kVoicings, index);
+    if (type == DeviceType::NoteLength && param == dk::kMode)
+        return at(kLengths, index);
+    if (type == DeviceType::Arpeggiator)
+        return param == dk::kPattern       ? at(ic::kOrders, index)
+               : param == dk::kArpVelocity ? at(kVelocities, index)
+               : param == dk::kArpMoveUnit ? at(kMoves, index)
+                                           : "";
+    return "";
+}
+
+const char* choiceIcon(ModulatorType type, int param, int index) {
+    static const char* const kShapes[] = {ic::kWave,   ic::kTriangle,   ic::kSawUp,       ic::kSawDown,
+                                          ic::kSquare, ic::kSampleHold, ic::kSmoothRandom};
+    static const char* const kRestarts[] = {ic::kFree, ic::kEachBar, ic::kNote};
+    static const char* const kWays[] = {ic::kRises, ic::kFalls};
+    static const char* const kThen[] = {ic::kStays, ic::kAgain};
+    if (type == ModulatorType::Lfo && param == mk::kShape)
+        return at(kShapes, index);
+    if (type == ModulatorType::Lfo && param == mk::kRestart)
+        return at(kRestarts, index);
+    if (type == ModulatorType::Ramp && (param == mk::kDirection || param == mk::kThen))
+        return param == mk::kThen ? at(kThen, index) : at(kWays, index);
+    if (!choiceOfTwo(type, param, true).empty())
+        return index ? ic::kUpAndDown : ic::kUp;
+    return "";
+}
+
+std::string choiceOfTwo(ModulatorType type, int param, bool on) {
+    bool range = (type == ModulatorType::Lfo && param == mk::kBipolar) ||
+                 (type == ModulatorType::Steps && param == mk::kStepBipolar) ||
+                 (type == ModulatorType::Random && param == mk::kRandomBipolar);
+    return !range ? "" : on ? "Bipolar" : "Unipolar";
+}
+
+std::string cellText(ModulatorType type, int param, float normalized) {
+    const devices::ParamInfo* info = devices::paramInfo(type, param);
+    if (!info)
+        return "";
+    float v = devices::display(*info, normalized);
+    std::string unit = info->unit;
+    char text[32];
+    if (unit == "ms") {
+        snprintf(text, sizeof(text),
+                 v < 100    ? "%.0f ms"
+                 : v < 9995 ? "%.2f s"
+                            : "%.1f s",
+                 double(v < 100 ? v : v / 1000));
+        return text;
+    }
+    if (unit == "Hz") {
+        snprintf(text, sizeof(text), v < 10 ? "%.2f Hz" : "%.1f Hz", double(v));
+        return text;
+    }
+    if (unit == "°") {
+        snprintf(text, sizeof(text), "%.0f°", double(v));
+        return text;
+    }
+    if (unit == "bars" && std::lround(v) == 1)
+        return "1 bar";
+    std::string out = devices::format(*info, normalized);
+    return out == "+0%" || out == "-0%" ? "0%" : replaced(out, "-", kMinus);
+}
+
+bool dimmed(ModulatorType type, int param, const std::vector<float>& normalized) {
+    return type == ModulatorType::Steps && param == mk::kStepRate && normalized.size() > size_t(mk::kStepPerPass) &&
+           normalized[size_t(mk::kStepPerPass)] >= 0.5f;
+}
+
+bool shown(ModulatorType type, int param, const std::vector<float>& normalized) {
+    if (type != ModulatorType::Lfo || normalized.size() <= size_t(mk::kSyncedRate))
+        return true;
+    bool synced = normalized[size_t(mk::kSync)] >= 0.5f;
+    return !(param == mk::kRate && synced) && !(param == mk::kSyncedRate && !synced);
+}
+
 int ValueList::nearest(float value) const {
     int best = 0;
     float distance = INFINITY;
@@ -519,16 +808,13 @@ bool dimmed(DeviceType type, int param, const Values& v) {
                (param == ph::kSpeedOver && v.i(ph::kSpeedCurve) == 0);
     if (type == DeviceType::Scale)
         return (param == dk::kRoot || param == dk::kScale) && v.i(dk::kKeyFrom) != int(chain::KeyFrom::Fixed);
+    if (type == DeviceType::NoteLength) {
+        auto mode = chain::LengthMode(v.i(dk::kMode));
+        return (param == dk::kScaleBy && mode != chain::LengthMode::Scale) ||
+               (param == dk::kLength && mode != chain::LengthMode::Fixed) ||
+               (param == dk::kOverlap && mode != chain::LengthMode::Legato);
+    }
     return false;
-}
-
-bool hidden(DeviceType type, int param, const Values& v) {
-    if (type != DeviceType::NoteLength)
-        return false;
-    auto mode = chain::LengthMode(v.i(dk::kMode));
-    return (param == dk::kScaleBy && mode != chain::LengthMode::Scale) ||
-           (param == dk::kLength && mode != chain::LengthMode::Fixed) ||
-           (param == dk::kOverlap && mode != chain::LengthMode::Legato);
 }
 
 std::optional<Match> match(const ValueList& list, const std::string& query) {

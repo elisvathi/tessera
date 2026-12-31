@@ -12,9 +12,9 @@
 namespace tessera {
 
 struct TrackRow {
-    /// Lane: one of a track's automation lanes, under it. AddLane: the "+ Add automation" row after them. Master: the
-    /// thin Master row after every track (`track` is the master's ID), its lanes under it. Mix: a part, a send or a
-    /// send it receives, under its track (docs/DECISIONS.md §197).
+    /// Lane: one of a track's automation lanes, under it. AddLane: the "+ Add automation" row right after the track's
+    /// own lanes. Master: the thin Master row after every track (`track` is the master's ID), its lanes under it. Mix:
+    /// a part, a send or a send it receives, under its track (docs/DECISIONS.md §197).
     enum class Kind { Track, Group, Lane, AddLane, Master, Mix };
     Kind kind = Kind::Track;
     TrackId track; // Track, Lane, AddLane, Mix

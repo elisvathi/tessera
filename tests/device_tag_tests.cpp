@@ -1,11 +1,17 @@
 #include "doctest.h"
 
+#include "../src/model/DeviceTypes.hpp"
 #include "../src/model/Devices.hpp"
+#include "../src/model/Modulators.hpp"
 #include "../src/model/Playheads.hpp"
 #include "../src/ui/interaction/DeviceTags.hpp"
 
+#include <set>
+#include <string>
+
 using namespace tessera;
 using namespace tessera::tags;
+namespace mk = mods::knob;
 
 namespace {
 
@@ -172,7 +178,7 @@ TEST_SUITE("device tags") {
         CHECK(caption(DeviceType::NoteFilter, 1, filter) == "Only 2 of the 16 channels");
     }
 
-    TEST_CASE("settings that don't apply are dimmed or hidden") {
+    TEST_CASE("settings that don't apply are dimmed") {
         Values v;
         CHECK(dimmed(DeviceType::Playheads, playheads::knob::kRepeatTimes, v));
         v.v[size_t(playheads::knob::kRepeatSize)] = 3;
@@ -181,8 +187,92 @@ TEST_SUITE("device tags") {
         v.v[size_t(playheads::knob::kSpeedCurve)] = 2;
         CHECK(!dimmed(DeviceType::Playheads, playheads::knob::kSpeedOver, v));
         Values len; // Mode Scale
-        CHECK(!hidden(DeviceType::NoteLength, chain::knob::kScaleBy, len));
-        CHECK(hidden(DeviceType::NoteLength, chain::knob::kLength, len));
-        CHECK(hidden(DeviceType::NoteLength, chain::knob::kOverlap, len));
+        CHECK(!dimmed(DeviceType::NoteLength, chain::knob::kScaleBy, len));
+        CHECK(dimmed(DeviceType::NoteLength, chain::knob::kLength, len));
+        CHECK(dimmed(DeviceType::NoteLength, chain::knob::kOverlap, len));
+    }
+
+    TEST_CASE("every cell has an icon, and one picked by its icon has one for each choice") {
+        for (int t = 0; t < kDeviceTypeCount; t++) {
+            auto type = DeviceType(t);
+            CHECK(std::string(iconOf(type)) != "");
+            std::vector<TileSpec> tiles = tilesOf(type);
+            if (type == DeviceType::Arpeggiator)
+                tiles.push_back(patternTile());
+            for (const TileSpec& tile : tiles)
+                for (const TagSpec& s : tile.tags) {
+                    CAPTURE(devices::deviceInfo(type).name);
+                    CAPTURE(s.param);
+                    CHECK(std::string(s.icon) != "");
+                    CHECK(std::string(settingIcon(type, s.param)) == s.icon);
+                    if (!s.iconOnly() || s.family == Family::Toggle)
+                        continue;
+                    int n = s.family == Family::Direction ? kDirectionValues : valueList(type, s).size();
+                    std::set<std::string> seen;
+                    for (int k = 0; k < n; k++)
+                        seen.insert(choiceIcon(type, s.param, k));
+                    CHECK(seen.count("") == 0);
+                    CHECK(int(seen.size()) == n); // no two choices look the same
+                }
+        }
+        for (int t = 0; t < kModulatorTypeCount; t++) {
+            auto type = ModulatorType(t);
+            CHECK(std::string(iconOf(type)) != "");
+            for (const TagSpec& s : cellsOf(type)) {
+                CAPTURE(devices::modulatorInfo(type).name);
+                CAPTURE(s.param);
+                const devices::ParamInfo* info = devices::paramInfo(type, s.param);
+                REQUIRE(info);
+                CHECK(std::string(s.icon) != "");
+                if (!s.iconOnly() || s.family == Family::Toggle)
+                    continue;
+                int n = info->kind == devices::ParamInfo::Kind::Toggle ? 2 : int(info->choices.size());
+                std::set<std::string> seen;
+                for (int k = 0; k < n; k++)
+                    seen.insert(choiceIcon(type, s.param, k));
+                CHECK(seen.count("") == 0);
+                CHECK(int(seen.size()) == n);
+            }
+        }
+    }
+
+    TEST_CASE("every setting of a modulator has a cell") {
+        for (int t = 0; t < kModulatorTypeCount; t++) {
+            auto type = ModulatorType(t);
+            if (type == ModulatorType::Curve)
+                continue; // drawn, not set
+            CHECK(cellsOf(type).size() == devices::modulatorInfo(type).params.size());
+        }
+    }
+
+    TEST_CASE("a modulator's cell reads its value short") {
+        auto text = [](ModulatorType type, int param, float value) {
+            return cellText(type, param, devices::normalize(*devices::paramInfo(type, param), value));
+        };
+        CHECK(text(ModulatorType::Envelope, mk::kAttack, 5) == "5 ms");
+        CHECK(text(ModulatorType::Envelope, mk::kRelease, 200) == "0.20 s");
+        CHECK(text(ModulatorType::Lfo, mk::kPhase, 90) == "90°");
+        CHECK(text(ModulatorType::Lfo, mk::kRate, 1) == "1.00 Hz");
+        CHECK(text(ModulatorType::Ramp, mk::kBars, 1) == "1 bar");
+    }
+
+    TEST_CASE("an LFO has a cell for the one rate that applies") {
+        std::vector<float> values(devices::modulatorInfo(ModulatorType::Lfo).params.size(), 0.f);
+        values[size_t(mk::kSync)] = 1;
+        CHECK(shown(ModulatorType::Lfo, mk::kSyncedRate, values));
+        CHECK_FALSE(shown(ModulatorType::Lfo, mk::kRate, values));
+        values[size_t(mk::kSync)] = 0;
+        CHECK_FALSE(shown(ModulatorType::Lfo, mk::kSyncedRate, values));
+        CHECK(shown(ModulatorType::Lfo, mk::kRate, values));
+        CHECK(shown(ModulatorType::Lfo, mk::kShape, values));
+    }
+
+    TEST_CASE("the rate of Steps is faint while it moves one step a pass") {
+        std::vector<float> values(devices::modulatorInfo(ModulatorType::Steps).params.size(), 0.f);
+        values[size_t(mk::kStepPerPass)] = 0;
+        CHECK_FALSE(dimmed(ModulatorType::Steps, mk::kStepRate, values));
+        values[size_t(mk::kStepPerPass)] = 1;
+        CHECK(dimmed(ModulatorType::Steps, mk::kStepRate, values));
+        CHECK_FALSE(dimmed(ModulatorType::Steps, mk::kStepCount, values));
     }
 }

@@ -79,6 +79,8 @@ inline constexpr const char* kOutput =
     ".6 8.12 8.12 6.6 10 6.6C11.88 6.6 13.4 8.12 13.4 10Z";
 inline constexpr const char* kSend = "M4 16C4 9 8 7 16 7|M12.5 3.5L16 7L12.5 10.5";
 inline constexpr const char* kGroup = "M6 4L4 4L4 16L6 16|M9 6L16 6|M9 10L16 10|M9 14L16 14";
+inline constexpr const char* kUndo = "M7 4L3.5 7.5L7 11|M3.5 7.5L12 7.5C18 7.5 18 15.5 12 15.5L8 15.5";
+inline constexpr const char* kRedo = "M13 4L16.5 7.5L13 11|M16.5 7.5L8 7.5C2 7.5 2 15.5 8 15.5L12 15.5";
 inline constexpr const char* kAdd = "M10 4L10 16|M4 10L16 10";
 inline constexpr const char* kFind =
     "M13.5 8.5C13.5 11.26 11.26 13.5 8.5 13.5C5.74 13.5 3.5 11.26 3.5 8.5C3.5 5.74 5.74 3.5 8.5 3.5C11.26"

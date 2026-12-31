@@ -73,8 +73,10 @@ ToolButton* makeClipChip(EditorContext& ctx, std::function<TrackId()> track, std
 /// `paneWidth`.
 void placeClipChip(EditorContext& ctx, ToolButton* chip, ClipId clip, float paneWidth);
 
-/// Maximize / restore for one pane: the same button in the top-right corner of the song and the notes pane.
+/// Maximize / restore for one pane: at the right of the notes pane's header, and for the song in the full editor's top
+/// bar or the in-panel editor's corner.
 ToolButton* makeMaximizeButton(EditorContext& ctx, Pane pane);
 constexpr float kMaximizeButton = 20;
+constexpr float kPanelCorner = 51; // the in-panel editor's top-right corner: maximize and Full editor, off the ruler
 
 } // namespace tessera

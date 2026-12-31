@@ -89,10 +89,14 @@ struct DeviceColors {
     NVGcolor ground;    // behind the blocks
     NVGcolor card;      // a block
     NVGcolor cardEdge;  // its outline
+    NVGcolor mods;      // the modulators' part of a block, and the song's and track's modulators
+    NVGcolor modsEdge;  // the lines between its columns
+    NVGcolor modsRow;   // a hovered row in them
     NVGcolor screen;    // a picture's background
-    NVGcolor tag;       // a value box
-    NVGcolor tagHover;  // a hovered value box
+    NVGcolor tag;       // a cell
+    NVGcolor tagHover;  // a hovered cell
     NVGcolor tagEdge;   // the outline of a small button
+    NVGcolor idle;      // the icon of a cell that does nothing now, or of a switch that is off
     NVGcolor ghost;     // notes going in
     NVGcolor ghostDash; // notes left out (drawn dashed)
     NVGcolor base;      // the time line under a picture
@@ -246,6 +250,7 @@ constexpr float kInspectorControl = 20; // the control in it
 constexpr float kInspectorLabel = 92;   // the names' column; the controls take the rest
 constexpr float kInspectorText = 12;
 constexpr float kInspectorTitle = 14;
+constexpr float kBarIcon = 14; // every icon in the full editor's top bar: no bigger than those in the panes
 constexpr float kPaneHeader = 26;
 constexpr float kReadoutOffset = 16; // readout pill distance from the cursor
 
@@ -261,26 +266,36 @@ constexpr float kDisplaySmall = 9;
 constexpr float kDisplayLarge = 22;
 constexpr float kStatusBar = 3; // colored strip at the top of an output display
 
-// The device strip (docs/DEVICES.md §1.1): flat blocks, each a title row, a band of pictures and a row of values. Its
-// sizes follow the Inspector's rows and a clip's title bar, so a device weighs no more than they do.
-constexpr float kDeviceTile = 42; // the picture band's height
-constexpr float kDeviceCardHeader = 22;
-constexpr float kDeviceValueRow = 25; // the values under the pictures
-constexpr float kDeviceCardRadius = 3;
-constexpr float kDeviceTag = 18;     // a value box's height
-constexpr float kDeviceTagTop = 4;   // from the band to the value boxes
-constexpr float kDeviceTagInset = 5; // value boxes from a picture's edges
-constexpr float kDeviceTagGap = 3;
+// The device strip (docs/DEVICES.md §1.1, DECISIONS §266): blocks, each a title row over one or more pictures, each
+// picture with a joined row of cells exactly as wide as it.
+constexpr float kDeviceCardHeader = 23;
+constexpr float kDeviceTile = 50;     // a picture's height
+constexpr float kDeviceTagTop = 2;    // from a picture to its cells
+constexpr float kDeviceTag = 23;      // a cell's height
+constexpr float kDeviceValueRow = 31; // the cells with the room above and below them
+constexpr float kDeviceUnit = 34;     // a cell one unit wide, with the gap after it
+constexpr float kDeviceTagGap = 2;    // between two cells
+constexpr float kDeviceBodyPad = 6;   // a block's sides
+constexpr float kDeviceTileGap = 9;   // between two pictures
+constexpr float kDeviceCardRadius = 4;
 constexpr float kDeviceTagRadius = 3;
+constexpr float kDeviceCellIcon = 14;
 constexpr float kDeviceTagText = 11;
 constexpr float kDeviceCaptionText = 10.5f;
-constexpr float kDeviceButton = 18; // the buttons in a block's title row
-constexpr float kDeviceInsert = 16; // the + between two blocks
+constexpr float kDeviceTileText = 9.5f; // a picture's name, in its corner
+constexpr float kDeviceButton = 19;     // the buttons in a block's title row
+constexpr float kDeviceInsert = 18;     // the + between two blocks
 constexpr float kDeviceInsertTall = 34;
-constexpr float kDeviceLink = 10;    // the Playheads block's line to its playhead's own devices
-constexpr float kDeviceSpine = 18;   // a playhead frame's side, with "<Name> only" written up it
-constexpr float kDeviceSlot = 26;    // an empty playhead frame
-constexpr float kDeviceFrameOut = 4; // how far a playhead frame reaches past its blocks
+constexpr float kDeviceEnd = 28;    // the + after the last block
+constexpr float kDeviceLink = 10;   // from the Playheads block to its playhead's own devices
+constexpr float kDeviceSpine = 20;  // a playhead frame's side, with "<Name> only" written up it
+constexpr float kDeviceSlot = 24;   // an empty playhead frame
+constexpr float kDeviceList = 128;  // a list of modulators
+constexpr float kDeviceMoves = 184; // the column of what a modulator moves
+constexpr float kDeviceRow = 25;    // a row in either
+constexpr float kDeviceColumnPad = 8;
+/// A cell's width, `units` wide: 32, 66, 100, 134.
+constexpr float deviceCell(int units) { return float(units) * kDeviceUnit - kDeviceTagGap; }
 
 // Audio clips (docs/design/AUDIO_MIXER.md §6.1)
 constexpr float kAudioHandle = 7;          // fade handles and curve dots, as drawn
@@ -341,6 +356,7 @@ constexpr float kCurveRing = 3.25f;
 constexpr float kCurvePointHot = 4;
 constexpr float kCurvePointPicked = 3.5f;
 constexpr float kCurveCrowd = 3;              // px: points closer than this, one after another, are not drawn
+constexpr float kCurveCrowdGrab = 8;          // px: and closer than this, a sideways drag picks a part, not a point
 constexpr float kCurveBeadRoom = 0.2f;        // a bead's most, of the gap to the nearest point
 constexpr float kCurveRingRoom = 0.36f;       // and a ring's
 constexpr float kCurveNear = 20;              // px from the pointer within which the rings are open

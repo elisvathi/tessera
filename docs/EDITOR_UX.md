@@ -240,8 +240,8 @@ Per-note expression curves (Pitch, Timbre, Pressure):
   Copy / Paste shape work as on lanes; a shape across a phrase is one shape, each note taking its slice. Delete
   clears curves and never deletes notes. While a shape on picked notes shows its handles, a click on another note keeps
   it and picks that note. The old strips above the selection are gone.
-- **On a track lane** the toolbox is a strip over the rows, right under the lane being edited, or above it with no room under it
-  (docs/DECISIONS.md §220, §253): no row ever moves or changes height for it; the corner's
+- **On a track lane** the toolbox is a strip over the rows, on top of the lane being edited, or under it when the lane is at the pane's top
+  (docs/DECISIONS.md §253, §268): no row ever moves or changes height for it; the corner's
   tools stay. A right-click never opens it, and a lane that only a modulator moves opens the modulator's settings
   instead (§251). Every curve editor shares one set of handles (`ShapeHandles`, docs/DECISIONS.md §229): a box
   that hugs the curve, never the pane's full height. Around a picked part, or two or more picked points, it is blue: top
@@ -249,7 +249,8 @@ Per-note expression curves (Pitch, Timbre, Pressure):
   sits by it. Around a live shape it is yellow: depth, speed, Keep and Discard chips, two round fade dots, the sides
   stretch and the inside moves it. Over several notes the box only moves the curves up and down, and Scale and the
   depth chip change them all. A drag on a curve's line picks a part (or moves the box) when it goes sideways and shapes
-  the line when it goes up or down; a click adds a point. On the notes a drag draws a box, which picks the notes it
+  the line when it goes up or down; a click adds a point. A point in a crowd works the same way: sideways picks a part,
+  up or down moves the point, a click picks it (docs/DECISIONS.md §264). On the notes a drag draws a box, which picks the notes it
   touches and the time it covers (docs/DECISIONS.md §235). A line of help after the icons says
   what to do next.
 - **What the curve buttons change** (docs/DECISIONS.md §238): the picked points, else the picked part, else the whole

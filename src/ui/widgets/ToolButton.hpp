@@ -18,8 +18,6 @@ enum class Icon {
     Loop,
     Follow,
     Close,
-    Undo,
-    Redo,
     // Note tools
     Pointer,
     Pencil,
@@ -74,6 +72,9 @@ class ToolButton : public rack::widget::OpaqueWidget {
                                            // With a text it says what the text is the value of ("♯ A Minor")
     };
 
+    /// How big its icon is at most, in pixels a side.
+    void setIconSide(float side) { iconSide = side; }
+
     explicit ToolButton(Options options);
 
     void setText(const std::string& text) { opts.text = text; }
@@ -103,6 +104,7 @@ class ToolButton : public rack::widget::OpaqueWidget {
     void drawIcon(NVGcontext* vg, NVGcolor color, rack::math::Vec center, float size);
 
     Options opts;
+    float iconSide = 16;
     HoverTooltip tip;
     bool hovered = false;
     bool pressed = false;

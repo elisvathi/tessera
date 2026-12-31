@@ -7,6 +7,8 @@
 #include "../../model/Playheads.hpp"
 #include "../../module/TesseraModule.hpp"
 #include "../Theme.hpp"
+#include "../interaction/DeviceTags.hpp"
+#include "../widgets/DeviceIcons.hpp"
 #include "../widgets/Icons.hpp"
 #include "../widgets/MenuTextField.hpp"
 #include "../widgets/Menus.hpp"
@@ -55,7 +57,7 @@ std::vector<SearchItem> itemsOf(int count, const std::function<void(Type, int)>&
                 continue;
             Type type = Type(t);
             items.push_back({info.group, info.name, info.description, info.keywords,
-                             [pick, type](int scope) { pick(type, scope); }});
+                             [pick, type](int scope) { pick(type, scope); }, tags::iconOf(type)});
         }
     return items;
 }
@@ -143,6 +145,23 @@ std::string targetName(const Song& song, const Modulation& route) {
     }
 }
 
+const char* targetIcon(const Song& song, const Modulation& route) {
+    if (route.kind == Modulation::Kind::AutoChannel)
+        return icons::dev::kCvOut;
+    if (route.kind != Modulation::Kind::Param)
+        return icons::dev::kKnob;
+    const ParamRef& ref = route.target;
+    if (ref.kind == ParamRef::Kind::Playhead)
+        return tags::settingIcon(DeviceType::Playheads, ref.param);
+    if (ref.kind == ParamRef::Kind::Modulator) {
+        const Modulator* m = findModulator(song, ModulatorId(ref.owner));
+        return m ? tags::settingIcon(m->type, ref.param) : icons::dev::kKnob;
+    }
+    const Device* d = ref.kind == ParamRef::Kind::Device ? findDevice(song, DeviceId(ref.owner)) : nullptr;
+    // A Playheads device's own settings are not a playhead's.
+    return d && d->type != DeviceType::Playheads ? tags::settingIcon(d->type, ref.param) : icons::dev::kKnob;
+}
+
 std::string whereName(const Song& song, const ModulatorPlace& place) {
     switch (place.level) {
     case ModLevel::Song:
@@ -187,6 +206,9 @@ void addModulatorTo(EditorContext& ctx, const ModulatorPlace& place, ModulatorTy
     openModulatorSettings(ctx, added);
 }
 
+/// A device's own name, or its type's name when it was never renamed.
+static std::string shownName(const Device& d) { return d.name.empty() ? devices::deviceInfo(d.type).name : d.name; }
+
 void openDeviceBrowser(EditorContext& ctx, ChainOwner owner, int index) {
     TesseraModule* m = moduleOf(ctx);
     const std::vector<Device>* chain = m ? devicesOf(m->song(), owner) : nullptr;
@@ -200,11 +222,11 @@ void openDeviceBrowser(EditorContext& ctx, ChainOwner owner, int index) {
     SearchListOptions options;
     options.placeholder = "Search devices: arp, delay, key…";
     if (index < 0 || index >= int(devices.size()))
-        options.footer = devices.empty() ? "adds the first device" : "adds after " + devices.back().name;
+        options.footer = devices.empty() ? "adds the first device" : "adds after " + shownName(devices.back());
     else if (index == 0)
-        options.footer = "adds before " + devices.front().name;
+        options.footer = "adds before " + shownName(devices.front());
     else
-        options.footer = "adds after " + devices[size_t(index - 1)].name;
+        options.footer = "adds after " + shownName(devices[size_t(index - 1)]);
     if (int(devices.size()) >= kMaxDevices)
         options.footer = owner.isClip() ? "this clip's chain is full (16 devices)" : "this track is full (16 devices)";
     openSearchList(itemsOf<DeviceType>(kDeviceTypeCount, pick), options);
@@ -325,7 +347,7 @@ uint32_t freshRoll() { return rack::random::u32() | 1u; }
 
 void openVariationTyping(EditorContext& ctx, DeviceId device, ModulatorId modulator, int32_t now) {
     rack::ui::Menu* menu = menus::open();
-    menu->addChild(menus::label("Variation (1 to " + std::to_string(kMaxVariation) + ")"));
+    menu->addChild(menus::label("Seed (1 to " + std::to_string(kMaxVariation) + ")"));
     EditorContext* c = &ctx;
     menu->addChild(
         new MenuTextField(std::to_string(variationNumber(now)), [c, device, modulator](const std::string& text) {
@@ -339,6 +361,47 @@ void openVariationTyping(EditorContext& ctx, DeviceId device, ModulatorId modula
             if (command)
                 m->perform(std::move(command));
         }));
+}
+
+void openChanceMenu(EditorContext& ctx, DeviceId device, ModulatorId modulator) {
+    TesseraModule* m = moduleOf(ctx);
+    const Device* d = m && device.valid() ? findDevice(m->song(), device) : nullptr;
+    const Modulator* mod = m && modulator.valid() ? findModulator(m->song(), modulator) : nullptr;
+    if (!d && !mod)
+        return;
+    EditorContext* c = &ctx;
+    int32_t now = d ? d->variation : mod->variation, number = variationNumber(now);
+    bool own = d && !d->line.empty();
+    auto set = [c, device, modulator](int32_t next) {
+        TesseraModule* m2 = c->module();
+        if (!m2)
+            return;
+        if (CommandPtr command = modulator.valid() ? setModulatorVariation(m2->song(), modulator, next)
+                                                   : setDeviceVariation(m2->song(), device, next))
+            m2->perform(std::move(command));
+    };
+    rack::ui::Menu* menu = menus::open();
+    menu->addChild(menus::label("Random seed"));
+    menu->addChild(menus::check(
+        icons::dev::kShuffle, "New each pass", "", [now] { return now < 1; }, [set, number] { set(-number); }));
+    menu->addChild(menus::check(
+        icons::dev::kLatch, own ? "Custom pattern" : "Fixed", own ? "" : std::to_string(number),
+        [now] { return now >= 1; }, [set, number] { set(number); }));
+    menu->addChild(menus::separator());
+    menu->addChild(menus::item(icons::dev::kDice, own ? "Randomize pattern" : "Randomize", "", [c, set, device, own] {
+        TesseraModule* m2 = c->module();
+        const Device* line = own && m2 ? findDevice(m2->song(), device) : nullptr;
+        // An Arpeggiator with its own line: the roll writes a new line in its place.
+        if (line)
+            m2->perform(setArpLine(m2->song(), device,
+                                   chain::generatedLine(rack::random::u64(), int(line->line.size())),
+                                   variationNumber(line->variation), "New line"));
+        else
+            set(int32_t(1 + (rack::random::u32() % uint32_t(kMaxVariation))));
+    }));
+    if (!own)
+        menu->addChild(menus::item(icons::kEdit, "Set seed…", "",
+                                   [c, device, modulator, now] { openVariationTyping(*c, device, modulator, now); }));
 }
 
 namespace {
@@ -964,10 +1027,7 @@ void openModulatorMenu(EditorContext& ctx, ModulatorId id, std::function<void(ra
         menu->addChild(menus::item(icons::kAutomation, "Show its curve", "", [c, id] { showCurve(*c, id); }));
         menu->addChild(menus::item(icons::kJack, "CV out…", "", [c, id] { openCvOutMenu(*c, id); }));
     }
-    menu->addChild(menus::item(icons::kTurnKnob, "Map to settings", "", [c, id] {
-        c->mappingModulator = id.value;
-        c->state().openModulator = 0;
-    }));
+    menu->addChild(menus::item(icons::kTurnKnob, "Map to settings", "", [c, id] { c->mappingModulator = id.value; }));
     menu->addChild(menus::separator());
     menu->addChild(menus::item(icons::kDelete, "Remove", "", [c, id] {
         if (TesseraModule* m2 = c->module()) {
@@ -1058,9 +1118,24 @@ void openChoiceMenu(EditorContext& ctx, const ParamRef& ref) {
         return;
     const devices::ParamInfo* p = infoOf(m->song(), ref);
     const float* value = findParam(m->song(), ref);
-    if (!p || !value || p->kind != devices::ParamInfo::Kind::Choice)
+    if (!p || !value)
         return;
     EditorContext* c = &ctx;
+    const Modulator* mod =
+        ref.kind == ParamRef::Kind::Modulator ? findModulator(m->song(), ModulatorId(ref.owner)) : nullptr;
+    // A switch that is really a choice of two (an LFO's polarity).
+    if (mod && !tags::choiceOfTwo(mod->type, ref.param, true).empty()) {
+        rack::ui::Menu* two = menus::open();
+        two->addChild(menus::label("Polarity"));
+        bool now = *value >= 0.5f;
+        for (bool on : {true, false})
+            two->addChild(menus::check(
+                tags::choiceIcon(mod->type, ref.param, on), tags::choiceOfTwo(mod->type, ref.param, on), "",
+                [now, on] { return now == on; }, [c, ref, on] { setKnob(*c, ref, on ? 1.f : 0.f); }));
+        return;
+    }
+    if (p->kind != devices::ParamInfo::Kind::Choice)
+        return;
     int current = int(devices::display(*p, *value));
     if (ref.kind == ParamRef::Kind::Playhead &&
         (ref.param == playheads::knob::kCurve || ref.param == playheads::knob::kSpeedCurve)) {
@@ -1076,9 +1151,10 @@ void openChoiceMenu(EditorContext& ctx, const ParamRef& ref) {
         if (slot >= 0 && !(t && findNoteCurve(*t, slot)) && current != int(i))
             continue;
         float n = devices::normalize(*p, float(i));
+        const char* icon = mod ? tags::choiceIcon(mod->type, ref.param, int(i)) : "";
         menu->addChild(menus::check(
-            choiceText(m->song(), ref, *p, int(i)), "", [current, i] { return current == int(i); },
-            [c, ref, n] { setKnob(*c, ref, n); }));
+            icon[0] ? icon : nullptr, choiceText(m->song(), ref, *p, int(i)), "",
+            [current, i] { return current == int(i); }, [c, ref, n] { setKnob(*c, ref, n); }));
     }
 }
 

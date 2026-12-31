@@ -315,6 +315,12 @@ std::unique_ptr<DragGesture> ExpressionLane::toolGesture(Vec pos, Modifiers mods
         return std::make_unique<LanePart>(owner, pos);
     };
     Hit hit = hitTest(pos);
+    if (hit.kind == Hit::Kind::Point && !mods.shift)
+        if (std::optional<expr::PointRef> crowd = owner.grid->pointInCrowd(hit.note, int(hit.index), curve)) {
+            // One of many points too close to aim at: sideways picks a part, as on the line, and a click picks it.
+            auto pick = [view, ref = *crowd, on = curve] { view->pickCurvePoint(ref, on, false); };
+            return std::make_unique<DragEitherWay>(across(), pointGesture(hit, pos, mods), pos, pick);
+        }
     if (hit.kind == Hit::Kind::Point || hit.kind == Hit::Kind::Bend)
         return pointGesture(hit, pos, mods);
     if (!h.box && (grip == Grip::From || grip == Grip::To))
@@ -384,8 +390,11 @@ CursorShape ExpressionLane::toolCursor(Vec pos, Modifiers mods) {
         return CursorShape::Crosshair;
     if (Grip frame = h.frameAt(pos); frame != Grip::None)
         return gripCursor(frame);
-    switch (hitTest(pos).kind) {
+    Hit hit = hitTest(pos);
+    switch (hit.kind) {
     case Hit::Kind::Point:
+        if (!mods.shift && owner.grid->pointInCrowd(hit.note, int(hit.index), curve))
+            break;
         return CursorShape::Move;
     case Hit::Kind::Bend:
         return CursorShape::ResizeV;

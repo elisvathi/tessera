@@ -587,8 +587,9 @@ void EditorHost::runAction(Action action) {
         } else if (state.curveFocusNote.valid()) {
             state.curveFocusNote = NoteId();
             state.curveFocusClip = ClipId();
-        } else if (ctx.mappingModulator || ctx.state().openModulator) {
-            ctx.mappingModulator = 0;
+        } else if (ctx.mappingModulator) {
+            ctx.mappingModulator = 0; // its settings stay open, where Map was pressed
+        } else if (ctx.state().openModulator) {
             ctx.state().openModulator = 0;
         } else if (state.stripSelected()) {
             state.stripDevices.clear();

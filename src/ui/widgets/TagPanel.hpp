@@ -19,6 +19,8 @@ struct TagPanelSpec {
     NVGcolor tint;
     tags::ValueList list; // empty for channels
     int current = 0;      // the value's place in `list`
+    /// Each choice's icon, for a setting whose cell shows only that: the panel shows it over the choice's name.
+    std::vector<const char*> icons;
     /// The Direction panel's step sizes (for the step orders), and which one is set.
     std::vector<std::string> steps;
     int step = 0;

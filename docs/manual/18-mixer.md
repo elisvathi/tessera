@@ -254,9 +254,9 @@ Rows too short for a second line don't show it; make the row taller (drag its bo
 ## Parts and sends in the track rows
 
 A track's arrow (▸ before its name) opens small rows under it, so you can mix a kit or a send without opening the
-mixer. The same arrow shows the track's automation lanes, above its parts. Next to the arrow, one dot per row it would
-open: lanes and parts in the track's colour, sends in the colour of the track they go to. Everything starts folded,
-and the mixer's strips fold with it.
+mixer. The same arrow shows the track's automation lanes and **+ Add automation**, above its parts. Next to the arrow,
+one dot per row it would open: lanes and parts in the track's colour, sends in the colour of the track they go to.
+Everything starts folded, and the mixer's strips fold with it.
 
 - **A part**: each drum lane with a cable on its Drum Out IN, or each input of a track with two or more (**Clips**,
   **IN 1**, **IN 2**). It has a level bar and a pan knob, the same as its strip in the mixer. An input also has **M**
@@ -284,7 +284,7 @@ its mixer strip; a send glows with what it sends (its track or part, scaled by t
 
 Right-click a fader, a level bar or a pan knob and choose **Automate in the timeline**. The track gets a **Volume**
 (or **Pan**) lane, starting at the control's value, and its lanes open in the timeline. You can also add one
-with **+ Add automation** under the track.
+with **+ Add automation** under the track's lanes.
 
 - Draw the lane like any other: its scale reads in dB (from **-inf** up to **+6 dB**) or in pan.
 - While the song plays, the fader, the level bar and the pan knob follow the lane, in the mixer and in the track

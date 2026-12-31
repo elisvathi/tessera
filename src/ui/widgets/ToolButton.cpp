@@ -51,15 +51,15 @@ void ToolButton::onDragEnd(const DragEndEvent& e) {
 namespace {
 
 constexpr float kPathsPad = 6;   // before a line icon that has a text, and after the text
-constexpr float kPathsIcon = 16; // its size
 constexpr float kPathsGap = 6;   // from the icon to the text
+constexpr float kGlyphHalf = 0.315f; // half the side of the older drawn icons, as a part of the icon size
 
 } // namespace
 
 float ToolButton::wantedWidth(float most) const {
     draw::TextStyle style{theme::fonts::uiStrong(), theme::metrics::kTextUi, NVGcolor(), NVG_ALIGN_LEFT};
     float text = APP->window ? draw::textWidth(APP->window->vg, style, opts.text) : 0;
-    return std::min(most, std::ceil(kPathsPad + kPathsIcon + kPathsGap + text + kPathsPad + 2));
+    return std::min(most, std::ceil(kPathsPad + iconSide + kPathsGap + text + kPathsPad + 2));
 }
 
 void ToolButton::draw(const DrawArgs& args) {
@@ -94,18 +94,18 @@ void ToolButton::draw(const DrawArgs& args) {
         opts.icon = opts.dynamicIcon();
     if (opts.paths && (!opts.text.empty() || opts.caret)) {
         float cy = box.size.y / 2;
-        draw::linePaths(vg, opts.paths, rack::math::Rect(kPathsPad, cy - kPathsIcon / 2, kPathsIcon, kPathsIcon),
+        draw::linePaths(vg, opts.paths, rack::math::Rect(kPathsPad, cy - iconSide / 2, iconSide, iconSide),
                         enabled && !active && !hovered ? c.text2 : fg);
         if (opts.text.empty()) {
             chevron(box.size.x - 9, cy);
         } else {
-            float x = kPathsPad + kPathsIcon + kPathsGap;
+            float x = kPathsPad + iconSide + kPathsGap;
             draw::TextStyle style{theme::fonts::uiStrong(), theme::metrics::kTextUi, fg,
                                   NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
             draw::text(vg, style, x, cy, draw::ellipsize(vg, style, opts.text, box.size.x - x - kPathsPad / 2));
         }
     } else if (opts.paths) {
-        float side = std::min(box.size.x, box.size.y) * 0.8f;
+        float side = std::min(std::min(box.size.x, box.size.y) * 0.8f, iconSide);
         draw::linePaths(vg, opts.paths,
                         rack::math::Rect(box.size.x / 2 - side / 2, box.size.y / 2 - side / 2, side, side), fg);
     } else if (opts.caret && opts.text.empty()) {
@@ -153,6 +153,8 @@ void ToolButton::draw(const DrawArgs& args) {
 void ToolButton::drawIcon(NVGcontext* vg, NVGcolor color, rack::math::Vec center, float size) {
     float cx = center.x, cy = center.y;
     float s = size * 0.22f; // half-size of the glyph
+    if (!opts.onPanel)
+        s = std::min(s, iconSide * kGlyphHalf);
     nvgStrokeColor(vg, color);
     nvgFillColor(vg, color);
     nvgStrokeWidth(vg, 1.5f);
@@ -203,19 +205,6 @@ void ToolButton::drawIcon(NVGcontext* vg, NVGcolor color, rack::math::Vec center
         nvgLineTo(vg, cx - s * 0.8f, cy + s * 0.8f);
         nvgStroke(vg);
         break;
-    case Icon::Undo:
-    case Icon::Redo: {
-        float d = opts.icon == Icon::Undo ? -1.f : 1.f;
-        nvgArc(vg, cx, cy + s * 0.3f, s * 0.8f, NVG_PI, 2 * NVG_PI, NVG_CW);
-        nvgStroke(vg);
-        nvgBeginPath(vg);
-        float ax = cx + d * s * 0.8f;
-        nvgMoveTo(vg, ax - s * 0.4f, cy);
-        nvgLineTo(vg, ax, cy + s * 0.4f);
-        nvgLineTo(vg, ax + s * 0.4f, cy);
-        nvgStroke(vg);
-        break;
-    }
     case Icon::Pointer:
         nvgMoveTo(vg, cx - s * 0.6f, cy - s);
         nvgLineTo(vg, cx - s * 0.6f, cy + s * 0.7f);

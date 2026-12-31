@@ -62,8 +62,8 @@ While its track is armed, a mark beside the lane says what the next take does to
 
 ## The curve toolbox
 
-Click a lane, or its name, to edit it. The **curve toolbox** opens right under that lane (above it when there is no
-room under it): one row of icons, the same on every curve. No track or lane moves or changes its height for it. For more
+Click a lane, or its name, to edit it. The **curve toolbox** opens on top of that lane, over the row above it (under
+the lane when it is at the very top of the pane): one row of icons, the same on every curve. No track or lane moves or changes its height for it. For more
 room to draw, drag the lane's bottom edge. **Done** at the left (or
 **Esc**) closes the toolbox. After the icons, a short line says what to do next, when there is room for it. In the
 piano roll, a clip lane's toolbox opens on top of the lower lane, and the note tools stay at the top. The same
@@ -72,7 +72,7 @@ modulator's drawing (see [Curves](13-devices.md#playheads), in its own header) a
 lower lane (see [Shaping a hit's curve](09-drums.md#shaping-a-hits-curve)). Everything below works the same in all
 of them.
 
-![The curve toolbox under the Cutoff lane, and a part of the Cutoff lane picked, with its box and the Scale chip](images/curve-toolbox.png)
+![The curve toolbox on top of the Cutoff lane, and a part of the Cutoff lane picked, with its box and the Scale chip](images/curve-toolbox.png)
 
 | Icon | What it does |
 |---|---|
@@ -231,7 +231,7 @@ Tessera draws its points this way.
 | To do this | Do this |
 |---|---|
 | Add a point | Click. On the line, the curve keeps its shape, and it works inside a box too. Away from the line the point goes where you click; **double-click** if a box is in the way. **Alt+click** puts it on the curve, off the grid. |
-| Move a point | Drag it. It snaps to the grid in time; **Alt** is free; **Shift** keeps one direction and gives fine values. |
+| Move a point | Drag it. It snaps to the grid in time; **Alt** is free; **Shift** keeps one direction and gives fine values. Where many points stand close together, as in a fast wobble, only a drag up or down moves one; sideways picks a part. Click the point first, or zoom in, to drag it any way. |
 | Delete a point | Double-click it. |
 | Bend a segment | Drag the handle in the middle of the segment up or down. Sideways picks a part instead, or moves the box around it. |
 | Move a segment | **Ctrl+drag** the segment: both its points move. |
@@ -239,7 +239,7 @@ Tessera draws its points this way.
 | Draw freehand | **Draw** tool: drag. The line is turned into a few points when you let go. **Shift** (or **Alt**) draws a straight line. |
 | Draw steps | **Paint** tool (**P**): held steps on the grid. |
 | Erase points | **Erase** tool: drag across them. |
-| Pick a part | **Select** tool: drag across empty space. A click off the line adds a point, or lets go of a part or of several points. |
+| Pick a part | **Select** tool: drag across empty space, or sideways along the line or a crowd of points. A click off the line adds a point, or lets go of a part or of several points. |
 | Select points | Click one, **Shift**-click for more, or **Shift+drag** a box around them. |
 
 Two or more selected points get the same box as a picked part (see
@@ -316,7 +316,7 @@ modulators added up. A modulator that follows notes instead of the song (an Enve
 with each note) has a chip but isn't drawn.
 
 How the parts add up: the modulator **adds** onto the lane's points. On a 0 to 10 V lane where your curve is at 5 V, an
-LFO with **Bipolar** on and an amount of 20% moves the lane between 3 and 7 V. The movement has the same size wherever
+LFO with **Polarity** on **Bipolar** and an amount of 20% moves the lane between 3 and 7 V. The movement has the same size wherever
 the curve is, and it never goes past the lane's range.
 
 - **On an empty lane** a new modulator uses the whole range. The lane sits at the bottom, and the LFO only goes up. A

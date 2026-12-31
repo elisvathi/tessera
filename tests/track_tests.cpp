@@ -334,40 +334,42 @@ TEST_CASE("mix rows: a track opens to its parts, its sends and what it receives;
     CHECK(mixChildren(song, spec, a, SendFrom::ofLane(1)) == std::vector<TrackId>{d});
     CHECK(mixChildren(song, spec, d) == std::vector<TrackId>{a, a, b});
 
-    // A open: lane 0, lane 1 (folded), then A's own send, then the add row.
+    // A open: the add row first, as it has no lanes yet, then lane 0, lane 1 (folded) and A's own send.
     spec.open.insert({a.value, 0});
     auto rows = buildTrackRows(song, {}, {}, false, &spec);
     REQUIRE(rows.size() == 8);
-    CHECK(rows[1].kind == TrackRow::Kind::Mix);
-    CHECK(rows[1].mix == TrackRow::Mix::Part);
-    CHECK(rows[1].from == SendFrom::ofLane(0));
-    CHECK(rows[1].depth == 1);
-    CHECK(rows[2].from == SendFrom::ofLane(1));
-    CHECK(rows[3].mix == TrackRow::Mix::Send);
-    CHECK(rows[3].from.whole());
-    CHECK(rows[3].other == d);
-    CHECK(rows[3].isLane());
+    CHECK(rows[1].kind == TrackRow::Kind::AddLane);
+    CHECK(rows[2].kind == TrackRow::Kind::Mix);
+    CHECK(rows[2].mix == TrackRow::Mix::Part);
+    CHECK(rows[2].from == SendFrom::ofLane(0));
+    CHECK(rows[2].depth == 1);
+    CHECK(rows[3].from == SendFrom::ofLane(1));
+    CHECK(rows[4].mix == TrackRow::Mix::Send);
+    CHECK(rows[4].from.whole());
+    CHECK(rows[4].other == d);
+    CHECK(rows[4].isLane());
 
     // Lane 1 open: its send one step further in, right under it.
     spec.open.insert({a.value, SendFrom::ofLane(1).key()});
     rows = buildTrackRows(song, {}, {}, false, &spec);
     REQUIRE(rows.size() == 9);
-    CHECK(rows[3].mix == TrackRow::Mix::Send);
-    CHECK(rows[3].from == SendFrom::ofLane(1));
-    CHECK(rows[3].depth == 2);
+    CHECK(rows[4].mix == TrackRow::Mix::Send);
+    CHECK(rows[4].from == SendFrom::ofLane(1));
+    CHECK(rows[4].depth == 2);
 
     // D open: one row per send it receives, from whole tracks and parts.
     spec.open.insert({d.value, 0});
     rows = buildTrackRows(song, {}, {}, false, &spec);
     REQUIRE(rows.size() == 13);
-    CHECK(rows[9].mix == TrackRow::Mix::Receive);
-    CHECK(rows[9].track == d);
-    CHECK(rows[9].other == a);
-    CHECK(rows[9].from == SendFrom::ofLane(1));
-    CHECK(rows[11].other == b);
+    CHECK(rows[9].kind == TrackRow::Kind::AddLane);
+    CHECK(rows[10].mix == TrackRow::Mix::Receive);
+    CHECK(rows[10].track == d);
+    CHECK(rows[10].other == a);
+    CHECK(rows[10].from == SendFrom::ofLane(1));
+    CHECK(rows[12].other == b);
 }
 
-TEST_CASE("one arrow: a track opens to its own lanes, then its parts with their lanes, then sends with theirs") {
+TEST_CASE("one arrow: a track opens to its own lanes and the add row, then parts, then sends, each with its lanes") {
     Song song = fourTracks();
     TrackId a = song.tracks[0].id, d = song.tracks[3].id;
     song.tracks[0].sends.push_back({d, -6, false, {}});                    // A as a whole → D
@@ -398,26 +400,27 @@ TEST_CASE("one arrow: a track opens to its own lanes, then its parts with their 
     REQUIRE(rows.size() == 4 + 7);
     CHECK(laneAt(1) == own);
     CHECK(laneAt(2) == gonePart);
-    CHECK(rows[3].from == SendFrom::ofLane(0));
-    CHECK(rows[4].from == SendFrom::ofLane(1)); // folded: its lanes wait under its own arrow
-    CHECK(rows[5].mix == TrackRow::Mix::Send);
-    CHECK(laneAt(6) == wholeSend);
-    CHECK(rows[6].depth == 2);
+    CHECK(rows[3].kind == TrackRow::Kind::AddLane); // right after the track's own lanes, above its parts
+    CHECK(rows[4].from == SendFrom::ofLane(0));
+    CHECK(rows[5].from == SendFrom::ofLane(1)); // folded: its lanes wait under its own arrow
+    CHECK(rows[6].mix == TrackRow::Mix::Send);
+    CHECK(laneAt(7) == wholeSend);
+    CHECK(rows[7].depth == 2);
 
     spec.open.insert({a.value, SendFrom::ofLane(1).key()});
     rows = buildTrackRows(song, {}, {}, false, &spec);
     REQUIRE(rows.size() == 4 + 10);
-    CHECK(rows[4].from == SendFrom::ofLane(1));
-    CHECK(laneAt(5) == partLevel);
-    CHECK(rows[5].depth == 2);
-    CHECK(rows[6].mix == TrackRow::Mix::Send);
+    CHECK(rows[5].from == SendFrom::ofLane(1));
+    CHECK(laneAt(6) == partLevel);
     CHECK(rows[6].depth == 2);
-    CHECK(laneAt(7) == partSend);
-    CHECK(rows[7].depth == 3);
+    CHECK(rows[7].mix == TrackRow::Mix::Send);
+    CHECK(rows[7].depth == 2);
+    CHECK(laneAt(8) == partSend);
+    CHECK(rows[8].depth == 3);
 
     // The part's send goes: its lane stays in sight with the part.
     song.tracks[0].sends.pop_back();
     rows = buildTrackRows(song, {}, {}, false, &spec);
-    CHECK(laneAt(6) == partSend);
-    CHECK(rows[6].depth == 2);
+    CHECK(laneAt(7) == partSend);
+    CHECK(rows[7].depth == 2);
 }

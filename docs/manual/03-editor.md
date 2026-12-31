@@ -38,8 +38,8 @@ There is also a smaller editor inside the panel itself. See [The editor inside t
 
 2. **Plays switch.** What the tracks play: the **clips** you launch (left) or the **timeline** (right). The half that plays is
    lit. See [Clips and scenes](05-clips-and-scenes.md#what-plays-clips-or-timeline).
-3. **Undo and redo**, **follow the playhead**, **Find** (the magnifier), **shortcut help** (?), **show the inspector**,
-   and **close**. In a narrow window some of these hide; their keys still work.
+3. **Undo and redo**, **follow the playhead**, **Find** (the magnifier), **shortcut help** (?), **maximize the song pane**,
+   **show the inspector** and **close**. In a narrow window some of these hide; their keys still work.
 4. **Track headers.** Above them, the song pane's tools, launch quantize (the clock, **1 bar**) and stop. One row per track: number and colour, the arrow that opens its lanes, parts and sends, name,
    arm for recording, mute (M) and solo (S). See [Tracks](04-tracks.md).
 5. **Clips.** Each column is a scene, each row a track. Click ▶ in a slot to launch that clip. See
@@ -76,7 +76,8 @@ With a menu open, **Up** and **Down** move through it, **Right** opens a row's s
 - With the mouse outside both panes (on the transport or the inspector), the pane you clicked last keeps the keys.
 - **Tab** moves the keys to the next pane, and they stay there until you move the mouse. **Shift+Tab** gives the pane
   with the keys the full size, or restores the panes.
-- Each pane has a **maximize** button in its top-right corner. Double-clicking the line between the panes does the
+- **Maximize** (two arrows pointing apart) gives one pane the whole editor. The notes pane has the button at the right of
+  its header, the song pane in the top bar, beside the inspector's button. Double-clicking the line between the panes does the
   same. The other pane then folds to a thin bar that keeps its icons: notes, devices and mixer at the bottom, or
   clips and timeline at the top. Click one and both panes come back showing it; the arrow at the bar's right
   restores the panes as they were.
