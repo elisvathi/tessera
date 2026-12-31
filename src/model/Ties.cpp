@@ -188,6 +188,82 @@ void redrawGlide(Note& a, Note& b) {
     writeLine(b, g.joint, g.to, tolerance, line);
 }
 
+/// The part of a pitch curve that bends toward one end of its note: from its point `anchor` to its point `end`, the
+/// curve's last or first one.
+struct Bend {
+    size_t anchor = 0, end = 0;
+    bool found = false;
+};
+
+/// The bend toward the end (`atEnd`) or the start of a note's curve: the points that keep rising, or keep falling, up
+/// to it. Of a curve that is level there, its last segment. None when the curve has no point on the note's edge.
+Bend bendAt(const std::vector<ExprPoint>& points, bool atEnd) {
+    Bend out;
+    if (points.size() < 2 || std::abs((atEnd ? points.back().pos : points.front().pos) - (atEnd ? 1.f : 0.f)) > 1e-4f)
+        return out;
+    int step = atEnd ? -1 : 1;
+    int at = atEnd ? int(points.size()) - 1 : 0;
+    out.end = size_t(at);
+    auto rise = [&](int i) { return points[size_t(i)].value - points[size_t(i + step)].value; };
+    float first = rise(at);
+    at += step;
+    while (at + step >= 0 && at + step < int(points.size()) && rise(at) * first > 1e-6f)
+        at += step;
+    out.anchor = size_t(at);
+    out.found = true;
+    return out;
+}
+
+/// Moves the end of bend `b` to `value`, its anchor staying: the points between keep their place in the bend.
+void stretchBend(std::vector<ExprPoint>& points, const Bend& b, float value) {
+    float from = points[b.anchor].value, height = points[b.end].value - from;
+    float start = points[b.anchor].pos, span = points[b.end].pos - start;
+    for (size_t i = std::min(b.anchor, b.end); i <= std::max(b.anchor, b.end); i++) {
+        if (i == b.anchor)
+            continue;
+        float x = std::abs(height) > 1e-4f ? (points[i].value - from) / height
+                  : span != 0              ? (points[i].pos - start) / span
+                                           : 1.f;
+        points[i].value = std::clamp(from + (value - from) * x, -48.f, 48.f);
+    }
+}
+
+/// The pitch at the joint of tied notes `a` and `b` from each side, in semitones.
+std::pair<float, float> jointPitches(const Note& a, const Note& b) {
+    return {float(a.pitch) + expressionAt(a.pitchExpr, 1.f, 0), float(b.pitch) + expressionAt(b.pitchExpr, 0.f, 0)};
+}
+
+/// Makes the curves of tied notes `a` and `b` meet at the joint again, as they did on `wasA` and `wasB`: as far between
+/// the two bends' far ends as it was then.
+void rejoin(const Note& wasA, const Note& wasB, Note& a, Note& b) {
+    Bend out = bendAt(a.pitchExpr, true), in = bendAt(b.pitchExpr, false);
+    if (!out.found && !in.found)
+        return;
+    auto [endA, startB] = jointPitches(a, b);
+    // The far ends, before and now. A side without a bend is level: its far end is the joint itself.
+    auto farEnd = [](const Note& n, const Bend& bend, float joint) {
+        return bend.found ? float(n.pitch) + n.pitchExpr[bend.anchor].value : joint;
+    };
+    float joint = jointPitches(wasA, wasB).first;
+    float was0 = farEnd(wasA, out, joint), was1 = farEnd(wasB, in, joint);
+    float now0 = farEnd(a, out, endA), now1 = farEnd(b, in, startB);
+    float share;
+    if (!out.found || !in.found) {
+        share = out.found ? 1.f : 0.f;
+    } else if (std::abs(was1 - was0) > 1e-3f) {
+        share = std::clamp((joint - was0) / (was1 - was0), 0.f, 1.f);
+    } else { // the notes were on one pitch: the bend starts as a straight line
+        double before = double(a.pitchExpr[out.end].pos - a.pitchExpr[out.anchor].pos) * double(a.length);
+        double after = double(b.pitchExpr[in.anchor].pos - b.pitchExpr[in.end].pos) * double(b.length);
+        share = before + after > 0 ? float(before / (before + after)) : 0.5f;
+    }
+    float meet = now0 + (now1 - now0) * share;
+    if (out.found)
+        stretchBend(a.pitchExpr, out, meet - float(a.pitch));
+    if (in.found)
+        stretchBend(b.pitchExpr, in, meet - float(b.pitch));
+}
+
 /// Whether two versions of a note put its pitch line in the same place.
 bool sameLine(const Note& x, const Note& y) {
     return x.start == y.start && x.length == y.length && x.pitch == y.pitch && x.tied == y.tied &&
@@ -302,6 +378,40 @@ NoteList keepPartners(const NoteList& was, NoteList now) {
     return now;
 }
 
+NoteList keepLines(const NoteList& was, NoteList now) {
+    now = keepPartners(was, std::move(now));
+    if (std::none_of(now.begin(), now.end(), [](const Note& n) { return n.tied && !n.pitchExpr.empty(); }) &&
+        std::none_of(was.begin(), was.end(), [](const Note& n) { return n.tied; }))
+        return now;
+    // An edit made on the pitch curve starts from the glides drawn as curves.
+    NoteList drawn = glidesAsCurves(was);
+    std::vector<int> before = partners(was), after = partners(now);
+    std::unordered_map<NoteId, size_t> at;
+    for (size_t i = 0; i < was.size(); i++)
+        at[was[i].id] = i;
+    NoteList out = now;
+    for (size_t i = 0; i < now.size(); i++) {
+        if (after[i] < 0)
+            continue;
+        const Note &a = now[size_t(after[i])], &b = now[i];
+        auto wasB = at.find(b.id), wasA = at.find(a.id);
+        if (wasB == at.end() || wasA == at.end() || before[wasB->second] != int(wasA->second) || glideOf(a, b).moves())
+            continue;
+        for (const NoteList* list : {&was, static_cast<const NoteList*>(&drawn)}) {
+            const Note &oldA = (*list)[wasA->second], &oldB = (*list)[wasB->second];
+            if (a.pitchExpr != oldA.pitchExpr || b.pitchExpr != oldB.pitchExpr || glideOf(oldA, oldB).moves() ||
+                a.pitch - b.pitch == oldA.pitch - oldB.pitch)
+                continue; // the curve itself was edited, or the two moved together
+            auto [end, start] = jointPitches(oldA, oldB);
+            if (std::abs(end - start) > 0.02f)
+                continue; // they never met: a jump someone drew
+            rejoin(oldA, oldB, out[size_t(after[i])], out[i]);
+            break;
+        }
+    }
+    return out;
+}
+
 NoteList tie(const NoteList& notes, const IdSet& ids, IdSet* tiedIds) {
     NoteList out = notes;
     std::sort(out.begin(), out.end(), noteOrder);
@@ -383,7 +493,7 @@ NoteList glidesAsCurves(const NoteList& notes) {
 }
 
 NoteList oneLine(const NoteList& was, const NoteList& edited) {
-    NoteList now = keepPartners(was, edited);
+    NoteList now = keepLines(was, edited);
     bool had = anyGlide(was);
     if (!had && !anyGlide(now))
         return now;

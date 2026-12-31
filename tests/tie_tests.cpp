@@ -256,6 +256,58 @@ TEST_CASE("Ties: one line moves the pitch of tied notes") {
     }
 }
 
+TEST_CASE("Ties: a bend drawn between tied notes still meets at the joint when one of them moves up or down") {
+    // Three notes, up and back down, with the glides written out as points (as in the user's song).
+    NoteList glides = {note(1, 0, 4 * Q, 60), note(2, 4 * Q, 4 * Q, 62, true), note(3, 8 * Q, 4 * Q, 60, true)};
+    for (size_t i : {1, 2})
+        glides[i].glideBefore = glides[i].glideAfter = Q;
+    glides[1].glideShape = 0.4f;
+    NoteList drawn = glidesAsCurves(glides);
+    auto joints = [](const NoteList& l) {
+        for (size_t i = 0; i + 1 < l.size(); i++)
+            CHECK(l[i].pitch + expressionAt(l[i].pitchExpr, 1, 0) ==
+                  doctest::Approx(l[i + 1].pitch + expressionAt(l[i + 1].pitchExpr, 0, 0)).epsilon(0.0001));
+    };
+    auto moved = [](NoteList l, size_t i, int pitch) {
+        l[i].pitch = int8_t(pitch);
+        return l;
+    };
+    SUBCASE("it plays what the glide would") {
+        for (int pitch : {67, 61, 55}) {
+            NoteList out = oneLine(drawn, moved(drawn, 1, pitch));
+            joints(out);
+            NoteList want = moved(glides, 1, pitch);
+            for (Tick t = 0; t < 7 * Q; t += 30)
+                CHECK(std::abs(heard(out, t) - heard(want, t)) < 0.05f);
+            CHECK(out[1].pitchExpr.size() == drawn[1].pitchExpr.size());
+        }
+    }
+    SUBCASE("the first and the last note too, and a glide opened as a curve") {
+        joints(oneLine(drawn, moved(drawn, 0, 48)));
+        joints(oneLine(drawn, moved(drawn, 2, 72)));
+        joints(oneLine(glides, moved(drawn, 1, 67)));
+    }
+    SUBCASE("through the same pitch and on, a step at a time") {
+        NoteList now = drawn;
+        for (int pitch : {61, 60, 59, 58, 64}) {
+            now = oneLine(now, moved(now, 1, pitch));
+            joints(now);
+        }
+        CHECK(heard(now, 2 * Q) == doctest::Approx(60));
+        CHECK(heard(now, 6 * Q) == doctest::Approx(64));
+    }
+    SUBCASE("notes moved together keep their points, and so does a jump someone drew") {
+        NoteList all = drawn;
+        for (Note& n : all)
+            n.pitch = int8_t(n.pitch + 3);
+        CHECK(oneLine(drawn, all) == all);
+        NoteList jump = drawn;
+        jump[1].pitchExpr.front().value = 5;
+        NoteList up = moved(jump, 1, 64);
+        CHECK(oneLine(jump, up)[1].pitchExpr.front().value == 5);
+    }
+}
+
 TEST_CASE("Ties: an edit of written-out glides is one step, and undo gives the ties their glides back") {
     Song song;
     Clip clip;
