@@ -383,8 +383,11 @@ class Engine {
 
         // Output frames: what changed since each bus buffer was last written (DESIGN.md §18).
         uint64_t autoChanges = 0;
-        int curvedVoices = 0;  // voices playing expression curves change their outputs every sample
-        int glidingVoices = 0; // so do voices with a glide (VoiceGlide)
+        // One bit per voice whose note's curves still move (docs/DECISIONS.md §269). A pitch curve changes the output
+        // on every sample. Timbre, pressure and the note curves move at control rate, as lanes do.
+        uint64_t bendingVoices = 0, shapedVoices = 0;
+        double curveTick = 0;  // the play tick the control-rate curves were last read at
+        int glidingVoices = 0; // voices with a glide (VoiceGlide) change on every sample too
         int auditions = 0;     // voices with an audition, so the per-sample countdown is skipped when there are none
         int busSlot = -1;      // the track's frame on the bus (a copy of TrackPlayback::busSlot, kept close at hand)
         std::array<uint64_t, 2> written{~uint64_t(0), ~uint64_t(0)};
@@ -532,11 +535,27 @@ class Engine {
     static bool playsLiveValues(const TrackPlayback& tp) {
         return (tp.armed || tp.listen == ListenSource::External) && hearsInput(tp);
     }
-    /// Every track works out what is next on the next sample (after anything that changes playback).
+    /// Marks which of voice `v`'s curves move, from the note it plays.
+    static void markCurves(TrackState& state, int v) {
+        const NoteExtras* ex = state.voiceExtras[size_t(v)];
+        uint64_t bit = uint64_t(1) << v;
+        bool bends = ex && !ex->note.pitchExpr.empty();
+        bool shapes = ex && (!ex->note.timbreExpr.empty() || !ex->note.pressureExpr.empty() || ex->note.hasCurves());
+        state.bendingVoices = bends ? state.bendingVoices | bit : state.bendingVoices & ~bit;
+        state.shapedVoices = shapes ? state.shapedVoices | bit : state.shapedVoices & ~bit;
+    }
+    /// On a control tick: the note curves move on to now, and a voice past its note's end stops counting as moving.
+    void advanceCurves(TrackState& state) const;
+    /// How far voice `v` is through its note (0..1) at play tick `t`: where its curves are read.
+    static float curvePos(const TrackState& state, int v, double t) {
+        return float(std::clamp((t - state.voiceStart[size_t(v)]) / state.voiceLength[size_t(v)], 0.0, 1.0));
+    }
+    /// Gives a voice the curves of the note it starts; null = none.
     static void setVoiceCurves(TrackState& state, int voice, const NoteExtras* extras) {
         const NoteExtras*& slot = state.voiceExtras[size_t(voice)];
-        state.curvedVoices += (extras != nullptr) - (slot != nullptr);
+        state.autoChanges += extras != slot;
         slot = extras;
+        markCurves(state, voice);
         state.voiceClip[size_t(voice)] = extras ? extras->clip : 0;
         state.voiceNote[size_t(voice)] = extras ? extras->note.id.value : 0;
     }
@@ -705,6 +724,10 @@ class Engine {
     double waitForPhase(double phase, double q) const;
     void seekAll();
     void writeFrame(const TrackPlayback& track, const TrackState& state, TrackFrame& frame) const;
+    /// Only the V/OCT of the voices that bend or glide: what changes between two full frames.
+    void writePitch(const TrackPlayback& track, const TrackState& state, TrackFrame& frame) const;
+    /// Voice `v`'s V/OCT now: its note, glide, pitch curve and the pitch bend lane, and with `live` what is played in.
+    float pitchVolts(const TrackState& state, int v, bool live) const;
     /// Writes each note curve per voice, from the note each voice plays, and the last started note's value as the
     /// channel's own (docs/DECISIONS.md §212).
     void writeNoteCurves(const TrackPlayback& track, const TrackState& state, TrackFrame& frame) const;
