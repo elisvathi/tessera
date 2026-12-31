@@ -1100,7 +1100,7 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 
 ## The curve toolbox on automation lanes, 21 Dec (docs/DECISIONS.md §214)
 
-- [ ] Demo song: click the Cutoff lane's name. The toolbox opens right under the lane: **Done**, then the icons in groups.
+- [ ] Demo song: click the Cutoff lane's name. The toolbox opens on top of the lane: **Done**, then the icons in groups.
       Hover each icon: the tooltip says what it does, and Select, Draw, Erase and Quantize name their keys (S, D, E,
       Q). **Done** or Esc closes it.
 - [ ] With Draw, draw a wiggle over bars 2 to 4. With Select, drag across bars 2 to 4: a blue box that hugs the curve,
@@ -1199,9 +1199,9 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 
 Do these in the full editor of a Tessera whose panel is wide enough to show the in-panel editor too.
 
-- [ ] Click a track lane, then its name, then another lane: the toolbox opens right under the lane and no row moves or
-      changes height; **Done** or Esc closes it, and again nothing moves (§253). On the last lane in a full pane it opens
-      above the lane. A lane out of sight, opened with Edit curve on the inspector's Track tab, scrolls into view.
+- [ ] Click a track lane, then its name, then another lane: the toolbox opens on top of the lane and no row moves or
+      changes height; **Done** or Esc closes it, and again nothing moves (§253). On a lane scrolled to the pane's top it opens
+      under the lane (§268). A lane out of sight, opened with Edit curve on the inspector's Track tab, scrolls into view.
 - [ ] Pick a part, click Wobble: the yellow box stays until you Keep. Drag depth, speed, both fades, both edges,
       and the shape itself. Esc drops it.
 - [ ] Undo after Keep: the part stays picked, and only points inside it are blue.
@@ -1432,3 +1432,46 @@ Rack as a plugin loads the patch before it has a window. `Rack -h` does the same
       row and the inspector's Volume.
 - [ ] Windows: drop `Slöer.wav`, `.flac` and `.mp3` from a folder called `Zoë`. Save the project there, record a take,
       export MIDI, a DAWproject and audio there, and import a clip file and a MIDI file from there.
+
+## Picking a part of a crowded curve, 31 Dec (docs/DECISIONS.md §264)
+
+- [ ] A lane with a fast wobble kept as points, zoomed out until the points touch. With Select, drag sideways starting on
+      the curve: a part is picked and no point moves. Drag up from the curve: one point moves. Click: one point is picked,
+      and now drags every way. Inside a picked part, a sideways drag moves the box.
+- [ ] The same on a curve on a note and on a Curve modulator. With Draw, a stroke can start on the crowd.
+
+## Where "+ Add automation" stands, 31 Dec (docs/DECISIONS.md §265)
+
+- [ ] Open a track with lanes, two inputs and a send: **+ Add automation** is right under the last lane, above the inputs.
+      Add an empty lane: it appears just above the row. Open a track with a send and no lanes: the row comes first.
+
+## The device strip's new look, 31 Dec (docs/DECISIONS.md §266)
+
+- [ ] A track with one of each device: every picture stands over a row of cells as wide as it. Hover each cell: its name and
+      value. Drag, scroll, click and double-click a wide cell, a square one and a switch.
+- [ ] Click a device's wave button: its modulators open at its left end and the title moves with the device's own part. Pick
+      a modulator, change each setting, click it again: its settings close and the list stays. The wave closes it all.
+- [ ] Click **Map**, then two settings, one of which another modulator moves already: both appear under **Moves**. Drag a
+      row there. Esc ends mapping and leaves the settings open; Esc again closes them.
+- [ ] TRACK and SONG folded with one, two and three modulators: icons, icons, a number. A Macro's icon drags up and down.
+- [ ] The seed button on Random, a Pattern line and a Random modulator: New each pass, Fixed, Randomize, Set seed.
+- [ ] An LFO's polarity cell: the menu says **Polarity**, **Bipolar**, **Unipolar**.
+- [ ] An Arpeggiator on Pattern with a chord of six notes: six note rows. Drag the icon of a value row; click it for a panel.
+      Do the same on a Pattern never edited: the line is written and the row changes.
+- [ ] A playhead with its own devices: one unbroken frame around them. Without: a slim dashed slot.
+- [ ] Drag the pane low: the pictures get lower, and nothing is cut. At 3430×1356 and in a light scheme it reads the same.
+- [ ] A track with five modulators, a Macro fourth: turn the wheel down the open list without moving the mouse. It scrolls
+      to the end and the Macro keeps its value. Stop a moment and turn again over the Macro: its value changes.
+
+## One icon size and the maximize button, 31 Dec (docs/DECISIONS.md §267)
+
+- [ ] The top bar's icons look equally big. Undo and redo turn faint when there is nothing to undo.
+- [ ] Maximize in the top bar: the song fills the editor and the button changes to restore; click it again and both panes come
+      back. The same with the notes maximized. No button covers the ruler's numbers, in the in-panel editor either.
+
+## Note curves' cost and tied notes that move, 31 Dec (docs/DECISIONS.md §269, §270)
+
+- [ ] A chord clip with a recorded note curve on Auto Out: the module still follows it smoothly. Play with Rack's CPU meters on: Roll
+      costs about the same with the curve as without it.
+- [ ] Three tied notes with glides, with the pitch curve edited once so the glides are points. Drag the middle note up and down, also
+      with the arrow keys and past the pitch of the others: the line stays whole at both joints, during the drag too. Undo restores it.

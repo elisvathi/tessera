@@ -135,7 +135,7 @@ Give each Roll its own **Instance name** (module menu). Output modules show the 
 | An LFO (or Steps, Random, Curve, Ramp) moving a rack knob | **Add automation lane → Modulator**, then **Mapped knobs ▸ Map a knob** in the lane's menu |
 | The clip tools (launch quantize, stop all, snap) while a lane is edited | In the song pane's corner, as always: the curve toolbox now sits on the lane itself |
 | Stamp a shape and Randomize on a lane | The curve toolbox's shapes: Wobble, Ramp, Swell, Steps, and Jitter for random |
-| Smooth, Invert, Copy shape and the other curve tools | Click a lane: the curve toolbox opens under it |
+| Smooth, Invert, Copy shape and the other curve tools | Click a lane: the curve toolbox opens on top of it |
 | A curve inside each note, besides timbre and pressure | Press **N** in the piano roll, then the curve's name → **Add note curve**, or the lower lane's **⋯** menu |
 | A clip that moves a knob, the volume or the pan | Open the clip, press **A** (see [Clip automation](12-automation.md#clip-automation)) |
 | The timbre or pressure strip above the selected notes | Gone: press **N** in the piano roll to edit the curve on every note, with the curve toolbox |

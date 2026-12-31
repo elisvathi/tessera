@@ -1439,7 +1439,7 @@ void PianoRollView::select(IdSet ids) { ctx.state().selection = NoteSelection{so
 
 void PianoRollView::setPreview(NoteList notes) {
     // Ties stay on their notes during the drag, as they will once it is done.
-    preview = ties::keepPartners(committedNotes(), std::move(notes));
+    preview = ties::keepLines(committedNotes(), std::move(notes));
 }
 
 void PianoRollView::toggleTie() {

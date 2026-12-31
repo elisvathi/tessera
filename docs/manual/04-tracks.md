@@ -22,8 +22,8 @@ Each track has a header row on the left:
 
 - **The colour tile** with the track number. A drum track also shows a small drum.
 - **The arrow** (▸ after the number): opens everything under the track, in one place. First the track's own
-  automation lanes, then its parts (each drum lane or input), then its sends, the sends it receives, and
-  **+ Add automation**. A part has its own arrow for its lanes and sends. Next to each arrow, one dot per row it
+  automation lanes and **+ Add automation**, then its parts (each drum lane or input), its sends and the sends it
+  receives. A part has its own arrow for its lanes and sends. Next to each arrow, one dot per row it
   would open. A track with nothing under it has a small curve there instead: click it to add
   automation. See
   [The mixer](18-mixer.md#parts-and-sends-in-the-track-rows).
@@ -141,7 +141,7 @@ new track…**. It takes no time and nothing has to play. **Ctrl+B** opens this 
 another track's notes has those in its bounce too, through its own devices, even when that track is muted (see
 [A track that plays another track](#a-track-that-plays-another-track-input)); **Whole track** then runs over that
 track's clips as well. **As written** stays the track's own clips.
-Devices and clips on **New** (their dice) roll fresh for the bounce; its message offers **Keep it**. Curves and lanes that turn a
+Devices on **New each pass** and clips on **New** roll fresh for the bounce; its message offers **Keep it**. Curves and lanes that turn a
 device, a Motion device or a playhead setting are in the notes, at the moment each note plays.
 
 The rest of the track's signals come along too. Each note keeps its own bend, timbre and pressure curves. AUTO jacks come

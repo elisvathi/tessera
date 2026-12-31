@@ -59,6 +59,22 @@ void drawChevron(NVGcontext* vg, rack::math::Vec c, bool left, NVGcolor color) {
 
 // ---- ArrangerView -------------------------------------------------------------------------------------------
 
+/// The plain ground under the in-panel editor's top-right buttons, with a line where the ruler ends.
+class ArrangerView::CornerGround : public rack::widget::OpaqueWidget {
+  public:
+    void draw(const DrawArgs& args) override {
+        const theme::Palette& c = theme::colors();
+        nvgBeginPath(args.vg);
+        nvgRect(args.vg, 0, 0, box.size.x, box.size.y);
+        nvgFillColor(args.vg, c.bg1);
+        nvgFill(args.vg);
+        nvgBeginPath(args.vg);
+        nvgRect(args.vg, 0, 0, 1, box.size.y);
+        nvgFillColor(args.vg, c.line1);
+        nvgFill(args.vg);
+    }
+};
+
 bool ArrangerView::timelineFolded() const { return timelineTab->visible; }
 
 rack::math::Rect ArrangerView::maximizeRect() const { return maximizeButton->box; }
@@ -166,6 +182,8 @@ ArrangerView::ArrangerView(EditorContext& ctx) : EditorPane(ctx, Pane::Top), sou
         [this](NVGcontext* vg, rack::math::Vec size, bool hot) { drawTimelineTab(vg, size, hot); });
     timelineTab->visible = false;
     addChild(timelineTab);
+    cornerGround = new CornerGround;
+    addChild(cornerGround);
     maximizeButton = makeMaximizeButton(ctx, Pane::Top);
     addChild(maximizeButton);
 
@@ -227,6 +245,11 @@ void ArrangerView::layout() {
         timelineTab->visible
             ? rack::math::Vec(timeline + (stripWidth - kMaximizeButton) / 2, (rulerHeight - kMaximizeButton) / 2)
             : rack::math::Vec(box.size.x - kMaximizeButton - 3, (rulerHeight - kMaximizeButton) / 2);
+    // The full editor has the button in its top bar. The in-panel editor has no such bar: its corner gets a ground of
+    // its own, so the ruler's numbers don't run under the buttons.
+    maximizeButton->visible = ctx.surface == Surface::Panel;
+    cornerGround->visible = maximizeButton->visible && !timelineTab->visible;
+    cornerGround->box = rack::math::Rect(box.size.x - kPanelCorner, 0, kPanelCorner, rulerHeight);
     // The handle sits on the clips' right edge, in the scene buttons' row, half over each side.
     float tabHeight = std::min(kEdgeTabHeight, rulerHeight - panel->headerTop - 2);
     // Only while widening shows more than now (or narrowing goes back): with every scene in view it would do nothing.
@@ -305,9 +328,11 @@ void ArrangerView::layoutLaneStrip() {
     double view = double(lanes->box.size.y), top = tracks.trackTop(row), bottom = top + tracks.trackHeight(row);
     if (bottom <= 0 || top >= view)
         return;
-    // Over the rows, right under the lane, so no row moves for it; above the lane where there is no room under it.
-    double at = bottom + double(kStrip) <= view ? bottom : top >= double(kStrip) ? top - double(kStrip) : view - kStrip;
-    float y = lanes->box.pos.y + float(std::max(0.0, at));
+    // On top of the lane, as in the other curve editors, and over the rows, so no row moves for it. A lane at the
+    // pane's top has no room above it: the strip then goes under it.
+    double strip = double(kStrip);
+    double at = top >= strip ? top - strip : bottom + strip <= view ? std::max(0.0, bottom) : 0.0;
+    float y = lanes->box.pos.y + float(at);
     // Beside the clips, the timeline can be too narrow for the tools: the strip then starts at the headers' edge.
     float x = lanes->box.pos.x;
     if (box.size.x - x < laneStrip->neededWidth())
@@ -397,7 +422,8 @@ void ArrangerView::openLaneStrip() {
     double view = double(lanes->box.size.y), top = tracks.trackTop(row), bottom = top + tracks.trackHeight(row);
     if (top < view && bottom > 0)
         return;
-    tracks.scrollByPx(top < 0 ? top : std::min(top, bottom + double(kStrip) - view));
+    double above = top - double(kStrip); // with room for the strip on top
+    tracks.scrollByPx(top < 0 ? above : std::min(above, bottom - view));
     ctx.state().trackScroll = tracks.scroll();
 }
 

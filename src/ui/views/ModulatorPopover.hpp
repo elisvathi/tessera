@@ -2,32 +2,34 @@
 
 #include "../../model/DeviceLookup.hpp"
 #include "../interaction/InteractiveView.hpp"
+#include "../widgets/HoverTooltip.hpp"
 
 #include <optional>
 #include <vector>
 
 namespace tessera {
 
-/// A modulator's settings, opened from its row in the device strip: a panel right beside the rows, in room
-/// the strip or the device makes for it (docs/DECISIONS.md §163, §250). It is as low as the strip, so everything flows
-/// sideways: the modulator's settings (and the Steps editor for Steps), then what it moves and how far, with Map to
-/// settings and CV out.
+/// An open modulator, two columns right beside the list it was picked in, in room the strip or the device makes for
+/// them (docs/DECISIONS.md §163, §250, §266). First its picture over a joined row of cells, one per setting; then
+/// "Moves": what it moves and how far, over Map and CV out. A click on its row in the list closes both.
 class ModulatorPopover : public InteractiveView {
   public:
     explicit ModulatorPopover(EditorContext& ctx) : InteractiveView(ctx) {}
 
-    /// How wide the settings of `mod` are in a strip `height` tall.
-    static float widthFor(const Modulator& mod, float height);
+    /// How wide the two columns of `mod` are.
+    static float widthFor(const Modulator& mod);
     /// How much of its left and right edge to hide: the parts of the strip it sits in that scrolled out of sight.
     float clipLeft = 0, clipRight = 0;
     /// Whether a modulator is open.
     bool isOpen() { return modulator() != nullptr; }
 
     struct Part {
-        enum class Kind { Close, Setting, StepBars, RouteAmount, RouteMenu, Map, CvOut, DiceRoll, DiceFixed, DiceNew };
+        enum class Kind { Setting, EditCurve, StepBars, RouteAmount, RouteMenu, Map, CvOut, Chance, Menu, Title };
         Kind kind;
         rack::math::Rect rect;
-        int index = 0; // the setting or the route
+        int index = 0;     // the setting's cell, or the route
+        bool first = true; // a cell: whether it starts and ends its row
+        bool last = true;
     };
 
     // What running gestures show before they are committed.
@@ -49,7 +51,12 @@ class ModulatorPopover : public InteractiveView {
     const Modulator* modulator(ModulatorPlace* place = nullptr);
     void layoutParts();
     const Part* partAt(rack::math::Vec pos) const;
-    /// The ⋯ of a row of what it moves. No remove button there: it sat right under the ◂ that closes the settings.
+    /// What the part under the mouse says on hover: a cell is an icon and a value, so it needs its name there.
+    void updateTip();
+    std::string tipFor(const Part& p);
+    /// Opens the menu of a setting's choices, or the box to type its number, under its cell.
+    void openSetting(int param, rack::math::Rect cell);
+    /// The ⋯ of a row of what it moves.
     void openRouteMenu(ModulatorId id, int index);
     ParamRef settingRef(int index) const {
         return {ParamRef::Kind::Modulator, ctx.state().openModulator, uint16_t(index)};
@@ -57,7 +64,11 @@ class ModulatorPopover : public InteractiveView {
 
     std::vector<Part> parts;
     int hovered = -1;
-    float movesX = 0, movesBottom = 0; // where the list of what it moves starts, and ends above its buttons
+    HoverTooltip tip{""};
+    std::string tipText;
+    rack::math::Rect picture;          // over the cells
+    float movesX = 0;                  // where the column of what it moves starts
+    rack::math::Rect moves;            // its rows
     float scroll = 0, mostScroll = 0;  // that list, when it is longer than its room
 };
 

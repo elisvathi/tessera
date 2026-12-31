@@ -7,6 +7,7 @@
 #include "../src/ui/EditorState.hpp"
 #include "../src/ui/interaction/Detent.hpp"
 #include "../src/ui/interaction/NoteBars.hpp"
+#include "../src/ui/interaction/PointReach.hpp"
 #include "../src/ui/interaction/ShortcutSheet.hpp"
 #include "../src/ui/interaction/Shortcuts.hpp"
 
@@ -907,4 +908,23 @@ TEST_CASE("a level slider catches at 0 dB in a small share of its travel, and le
     CHECK_FALSE(catches(zero + 7.f / 600, zero, 600, 1));
     // Fine: a tenth of it.
     CHECK_FALSE(catches(zero + 0.2f / 55, zero, 55, 0.1f));
+}
+
+TEST_CASE("points of a curve that stand close together count as a crowd") {
+    auto spacing = [](const std::vector<float>& x, size_t i) {
+        return crowding(i, x.size(), [&](size_t k) { return x[k]; });
+    };
+    std::vector<float> wobble;
+    for (int k = 0; k < 40; k++)
+        wobble.push_back(float(k) * 1.5f);
+    CHECK(spacing(wobble, 0) == doctest::Approx(1.5f));
+    CHECK(spacing(wobble, 20) == doctest::Approx(1.5f));
+    CHECK(spacing(wobble, 39) == doctest::Approx(1.5f));
+    CHECK(spacing({0, 2, 4, 6, 8}, 4) == doctest::Approx(2));
+
+    // A few points, however close, can each be aimed at, and so can a step: two points on one place.
+    CHECK(spacing({10, 12, 14, 16}, 1) > 1000);
+    CHECK(spacing({0, 2, 4, 4, 6, 8, 10}, 3) > 1000);
+    CHECK(spacing({0, 40, 80, 120, 160, 200, 240}, 3) == doctest::Approx(40));
+    CHECK(spacing({}, 0) > 1000);
 }

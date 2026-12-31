@@ -14,15 +14,13 @@ float expressionAt(const std::vector<ExprPoint>& points, float pos, float rest) 
         return points.front().value;
     if (pos >= points.back().pos)
         return points.back().value;
-    for (size_t i = 0; i + 1 < points.size(); i++) {
-        const ExprPoint& a = points[i];
-        const ExprPoint& b = points[i + 1];
-        if (pos < b.pos) {
-            double x = b.pos > a.pos ? double(pos - a.pos) / double(b.pos - a.pos) : 1;
-            return float(a.value + (b.value - a.value) * curveShape(a.curve, a.tension, x));
-        }
-    }
-    return points.back().value;
+    // The engine reads this while notes play, and a recorded curve has many points: a search, not a walk.
+    auto next = std::upper_bound(points.begin() + 1, points.end(), pos,
+                                 [](float at, const ExprPoint& p) { return at < p.pos; });
+    const ExprPoint& a = *(next - 1);
+    const ExprPoint& b = *next;
+    double x = double(pos - a.pos) / double(b.pos - a.pos);
+    return float(a.value + (b.value - a.value) * curveShape(a.curve, a.tension, x));
 }
 
 } // namespace tessera

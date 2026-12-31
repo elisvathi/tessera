@@ -34,6 +34,8 @@ const devices::ParamInfo* infoOf(const Song& song, const ParamRef& ref);
 std::string paramName(const Song& song, const ParamRef& ref);
 /// "Arpeggiator · Gate", "Track 2 · AUTO 3", "VCO · Frequency".
 std::string targetName(const Song& song, const Modulation& route);
+/// The icon of what a modulation moves: the setting's own, a knob for one in Rack, a jack for an AUTO channel.
+const char* targetIcon(const Song& song, const Modulation& route);
 /// Where a modulator lives, as its row says: "song", "track", or its device's name.
 std::string whereName(const Song& song, const ModulatorPlace& place);
 /// The modulator's colour, as the theme gives it.
@@ -62,6 +64,8 @@ void openModulatorBrowserAt(EditorContext& ctx, ModulatorPlace place);
 /// A field to type a dice number (1 to 999) for device `device`, or modulator `modulator` when it is set; it keeps the
 /// switch on Same every time with that number.
 void openVariationTyping(EditorContext& ctx, DeviceId device, ModulatorId modulator, int32_t now);
+/// How a device or modulator plays by chance: new every pass, the same every pass, another roll, or a typed number.
+void openChanceMenu(EditorContext& ctx, DeviceId device, ModulatorId modulator);
 /// A fresh roll for a bake or an export: what is on "New every play" plays on new numbers.
 uint32_t freshRoll();
 /// The message after a bake or export on roll `roll`: with Keep it when anything on `tracks` (or a song modulator)

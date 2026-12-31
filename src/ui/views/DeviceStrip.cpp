@@ -8,6 +8,7 @@
 #include "../editing/DeviceActions.hpp"
 #include "../interaction/ClickOrDrag.hpp"
 #include "../widgets/CachedLayer.hpp"
+#include "../widgets/DeviceIcons.hpp"
 #include "../widgets/Draw.hpp"
 #include "../widgets/Icons.hpp"
 #include "../widgets/Menus.hpp"
@@ -28,26 +29,22 @@ namespace mx = theme::metrics;
 
 namespace {
 
-constexpr float kSectionWidth = 178;       // an open song or track section
-constexpr float kDeviceSectionWidth = 146; // a device's modulators, inside its block
-constexpr float kSettingsGap = 2;          // from an open modulator's settings to the device's pictures
-constexpr float kRail = 26;                // a folded section
-constexpr float kSwitchWidth = 26;         // the TRACK | CLIP switch
-constexpr float kRailTop = 18;             // a rail's top when its word doesn't fit: its icon
-constexpr float kRailIcon = 15;            // the icon on a rail and in the switch
-constexpr float kRailSmallStep = 7;        // a small dot's cell, when a short rail lists its modulators in rows
-constexpr size_t kRailSmallPerRow = 3;
-constexpr float kRailWordPad = 5; // room at each end of the word on a rail and in the switch
-constexpr float kSectionHeader = 20;
-constexpr float kSectionRow = 21;
+constexpr float kRail = 26;           // a folded section
+constexpr float kSwitchWidth = 24;    // the TRACK | CLIP switch
+constexpr float kRailTop = 18;        // a rail's top when its word doesn't fit: its icon
+constexpr float kRailIcon = 15;       // the icon on a rail and in the switch
+constexpr float kRailMod = 18;        // a modulator's icon on a rail
+constexpr size_t kRailMost = 2;       // more modulators than this show as a count there
+constexpr float kRailWordPad = 5;     // room at each end of the word on a rail and in the switch
+constexpr double kScrollGoesOn = 0.6; // seconds a wheel scroll keeps scrolling whatever comes under the pointer
 constexpr float kMinChain = 260; // the least room the open settings leave the chain, else they scroll with it
-constexpr float kPadLeft = 8;    // left of the first section
+constexpr float kPadLeft = 10;   // left of the first section
 constexpr float kMinTile = 14;   // a picture band shorter than this is left out
 /// How the words on the rails and in the switch are set.
 draw::TextStyle railWord() {
     return {theme::fonts::uiStrong(), 9, theme::colors().text1, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE, 0.8f};
 }
-constexpr float kLeftGap = 6;
+constexpr float kLeftGap = 10;
 // Narrower than this, the song and track sections show as rails, unless one holds the open settings.
 constexpr float kNarrowStrip = 700;
 constexpr uint64_t kSongSection = 1, kTrackSection = 2;
@@ -92,18 +89,16 @@ void drawLevelIcon(NVGcontext* vg, ModLevel level, Vec m, float size, NVGcolor c
 
 /// A device section's key: its device's ID, marked so it never meets the song's or the track's.
 uint64_t deviceSection(DeviceId id) { return id.value | (uint64_t(1) << 62); }
-constexpr float kDiceRoll = 18, kDiceFixed = 34, kDiceNew = 32; // the dice and its two-part switch
-constexpr float kPatternGridWidth = 560;   // an Arpeggiator's Pattern grid: its note rows and value rows
-constexpr float kPatternColumnWidth = 100; // the settings beside it, one under another
-constexpr float kPatternResetWidth = 42;   // "Reset" in the block's title row
+constexpr float kPatternGridWidth = 386; // an Arpeggiator's Pattern grid: its note rows and value rows
 
-/// Where a Pattern grid's parts are, inside its picture: the note rows (one per held note, from the highest down to
-/// 1: 4 to 8 of them), then the four value rows (Vel, Gate, Oct, Move), each 16 steps wide between the row names and
-/// each row's length. The block grows a little for each note row past four; in a shorter block the note rows get
-/// thinner.
+/// Where a Pattern grid's parts are, beside its block's settings and as tall as the block: the note rows (one per held
+/// note, from the highest down to 1: 4 to 8 of them), then the four value rows (Vel, Gate, Oct, Move), each 16 steps
+/// wide between the row names and each row's length. With more than four note rows they are lower and the strip grows a
+/// little; in a shorter block all rows get thinner.
 struct PatternGeometry {
-    static constexpr float kPadX = 9, kPadY = 4, kLabel = 58, kEnd = 22, kLaneGap = 2, kSplit = 4;
-    static constexpr float kNoteRow = 9, kNoteGap = 2, kLaneRow = 11;
+    static constexpr float kPadX = 3, kPadY = 4, kLabel = 24, kEnd = 20, kLaneGap = 2.2f, kSplit = 4;
+    static constexpr float kNoteRow = 9.3f, kNoteGap = 2.2f, kLaneRow = 9.3f;
+    static constexpr float kLowNoteRow = 7; // a note row when there are more than four
     /// rowAt's first value row: after the most note rows there can be, so a row number means the same at any count.
     static constexpr int kFirstLane = chain::kMaxLineNotes + 1;
     Rect area;
@@ -113,18 +108,19 @@ struct PatternGeometry {
     PatternGeometry(Rect picture, int noteRows)
         : area(picture.pos.x + kPadX, picture.pos.y + kPadY, picture.size.x - 2 * kPadX, picture.size.y - 2 * kPadY) {
         notes = std::clamp(noteRows, 4, chain::kMaxLineNotes);
-        // Shorter than it asked for: the value rows give a little, the note rows the rest.
-        float missing = std::max(0.f, heightFor(notes) - picture.size.y);
-        laneRow = std::max(8.f, kLaneRow - missing / float(notes + chain::kArpLaneCount));
+        // Shorter than it asked for: every row gives its share.
+        float squeeze = std::clamp(picture.size.y / heightFor(notes), 0.4f, 1.f);
+        laneRow = std::max(5.f, kLaneRow * squeeze);
         float lanes = float(chain::kArpLaneCount) * laneRow + float(chain::kArpLaneCount - 1) * kLaneGap;
         float room = area.size.y - kSplit - lanes;
-        noteGap = missing > 0 ? 1.5f : kNoteGap;
-        noteRow = std::clamp((room - float(notes - 1) * noteGap) / float(notes), 2.f, 13.f);
+        noteGap = squeeze < 1 ? 1.5f : kNoteGap;
+        noteRow = std::clamp((room - float(notes - 1) * noteGap) / float(notes), 2.f, 12.f);
         cellW = (area.size.x - kLabel - kEnd) / float(chain::kMaxLineSteps);
     }
-    /// The picture's height for `notes` note rows at their full size.
+    /// The grid's height for `notes` note rows at their full size.
     static float heightFor(int notes) {
-        return 2 * kPadY + float(notes) * (kNoteRow + kNoteGap) - kNoteGap + kSplit +
+        float row = notes > 4 ? kLowNoteRow : kNoteRow;
+        return 2 * kPadY + float(notes) * (row + kNoteGap) - kNoteGap + kSplit +
                float(chain::kArpLaneCount) * (kLaneRow + kLaneGap) - kLaneGap;
     }
     int noteRows() const { return notes; }
@@ -223,6 +219,9 @@ bool onPattern(const Device& d) {
            chain::ArpPattern(int(std::lround(valueOf(d, chain::knob::kPattern)))) == chain::ArpPattern::Pattern;
 }
 
+/// What the chance button says for an Arpeggiator whose line the user wrote; nullptr for anything else.
+const char* ownLine(const Device& d) { return d.line.empty() || d.variation < 1 ? nullptr : "Custom"; }
+
 /// What Copy holds: shared by every Roll in the patch, so a copy pastes into another Roll too.
 struct StripClipboard {
     std::vector<Device> devices;
@@ -256,15 +255,13 @@ bool isMacro(const Modulator& m) { return m.type == ModulatorType::Macro; }
 ParamRef macroRef(const Modulator& m) { return {ParamRef::Kind::Modulator, m.id.value, 0}; }
 static_assert(DeviceStrip::kCardHeight == mx::kDeviceCardHeader + mx::kDeviceTile + mx::kDeviceValueRow,
               "the strip's height follows the block's");
-constexpr float kAddWidth = 96;
+constexpr float kAddWidth = 96;  // "+ Add device" on an empty chain
 constexpr float kAmountPx = 100; // dragging this far sets a modulation to its full amount
-constexpr float kGrip = 14;      // the dots at a title row's left end, which say it can be dragged
+constexpr float kGrip = 11;      // the dots at a title row's left end, which say it can be dragged
 constexpr float kChipDot = 15;   // the on/off dot at a playhead tab's left end
 constexpr float kMotionJoin = 60;  // a Motion device's "+ Selected"
 constexpr float kMotionLeave = 60; // its "− Selected"
 constexpr float kMotionCount = 48; // and its "6 notes"
-constexpr float kTagPad = 6;
-constexpr float kToggleWidth = 18; // the small switch in an on/off value box
 constexpr float kStubWidth = 150;  // the folded chain at its end
 constexpr float kCaptionRoom = 24; // a caption with less room than this is left out
 
@@ -305,11 +302,6 @@ std::vector<Row> modulatorRows(const Song& song, const Track& t, ChainOwner owne
 /// A device's name as its card shows it: its own, or its type's when it has none.
 std::string nameOf(const Device& d) { return d.name.empty() ? devices::deviceInfo(d.type).name : d.name; }
 
-const devices::ParamInfo* infoOf(const ParamRef& ref, DeviceType type) {
-    return ref.kind == ParamRef::Kind::Playhead ? devices::playheadParamInfo(ref.param)
-                                                : devices::paramInfo(type, ref.param);
-}
-
 /// What a tag reads: its value's label, or for a step order its order and step size, or a channel set.
 std::string tagLabel(DeviceStrip& strip, const DeviceStrip::TagRef& t, const tags::Values& v) {
     if (t.spec.family == Family::Channels)
@@ -326,18 +318,12 @@ std::string tagLabel(DeviceStrip& strip, const DeviceStrip::TagRef& t, const tag
     return list.labels[size_t(i)];
 }
 
-float tagWidth(NVGcontext* vg, const tags::TagSpec& spec, const std::string& label, const std::string& name) {
-    const theme::Palette& c = theme::colors();
-    if (spec.family == Family::Toggle) {
-        draw::TextStyle st{theme::fonts::ui(), mx::kDeviceTagText, c.text1};
-        return std::ceil(kTagPad + draw::textWidth(vg, st, name) + 5 + kToggleWidth + 4);
-    }
-    float w = 2 * kTagPad + tiles::drawValue(vg, 0, 0, label, mx::kDeviceTagText, c.text0, false);
-    if (spec.prefix[0]) {
-        draw::TextStyle pre{theme::fonts::ui(), mx::kDeviceTagText, c.text2};
-        w += draw::textWidth(vg, pre, spec.prefix) + 4;
-    }
-    return std::ceil(w);
+/// Whether modulator `id` moves the setting `ref` already.
+bool movesAlready(const Song& song, ModulatorId id, const ParamRef& ref) {
+    const Modulator* mod = findModulator(song, id);
+    return !mod || std::any_of(mod->routes.begin(), mod->routes.end(), [&](const Modulation& r) {
+        return r.kind == Modulation::Kind::Param && r.target == ref;
+    });
 }
 
 // ---- Gestures -------------------------------------------------------------------------------------------------
@@ -385,7 +371,7 @@ class TagDrag : public DragGesture {
         }
         finish();
         if (index != start)
-            deviceActions::setKnob(ctx, t.ref, value);
+            strip.setTag(t, value);
     }
     void cancel() override {
         strip.directionPreview.reset();
@@ -784,6 +770,16 @@ class PatternLengthDrag : public DragGesture {
 
 } // namespace
 
+/// A Pattern value row's setting for every step, as a cell's: what dragging or clicking the row's name changes.
+static DeviceStrip::TagRef rowSetting(DeviceId device, chain::ArpLane lane, NVGcolor tint) {
+    int knob = chain::arpLaneShift(lane);
+    bool percent = lane == chain::ArpLane::Velocity || lane == chain::ArpLane::Gate;
+    return {{ParamRef::Kind::Device, device.value, uint16_t(knob)},
+            DeviceType::Arpeggiator,
+            {knob, Family::Number, tags::settingIcon(DeviceType::Arpeggiator, knob), 1, percent ? 5.f : 1.f},
+            tint};
+}
+
 // ---- Cached pictures ------------------------------------------------------------------------------------------
 
 /// The pictures of the cards on show, each drawn once into its own framebuffer and redrawn only when what it shows
@@ -969,7 +965,18 @@ void DeviceStrip::setIndex(const TagRef& t, int index) {
         return;
     float n = devices::normalize(*info, list.values[size_t(index)]);
     if (n != *stored)
-        deviceActions::setKnob(ctx, t.ref, n);
+        setTag(t, n);
+}
+
+void DeviceStrip::setTag(const TagRef& t, float value) {
+    // The settings of a written line first need the line: until then the Arpeggiator makes one from the held notes.
+    if (t.type == DeviceType::Arpeggiator && t.ref.kind == ParamRef::Kind::Device &&
+        t.ref.param >= chain::knob::kArpMoveUnit) {
+        const devices::ParamInfo& info = arpInfo(t.ref.param);
+        commitPattern(DeviceId(t.ref.owner), {{int(t.ref.param), devices::display(info, value)}}, info.name);
+        return;
+    }
+    deviceActions::setKnob(ctx, t.ref, value);
 }
 
 uint16_t DeviceStrip::channelsOf(const Device& d) const {
@@ -1138,7 +1145,7 @@ float DeviceStrip::openHeight() {
     // Only what the song asks for counts: notes held while playing thin the rows instead, so the strip holds still.
     auto grow = [&](const Device& d, int index) {
         if (onPattern(d) && !cardFolded(d.id))
-            card = std::max(card, mx::kDeviceCardHeader + PatternGeometry::heightFor(patternNotes(d, index, false)));
+            card = std::max(card, PatternGeometry::heightFor(patternNotes(d, index, false)));
     };
     const std::vector<Device>& devices = chain();
     for (size_t i = 0; i < devices.size(); i++) {
@@ -1154,6 +1161,7 @@ float DeviceStrip::openHeight() {
 void DeviceStrip::layoutParts() {
     parts.clear();
     tagRefs.clear();
+    tileNames.clear();
     pending.clear();
     const Track* t = track();
     if (!t)
@@ -1191,16 +1199,22 @@ void DeviceStrip::layoutParts() {
     }
     float lx = kPadLeft, ltop = cardTop, lh = cardHeight;
     layoutRailWords(clip != nullptr, lh);
-    float settingsWidth = openMod ? ModulatorPopover::widthFor(*openMod, lh) : 0;
+    float settingsWidth = openMod ? ModulatorPopover::widthFor(*openMod) : 0;
     bool settingsInChain = false;
     auto settingsAfter = [&](ModLevel level) {
+        lx += kLeftGap;
         if (!openMod || openPlace.level != level)
             return;
         // Beside its section while the chain keeps some room; in a narrow pane at the chain's start, to scroll with it.
         if (box.size.x - lx - settingsWidth < kMinChain) {
             settingsInChain = true;
+            // The section right before the chain keeps them against it, until the chain is scrolled.
+            if (level != ModLevel::Song)
+                lx -= kLeftGap;
             return;
         }
+        // Against its list: they are one block.
+        lx -= kLeftGap;
         parts.push_back({Kind::Settings, Rect(lx, ltop, settingsWidth, lh), -1, -1, openMod->id.value});
         parts.back().fixed = true;
         lx += settingsWidth + kLeftGap;
@@ -1210,12 +1224,12 @@ void DeviceStrip::layoutParts() {
     songSpec.place = {ModLevel::Song, TrackId(), DeviceId(), ClipId()};
     for (const Modulator& m : song.modulators)
         songSpec.mods.push_back(&m);
-    songSpec.label = "SONG";
+    songSpec.label = "Song";
     songSpec.railLabel = "SONG";
     songSpec.key = kSongSection;
     bool songHolds = openMod && openPlace.level == ModLevel::Song;
     bool songOpen = (narrow ? st.songModsOpenNarrow : st.songModsOpen) || songHolds;
-    lx += layoutSection(songSpec, lx, ltop, lh, songOpen) + kLeftGap;
+    lx += layoutSection(songSpec, lx, ltop, lh, songOpen);
     settingsAfter(ModLevel::Song);
     // Which devices the shown clip plays through: an upright switch, TRACK over CLIP.
     if (clip) {
@@ -1233,20 +1247,20 @@ void DeviceStrip::layoutParts() {
         trackSpec.place = {ModLevel::Clip, t->id, DeviceId(), ownClip->id};
         for (const Modulator& m : ownClip->modulators)
             trackSpec.mods.push_back(&m);
-        trackSpec.label = "CLIP · " + (ownClip->name.empty() ? std::string("This clip") : ownClip->name);
+        trackSpec.label = "Clip";
         trackSpec.railLabel = "CLIP";
     } else {
         trackSpec.place = {ModLevel::Track, t->id, DeviceId(), ClipId()};
         for (const Modulator& m : t->modulators)
             trackSpec.mods.push_back(&m);
-        trackSpec.label = "TRACK · " + t->name;
+        trackSpec.label = "Track";
         trackSpec.railLabel = "TRACK";
     }
     trackSpec.key = kTrackSection;
     ModLevel trackLevel = trackSpec.place.level;
     bool trackHolds = openMod && openPlace.level == trackLevel;
     bool trackOpen = (narrow ? st.trackModsOpenNarrow : st.trackModsOpen) || trackHolds;
-    lx += layoutSection(trackSpec, lx, ltop, lh, trackOpen) + kLeftGap;
+    lx += layoutSection(trackSpec, lx, ltop, lh, trackOpen);
     settingsAfter(trackLevel);
 
     chainLeft = lx - 2;
@@ -1275,14 +1289,12 @@ void DeviceStrip::layoutParts() {
             continue;
         // The shown playhead's own devices: a frame in its colour, or a slim dashed slot when it has none.
         x += mx::kDeviceLink;
-        Rect frame(x, top - std::min(mx::kDeviceFrameOut, top - 1), mx::kDeviceSlot, 0);
-        frame.size.y = cardHeight + 2 * (top - frame.pos.y);
+        Rect frame(x, top, mx::kDeviceSlot, cardHeight);
         if (p->branch.empty()) {
             parts.push_back({Kind::Slot, frame, -1, -1, p->id.value});
             x += mx::kDeviceSlot;
             continue;
         }
-        size_t at = parts.size();
         x += mx::kDeviceSpine;
         for (size_t k = 0; k < p->branch.size(); k++) {
             if (k > 0)
@@ -1294,12 +1306,12 @@ void DeviceStrip::layoutParts() {
                          p->id.value});
         x += mx::kDeviceInsert + 2;
         frame.size.x = x - frame.pos.x;
-        // Drawn first, under its blocks; it takes no clicks.
-        parts.insert(parts.begin() + long(at), {Kind::Frame, frame, -1, -1, p->id.value});
+        parts.push_back({Kind::Frame, frame, -1, -1, p->id.value});
     }
-    x += 10;
-    parts.push_back({Kind::AddTile, Rect(x, mid - mx::kDeviceInsertTall / 2, kAddWidth, mx::kDeviceInsertTall)});
-    x += kAddWidth + 8;
+    x += 8;
+    float add = devices.empty() ? kAddWidth : mx::kDeviceEnd;
+    parts.push_back({Kind::AddTile, Rect(x, mid - mx::kDeviceInsertTall / 2, add, mx::kDeviceInsertTall)});
+    x += add + 8;
     // The chain not shown, folded: the track's while the clip plays its own, or the clip's kept one.
     if (clip && clip->hasOwnChain) {
         x += 6;
@@ -1315,7 +1327,7 @@ void DeviceStrip::layoutParts() {
         for (const Part& p : parts)
             if (p.kind == Kind::Settings && !p.fixed) {
                 // On a device the rows they stand beside stay in view too.
-                float start = p.rect.pos.x - (p.device >= 0 ? kDeviceSectionWidth : 0);
+                float start = p.rect.pos.x - (p.device >= 0 ? mx::kDeviceList : 0);
                 float right = p.rect.getRight() + kLeftGap - box.size.x, left = start - chainLeft - kLeftGap;
                 if (right > 0 || left < 0)
                     scrollX = std::max(0.f, scrollX + (left < 0 ? left : std::min(right, left)));
@@ -1334,95 +1346,66 @@ void DeviceStrip::showTiles() {
     pending.clear();
 }
 
-float DeviceStrip::boxWidth(DeviceType type, const tags::TagSpec& s, ParamRef::Kind kind, uint64_t owner) {
-    NVGcontext* vg = APP->window->vg;
-    if (!vg)
-        return 60;
-    uint64_t key = (uint64_t(type) << 32) | (uint64_t(kind) << 24) | uint64_t(s.param);
-    auto it = widestTag.find(key);
-    if (it != widestTag.end())
-        return it->second;
-    TagRef t{{kind, owner, uint16_t(s.param)}, type, s, nvgRGBf(0, 0, 0)};
-    const devices::ParamInfo* info = infoOf(t.ref, type);
-    std::string name = info ? info->name : "";
-    float widest = 0;
-    if (s.family == Family::Channels)
-        widest = tagWidth(vg, s, "1–4, 10", name);
-    else if (s.family == Family::Toggle)
-        widest = tagWidth(vg, s, "", name);
-    else
-        for (const std::string& label : listOf(t).labels)
-            widest = std::max(widest, tagWidth(vg, s, label + (s.family == Family::Direction ? " 1/16" : ""), name));
-    return widestTag.emplace(key, widest).first->second;
-}
-
-float DeviceStrip::tileWidth(DeviceType type, const tags::TileSpec& spec, ParamRef::Kind kind, uint64_t owner) {
-    float sum = 0, most = 0;
-    for (size_t k = 0; k < spec.tags.size(); k++) {
-        float w = boxWidth(type, spec.tags[k], kind, owner);
-        // Note Length shows its mode and the one setting that mode uses: room for the widest of them.
-        if (type == DeviceType::NoteLength && k > 0)
-            most = std::max(most, w);
-        else
-            sum += w + (k > 0 ? mx::kDeviceTagGap : 0);
+float DeviceStrip::layoutTile(const Device& d, int index, float x, float top, const TileAt& at) {
+    float w = mx::deviceCell(at.spec->units());
+    Rect picture(x, top + mx::kDeviceCardHeader, w, tileHeight);
+    float cx = x, cy = picture.getBottom() + mx::kDeviceTagTop;
+    for (size_t k = 0; k < at.spec->tags.size(); k++) {
+        const tags::TagSpec& s = at.spec->tags[k];
+        TagRef t{{at.kind, at.owner, uint16_t(s.param)}, d.type, s, at.tint};
+        pushTag(t, Rect(cx, cy, mx::deviceCell(s.units), mx::kDeviceTag), index, k == 0, k + 1 == at.spec->tags.size(),
+                tags::dimmed(d.type, s.param, at.values));
+        cx += float(s.units) * mx::kDeviceUnit;
     }
-    if (most > 0)
-        sum += most + mx::kDeviceTagGap;
-    return std::max(spec.width, std::ceil(sum + 2 * mx::kDeviceTagInset));
+    if (tileHeight >= kMinTile) {
+        Part tile{Kind::Tile, picture, index, -1, d.id.value};
+        tile.tile = at.tile;
+        tile.tag = int(tileNames.size());
+        tileNames.push_back(at.spec->name);
+        parts.push_back(tile);
+        pending.push_back({index, at.tile,
+                           at.owner * 8 + uint64_t(at.tile) + (at.kind == ParamRef::Kind::Playhead ? 4 : 0),
+                           hashMix(at.hash, double(at.tile) + w + 4096.0 * tileHeight), d.type, at.values, at.tint,
+                           d.on ? 1.f : 0.4f});
+        // A device with one picture says what it does in the picture; with more, each picture has its name there.
+        if (!at.spec->name[0])
+            parts.push_back({Kind::Caption, Rect(x + 5, picture.pos.y + 3, w - 9, 11), index, 1, d.id.value});
+    }
+    return x + w;
 }
 
 float DeviceStrip::layoutTiles(const Device& d, int index, float x, float top, ParamRef::Kind kind, uint64_t owner,
-                               const tags::Values& values, NVGcolor tint, float minWidth) {
-    const std::vector<tags::TileSpec>& specs = tags::tilesOf(d.type);
-    float tx = x, ty = top + mx::kDeviceCardHeader;
+                               const tags::Values& values, NVGcolor tint) {
     // Each setting's hash, so a picture only redraws when what it shows changed.
     uint64_t hash = 1469598103934665603ull;
     for (float f : values.v)
         hash = hashMix(hash, double(f));
     hash = hashMix(hash, double(values.channels) + 65536.0 * values.keyRoot + 1e6 * values.keyMask);
+    for (const tags::LineNote& n : values.line)
+        hash =
+            hashMix(hashMix(hash, double(n.step) + 32.0 * double(n.pitch)), double(n.gate) + 8.0 * double(n.velocity));
     hash = hashMix(hash, double(tint.r) + 3 * double(tint.g) + 9 * double(tint.b));
     noteCaption(d, values, hash);
-    for (size_t ti = 0; ti < specs.size(); ti++) {
-        const tags::TileSpec& spec = specs[ti];
-        float w = tileWidth(d.type, spec, kind, owner);
-        if (ti + 1 == specs.size())
-            w = std::max(w, minWidth - (tx - x)); // a wide title row widens the last picture
-        Rect tile(tx, ty, w, tileHeight);
-        // Its settings under it, each box as wide as its widest value, so none moves while another changes.
-        float px = tx + mx::kDeviceTagInset;
-        bool first = true;
-        for (const tags::TagSpec& s : spec.tags) {
-            if (tags::hidden(d.type, s.param, values))
-                continue;
-            TagRef t{{kind, owner, uint16_t(s.param)}, d.type, s, tint};
-            Rect r(px, tile.getBottom() + mx::kDeviceTagTop, boxWidth(d.type, s, kind, owner), mx::kDeviceTag);
-            pushTag(t, r, index, first, tags::dimmed(d.type, s.param, values));
-            first = false;
-            px += r.size.x + mx::kDeviceTagGap;
-        }
-        if (tileHeight >= kMinTile) {
-            Part tilePart{Kind::Tile, tile, index, -1, d.id.value};
-            tilePart.tile = int(ti);
-            parts.push_back(tilePart);
-            pending.push_back({index, int(ti), owner * 8 + ti + (kind == ParamRef::Kind::Playhead ? 4 : 0),
-                               hashMix(hash, double(ti) + w + 4096.0 * tileHeight), d.type, values, tint,
-                               d.on ? 1.f : 0.4f});
-        }
-        tx += w;
-    }
-    return tx;
+    if (onPattern(d))
+        return layoutTile(d, index, x, top, {&tags::patternTile(), tiles::kLineTile, kind, owner, values, tint, hash});
+    const std::vector<tags::TileSpec>& specs = tags::tilesOf(d.type);
+    for (size_t k = 0; k < specs.size(); k++)
+        x = layoutTile(d, index, x + (k > 0 ? mx::kDeviceTileGap : 0), top,
+                       {&specs[k], int(k), kind, owner, values, tint, hash});
+    return x;
 }
 
-void DeviceStrip::pushTag(const TagRef& t, Rect r, int index, bool first, bool dim) {
+void DeviceStrip::pushTag(const TagRef& t, Rect r, int index, bool first, bool last, bool dim) {
     Part part{t.spec.family == Family::Toggle ? Kind::Switch : Kind::Tag, r, index, t.ref.param, t.ref.owner};
     part.tag = int(tagRefs.size());
     part.first = first;
+    part.last = last;
     part.dim = dim;
     // An automated setting wears an "A" on its corner, which shows its lane; before the box so it wins.
     if (t.spec.family != Family::Channels && ctx.module()->automated(t.ref)) {
         Part badge = part;
         badge.kind = Kind::TagBadge;
-        badge.rect = Rect(r.getRight() - 9, r.pos.y - 5, 14, 14);
+        badge.rect = Rect(r.getRight() - 12, r.pos.y - 5, 14, 13);
         parts.push_back(badge);
     }
     tagRefs.push_back(t);
@@ -1493,103 +1476,104 @@ int DeviceStrip::patternNotes(const Device& d, int index, bool live) {
     return std::clamp(std::max({most, heard, counted.second}), 4, chain::kMaxLineNotes);
 }
 
-float DeviceStrip::layoutPattern(const Device& d, int index, float x, float top, NVGcolor tint) {
-    float ty = top + mx::kDeviceCardHeader, h = cardHeight - mx::kDeviceCardHeader;
-    // The settings that still apply, one under another. Oct, Gate and Velocity live in the line's own rows.
-    float step = std::min(mx::kDeviceTag + 5, (h - 2 * mx::kDeviceTagTop + 2) / 4);
-    float y = ty + mx::kDeviceTagTop;
-    for (int param : {chain::knob::kPattern, chain::knob::kRate, chain::knob::kSwing, chain::knob::kHold}) {
-        const tags::TagSpec* spec = nullptr;
-        for (const tags::TileSpec& tile : tags::tilesOf(d.type))
-            for (const tags::TagSpec& t : tile.tags)
-                if (t.param == param)
-                    spec = &t;
-        if (!spec)
-            continue;
-        TagRef t{{ParamRef::Kind::Device, d.id.value, uint16_t(param)}, d.type, *spec, tint};
-        pushTag(t,
-                Rect(x + mx::kDeviceTagInset, y, kPatternColumnWidth - 2 * mx::kDeviceTagInset,
-                     std::min(mx::kDeviceTag, step - 1)),
-                index, param == chain::knob::kPattern, false);
-        y += step;
+std::vector<tags::LineNote> DeviceStrip::lineOf(const Device& d) {
+    std::vector<tags::LineNote> out;
+    // On three notes a third and a fourth apart, and on up by octaves: what the rows mean without knowing the chord.
+    auto height = [](int row) {
+        const float steps[] = {0, 4, 7};
+        return steps[row % 3] + 12.f * float(row / 3);
+    };
+    auto unit = chain::ArpMove(std::clamp(int(std::lround(patternValue(d.id, chain::knob::kArpMoveUnit))), 0, 2));
+    const std::vector<uint8_t> line = lineToEdit(d);
+    for (int k = 0; k < int(line.size()); k++) {
+        auto value = [&](chain::ArpLane lane) {
+            int length = std::max(1, int(std::lround(patternValue(d.id, chain::arpLaneSteps(lane)))));
+            const devices::ParamInfo& info = arpInfo(chain::arpLaneFirst(lane));
+            return std::clamp(patternValue(d.id, chain::arpLaneFirst(lane) + k % length) +
+                                  patternValue(d.id, chain::arpLaneShift(lane)),
+                              info.min, info.max);
+        };
+        float strong = value(chain::ArpLane::Velocity) / 100;
+        if (strong <= 0)
+            continue; // a rest
+        float move = std::round(value(chain::ArpLane::Move));
+        for (int row = 1; row <= chain::kMaxLineNotes; row++) {
+            if (!chain::stepHas(line[size_t(k)], row) || (line[size_t(k)] == chain::kFullStep && row > 4))
+                continue;
+            int moved = unit == chain::ArpMove::Chord ? ((row - 1 + int(move)) % 4 + 4) % 4 : row - 1;
+            float up = unit == chain::ArpMove::Chord ? 0 : unit == chain::ArpMove::Key ? move * 1.7f : move;
+            out.push_back({k, height(moved) + up + 12 * std::round(value(chain::ArpLane::Octave)),
+                           value(chain::ArpLane::Gate) / 100, strong});
+        }
     }
-    noteCaption(d, valuesOf(d, nullptr), hashMix(77, double(d.line.size())));
-    // After its settings, so they take the clicks (the first part under the pointer wins).
-    parts.push_back({Kind::PatternColumn, Rect(x, ty, kPatternColumnWidth, h), index, -1, d.id.value});
-    float gx = x + kPatternColumnWidth;
-    parts.push_back({Kind::PatternGrid, Rect(gx, ty, kPatternGridWidth, h), index, patternNotes(d, index), d.id.value});
-    return gx + kPatternGridWidth;
+    return out;
 }
 
 float DeviceStrip::layoutSection(const SectionSpec& spec, float x, float top, float height, bool open) {
-    auto push = [&](Part p) {
-        p.fixed = true;
-        p.section = spec.key;
-        parts.push_back(p);
-    };
-    float w = open ? kSectionWidth : kRail;
-    Part section{Kind::ModSection, Rect(x, top, w, height), -1, int(spec.place.level), spec.place.device.value};
-    section.tag = int(sectionLabels.size());
-    sectionLabels.push_back(open ? spec.label : railWords ? spec.railLabel : std::string());
-    sectionPlaces[spec.key] = spec.place;
-    push(section);
-    if (!open) {
-        layoutRail(spec, x, top, height);
+    float w = open ? mx::kDeviceList : kRail;
+    if (open) {
+        layoutList(spec, Rect(x, top, w, height), -1);
         return w;
     }
-    push({Kind::ModFold, Rect(x, top, 24, kSectionHeader), -1, int(spec.place.level), spec.place.device.value});
-    push({Kind::AddModulator, Rect(x + w - 24, top, 24, kSectionHeader), -1, int(spec.place.level),
-          spec.place.device.value});
-    layoutRows(spec, Rect(x + 4, top + kSectionHeader, w - 8, height - kSectionHeader - 3), -1, true);
+    sectionPlaces[spec.key] = spec.place;
+    Part section{Kind::ModSection, Rect(x, top, w, height), -1, int(spec.place.level), spec.place.device.value};
+    section.tag = int(sectionLabels.size());
+    section.fixed = true;
+    section.section = spec.key;
+    sectionLabels.push_back(railWords ? spec.railLabel : std::string());
+    parts.push_back(section);
+    layoutRail(spec, x, top, height);
     return w;
 }
 
-void DeviceStrip::layoutRows(const SectionSpec& spec, Rect area, int device, bool fixed) {
-    float& scroll = sectionScroll[spec.key];
-    scroll = std::clamp(scroll, 0.f, std::max(0.f, float(spec.mods.size()) * kSectionRow - area.size.y));
-    float y = area.pos.y - scroll;
-    for (const Modulator* m : spec.mods) {
-        Rect row(area.pos.x, y, area.size.x, kSectionRow - 2);
-        if (row.pos.y >= area.pos.y - 0.5f && row.getBottom() <= area.getBottom() + 0.5f)
-            for (Kind kind : {Kind::ModulatorMap, Kind::ModulatorRow}) {
-                Part p{kind, kind == Kind::ModulatorRow ? row : Rect(row.getRight() - 20, row.pos.y, 20, row.size.y),
-                       device, 0, m->id.value};
-                p.fixed = fixed;
-                p.section = spec.key;
-                parts.push_back(p);
-            }
-        y += kSectionRow;
-    }
-}
-
-void DeviceStrip::layoutDeviceSection(const Device& d, int index, float x, float top, float height) {
-    SectionSpec spec;
-    spec.place = {ModLevel::Device, TrackId(), d.id, ClipId()};
-    for (const Modulator& m : d.modulators)
-        spec.mods.push_back(&m);
-    spec.key = deviceSection(d.id);
-    auto push = [&](Part p) {
+void DeviceStrip::layoutList(const SectionSpec& spec, Rect area, int device) {
+    bool fixed = device < 0;
+    auto push = [&](Kind kind, Rect r) {
+        Part p{kind, r, device, int(spec.place.level), spec.place.device.value};
+        p.fixed = fixed;
         p.section = spec.key;
         parts.push_back(p);
     };
-    Part section{Kind::ModSection, Rect(x, top, kDeviceSectionWidth, height), index, int(ModLevel::Device), d.id.value};
-    section.tag = int(sectionLabels.size());
-    sectionLabels.push_back(nameOf(d) + "'s modulators");
-    push(section);
-    Rect area(x + 4, top + 3, kDeviceSectionWidth - 8, height - 5);
-    // "+ Modulator" after the last row, or along the bottom once the rows need the room to scroll.
-    float rows = std::min(float(d.modulators.size()) * kSectionRow, area.size.y - kSectionRow);
-    push({Kind::AddModulator, Rect(area.pos.x, area.pos.y + rows, area.size.x, kSectionRow - 2), index,
-          int(ModLevel::Device), d.id.value});
-    layoutRows(spec, Rect(area.pos.x, area.pos.y, area.size.x, rows), index, false);
+    sectionPlaces[spec.key] = spec.place;
+    push(Kind::ModSection, area);
+    parts.back().tag = int(sectionLabels.size());
+    sectionLabels.push_back(spec.label);
+    float by = area.pos.y + (mx::kDeviceCardHeader - mx::kDeviceButton) / 2;
+    if (fixed)
+        push(Kind::ModFold, Rect(area.pos.x + 4, by, mx::kDeviceButton, mx::kDeviceButton));
+    push(Kind::AddModulator, Rect(area.getRight() - mx::kDeviceButton - 4, by, mx::kDeviceButton, mx::kDeviceButton));
+    layoutRows(spec,
+               Rect(area.pos.x, area.pos.y + mx::kDeviceCardHeader, area.size.x, area.size.y - mx::kDeviceCardHeader),
+               device, fixed);
+}
+
+void DeviceStrip::layoutRows(const SectionSpec& spec, Rect area, int device, bool fixed) {
+    // Three rows in a block; a low one keeps whole rows.
+    float tall = mx::kDeviceRow, seen = std::max(1.f, std::floor((area.size.y + 0.5f) / tall)) * tall;
+    float& scroll = sectionScroll[spec.key];
+    scroll = std::clamp(scroll, 0.f, std::max(0.f, float(spec.mods.size()) * tall - seen));
+    // A whole row at a time, so none is ever cut.
+    float first = std::round(scroll / tall);
+    listsShown[spec.key] = {first, seen / tall, float(spec.mods.size())};
+    float y = area.pos.y - first * tall;
+    for (const Modulator* m : spec.mods) {
+        Rect row(area.pos.x, y, area.size.x, tall);
+        if (row.pos.y >= area.pos.y - 0.5f && row.getBottom() <= area.pos.y + seen + 0.5f) {
+            Part p{Kind::ModulatorRow, row, device, 0, m->id.value};
+            p.fixed = fixed;
+            p.section = spec.key;
+            parts.push_back(p);
+        }
+        y += tall;
+    }
 }
 
 void DeviceStrip::layoutRailWords(bool withSwitch, float height) {
     NVGcontext* vg = APP->window->vg;
     float word = vg ? draw::textWidth(vg, railWord(), "TRACK") : 34;
     railWordRoom = word + 2 * kRailWordPad;
-    // On a rail: the word, a row of small dots and the +. In the switch: the word in one of its halves.
-    railWords = 4 + railWordRoom + 2 * kRailSmallStep + 20 <= height && (!withSwitch || word + 6 <= height / 2 - 4);
+    // On a rail: the word, one modulator and the +. In the switch: the word in one of its halves.
+    railWords = 4 + railWordRoom + kRailMod + 20 <= height && (!withSwitch || word + 6 <= height / 2 - 4);
 }
 
 void DeviceStrip::layoutRail(const SectionSpec& spec, float x, float top, float height) {
@@ -1603,28 +1587,17 @@ void DeviceStrip::layoutRail(const SectionSpec& spec, float x, float top, float 
           spec.place.device.value});
     push({Kind::AddModulator, Rect(x + 4, top + height - 20, 18, 17), -1, int(spec.place.level),
           spec.place.device.value});
-    float y = top + headHeight + 4, bottom = top + height - 21;
+    // Its modulators' own icons, or how many there are when they don't fit.
+    float y = top + headHeight + 3, bottom = top + height - 20;
     size_t n = spec.mods.size();
-    float big = 0;
-    for (const Modulator* m : spec.mods)
-        big += isMacro(*m) ? 30 : 14;
-    if (y + big <= bottom) {
-        // A dot each, an upright fader for a Macro.
-        for (const Modulator* m : spec.mods) {
-            float tall = isMacro(*m) ? 30 : 14;
-            push({Kind::ModulatorRow, Rect(x + kRail / 2 - 7, y, 14, tall), -1, 1, m->id.value});
-            y += tall;
-        }
+    if (n > kRailMost || y + float(n) * kRailMod > bottom + 1) {
+        push({Kind::ModCount, Rect(x + 3, y, kRail - 6, std::min(kRailMod, std::max(0.f, bottom - y))), -1,
+              int(spec.place.level), n});
         return;
     }
-    // Too short for a dot each, one under another: rows of small dots.
-    for (size_t i = 0; i < n; i++) {
-        float rowTop = y + float(i / kRailSmallPerRow) * kRailSmallStep;
-        if (rowTop + kRailSmallStep > bottom + 1)
-            break;
-        float cx = x + kRail / 2 + (float(i % kRailSmallPerRow) - 1) * kRailSmallStep;
-        push({Kind::ModulatorRow, Rect(cx - kRailSmallStep / 2, rowTop, kRailSmallStep, kRailSmallStep), -1, 2,
-              spec.mods[i]->id.value});
+    for (const Modulator* m : spec.mods) {
+        push({Kind::ModulatorRow, Rect(x + kRail / 2 - kRailMod / 2, y, kRailMod, kRailMod - 1), -1, 1, m->id.value});
+        y += kRailMod;
     }
 }
 
@@ -1678,15 +1651,40 @@ float DeviceStrip::layoutCard(const Device& d, int index, float x, float top, NV
     const theme::Palette& c = theme::colors();
     bool folded = cardFolded(d.id), modsShown = deviceModsShown(d.id);
     sectionPlaces[deviceSection(d.id)] = {ModLevel::Device, TrackId(), d.id, ClipId()};
-    // The title row, left to right: grip, power, name, playhead tabs, modulators; then from the right end: delete,
-    // menu, dice and what only some devices have; the caption takes what is left between them.
+    float start = x;
+    // Its modulators' part first, at its left: the list, then what is open of the one picked there.
+    if (modsShown) {
+        SectionSpec spec;
+        spec.place = {ModLevel::Device, TrackId(), d.id, ClipId()};
+        for (const Modulator& m : d.modulators)
+            spec.mods.push_back(&m);
+        spec.key = deviceSection(d.id);
+        spec.label = "Modulators";
+        layoutList(spec, Rect(x, top, mx::kDeviceList, cardHeight), index);
+        x += mx::kDeviceList;
+        if (const Modulator* open = openOn(d.id)) {
+            float wide = ModulatorPopover::widthFor(*open);
+            parts.push_back({Kind::Settings, Rect(x, top, wide, cardHeight), index, -1, open->id.value});
+            x += wide;
+        }
+    }
+    // The title row over the device's own part, left to right: grip, modulators, power, icon, name, playhead tabs;
+    // then from the right end: menu, chance and what only some devices have; a caption takes what is left between.
     float by = top + (mx::kDeviceCardHeader - mx::kDeviceButton) / 2;
     auto button = [&](Kind kind, float left, float width, int param = -1, uint64_t id = 0) {
         parts.push_back({kind, Rect(left, by, width, mx::kDeviceButton), index, param, id ? id : d.id.value});
     };
     float hx = x + (index < kBranchBase ? kGrip : 4); // a playhead's own devices keep their order: no grip
+    {
+        draw::TextStyle count{theme::fonts::uiStrong(), mx::kDeviceTagText, c.text0};
+        float w = mx::kDeviceButton + 1;
+        if (!d.modulators.empty())
+            w += (vg ? std::ceil(draw::textWidth(vg, count, std::to_string(d.modulators.size()))) : 7) + 5;
+        button(Kind::Modulators, hx, w);
+        hx += w + 2;
+    }
     button(Kind::Power, hx, mx::kDeviceButton);
-    hx += mx::kDeviceButton + 3;
+    hx += mx::kDeviceButton + 3 + mx::kDeviceCellIcon + 5;
     draw::TextStyle nameStyle{theme::fonts::uiStrong(), theme::metrics::kTextUi, c.text0};
     hx += (vg ? std::ceil(draw::textWidth(vg, nameStyle, nameOf(d))) : 80) + 5;
     const Playhead* shown = d.type == DeviceType::Playheads ? shownPlayhead(d) : nullptr;
@@ -1707,57 +1705,43 @@ float DeviceStrip::layoutCard(const Device& d, int index, float x, float top, NV
         }
         hx += 5;
     }
-    if (!folded || !d.modulators.empty()) {
-        draw::TextStyle count{theme::fonts::uiStrong(), mx::kDeviceTagText, c.text0};
-        float w = mx::kDeviceButton + 2;
-        if (!d.modulators.empty())
-            w += (vg ? std::ceil(draw::textWidth(vg, count, std::to_string(d.modulators.size()))) : 7) + 5;
-        button(Kind::Modulators, hx, w);
-        hx += w;
-    }
-    bool dice = !folded && rollsDice(d), motion = !folded && d.type == DeviceType::Motion;
-    bool reset = !folded && onPattern(d);
-    float rightNeed = 3 + mx::kDeviceButton + (dice ? kDiceRoll + 3 + kDiceFixed + kDiceNew + 5 : 0) +
-                      (reset ? kPatternResetWidth + 5 : 0) +
+    bool chance = !folded && rollsDice(d), motion = !folded && d.type == DeviceType::Motion;
+    bool pattern = !folded && onPattern(d);
+    float chanceWide = chance ? tiles::chanceWidth(d.variation, ownLine(d)) : 0;
+    float rightNeed = 4 + mx::kDeviceButton + (chance ? chanceWide + 2 : 0) + (pattern ? mx::kDeviceButton + 2 : 0) +
                       (motion ? kMotionCount + kMotionJoin + kMotionLeave + 12 : 0);
-    float headerWidth = hx - x + 8 + rightNeed;
+    float headerWidth = hx - x + 6 + rightNeed;
 
-    float below = top + mx::kDeviceCardHeader, width = headerWidth;
+    float width = headerWidth;
     if (!folded) {
-        float cx = x + (modsShown ? kDeviceSectionWidth : 0);
-        if (modsShown)
-            layoutDeviceSection(d, index, x, below, cardHeight - mx::kDeviceCardHeader);
-        // The open modulator's settings stand right beside its row; the device's own pictures move over for them.
-        if (const Modulator* open = modsShown ? openOn(d.id) : nullptr) {
-            float tall = cardHeight - mx::kDeviceCardHeader, wide = ModulatorPopover::widthFor(*open, tall);
-            parts.push_back({Kind::Settings, Rect(cx, below, wide, tall), index, -1, open->id.value});
-            cx += wide + kSettingsGap;
+        float bx = x + mx::kDeviceBodyPad, right = bx + 250; // no playhead yet: the hint's room
+        if (d.type != DeviceType::Playheads || shown) {
+            tags::Values values = valuesOf(d, shown);
+            if (pattern)
+                values.line = lineOf(d);
+            right = layoutTiles(d, index, bx, top, shown ? ParamRef::Kind::Playhead : ParamRef::Kind::Device,
+                                shown ? shown->id.value : d.id.value, values, tint);
         }
-        float right = cx;
-        if (onPattern(d))
-            right = layoutPattern(d, index, cx, top, tint);
-        else if (d.type != DeviceType::Playheads || shown)
-            right = layoutTiles(d, index, cx, top, shown ? ParamRef::Kind::Playhead : ParamRef::Kind::Device,
-                                shown ? shown->id.value : d.id.value, valuesOf(d, shown), tint, headerWidth - (cx - x));
-        else
-            right = cx + 250; // no playhead yet: the hint's room
-        width = std::max(headerWidth, right - x);
+        width = std::max(headerWidth, right + mx::kDeviceBodyPad - x);
     }
-    Rect card(x, top, width, folded ? mx::kDeviceCardHeader : cardHeight);
+    float end = x + width; // where the device's own part ends
+    Rect card(start, top, end - start, folded ? mx::kDeviceCardHeader : cardHeight);
+    if (pattern) {
+        // The written line's grid stands beside the settings, as tall as the block.
+        parts.push_back({Kind::PatternGrid, Rect(end, top, kPatternGridWidth, cardHeight), index,
+                         patternNotes(d, index), d.id.value});
+        card.size.x += kPatternGridWidth;
+    }
 
-    float rx = card.getRight() - 3 - mx::kDeviceButton;
+    float rx = end - 4 - mx::kDeviceButton;
     button(Kind::Menu, rx, mx::kDeviceButton);
-    if (dice) {
-        rx -= 5 + kDiceNew;
-        button(Kind::DiceNew, rx, kDiceNew);
-        rx -= kDiceFixed;
-        button(Kind::DiceFixed, rx, kDiceFixed);
-        rx -= 3 + kDiceRoll;
-        button(Kind::DiceRoll, rx, kDiceRoll);
+    if (pattern) {
+        rx -= 2 + mx::kDeviceButton;
+        button(Kind::PatternReset, rx, mx::kDeviceButton);
     }
-    if (reset) {
-        rx -= 5 + kPatternResetWidth;
-        button(Kind::PatternReset, rx, kPatternResetWidth);
+    if (chance) {
+        rx -= 2 + chanceWide;
+        button(Kind::Chance, rx, chanceWide);
     }
     if (motion) {
         // Which notes move: "+ Selected" adds the piano roll's selection, "− Selected" takes it out again, "6 notes"
@@ -1769,7 +1753,9 @@ float DeviceStrip::layoutCard(const Device& d, int index, float x, float top, NV
         rx -= 3 + kMotionCount;
         button(Kind::MotionNotes, rx, kMotionCount);
     }
-    if (!folded && rx - 6 - (hx + 6) > kCaptionRoom)
+    // What a device with several pictures does, in words; with one picture the words are in it.
+    bool several = tags::tilesOf(d.type).size() > 1 && !pattern && (d.type != DeviceType::Playheads || shown);
+    if (!folded && several && rx - 6 - (hx + 6) > kCaptionRoom)
         parts.push_back({Kind::Caption, Rect(hx + 6, by, rx - 6 - (hx + 6), mx::kDeviceButton), index, -1, d.id.value});
     parts.push_back({Kind::CardHeader, Rect(x, top, width, mx::kDeviceCardHeader), index, -1, d.id.value});
     parts.push_back({Kind::Card, card, index, -1, d.id.value});
@@ -1834,14 +1820,16 @@ const DeviceStrip::Part* DeviceStrip::partAt(Vec pos) const {
         bool inChain = !p.fixed && p.kind != Kind::ClosedBar;
         if (inChain && pos.x < chainLeft)
             continue; // the modulator list covers what scrolled under it
-        if (p.kind == Kind::ModSection)
-            continue; // under its own parts: tried last
+        if (p.kind == Kind::ModSection || p.kind == Kind::Card)
+            continue; // under their own parts: tried after them
         if (p.rect.contains(pos))
             return &p;
     }
-    for (const Part& p : parts)
-        if (p.kind == Kind::ModSection && p.rect.contains(pos) && (p.fixed || pos.x >= chainLeft))
-            return &p;
+    // A device's modulators are a part of its block, so its section is tried before the block.
+    for (Kind under : {Kind::ModSection, Kind::Card})
+        for (const Part& p : parts)
+            if (p.kind == under && p.rect.contains(pos) && (p.fixed || pos.x >= chainLeft))
+                return &p;
     return nullptr;
 }
 
@@ -1991,7 +1979,7 @@ bool DeviceStrip::handleAction(Action action) {
     }
 }
 
-void DeviceStrip::openPanel(const TagRef& t) {
+void DeviceStrip::openPanel(const TagRef& t, std::optional<Rect> at) {
     TesseraModule* m = ctx.module();
     if (!m)
         return;
@@ -2001,20 +1989,21 @@ void DeviceStrip::openPanel(const TagRef& t) {
     EditorContext* c = &ctx;
     TagPanelSpec spec;
     spec.tint = t.tint;
-    // Under its box, so the picture above shows what each choice would do.
-    for (size_t i = 0; i < parts.size(); i++)
+    // Under its cell, so the picture above shows what each choice would do.
+    for (size_t i = 0; i < parts.size() && !at; i++)
         if ((parts[i].kind == Kind::Tag || parts[i].kind == Kind::Switch) && parts[i].tag >= 0 &&
-            tagRefs[size_t(parts[i].tag)] == t) {
-            Vec a = getAbsoluteOffset(parts[i].rect.pos), b = getAbsoluteOffset(parts[i].rect.getBottomRight());
-            spec.tagBox = Rect(a, b.minus(a));
-            spec.reset = [weak, t] {
-                if (auto s = weak.lock())
-                    (*s)->resetTag(t);
-            };
-            spec.below = b.y;
-            spec.centerX = (a.x + b.x) / 2;
-            break;
-        }
+            tagRefs[size_t(parts[i].tag)] == t)
+            at = parts[i].rect;
+    if (at) {
+        Vec a = getAbsoluteOffset(at->pos), b = getAbsoluteOffset(at->getBottomRight());
+        spec.tagBox = Rect(a, b.minus(a));
+        spec.reset = [weak, t] {
+            if (auto s = weak.lock())
+                (*s)->resetTag(t);
+        };
+        spec.below = b.y;
+        spec.centerX = (a.x + b.x) / 2;
+    }
     if (t.spec.family == Family::Channels) {
         const Device* d = findDevice(m->song(), DeviceId(t.ref.owner));
         if (!d)
@@ -2040,6 +2029,9 @@ void DeviceStrip::openPanel(const TagRef& t) {
     spec.title = t.spec.family == Family::Direction ? "Direction" : info ? info->name : "";
     spec.list = listOf(t);
     spec.current = indexOf(t);
+    for (int i = 0; i < spec.list.size(); i++)
+        if (const char* icon = tags::choiceIcon(t.type, t.ref.param, i); icon[0])
+            spec.icons.push_back(icon);
     spec.preview = [weak, t](int i) {
         auto s = weak.lock();
         if (!s)
@@ -2104,7 +2096,7 @@ std::unique_ptr<DragGesture> DeviceStrip::startGesture(Vec pos, int button, Modi
             return std::make_unique<ClickOrDrag>(std::make_unique<AmountDrag>(*this, ctx, mod, ref, pos), pos,
                                                  [c, mod, ref] {
                                                      TesseraModule* mm = c->module();
-                                                     if (!mm || modulationsOn(mm->song(), ref) > 0)
+                                                     if (!mm || movesAlready(mm->song(), mod, ref))
                                                          return;
                                                      Modulation route;
                                                      route.target = ref;
@@ -2117,16 +2109,14 @@ std::unique_ptr<DragGesture> DeviceStrip::startGesture(Vec pos, int button, Modi
         return std::make_unique<ClickOrDrag>(std::make_unique<TagDrag>(*this, ctx, t, pos), pos,
                                              [this, t] { openPanel(t); });
     }
-    case Kind::ModulatorRow:
-    case Kind::Dot: {
+    case Kind::ModulatorRow: {
         const Modulator* mod = findModulator(m->song(), ModulatorId(p.id));
         if (!mod || ctx.mappingModulator)
             return nullptr;
-        // A Macro's row is a fader: only its colour dot at the left end drags it to another section, and its upright
-        // fader on a folded rail never does. Any other row (and a dot on a folded rail) drags from anywhere; a click
-        // without a drag still opens it.
-        bool upright = p.kind == Kind::ModulatorRow && p.param != 0;
-        bool byDot = !upright && (p.kind == Kind::Dot || pos.x < p.rect.pos.x + 18);
+        // A Macro's row is a fader: only its icon at the left end drags it to another section, and its upright fader
+        // on a folded rail never does. Any other row or icon drags from anywhere; a click without a drag opens it.
+        bool upright = p.param != 0;
+        bool byDot = !upright && pos.x < p.rect.pos.x + 26;
         if (!isMacro(*mod) || byDot) {
             std::weak_ptr<DeviceStrip*> weak = self;
             ModulatorId id = mod->id;
@@ -2135,8 +2125,6 @@ std::unique_ptr<DragGesture> DeviceStrip::startGesture(Vec pos, int button, Modi
                     (*s)->click(pos, GLFW_MOUSE_BUTTON_LEFT, Modifiers::fromGlfw(APP->window->getMods()));
             });
         }
-        if (p.kind == Kind::Dot)
-            return nullptr;
         uint64_t id = p.id, section = p.section;
         std::weak_ptr<DeviceStrip*> weak = self;
         return std::make_unique<ClickOrDrag>(
@@ -2173,7 +2161,7 @@ std::unique_ptr<DragGesture> DeviceStrip::startGesture(Vec pos, int button, Modi
             return std::make_unique<ClickOrDrag>(std::make_unique<AmountDrag>(*this, ctx, mod, ref, pos), pos,
                                                  [c, mod, ref] {
                                                      TesseraModule* mm = c->module();
-                                                     if (!mm || modulationsOn(mm->song(), ref) > 0)
+                                                     if (!mm || movesAlready(mm->song(), mod, ref))
                                                          return;
                                                      Modulation route;
                                                      route.target = ref;
@@ -2193,7 +2181,15 @@ std::unique_ptr<DragGesture> DeviceStrip::startGesture(Vec pos, int button, Modi
         if (lane < 0 && pos.x >= g.cellsX() && pos.x < g.cellsRight())
             return std::make_unique<PatternNoteDrag>(*this, d->id, g.rowValue(row), g.columnAt(pos.x), g,
                                                      lineToEdit(*d), d->line.empty());
-        return nullptr; // the Move unit chip is a click
+        if (lane >= 0) {
+            // A row's name is its setting for every step: it drags and opens like a cell.
+            TagRef t = rowSetting(d->id, chain::ArpLane(lane), tintOf(*d, p.device));
+            Rect name(g.area.pos.x, g.laneY(lane), PatternGeometry::kLabel, g.laneRow);
+            focusedTag = t;
+            return std::make_unique<ClickOrDrag>(std::make_unique<TagDrag>(*this, ctx, t, pos), pos,
+                                                 [this, t, name] { openPanel(t, name); });
+        }
+        return nullptr;
     }
     case Kind::CardHeader: {
         if (p.device >= kBranchBase)
@@ -2253,11 +2249,11 @@ void DeviceStrip::click(Vec pos, int button, Modifiers mods) {
         case Kind::Modulators:
         case Kind::Menu:
         case Kind::Tile:
-        case Kind::PatternColumn:
+        case Kind::Chance:
+        case Kind::PatternReset:
             openCardMenu(*hit);
             return;
         case Kind::ModulatorRow:
-        case Kind::ModulatorMap:
             pick(Kind::ModulatorRow, hit->id, hit->section);
             deviceActions::openModulatorMenu(ctx, ModulatorId(hit->id), top(pasteIndexAfter(-1), pasteTarget(hit)));
             return;
@@ -2287,6 +2283,7 @@ void DeviceStrip::click(Vec pos, int button, Modifiers mods) {
             return;
         }
         case Kind::ModSection:
+        case Kind::ModCount:
         case Kind::ModFold: {
             pick(Kind::ModSection, 0, hit->section);
             rack::ui::Menu* menu = menus::open();
@@ -2304,11 +2301,6 @@ void DeviceStrip::click(Vec pos, int button, Modifiers mods) {
         case Kind::Tag:
         case Kind::Switch:
             openPanel(tagRefs[size_t(hit->tag)]);
-            break;
-        case Kind::ModulatorRow:
-        case Kind::ModulatorMap:
-        case Kind::Dot:
-            deviceActions::openModulatorMenu(ctx, ModulatorId(hit->id));
             break;
         case Kind::PlayheadChip:
             ctx.state().selectedPlayhead = hit->id;
@@ -2339,36 +2331,18 @@ void DeviceStrip::click(Vec pos, int button, Modifiers mods) {
     case Kind::AddModulator:
         deviceActions::openModulatorBrowserAt(ctx, sectionPlace(*hit));
         break;
-    case Kind::PatternGrid:
-        if (!ctx.mappingModulator)
-            editPatternGrid(*hit, pos);
-        break;
     case Kind::PatternReset:
         resetPattern(DeviceId(hit->id));
         break;
-    case Kind::DiceRoll:
-    case Kind::DiceFixed:
-    case Kind::DiceNew: {
-        const Device* d = findDevice(m->song(), DeviceId(hit->id));
-        if (!d)
-            break;
-        // An Arpeggiator with its own line: the dice writes a new line, which is then its own ("Yours").
-        if (hit->kind == Kind::DiceRoll && !d->line.empty()) {
-            m->perform(setArpLine(m->song(), d->id, chain::generatedLine(rack::random::u64(), int(d->line.size())),
-                                  variationNumber(d->variation), "New line"));
-            break;
-        }
-        int32_t number = variationNumber(d->variation);
-        int32_t next = hit->kind == Kind::DiceNew     ? -number
-                       : hit->kind == Kind::DiceFixed ? number
-                                                      : int32_t(1 + (rack::random::u32() % uint32_t(kMaxVariation)));
-        if (next != d->variation)
-            m->perform(setDeviceVariation(m->song(), d->id, next));
+    case Kind::Chance: {
+        menus::Anchor under(Rect(getAbsoluteOffset(hit->rect.pos), hit->rect.size.mult(getAbsoluteZoom())));
+        deviceActions::openChanceMenu(ctx, DeviceId(hit->id), ModulatorId());
         break;
     }
     case Kind::Modulators:
         toggleDeviceMods(DeviceId(hit->id));
         break;
+    case Kind::ModCount:
     case Kind::ModFold: {
         EditorState& st = ctx.state();
         ModLevel level = ModLevel(hit->param);
@@ -2410,8 +2384,7 @@ void DeviceStrip::click(Vec pos, int button, Modifiers mods) {
         scrollX = 0;
         break;
     }
-    case Kind::ModulatorRow:
-    case Kind::Dot: {
+    case Kind::ModulatorRow: {
         ctx.mappingModulator = 0;
         selectInStrip(Kind::ModulatorRow, hit->id, hit->section, mods);
         if (mods.ctrl || mods.shift)
@@ -2428,10 +2401,6 @@ void DeviceStrip::click(Vec pos, int button, Modifiers mods) {
         }
         break;
     }
-    case Kind::ModulatorMap:
-        ctx.mappingModulator = ctx.mappingModulator == hit->id ? 0 : hit->id;
-        ctx.state().openModulator = 0;
-        break;
     case Kind::Power:
         if (const Device* d = findDevice(m->song(), DeviceId(hit->id)))
             m->perform(setDeviceOn(m->song(), d->id, !d->on));
@@ -2474,7 +2443,6 @@ void DeviceStrip::click(Vec pos, int button, Modifiers mods) {
         break;
     case Kind::CardHeader:
     case Kind::Tile:
-    case Kind::PatternColumn:
     case Kind::Card:
         selectInStrip(Kind::Card, hit->id, 0, mods);
         ctx.mappingModulator = 0;
@@ -2545,11 +2513,6 @@ void DeviceStrip::click(Vec pos, int button, Modifiers mods) {
 
 void DeviceStrip::doubleClick(Vec pos, Modifiers mods) {
     const Part* hit = partAt(pos);
-    if (hit && hit->kind == Kind::DiceFixed && ctx.module()) {
-        if (const Device* d = findDevice(ctx.module()->song(), DeviceId(hit->id)))
-            deviceActions::openVariationTyping(ctx, d->id, ModulatorId(), d->variation);
-        return;
-    }
     if (hit && hit->kind == Kind::ModulatorRow && ctx.module()) {
         const Modulator* mod = findModulator(ctx.module()->song(), ModulatorId(hit->id));
         if (mod && isMacro(*mod)) {
@@ -2590,8 +2553,16 @@ void DeviceStrip::resetTag(const TagRef& t) {
 
 void DeviceStrip::wheel(Vec pos, Vec delta, Modifiers mods) {
     const Part* hit = partAt(pos);
+    // A scroll goes on when a setting or a Macro comes under a still pointer, instead of starting to change it.
+    double now = rack::system::getTime();
+    bool scrolling = now - scrolledTime < kScrollGoesOn && pos.minus(scrolledAt).norm() < 4;
+    auto keepScrolling = [&] {
+        scrolledTime = now;
+        scrolledAt = pos;
+    };
     // Over a Pattern value step the wheel steps it (Vel and Gate by 5%); over a row's length it steps the length.
-    if (hit && hit->kind == Kind::PatternGrid && std::fabs(delta.y) > std::fabs(delta.x) && !ctx.mappingModulator) {
+    if (hit && !scrolling && hit->kind == Kind::PatternGrid && std::fabs(delta.y) > std::fabs(delta.x) &&
+        !ctx.mappingModulator) {
         PatternGeometry g(hit->rect, hit->param);
         int row = g.rowAt(pos.y);
         int way = delta.y > 0 ? 1 : -1;
@@ -2618,18 +2589,20 @@ void DeviceStrip::wheel(Vec pos, Vec delta, Modifiers mods) {
         TesseraModule* m = ctx.module();
         const Modulator* mod =
             m && hit->kind == Kind::ModulatorRow ? findModulator(m->song(), ModulatorId(hit->id)) : nullptr;
-        if (mod && isMacro(*mod)) {
+        if (mod && isMacro(*mod) && !scrolling) {
             float step = (mods.ctrl ? 0.002f : 0.01f) * (delta.y > 0 ? 1.f : -1.f);
             deviceActions::setKnob(ctx, macroRef(*mod), std::clamp(shownValue(macroRef(*mod)) + step, 0.f, 1.f));
             return;
         }
         sectionScroll[hit->section] -= delta.y * 0.5f;
+        keepScrolling();
         return;
     }
     if (pos.x < chainLeft)
         return;
     // A vertical turn over a tag steps it once; anything else scrolls the chain.
-    if (hit && hit->kind == Kind::Tag && !ctx.mappingModulator && std::fabs(delta.y) > std::fabs(delta.x)) {
+    if (hit && !scrolling && hit->kind == Kind::Tag && !ctx.mappingModulator &&
+        std::fabs(delta.y) > std::fabs(delta.x)) {
         TagRef t = tagRefs[size_t(hit->tag)];
         if (t.spec.family != Family::Channels) {
             focusedTag = t;
@@ -2640,6 +2613,7 @@ void DeviceStrip::wheel(Vec pos, Vec delta, Modifiers mods) {
     // A row wider than the strip scrolls sideways.
     float most = std::max(0.f, contentWidth - (box.size.x - chainLeft));
     scrollX = std::clamp(scrollX - (delta.x != 0 ? delta.x : delta.y), 0.f, most);
+    keepScrolling();
 }
 
 CursorShape DeviceStrip::hoverCursor(Vec pos, Modifiers mods) {
@@ -2652,7 +2626,7 @@ CursorShape DeviceStrip::hoverCursor(Vec pos, Modifiers mods) {
         const TagRef& t = tagRefs[size_t(hit->tag)];
         if (ctx.mappingModulator)
             return reachableNow(t.ref) ? CursorShape::ResizeV : CursorShape::NotAllowed;
-        return t.spec.family == Family::Channels ? CursorShape::Hand : CursorShape::ResizeH;
+        return t.spec.family == Family::Channels || t.spec.iconOnly() ? CursorShape::Hand : CursorShape::ResizeH;
     }
     case Kind::CardHeader:
         return hit->device < kBranchBase ? CursorShape::Move : CursorShape::Arrow;
@@ -2669,12 +2643,11 @@ CursorShape DeviceStrip::hoverCursor(Vec pos, Modifiers mods) {
             return reachableNow(ref) ? CursorShape::ResizeV : CursorShape::NotAllowed;
         }
         if (row < 0 || pos.x < g.cellsX())
-            return row >= PatternGeometry::kFirstLane ? CursorShape::Hand : CursorShape::Arrow;
+            return row >= PatternGeometry::kFirstLane ? CursorShape::ResizeH : CursorShape::Arrow;
         if (pos.x >= g.cellsRight())
             return CursorShape::ResizeH;
         return row >= PatternGeometry::kFirstLane ? CursorShape::ResizeV : CursorShape::Hand;
     }
-    case Kind::PatternColumn:
     case Kind::Card:
     case Kind::Tile:
     case Kind::Caption:
@@ -2795,7 +2768,7 @@ std::pair<uint64_t, uint64_t> DeviceStrip::stripKeys() {
     for (const Part& p : parts) {
         for (double v : {double(p.kind), double(p.rect.pos.x), double(p.rect.pos.y), double(p.rect.size.x),
                          double(p.rect.size.y), double(p.device), double(p.param), double(p.id), double(p.tag),
-                         double(p.tile), double(p.first), double(p.dim)})
+                         double(p.tile), double(p.first), double(p.last), double(p.dim)})
             h = hashMix(h, v);
     }
     // A tag that a modulator or a lane moves changes as it plays: it is drawn live, every frame, over the layer.
@@ -2809,7 +2782,7 @@ std::pair<uint64_t, uint64_t> DeviceStrip::stripKeys() {
     bool onTag = hot == Kind::Tag || hot == Kind::Switch || hot == Kind::TagBadge;
     bool onChain = !onTag && hot != Kind::ClosedBar && hot != Kind::Tile && hot != Kind::Card && hot != Kind::Frame &&
                    hot != Kind::Caption && hot != Kind::PatternGrid && hot != Kind::AddModulator &&
-                   hot != Kind::ModulatorRow && hot != Kind::ModulatorMap && hot != Kind::ModSection &&
+                   hot != Kind::ModulatorRow && hot != Kind::ModCount && hot != Kind::ModSection &&
                    hot != Kind::ModFold && hot != Kind::Settings && hot != Kind::SourceTrack && hot != Kind::SourceOwn;
     uint64_t tagHover = onTag ? hashMix(h, double(hovered)) : hashMix(h, hasGesture() && hovered >= 0 ? -2 : -1);
     return {hashMix(h, onChain ? double(hovered) : -1), tagHover};
@@ -2831,33 +2804,29 @@ void DeviceStrip::paintChain(NVGcontext* vg) {
     NVGcolor branchColor = branch ? theme::playheadColor(branch->color) : c.accent;
     std::string only = branch ? branch->name + " only" : "";
     draw::TextStyle spine{theme::fonts::uiStrong(), 10, branchColor, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE};
-    // Frames and slots first: the blocks sit on them.
+    float radius = mx::kDeviceCardRadius;
+    // Grounds first: the blocks sit on them.
     for (size_t i = 0; i < parts.size(); i++) {
         const Part& p = parts[i];
-        if (p.kind != Kind::Frame && p.kind != Kind::Slot)
-            continue;
         bool hot = int(i) == hovered;
-        // The line from the Playheads block, in the playhead's colour.
-        nvgBeginPath(vg);
-        nvgRect(vg, p.rect.pos.x - mx::kDeviceLink, p.rect.getCenter().y - 0.5f, mx::kDeviceLink, 1);
-        nvgFillColor(vg, nvgTransRGBAf(branchColor, 0.8f));
-        nvgFill(vg);
-        float radius = mx::kDeviceCardRadius + 1;
-        draw::roundedRect(vg, p.rect, radius, nvgLerpRGBA(dc.ground, branchColor, hot ? 0.13f : 0.07f));
-        if (p.kind == Kind::Frame) {
-            draw::roundedRectStroke(vg, p.rect, radius, nvgTransRGBAf(branchColor, 0.8f), 1);
+        if (p.kind == Kind::Settings && p.device < 0 && !p.fixed) {
+            // Song or track settings in a narrow pane scroll with the chain, away from their list: their own outline.
+            draw::roundedRect(vg, p.rect.grow(Vec(1, 1)), radius + 1, dc.modsEdge);
+        } else if (p.kind == Kind::Frame) {
+            draw::roundedRect(vg, p.rect, radius, nvgLerpRGBA(dc.ground, branchColor, 0.07f));
             verticalText(vg, spine, Vec(p.rect.pos.x + mx::kDeviceSpine / 2, p.rect.getCenter().y),
                          draw::ellipsize(vg, spine, only, p.rect.size.y - 10));
-            continue;
+        } else if (p.kind == Kind::Slot) {
+            draw::roundedRect(vg, p.rect, radius, nvgLerpRGBA(dc.ground, branchColor, hot ? 0.13f : 0.05f));
+            if (hot)
+                draw::roundedRectStroke(vg, p.rect, radius, branchColor, 1);
+            else
+                dashedOutline(vg, p.rect, nvgTransRGBAf(branchColor, 0.6f));
+            Vec plus(p.rect.getCenter().x, p.rect.pos.y + 11);
+            drawPlus(vg, plus, 4, branchColor);
+            float from = plus.y + 7, to = p.rect.getBottom() - 3;
+            verticalText(vg, spine, Vec(plus.x, (from + to) / 2), draw::ellipsize(vg, spine, only, to - from));
         }
-        if (hot)
-            draw::roundedRectStroke(vg, p.rect, radius, branchColor, 1);
-        else
-            dashedOutline(vg, p.rect, nvgTransRGBAf(branchColor, 0.6f));
-        Vec plus(p.rect.getCenter().x, p.rect.pos.y + 13);
-        drawPlus(vg, plus, 4, branchColor);
-        float from = plus.y + 10, to = p.rect.getBottom() - 5;
-        verticalText(vg, spine, Vec(plus.x, (from + to) / 2), draw::ellipsize(vg, spine, only, to - from));
     }
     for (size_t i = 0; i < parts.size(); i++) {
         const Part& p = parts[i];
@@ -2870,7 +2839,7 @@ void DeviceStrip::paintChain(NVGcontext* vg) {
             if (hot)
                 draw::roundedRect(vg, p.rect.shrink(Vec(1, 0)), mx::kDeviceCardRadius,
                                   nvgTransRGBAf(own ? branchColor : c.text0, own ? 0.3f : 0.12f));
-            drawPlus(vg, p.rect.getCenter(), 4, own ? branchColor : hot ? c.text0 : c.text1);
+            drawPlus(vg, p.rect.getCenter(), 4, own ? branchColor : hot ? c.text0 : dc.idle);
             break;
         }
         case Kind::ChainStub:
@@ -2879,7 +2848,12 @@ void DeviceStrip::paintChain(NVGcontext* vg) {
         case Kind::AddTile: {
             Rect r = p.rect;
             if (hot)
-                draw::roundedRect(vg, r, mx::kDeviceCardRadius, c.bg2);
+                draw::roundedRect(vg, r, mx::kDeviceCardRadius, nvgTransRGBAf(c.text0, 0.12f));
+            if (!chain().empty()) {
+                // After the last block: a plain +.
+                drawPlus(vg, r.getCenter(), 4.5f, hot ? c.text0 : c.text1);
+                break;
+            }
             dashedOutline(vg, r, hot ? c.text2 : dc.tagEdge);
             draw::TextStyle add{theme::fonts::ui(), theme::metrics::kTextUi, hot ? c.text0 : c.text1,
                                 NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
@@ -2904,6 +2878,10 @@ void DeviceStrip::paintChain(NVGcontext* vg) {
             break;
         }
     }
+    // The frame's line lies over its blocks, so it runs unbroken around them.
+    for (const Part& p : parts)
+        if (p.kind == Kind::Frame)
+            draw::roundedRectStroke(vg, p.rect.grow(Vec(1, 1)), radius + 1, nvgTransRGBAf(branchColor, 0.85f), 1.3f);
     nvgRestore(vg);
 }
 
@@ -2913,6 +2891,12 @@ void DeviceStrip::paintTags(NVGcontext* vg) {
     for (size_t i = 0; i < parts.size(); i++)
         if ((parts[i].kind == Kind::Tag || parts[i].kind == Kind::Switch) && !isLive(parts[i]))
             drawTag(vg, parts[i], int(i) == hovered);
+    // Each picture's name, over the picture, where a device has several.
+    draw::TextStyle name{theme::fonts::ui(), mx::kDeviceTileText, theme::colors().text2,
+                         NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
+    for (const Part& p : parts)
+        if (p.kind == Kind::Tile && p.tag >= 0 && size_t(p.tag) < tileNames.size())
+            draw::text(vg, name, p.rect.pos.x + 5, p.rect.pos.y + 8.5f, tileNames[size_t(p.tag)]);
     nvgRestore(vg);
 }
 
@@ -2932,7 +2916,7 @@ void DeviceStrip::drawCard(NVGcontext* vg, const Part& cardPart) {
     float radius = mx::kDeviceCardRadius;
     bool selected = partSelected(cardPart);
     NVGcolor tint = tintOf(d, index);
-    // Its outline lies around it, so the picture band runs from edge to edge.
+    // Its outline lies around it, one for the whole block, its modulators' part included.
     NVGcolor border = selected ? c.select : dc.cardEdge;
     // A device modulator being mapped outlines its own device: the only one it may reach.
     if (ctx.mappingModulator) {
@@ -2946,12 +2930,6 @@ void DeviceStrip::drawCard(NVGcontext* vg, const Part& cardPart) {
 
     float mid = r.pos.y + mx::kDeviceCardHeader / 2;
     draw::TextStyle small{theme::fonts::ui(), mx::kDeviceTagText, c.text1, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE};
-    // A button of the title row: its icon, on a light ground while hovered.
-    auto button = [&](const Part& p, const char* icon, bool hot, NVGcolor color, float inset) {
-        if (hot)
-            draw::roundedRect(vg, p.rect, radius, nvgTransRGBAf(c.text0, 0.12f));
-        draw::linePaths(vg, icon, p.rect.shrink(Vec(inset, inset)), hot ? c.text0 : color);
-    };
     for (size_t i = 0; i < parts.size(); i++) {
         const Part& p = parts[i];
         if (p.device != index)
@@ -2960,59 +2938,46 @@ void DeviceStrip::drawCard(NVGcontext* vg, const Part& cardPart) {
         switch (p.kind) {
         case Kind::CardHeader:
             if (index < kBranchBase) {
-                // The grip: the title is what you drag.
+                // The grip, faint: the title is what you drag.
                 nvgBeginPath(vg);
                 for (int col = 0; col < 2; col++)
                     for (int row = -1; row <= 1; row++)
-                        nvgCircle(vg, p.rect.pos.x + 5.5f + float(col) * 4, mid + float(row) * 4, 1);
-                nvgFillColor(vg, hot || int(d.id.value) == int(draggedDevice) ? c.text0 : c.text2);
+                        nvgCircle(vg, p.rect.pos.x + 5 + float(col) * 3, mid + float(row) * 3, 0.8f);
+                nvgFillColor(vg, hot || int(d.id.value) == int(draggedDevice) ? c.text0 : dc.idle);
                 nvgFill(vg);
             }
             break;
         case Kind::Power: {
-            button(p, icons::kPower, hot, d.on ? tint : c.text2, 2.5f);
+            tiles::drawTitleButton(vg, p.rect, icons::dev::kPower, d.on ? tint : hot ? c.text0 : dc.idle, hot);
+            Rect icon(p.rect.getRight() + 3, mid - mx::kDeviceCellIcon / 2, mx::kDeviceCellIcon, mx::kDeviceCellIcon);
+            draw::linePaths(vg, tags::iconOf(d.type), icon, d.on ? tint : dc.idle);
             draw::TextStyle name{theme::fonts::uiStrong(), theme::metrics::kTextUi, d.on ? c.text0 : c.text2,
                                  NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
-            draw::text(vg, name, p.rect.getRight() + 3, mid, nameOf(d));
+            draw::text(vg, name, icon.getRight() + 5, mid, nameOf(d));
             break;
         }
         case Kind::Modulators: {
             // How many modulators the device has of its own, in the first one's colour; lit while they show.
             bool open = deviceModsShown(d.id), any = !d.modulators.empty();
-            NVGcolor color = any ? deviceActions::colorOf(d.modulators.front().id) : open ? c.text0 : c.text2;
-            if (hot || open)
-                draw::roundedRect(vg, p.rect, radius, hot ? nvgTransRGBAf(c.text0, 0.12f) : c.bg2);
-            draw::linePaths(vg, icons::kWobble, Rect(p.rect.pos.x + 3, p.rect.pos.y + 2, 14, 14),
-                            hot && !any ? c.text0 : color);
-            if (any) {
-                draw::TextStyle count{theme::fonts::uiStrong(), mx::kDeviceTagText, color,
-                                      NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
-                draw::text(vg, count, p.rect.pos.x + 20, mid, std::to_string(d.modulators.size()));
-            }
+            NVGcolor color = any ? deviceActions::colorOf(d.modulators.front().id) : hot || open ? c.text0 : c.text1;
+            tiles::drawTitleButton(vg, p.rect, icons::dev::kWave, color, hot, open,
+                                   any ? std::to_string(d.modulators.size()) : "");
             break;
         }
         case Kind::Menu:
-            button(p, icons::kMore, hot, c.text1, 2);
+            tiles::drawTitleButton(vg, p.rect, icons::kMore, hot ? c.text0 : c.text1, hot);
             break;
         case Kind::PlayheadChip:
             drawPlayheadChip(vg, d, p, hot);
             break;
         case Kind::PatternReset:
-            draw::roundedRect(vg, p.rect, radius, hot ? dc.tagHover : dc.tag);
-            small.color = hot ? c.text0 : c.text1;
-            draw::text(vg, small, p.rect.getCenter().x, mid, "Reset");
+            tiles::drawTitleButton(vg, p.rect, icons::dev::kReset, hot ? c.text0 : c.text1, hot);
             break;
-        case Kind::DiceRoll:
-        case Kind::DiceFixed:
-        case Kind::DiceNew:
-            draw::dice(vg, p.rect,
-                       p.kind == Kind::DiceRoll    ? draw::DicePart::Roll
-                       : p.kind == Kind::DiceFixed ? draw::DicePart::Fixed
-                                                   : draw::DicePart::New,
-                       d.variation, hot, tint, d.line.empty() ? nullptr : "Yours");
+        case Kind::Chance:
+            tiles::drawChance(vg, p.rect, d.variation, hot, ownLine(d));
             break;
         case Kind::AddPlayhead:
-            button(p, icons::kAdd, hot, c.text1, 3.5f);
+            tiles::drawTitleButton(vg, p.rect, icons::kAdd, hot ? c.text0 : c.text1, hot);
             break;
         case Kind::MotionNotes:
         case Kind::MotionJoin:
@@ -3038,9 +3003,10 @@ void DeviceStrip::drawCard(NVGcontext* vg, const Part& cardPart) {
     }
     if (d.type == DeviceType::Playheads && d.playheads.empty() && !cardFolded(d.id)) {
         draw::TextStyle hint{theme::fonts::ui(), theme::metrics::kTextUi, c.text2, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
-        float hx = r.pos.x + (deviceModsShown(d.id) ? kDeviceSectionWidth : 0) + 10;
-        if (const Modulator* open = deviceModsShown(d.id) ? openOn(d.id) : nullptr)
-            hx += ModulatorPopover::widthFor(*open, cardHeight - mx::kDeviceCardHeader) + kSettingsGap;
+        float hx = r.pos.x;
+        for (const Part& p : parts)
+            if (p.kind == Kind::CardHeader && p.device == index)
+                hx = p.rect.pos.x + 10;
         draw::text(vg, hint, hx, (r.pos.y + mx::kDeviceCardHeader + r.getBottom()) / 2,
                    "Add a playhead with + to read the clip");
     }
@@ -3048,7 +3014,8 @@ void DeviceStrip::drawCard(NVGcontext* vg, const Part& cardPart) {
 
 void DeviceStrip::drawCaptions(NVGcontext* vg) {
     const theme::Palette& c = theme::colors();
-    draw::TextStyle style{theme::fonts::ui(), mx::kDeviceCaptionText, c.text2, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE};
+    draw::TextStyle right{theme::fonts::ui(), mx::kDeviceCaptionText, c.text2, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE};
+    draw::TextStyle inside{theme::fonts::ui(), mx::kDeviceTileText, c.text2, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
     for (const Part& p : parts) {
         if (p.kind != Kind::Caption || p.rect.getRight() < chainLeft || p.rect.pos.x > box.size.x)
             continue;
@@ -3056,11 +3023,12 @@ void DeviceStrip::drawCaptions(NVGcontext* vg) {
         if (it == captions.end())
             continue;
         Caption& caption = it->second;
+        const draw::TextStyle& style = p.param == 1 ? inside : right;
         if (caption.shownWidth != p.rect.size.x) {
             caption.shownWidth = p.rect.size.x;
             caption.shown = draw::ellipsize(vg, style, caption.text, p.rect.size.x);
         }
-        draw::text(vg, style, p.rect.getRight(), p.rect.getCenter().y, caption.shown);
+        draw::text(vg, style, p.param == 1 ? p.rect.pos.x : p.rect.getRight(), p.rect.getCenter().y, caption.shown);
     }
 }
 
@@ -3076,11 +3044,20 @@ std::string DeviceStrip::tagTip(const TagRef& t) {
         return list.values.empty() ? devices::format(*info, n)
                                    : list.labels[size_t(list.nearest(devices::display(*info, n)))];
     };
+    // An icon has no words: its name and value are here.
     std::string text = t.spec.family == Family::Direction ? "Direction" : info ? info->name : "";
-    text += t.spec.family == Family::Channels ? ": click to pick channels, double-click for any"
-            : t.spec.family == Family::Toggle ? ": click to switch it on or off"
-                                              : ": drag or scroll to change, click for every choice, "
-                                                "double-click to reset";
+    if (t.spec.family == Family::Toggle) {
+        bool on = shownValue(t.ref) >= 0.5f;
+        text += std::string(on ? ": on" : ": off") + ". Click to switch it " + (on ? "off" : "on");
+    } else if (t.spec.family == Family::Channels) {
+        const Device* d = findDevice(ctx.module()->song(), DeviceId(t.ref.owner));
+        text += (d ? ": " + tags::channelsText(channelsOf(*d)) : "") + ". Click to pick, double-click for any";
+    } else {
+        const tags::ValueList& list = listOf(t);
+        int i = indexOf(t);
+        text += (i >= 0 && i < list.size() ? ": " + list.labels[size_t(i)] : "") +
+                ". Click for every choice, drag or scroll to change, double-click to reset";
+    }
     for (const Span& sp : spansOn(t.ref))
         if (!sp.who.empty())
             text += "\n" + sp.who + ": " + valueText(sp.from) + " to " + valueText(sp.to);
@@ -3097,6 +3074,15 @@ std::string DeviceStrip::cardTip(const Part& p) {
     switch (p.kind) {
     case Kind::ModFold:
         return rail ? "Show or fold " + whose + " modulators" : "";
+    case Kind::ModCount:
+        return "Show " + whose + " modulators";
+    case Kind::ModulatorRow: {
+        // On a rail a modulator is an icon: its name is here.
+        const Modulator* mod = p.param != 0 ? findModulator(ctx.module()->song(), ModulatorId(p.id)) : nullptr;
+        return mod ? mod->name +
+                         (isMacro(*mod) ? ": drag up or down, click for its settings" : ": click for its settings")
+                   : "";
+    }
     case Kind::AddModulator:
         return p.device >= 0 && d ? "Add a modulator that moves only " + nameOf(*d)
                                   : "Add a modulator to " + whose + " list";
@@ -3125,14 +3111,14 @@ std::string DeviceStrip::cardTip(const Part& p) {
         return p.device >= kBranchBase ? "Double-click to fold or unfold. Right-click for more"
                                        : "Drag to move, Ctrl+drag to copy, double-click to fold or unfold";
     case Kind::Tile:
-        return captions.count(p.id) ? tags::caption(d->type, p.tile, captions[p.id].values) : "";
-    case Kind::DiceRoll:
-        return "Roll another variation";
-    case Kind::DiceFixed:
-        return d->line.empty() ? "The same every time. Double-click to type a number"
-                               : "Your own line, the same every time";
-    case Kind::DiceNew:
-        return "New every time it plays";
+        // With one picture its words are in it already.
+        return tags::tilesOf(d->type).size() > 1 && captions.count(p.id) && p.tile != tiles::kLineTile
+                   ? tags::caption(d->type, p.tile, captions[p.id].values)
+                   : "";
+    case Kind::Chance:
+        return ownLine(*d)        ? "Custom pattern. Click to change"
+               : d->variation < 1 ? "Random seed: new each pass. Click to change"
+                                  : "Random seed: " + std::to_string(d->variation) + ". Click to change";
     case Kind::AddPlayhead:
         return "Add a playhead";
     case Kind::MotionNotes:
@@ -3196,12 +3182,13 @@ void DeviceStrip::updateTip() {
                        : row >= PatternGeometry::kFirstLane && mouse.x < g.cellsRight()
                            ? "Click: the modulator moves this step by 50%. Drag up or down for how far"
                            : "";
-            else if (row == PatternGeometry::kFirstLane + int(chain::ArpLane::Move) && mouse.x < g.cellsX())
-                want = "Click: what one step of Move is: a semitone (semi), a step of the key (key) or the next note "
-                       "of the chord (chord). Right-click or turn the wheel to move every step at once";
-            else if (row >= PatternGeometry::kFirstLane && mouse.x < g.cellsX())
-                want = "Every step of this row: turn the wheel, or right-click to modulate or automate the whole row";
-            else if (row >= 0 && mouse.x >= g.cellsRight())
+            else if (row >= PatternGeometry::kFirstLane && mouse.x < g.cellsX()) {
+                static const char* const kRows[] = {"Velocity", "Gate", "Octave", "Move"};
+                auto lane = chain::ArpLane(row - PatternGeometry::kFirstLane);
+                want = std::string(kRows[int(lane)]) +
+                       ", every step: " + stepText(lane, patternValue(DeviceId(p.id), chain::arpLaneShift(lane))) +
+                       ". Click for every choice, drag or scroll to change, right-click to modulate or automate";
+            } else if (row >= 0 && mouse.x >= g.cellsRight())
                 want = "This row's length in steps: drag left or right (its end line follows), turn the wheel, or "
                        "double-click for 16. Rows of different lengths "
                        "drift against each other";
@@ -3282,76 +3269,63 @@ void DeviceStrip::drawTag(NVGcontext* vg, const Part& part, bool hot) {
     bool active = focusedTag && *focusedTag == t &&
                   ((hasGesture() && hovered >= 0) || (panelTag && *panelTag == t && tagPanelOpen()));
     nvgSave(vg);
-    float alpha = d->on ? 1.f : 0.4f;
-    if (part.dim)
-        alpha *= 0.38f;
-    if (mapping && !lit)
-        alpha *= 0.3f;
-    nvgGlobalAlpha(vg, alpha);
+    nvgGlobalAlpha(vg, (d->on ? 1.f : 0.4f) * (mapping && !lit ? 0.3f : 1.f));
 
-    // Its box, tinted when it is the first under its picture.
-    NVGcolor face = hot ? dc.tagHover : dc.tag;
+    tiles::Cell cell{r,       t.spec.icon, "",       hot ? c.text0 : c.text1, hot ? dc.tagHover : dc.tag,
+                     c.text0, part.first,  part.last};
     std::optional<NVGcolor> edge;
-    if (part.first && t.spec.family != Family::Toggle)
-        face = nvgLerpRGBA(face, t.tint, 0.24f);
     if (lit) {
         NVGcolor mc = deviceActions::colorOf(ModulatorId(ctx.mappingModulator));
-        face = nvgLerpRGBA(dc.tag, mc, 0.25f);
+        cell.face = nvgLerpRGBA(dc.tag, mc, 0.25f);
         edge = mc;
     } else if (automated) {
-        // A lane sets it: the whole box takes the lane's colour.
-        face = nvgLerpRGBA(dc.tag, laneColor, hot ? 0.34f : 0.26f);
+        // A lane sets it: the whole cell takes the lane's colour.
+        cell.face = nvgLerpRGBA(dc.tag, laneColor, hot ? 0.34f : 0.26f);
+        cell.ink = nvgLerpRGBA(c.text0, laneColor, 0.35f);
     }
     if (active)
         edge = t.tint;
     else if (!edge && focusedTag && *focusedTag == t)
         edge = nvgTransRGBAf(t.tint, 0.6f);
-    draw::roundedRect(vg, r, radius, face);
+
+    bool idle = part.dim;
+    if (t.spec.family == Family::Toggle) {
+        // Tinted while on, faint while off; as it plays now when something moves it.
+        idle = idle || shownValue(t.ref) < 0.5f;
+        cell.icons = t.tint;
+    } else {
+        if (t.spec.family != Family::Channels)
+            if (const char* own = tags::choiceIcon(t.type, t.ref.param, indexOf(t)); own[0])
+                cell.icon = own;
+        if (t.spec.iconOnly()) {
+            cell.icons = t.tint;
+        } else {
+            tags::Values v;
+            if (t.spec.family == Family::Channels)
+                v.channels = channelsOf(*d);
+            else if (t.spec.family == Family::Direction) {
+                ParamRef step = t.ref;
+                step.param = uint16_t(playheads::knob::kOrderStep);
+                if (const float* s = findParam(m->song(), step))
+                    v.v[size_t(playheads::knob::kOrderStep)] =
+                        devices::display(*devices::playheadParamInfo(playheads::knob::kOrderStep), *s);
+            }
+            cell.label = tagLabel(*this, t, v);
+        }
+    }
+    if (idle)
+        cell.icons = cell.ink = dc.idle;
+    tiles::drawCell(vg, cell);
     if (edge)
         draw::roundedRectStroke(vg, r, radius, *edge, active || lit ? 1.5f : 1);
 
-    float cy = r.getCenter().y;
-    if (t.spec.family == Family::Toggle) {
-        // A small switch after its name; as it plays now when something moves it.
-        bool on = shownValue(t.ref) >= 0.5f;
-        draw::TextStyle name{theme::fonts::ui(), mx::kDeviceTagText, c.text1, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
-        draw::text(vg, name, r.pos.x + kTagPad, cy, info->name);
-        Rect sw(r.getRight() - 4 - kToggleWidth, cy - 5, kToggleWidth, 10);
-        draw::roundedRect(vg, sw, 5, on ? t.tint : c.line2);
-        nvgBeginPath(vg);
-        nvgCircle(vg, on ? sw.getRight() - 5 : sw.pos.x + 5, cy, 3.8f);
-        nvgFillColor(vg, nvgRGBf(0.9f, 0.91f, 0.92f));
-        nvgFill(vg);
-    } else {
-        float x = r.pos.x + kTagPad;
-        if (t.spec.prefix[0]) {
-            draw::TextStyle pre{theme::fonts::ui(), mx::kDeviceTagText, c.text2, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
-            draw::text(vg, pre, x, cy, t.spec.prefix);
-            x += draw::textWidth(vg, pre, t.spec.prefix) + 4;
-        }
-        tags::Values v;
-        if (t.spec.family == Family::Channels)
-            v.channels = channelsOf(*d);
-        else if (t.spec.family == Family::Direction) {
-            ParamRef step = t.ref;
-            step.param = uint16_t(playheads::knob::kOrderStep);
-            if (const float* s = findParam(m->song(), step))
-                v.v[size_t(playheads::knob::kOrderStep)] =
-                    devices::display(*devices::playheadParamInfo(playheads::knob::kOrderStep), *s);
-        }
-        nvgSave(vg);
-        nvgIntersectScissor(vg, r.pos.x, r.pos.y, r.size.x - 2, r.size.y);
-        tiles::drawValue(vg, x, cy, tagLabel(*this, t, v), mx::kDeviceTagText,
-                         automated && !lit ? nvgLerpRGBA(c.text0, laneColor, 0.35f) : c.text0);
-        nvgRestore(vg);
-    }
-    // Along its bottom, the depth line: how far each lane and modulation moves it across its whole range, and where it
-    // is now. A second one runs just under the box; the hover note names them all.
-    if (t.spec.family != Family::Channels && t.spec.family != Family::Toggle) {
+    // Along its bottom edge, the depth line: how far each lane and modulation moves it across its whole range, and
+    // where it is now. A second one runs just over the first; the hover note names them all.
+    if (t.spec.family != Family::Channels) {
         std::vector<Span> spans = spansOn(t.ref);
-        float x0 = r.pos.x + 3, w = r.size.x - 6;
+        float x0 = r.pos.x + 2, w = r.size.x - 4;
         for (size_t k = 0; k < spans.size() && k < 2; k++) {
-            float y = r.getBottom() - 2.5f + float(k) * 3;
+            float y = r.getBottom() - 2 - float(k) * 2.5f;
             draw::roundedRect(vg, Rect(x0, y, w, 2), 1, nvgTransRGBAf(spans[k].color, 0.28f));
             float a = x0 + spans[k].from * w, b = x0 + spans[k].to * w;
             draw::roundedRect(vg, Rect(a, y, std::max(2.f, b - a), 2), 1, spans[k].color);
@@ -3359,24 +3333,24 @@ void DeviceStrip::drawTag(NVGcontext* vg, const Part& part, bool hot) {
         if (!spans.empty()) {
             float live = std::clamp(shownValue(t.ref), 0.f, 1.f);
             nvgBeginPath(vg);
-            nvgCircle(vg, x0 + live * w, r.getBottom() - 1.5f, 2.2f);
+            nvgCircle(vg, x0 + live * w, r.getBottom() - 1, 2);
             nvgFillColor(vg, c.text0);
             nvgFill(vg);
         }
     }
     // On its corner: an "A" in the lane's colour when a lane sets it (a click shows the lane).
-    Vec corner(r.getRight() - 1, r.pos.y + 1);
+    Vec corner(r.getRight() - 5, r.pos.y + 2);
     if (automated) {
         bool badgeHot = hovered >= 0 && parts[size_t(hovered)].kind == Kind::TagBadge &&
                         parts[size_t(hovered)].tag == part.tag;
         nvgBeginPath(vg);
-        nvgCircle(vg, corner.x, corner.y, badgeHot ? 7 : 6);
+        nvgCircle(vg, corner.x, corner.y, badgeHot ? 6.5f : 5.5f);
         nvgFillColor(vg, laneColor);
         nvgFill(vg);
         nvgStrokeColor(vg, dc.card);
         nvgStrokeWidth(vg, 1.5f);
         nvgStroke(vg);
-        draw::TextStyle a{theme::fonts::uiStrong(), 8.5f, c.onTile, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE};
+        draw::TextStyle a{theme::fonts::uiStrong(), 8, c.onTile, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE};
         draw::text(vg, a, corner.x, corner.y + 0.5f, "A");
     }
     nvgRestore(vg);
@@ -3536,12 +3510,12 @@ void DeviceStrip::drawSections(NVGcontext* vg, bool fixed) {
     const theme::Palette& c = theme::colors();
     const theme::DeviceColors& dc = theme::deviceColors();
     const Song& song = ctx.module()->song();
-    draw::TextStyle head{theme::fonts::uiStrong(), 9.5f, c.text2, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE,
-                         theme::metrics::kPanelLabelSpacing};
+    float radius = mx::kDeviceCardRadius;
+    draw::TextStyle head{theme::fonts::uiStrong(), theme::metrics::kTextUi, c.text1, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
     draw::TextStyle name{theme::fonts::ui(), theme::metrics::kTextUi, c.text0, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
-    draw::TextStyle value{theme::fonts::mono(), 10.5f, c.text1, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE};
+    draw::TextStyle value{theme::fonts::uiStrong(), theme::metrics::kTextUi, c.text0,
+                          NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE};
     draw::TextStyle hint{theme::fonts::ui(), 10.5f, c.text2, NVG_ALIGN_LEFT | NVG_ALIGN_TOP};
-    auto arrow = [&](Vec m, bool left, NVGcolor color) { drawFoldArrow(vg, m, left, color); };
     std::map<uint64_t, bool> sectionOpen;
     for (const Part& p : parts)
         if (p.kind == Kind::ModSection && p.fixed == fixed)
@@ -3555,65 +3529,74 @@ void DeviceStrip::drawSections(NVGcontext* vg, bool fixed) {
         switch (p.kind) {
         case Kind::ModSection: {
             bool picked = partSelected(p);
-            if (fixed) {
-                draw::roundedRect(vg, p.rect.grow(picked ? Vec(1.5f, 1.5f) : Vec(1, 1)), mx::kDeviceCardRadius + 1,
-                                  picked ? c.select : dc.cardEdge);
-                draw::roundedRect(vg, p.rect, mx::kDeviceCardRadius, dc.card);
-            } else {
-                // A device's: a slightly deeper column at its block's left end, under its title.
-                nvgBeginPath(vg);
-                nvgRoundedRectVarying(vg, p.rect.pos.x, p.rect.pos.y, p.rect.size.x, p.rect.size.y, 0, 0, 0,
-                                      mx::kDeviceCardRadius);
-                nvgFillColor(vg, nvgLerpRGBA(dc.card, c.bg0, 0.35f));
-                nvgFill(vg);
-                nvgBeginPath(vg);
-                nvgRect(vg, p.rect.getRight() - 1, p.rect.pos.y, 1, p.rect.size.y);
-                nvgFillColor(vg, dc.cardEdge);
-                nvgFill(vg);
-                if (picked)
-                    draw::roundedRectStroke(vg, p.rect, 0, c.select, 1.5f);
-                break;
-            }
             const std::string& label =
                 p.tag >= 0 && size_t(p.tag) < sectionLabels.size() ? sectionLabels[size_t(p.tag)] : std::string();
-            if (open) {
-                draw::text(vg, head, p.rect.pos.x + 22, p.rect.pos.y + 10,
-                           draw::ellipsize(vg, head, label, p.rect.size.x - 22 - 24));
-                bool any = false;
+            if (fixed) {
+                // One outline around the list and the settings open beside it.
+                Rect whole = p.rect;
                 for (const Part& q : parts)
-                    any |= q.kind == Kind::ModulatorRow && q.section == p.section;
-                if (!any && p.rect.size.y > 60)
-                    draw::textBox(vg, hint, p.rect.pos.x + 8, p.rect.pos.y + kSectionHeader + 4, p.rect.size.x - 16,
-                                  "LFOs, envelopes, ramps and Macros that turn settings for you. + to add.");
-            } else if (!label.empty()) {
-                // Folded: its word up the rail.
-                draw::TextStyle up = railWord();
-                up.color = c.text1;
-                verticalText(vg, up, Vec(p.rect.getCenter().x, p.rect.pos.y + 2 + railWordRoom / 2), label);
+                    if (q.kind == Kind::Settings && q.device < 0 && std::fabs(q.rect.pos.x - p.rect.getRight()) < 1)
+                        whole.size.x += q.rect.size.x;
+                draw::roundedRect(vg, whole.grow(picked ? Vec(1.5f, 1.5f) : Vec(1, 1)), radius + 1,
+                                  picked ? c.select : dc.modsEdge);
+                draw::roundedRect(vg, whole, radius, dc.mods);
+            } else {
+                // A device's: a darker part of its block, at its left end.
+                nvgBeginPath(vg);
+                nvgRoundedRectVarying(vg, p.rect.pos.x, p.rect.pos.y, p.rect.size.x, p.rect.size.y, radius, 0, 0,
+                                      radius);
+                nvgFillColor(vg, dc.mods);
+                nvgFill(vg);
+                if (picked)
+                    draw::roundedRectStroke(vg, p.rect, radius, c.select, 1.5f);
             }
+            if (!open) {
+                if (!label.empty()) {
+                    // Folded: its word up the rail.
+                    draw::TextStyle up = railWord();
+                    verticalText(vg, up, Vec(p.rect.getCenter().x, p.rect.pos.y + 2 + railWordRoom / 2), label);
+                }
+                break;
+            }
+            float left = p.rect.pos.x + (fixed ? 26 : 9);
+            draw::text(vg, head, left, p.rect.pos.y + mx::kDeviceCardHeader / 2,
+                       draw::ellipsize(vg, head, label, p.rect.getRight() - 26 - left));
+            const ListShown& list = listsShown[p.section];
+            if (list.all > list.seen) {
+                // More rows than fit: a slim bar at the edge shows where in the list this is.
+                float tall = list.seen * mx::kDeviceRow, each = (tall - 4) / list.all;
+                draw::roundedRect(vg,
+                                  Rect(p.rect.getRight() - 4,
+                                       p.rect.pos.y + mx::kDeviceCardHeader + 2 + list.first * each, 2.5f,
+                                       list.seen * each),
+                                  1.2f, c.line2);
+            }
+            if (list.all < 1 && p.rect.size.y > 80)
+                draw::textBox(vg, hint, p.rect.pos.x + 9, p.rect.pos.y + mx::kDeviceCardHeader + 4, p.rect.size.x - 16,
+                              "LFOs, envelopes, ramps and Macros that turn settings for you.");
             break;
         }
         case Kind::ModFold:
             if (hot)
-                draw::roundedRect(vg, p.rect, mx::kDeviceCardRadius, nvgTransRGBAf(c.text0, 0.12f));
+                draw::roundedRect(vg, p.rect, mx::kDeviceTagRadius, nvgTransRGBAf(c.text0, 0.12f));
             if (open)
-                arrow(p.rect.getCenter(), true, hot ? c.text0 : c.text1);
+                drawFoldArrow(vg, p.rect.getCenter(), true, hot ? c.text0 : c.text1);
             else if (!railWords)
                 drawLevelIcon(vg, ModLevel(p.param), p.rect.getCenter(), kRailIcon, hot ? c.text0 : c.text1);
             break;
-        case Kind::AddModulator: {
-            NVGcolor ink = hot ? c.text0 : c.text1;
+        case Kind::AddModulator:
             if (hot)
-                draw::roundedRect(vg, p.rect, mx::kDeviceCardRadius, nvgTransRGBAf(c.text0, 0.12f));
-            if (p.device < 0) {
-                drawPlus(vg, p.rect.getCenter(), 4, ink);
+                draw::roundedRect(vg, p.rect, mx::kDeviceTagRadius, nvgTransRGBAf(c.text0, 0.12f));
+            drawPlus(vg, p.rect.getCenter(), 4, hot ? c.text0 : c.text1);
+            break;
+        case Kind::ModCount: {
+            // More than a rail shows one by one: how many.
+            if (p.rect.size.y < 10)
                 break;
-            }
-            // In a device's own list: a row that says what it adds.
-            drawPlus(vg, Vec(p.rect.pos.x + 9, p.rect.getCenter().y), 3.5f, ink);
-            name.color = ink;
-            draw::text(vg, name, p.rect.pos.x + 19, p.rect.getCenter().y, "Modulator");
-            name.color = c.text0;
+            draw::roundedRect(vg, p.rect, mx::kDeviceTagRadius, hot ? dc.tagHover : dc.modsRow);
+            draw::TextStyle count{theme::fonts::uiStrong(), theme::metrics::kTextUi, hot ? c.text0 : c.text1,
+                                  NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE};
+            draw::text(vg, count, p.rect.getCenter().x, p.rect.getCenter().y, std::to_string(p.id));
             break;
         }
         case Kind::ModulatorRow: {
@@ -3622,112 +3605,56 @@ void DeviceStrip::drawSections(NVGcontext* vg, bool fixed) {
                 break;
             NVGcolor color = deviceActions::colorOf(mod->id);
             bool isOpen = ctx.state().openModulator == p.id || deviceActions::curveShown(ctx, mod->id);
-            bool mapping = ctx.mappingModulator == p.id;
-            if (partSelected(p)) {
-                // Selected: a light tint and the accent outline, under what the row draws.
-                Rect sel = p.param != 0 ? p.rect.grow(Vec(3, 3)) : p.rect;
-                draw::roundedRect(vg, sel, 4, nvgTransRGBAf(c.select, 0.16f));
-                draw::roundedRectStroke(vg, sel, 4, c.select, 1.2f);
-            }
-            float level = isMacro(*mod) ? shownValue(macroRef(*mod)) : 0;
-            if (p.param == 2) {
-                // On a short rail: a small dot, Macros too.
-                Vec m = p.rect.getCenter();
-                if (isOpen || hot || mapping) {
-                    nvgBeginPath(vg);
-                    nvgCircle(vg, m.x, m.y, 4.5f);
-                    nvgFillColor(vg, c.bg2);
-                    nvgFill(vg);
-                }
-                nvgBeginPath(vg);
-                nvgCircle(vg, m.x, m.y, 2.5f);
-                nvgFillColor(vg, color);
-                nvgFill(vg);
-                break;
-            }
-            if (p.param == 1) {
-                // On a rail: an upright fader for a Macro, else a dot.
-                if (isMacro(*mod)) {
-                    draw::roundedRect(vg, p.rect, 3, c.bg2);
-                    float fh = p.rect.size.y * level;
-                    draw::roundedRect(vg, Rect(p.rect.pos.x, p.rect.getBottom() - fh, p.rect.size.x, fh), 3,
-                                      nvgTransRGBAf(color, 0.6f));
-                    if (isOpen || hot)
-                        draw::roundedRectStroke(vg, p.rect, 3, isOpen ? color : c.line1, 1);
-                } else {
-                    Vec m = p.rect.getCenter();
-                    if (isOpen || hot || mapping) {
-                        nvgBeginPath(vg);
-                        nvgCircle(vg, m.x, m.y, 7);
-                        nvgFillColor(vg, isOpen || mapping ? c.bg2 : nvgTransRGBAf(c.bg2, 0.6f));
-                        nvgFill(vg);
-                    }
-                    nvgBeginPath(vg);
-                    nvgCircle(vg, m.x, m.y, 4);
-                    nvgFillColor(vg, color);
-                    nvgFill(vg);
-                }
-                break;
-            }
-            bool mapHot =
-                hovered >= 0 && parts[size_t(hovered)].kind == Kind::ModulatorMap && parts[size_t(hovered)].id == p.id;
-            float right = p.rect.getRight() - 22;
-            if (isMacro(*mod)) {
-                // The row is the fader: filled to its value.
-                Rect bar(p.rect.pos.x, p.rect.pos.y, right - p.rect.pos.x, p.rect.size.y);
-                draw::roundedRect(vg, bar, 4, c.bg2);
-                draw::roundedRect(vg, Rect(bar.pos.x, bar.pos.y, bar.size.x * level, bar.size.y), 4,
-                                  nvgTransRGBAf(color, 0.35f));
-                if (isOpen || hot)
-                    draw::roundedRectStroke(vg, bar, 4, isOpen ? color : c.line1, 1);
-            } else if (isOpen || mapping || hot || mapHot) {
-                draw::roundedRect(vg, p.rect, 4, isOpen || mapping ? c.bg2 : nvgTransRGBAf(c.bg2, 0.6f));
-            }
-            float mid = p.rect.getCenter().y;
-            nvgBeginPath(vg);
-            nvgCircle(vg, p.rect.pos.x + 9, mid, 4);
-            nvgFillColor(vg, color);
-            nvgFill(vg);
-            float x = p.rect.pos.x + 19;
-            if (isMacro(*mod)) {
-                std::string v = std::to_string(int(std::lround(level * 100))) + "%";
-                draw::text(vg, value, right - 5, mid, v);
-                draw::text(vg, name, x, mid,
-                           draw::ellipsize(vg, name, mod->name, right - 5 - draw::textWidth(vg, value, v) - 6 - x));
-            } else {
-                float graph = p.rect.size.x > 120 ? 30 : 0;
-                draw::text(vg, name, x, mid, draw::ellipsize(vg, name, mod->name, right - graph - 6 - x));
-                auto it = scopes.find(mod->id.value);
-                if (graph > 0 && it != scopes.end()) {
-                    Rect g(right - graph - 2, mid - 6, graph, 12);
-                    nvgBeginPath(vg);
-                    for (int k = 0; k < 40; k++) {
-                        float v = it->second[size_t((scopeHead + 1 + k) % 40)];
-                        float px = g.pos.x + g.size.x * float(k) / 39.f, py = g.getBottom() - v * g.size.y;
-                        k == 0 ? nvgMoveTo(vg, px, py) : nvgLineTo(vg, px, py);
-                    }
-                    nvgStrokeColor(vg, color);
-                    nvgStrokeWidth(vg, 1.3f);
-                    nvgStroke(vg);
-                }
-            }
-            // The map arrow.
-            Rect a(p.rect.getRight() - 20, p.rect.pos.y + 2, 19, p.rect.size.y - 4);
+            bool mapping = ctx.mappingModulator == p.id, macro = isMacro(*mod);
+            float level = macro ? shownValue(macroRef(*mod)) : 0, mid = p.rect.getCenter().y;
+            constexpr float icon = mx::kDeviceCellIcon;
+            // On a rail its icon alone in a small cell; in a list a band across, with its name.
+            bool rail = p.param != 0;
+            float round = rail ? mx::kDeviceTagRadius : 0;
+            if (isOpen || hot)
+                draw::roundedRect(vg, p.rect, round, isOpen ? dc.modsRow : nvgTransRGBAf(c.text0, 0.06f));
             if (mapping)
-                draw::roundedRect(vg, a, 4, nvgTransRGBAf(color, 0.25f));
-            else if (mapHot)
-                draw::roundedRect(vg, a, 4, c.line0);
-            Vec ac = a.getCenter();
-            nvgBeginPath(vg);
-            nvgMoveTo(vg, ac.x - 3.5f, ac.y + 3.5f);
-            nvgLineTo(vg, ac.x + 3.5f, ac.y - 3.5f);
-            nvgMoveTo(vg, ac.x - 1, ac.y - 3.5f);
-            nvgLineTo(vg, ac.x + 3.5f, ac.y - 3.5f);
-            nvgLineTo(vg, ac.x + 3.5f, ac.y + 1);
-            nvgStrokeColor(vg, mapping ? color : c.text1);
-            nvgStrokeWidth(vg, 1.4f);
-            nvgLineCap(vg, NVG_ROUND);
-            nvgStroke(vg);
+                draw::roundedRect(vg, p.rect, round, nvgTransRGBAf(color, 0.22f));
+            if (macro) {
+                // A Macro is a fader: filled to its value, along its row or up its cell.
+                Rect fill = p.rect;
+                if (rail) {
+                    fill.size.y *= level;
+                    fill.pos.y = p.rect.getBottom() - fill.size.y;
+                } else {
+                    fill.size.x *= level;
+                }
+                draw::roundedRect(vg, p.rect, round, nvgTransRGBAf(color, 0.08f));
+                draw::roundedRect(vg, fill, round, nvgTransRGBAf(color, 0.3f));
+            }
+            if (partSelected(p)) {
+                draw::roundedRect(vg, p.rect, round, nvgTransRGBAf(c.select, 0.14f));
+                draw::roundedRect(vg, Rect(p.rect.pos.x, p.rect.pos.y, 2, p.rect.size.y), 0, c.select);
+            }
+            float ix = rail ? p.rect.getCenter().x - icon / 2 : p.rect.pos.x + 9;
+            draw::linePaths(vg, tags::iconOf(mod->type), Rect(ix, mid - icon / 2, icon, icon), color);
+            if (rail)
+                break;
+            float x = ix + icon + 6, right = p.rect.getRight() - 8;
+            if (macro) {
+                std::string v = std::to_string(int(std::lround(level * 100))) + "%";
+                draw::text(vg, value, right, mid, v);
+                right -= draw::textWidth(vg, value, v) + 6;
+            } else if (auto it = scopes.find(mod->id.value); it != scopes.end()) {
+                // What it puts out now, live.
+                Rect g(right - 24, mid - 5.5f, 24, 11);
+                nvgBeginPath(vg);
+                for (int k = 0; k < 40; k++) {
+                    float v = it->second[size_t((scopeHead + 1 + k) % 40)];
+                    float px = g.pos.x + g.size.x * float(k) / 39.f, py = g.getBottom() - v * g.size.y;
+                    k == 0 ? nvgMoveTo(vg, px, py) : nvgLineTo(vg, px, py);
+                }
+                nvgStrokeColor(vg, nvgTransRGBAf(color, 0.75f));
+                nvgStrokeWidth(vg, 1.2f);
+                nvgStroke(vg);
+                right -= 30;
+            }
+            draw::text(vg, name, x, mid, draw::ellipsize(vg, name, mod->name, right - x));
             break;
         }
         default:
@@ -3756,7 +3683,7 @@ void DeviceStrip::drawSwitch(NVGcontext* vg) {
     Rect pill(trackHalf->rect.pos.x, trackHalf->rect.pos.y, trackHalf->rect.size.x,
               ownHalf->rect.getBottom() - trackHalf->rect.pos.y);
     float radius = mx::kDeviceCardRadius;
-    draw::roundedRect(vg, pill.grow(Vec(1, 1)), radius + 1, theme::deviceColors().cardEdge);
+    draw::roundedRect(vg, pill.grow(Vec(1, 1)), radius + 1, theme::deviceColors().modsEdge);
     draw::roundedRect(vg, pill, radius, theme::recessed(c, c.bg0, 0.7f));
     for (const Part* half : {trackHalf, ownHalf}) {
         bool on = (half == ownHalf) == own;
@@ -3845,8 +3772,8 @@ void DeviceStrip::drawPatternGrid(NVGcontext* vg, const Part& grid) {
     PatternGeometry g(grid.rect, grid.param);
     DeviceId id = d->id;
     nvgBeginPath(vg);
-    nvgRoundedRectVarying(vg, grid.rect.pos.x, grid.rect.pos.y, grid.rect.size.x, grid.rect.size.y, 0, 0,
-                          mx::kDeviceCardRadius, 0);
+    nvgRoundedRectVarying(vg, grid.rect.pos.x, grid.rect.pos.y, grid.rect.size.x, grid.rect.size.y, 0,
+                          mx::kDeviceCardRadius, mx::kDeviceCardRadius, 0);
     nvgFillColor(vg, dc.screen);
     nvgFill(vg);
     // The line as written, or as a note row being painted would leave it.
@@ -3904,8 +3831,10 @@ void DeviceStrip::drawPatternGrid(NVGcontext* vg, const Part& grid) {
     };
     draw::TextStyle noteLabel = label;
     noteLabel.size = std::min(label.size, g.noteRow + 1.5f);
+    noteLabel.align = NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE;
     for (int r = 0; r < g.noteRows(); r++)
-        draw::text(vg, noteLabel, g.area.pos.x, g.rowMid(r), std::to_string(g.rowValue(r)));
+        draw::text(vg, noteLabel, g.area.pos.x + (PatternGeometry::kLabel - 4) / 2, g.rowMid(r),
+                   std::to_string(g.rowValue(r)));
     for (int col = 0; col < chain::kMaxLineSteps; col++) {
         bool in = col < notes;
         uint8_t step = own && in && col < int(line.size()) ? line[size_t(col)] : 0;
@@ -3938,8 +3867,6 @@ void DeviceStrip::drawPatternGrid(NVGcontext* vg, const Part& grid) {
     endLine(g.noteY(0), g.noteY(g.notes - 1) + g.noteRow, notes);
     draw::text(vg, number, g.area.getRight(), g.rowMid(g.notes - 1), std::to_string(notes));
 
-    static const char* const kLaneNames[] = {"Vel", "Gate", "Oct", "Move"};
-    static const char* const kUnits[] = {"semi", "key", "chord"};
     for (int l = 0; l < chain::kArpLaneCount; l++) {
         auto lane = chain::ArpLane(l);
         int first = chain::arpLaneFirst(lane);
@@ -3947,30 +3874,23 @@ void DeviceStrip::drawPatternGrid(NVGcontext* vg, const Part& grid) {
         float mid = g.rowMid(PatternGeometry::kFirstLane + l);
         // The row's name stands for its setting for every step: lit while mapping, outlined when something moves it.
         ParamRef rowRef{ParamRef::Kind::Device, id.value, uint16_t(chain::arpLaneShift(lane))};
-        Rect name(g.area.pos.x - 3, g.laneY(l), PatternGeometry::kLabel - 6, g.laneRow);
+        Rect name(g.area.pos.x, g.laneY(l) - 0.5f, PatternGeometry::kLabel - 4, g.laneRow + 1);
         if (mapping && reachableNow(rowRef))
-            draw::roundedRectStroke(vg, name, 3, mappingColor, 1.5f);
+            draw::roundedRectStroke(vg, name, 2.5f, mappingColor, 1.5f);
         else if (std::optional<NVGcolor> moved = modulatorColorOn(rowRef))
-            draw::roundedRectStroke(vg, name, 3, *moved, 1.2f);
+            draw::roundedRectStroke(vg, name, 2.5f, *moved, 1.2f);
         else if (m->automated(rowRef))
-            draw::roundedRectStroke(vg, name, 3, c.accent, 1.2f);
-        draw::text(vg, label, g.area.pos.x, mid, kLaneNames[l]);
+            draw::roundedRectStroke(vg, name, 2.5f, c.accent, 1.2f);
+        // Its icon, in the device's colour while the row's setting for every step is set.
         float shift = patternValue(id, chain::arpLaneShift(lane));
-        if (lane == chain::ArpLane::Move) {
-            // The unit chip: what one step of Move is. A click cycles it.
-            draw::TextStyle chipText{theme::fonts::ui(), 8, nvgLerpRGBA(c.text0, tint, 0.45f),
-                                     NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE};
-            const char* unitName = kUnits[int(unit)];
-            float w = draw::textWidth(vg, chipText, unitName) + 8;
-            Rect chip(g.cellsX() - 6 - w, g.laneY(l) + 2, w, g.laneRow - 4);
-            draw::roundedRectStroke(vg, chip, 4, nvgTransRGBAf(tint, 0.55f), 1);
-            draw::text(vg, chipText, chip.getCenter().x, mid, unitName);
-        } else if (std::fabs(shift) > 1e-3f) {
-            // A whole-row setting that isn't 0 shows beside the name.
-            draw::TextStyle shiftText{theme::fonts::mono(), 8, nvgLerpRGBA(c.text0, tint, 0.45f),
-                                      NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE};
-            draw::text(vg, shiftText, g.cellsX() - 6, mid, stepText(lane, shift));
-        }
+        bool named = hovered >= 0 && size_t(hovered) < parts.size() && &parts[size_t(hovered)] == &grid &&
+                     localMouse().x < g.cellsX() && g.rowAt(localMouse().y) == PatternGeometry::kFirstLane + l;
+        float size = std::min(12.f, g.laneRow + 2);
+        draw::linePaths(vg, tags::settingIcon(DeviceType::Arpeggiator, chain::arpLaneShift(lane)),
+                        Rect(name.getCenter().x - size / 2, mid - size / 2, size, size),
+                        std::fabs(shift) > 1e-3f ? tint
+                        : named                  ? c.text0
+                                                 : c.text1);
         for (int col = 0; col < chain::kMaxLineSteps; col++) {
             Rect cell = g.laneCell(l, col);
             bool in = col < length;
@@ -3988,7 +3908,8 @@ void DeviceStrip::drawPatternGrid(NVGcontext* vg, const Part& grid) {
                 draw::roundedRect(vg, Rect(cell.pos.x, cell.getBottom() - h, cell.size.x, h), 2, bar);
                 if (v <= 0) {
                     // 0% plays nothing: the step is a rest.
-                    draw::TextStyle rest{theme::fonts::ui(), 8.5f, c.text2, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE};
+                    draw::TextStyle rest{theme::fonts::ui(), std::min(8.f, g.laneRow), c.text2,
+                                         NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE};
                     draw::text(vg, rest, cell.getCenter().x, cell.getCenter().y, "rest");
                 }
                 break;
@@ -3998,7 +3919,7 @@ void DeviceStrip::drawPatternGrid(NVGcontext* vg, const Part& grid) {
                 draw::roundedRect(vg, Rect(cell.pos.x, cell.pos.y, w, cell.size.y), 2, bar);
                 if (v > 100) {
                     // Longer than its step: it runs into the next one.
-                    draw::TextStyle on{theme::fonts::uiStrong(), 10.5f, c.text0, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE};
+                    draw::TextStyle on{theme::fonts::uiStrong(), 9, c.text0, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE};
                     draw::text(vg, on, cell.getRight() - 3, cell.getCenter().y, "\xE2\x86\x92");
                 }
                 break;
@@ -4010,7 +3931,8 @@ void DeviceStrip::drawPatternGrid(NVGcontext* vg, const Part& grid) {
                 if (n != 0) {
                     NVGcolor way = n > 0 ? dc.stepUp : dc.stepDown;
                     draw::roundedRect(vg, cell, 3, nvgTransRGBAf(way, 0.16f));
-                    draw::TextStyle text{theme::fonts::mono(), 10.5f, way, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE};
+                    draw::TextStyle text{theme::fonts::mono(), std::min(9.5f, g.laneRow + 1), way,
+                                         NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE};
                     bool barBelow = modulationsOn(m->song(), {ParamRef::Kind::Device, id.value, uint16_t(first + col)}) > 0 ||
                                     m->automated({ParamRef::Kind::Device, id.value, uint16_t(first + col)});
                     draw::text(vg, text, cell.getCenter().x, cell.getCenter().y + (barBelow ? -1.5f : 0.5f),
@@ -4031,8 +3953,8 @@ void DeviceStrip::drawPatternGrid(NVGcontext* vg, const Part& grid) {
                     float x = cell.pos.x + cell.size.x * std::clamp(live / 100, 0.f, 1.f);
                     draw::roundedRect(vg, Rect(x - 0.75f, cell.pos.y + 2, 1.5f, cell.size.y - 4), 0.75f, mark);
                 } else {
-                    draw::TextStyle small{theme::fonts::mono(), 7.5f, mark, NVG_ALIGN_RIGHT | NVG_ALIGN_TOP};
-                    draw::text(vg, small, cell.getRight() - 2, cell.pos.y + 1, stepText(lane, live));
+                    draw::TextStyle small{theme::fonts::mono(), 7, mark, NVG_ALIGN_RIGHT | NVG_ALIGN_TOP};
+                    draw::text(vg, small, cell.getRight() - 1, cell.pos.y, stepText(lane, live));
                 }
             }
             // A step a modulator moves is outlined in its colour, like a tag, and like a tag it has a depth bar:
@@ -4041,16 +3963,15 @@ void DeviceStrip::drawPatternGrid(NVGcontext* vg, const Part& grid) {
                 draw::roundedRectStroke(vg, cell.shrink(Vec(0.5f, 0.5f)), 3, *moved, 1.2f);
             std::vector<Span> spans = spansOn(ref);
             if (!spans.empty()) {
-                Rect bar(cell.pos.x + 4, cell.getBottom() - 4.5f, cell.size.x - 8, 3);
-                draw::roundedRect(vg, bar.grow(Vec(1.5f, 1.5f)), 2.5f, nvgTransRGBAf(dc.screen, 0.9f));
-                draw::roundedRect(vg, bar, 1.5f, nvgTransRGBAf(dc.tagEdge, 0.8f));
+                Rect bar(cell.pos.x + 2, cell.getBottom() - 2.5f, cell.size.x - 4, 2);
+                draw::roundedRect(vg, bar, 1, nvgTransRGBAf(dc.tagEdge, 0.8f));
                 for (const Span& span : spans) {
                     float a = bar.pos.x + span.from * bar.size.x, b = bar.pos.x + span.to * bar.size.x;
                     draw::roundedRect(vg, Rect(a, bar.pos.y, std::max(3.f, b - a), bar.size.y), 1.5f, span.color);
                 }
                 float live = std::clamp(devices::normalize(arpInfo(first + col), v), 0.f, 1.f);
                 nvgBeginPath(vg);
-                nvgCircle(vg, bar.pos.x + live * bar.size.x, bar.getCenter().y, 2.3f);
+                nvgCircle(vg, bar.pos.x + live * bar.size.x, bar.getCenter().y, 1.8f);
                 nvgFillColor(vg, c.text0);
                 nvgFill(vg);
                 nvgStrokeColor(vg, dc.screen);
@@ -4060,9 +3981,9 @@ void DeviceStrip::drawPatternGrid(NVGcontext* vg, const Part& grid) {
             if (lit)
                 draw::roundedRectStroke(vg, cell.shrink(Vec(0.5f, 0.5f)), 3, mappingColor, 1.5f);
             if (m->automated(ref)) {
-                draw::roundedRect(vg, Rect(cell.pos.x, cell.pos.y, 9, 9), 2, c.accent);
-                draw::TextStyle a{theme::fonts::uiStrong(), 7.5f, c.onTile, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE};
-                draw::text(vg, a, cell.pos.x + 4.5f, cell.pos.y + 5, "A");
+                draw::roundedRect(vg, Rect(cell.pos.x, cell.pos.y, 8, 8), 2, c.accent);
+                draw::TextStyle a{theme::fonts::uiStrong(), 7, c.onTile, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE};
+                draw::text(vg, a, cell.pos.x + 4, cell.pos.y + 4.5f, "A");
             }
             nvgRestore(vg);
             if (col == at && own)
@@ -4079,20 +4000,6 @@ void DeviceStrip::drawPatternGrid(NVGcontext* vg, const Part& grid) {
         draw::roundedRect(vg, Rect(at.x - w / 2, at.y - 9, w, 18), 4, nvgTransRGBAf(dc.screen, 0.92f));
         draw::text(vg, hint, at.x, at.y, text);
     }
-}
-
-void DeviceStrip::editPatternGrid(const Part& grid, Vec pos) {
-    TesseraModule* m = ctx.module();
-    const Device* d = m ? findDevice(m->song(), DeviceId(grid.id)) : nullptr;
-    if (!d)
-        return;
-    PatternGeometry g(grid.rect, grid.param);
-    if (g.rowAt(pos.y) != PatternGeometry::kFirstLane + int(chain::ArpLane::Move) || pos.x >= g.cellsX())
-        return;
-    // The Move row's name cycles its unit: semitones, steps of the key, notes of the chord.
-    static const char* const kNames[] = {"Move by semitones", "Move by key steps", "Move by chord notes"};
-    int next = (int(std::lround(patternValue(d->id, chain::knob::kArpMoveUnit))) + 1) % 3;
-    commitPattern(d->id, {{chain::knob::kArpMoveUnit, float(next)}}, kNames[next]);
 }
 
 void DeviceStrip::commitLine(DeviceId device, const std::vector<uint8_t>& line, const std::string& name) {
@@ -4389,7 +4296,7 @@ void DeviceStrip::drawModulatorDrag(NVGcontext* vg, const ModulatorDragShown& dr
     // A move leaves a dashed outline where the row was; a copy leaves the original as it is.
     if (!drag.copy)
         for (const Part& p : parts)
-            if ((p.kind == Kind::ModulatorRow || p.kind == Kind::Dot) && p.id == drag.id) {
+            if (p.kind == Kind::ModulatorRow && p.id == drag.id) {
                 nvgBeginPath(vg);
                 nvgRect(vg, p.rect.pos.x, p.rect.pos.y, p.rect.size.x, p.rect.size.y);
                 nvgFillColor(vg, nvgTransRGBAf(c.bg0, 0.6f));
@@ -4418,10 +4325,8 @@ void DeviceStrip::drawModulatorDrag(NVGcontext* vg, const ModulatorDragShown& dr
     ghost.pos.y = std::clamp(ghost.pos.y, 2.f, box.size.y - ghost.size.y - 2);
     draw::roundedRect(vg, ghost, 5, c.bg2);
     draw::roundedRectStroke(vg, ghost, 5, drag.copy ? c.play : c.accent, 1);
-    nvgBeginPath(vg);
-    nvgCircle(vg, ghost.pos.x + 11, ghost.getCenter().y, 4);
-    nvgFillColor(vg, deviceActions::colorOf(mod->id));
-    nvgFill(vg);
+    draw::linePaths(vg, tags::iconOf(mod->type), Rect(ghost.pos.x + 5, ghost.getCenter().y - 6.5f, 13, 13),
+                    deviceActions::colorOf(mod->id));
     draw::text(vg, name, ghost.pos.x + 20, ghost.getCenter().y, mod->name);
     if (badgeW > 0) {
         Rect b(ghost.pos.x + 20 + textW + 6, ghost.getCenter().y - 7, badgeW, 14);
@@ -4531,8 +4436,8 @@ std::optional<ModulatorPlace> DeviceStrip::pasteTarget(const Part* clicked) {
         switch (clicked->kind) {
         case Kind::ModSection:
         case Kind::ModFold:
+        case Kind::ModCount:
         case Kind::ModulatorRow:
-        case Kind::ModulatorMap:
             return sectionAt(clicked->section);
         case Kind::Card:
         case Kind::CardHeader:
@@ -4540,7 +4445,8 @@ std::optional<ModulatorPlace> DeviceStrip::pasteTarget(const Part* clicked) {
         case Kind::Modulators:
         case Kind::Menu:
         case Kind::Tile:
-        case Kind::PatternColumn:
+        case Kind::Chance:
+        case Kind::PatternReset:
             return cardSection(clicked->id);
         default:
             return std::nullopt;

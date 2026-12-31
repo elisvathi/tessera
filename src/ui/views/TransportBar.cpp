@@ -39,6 +39,7 @@ void appendEditorSizeItem(rack::ui::Menu* menu, TesseraModule* m) {
 }
 
 constexpr float kButton = 28;
+constexpr float kIcon = theme::metrics::kBarIcon;
 constexpr float kGap = 4;
 constexpr float kGroupGap = 14;
 constexpr float kBpmPerPx = 0.25f;
@@ -71,7 +72,7 @@ class BpmField : public rack::widget::OpaqueWidget {
             snprintf(text, sizeof(text), "%.2f", m->tempo());
         else
             snprintf(text, sizeof(text), "%.2f", m->params[TesseraModule::BPM_PARAM].getValue());
-        draw::linePaths(args.vg, icons::kTempo, rack::math::Rect(6, box.size.y / 2 - 8, 16, 16), c.text2);
+        draw::linePaths(args.vg, icons::kTempo, rack::math::Rect(7, (box.size.y - kIcon) / 2, kIcon, kIcon), c.text2);
         draw::TextStyle value{theme::fonts::mono(), 15, m->externalClock() ? c.accent : c.text0,
                               NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
         draw::text(args.vg, value, 27, box.size.y / 2, text);
@@ -179,8 +180,9 @@ class PlaysSwitch : public rack::widget::OpaqueWidget {
             // Tracks left the timeline for launched clips: a return arrow, and a click brings them back.
             bool away = on && i == 1 && m->anyTrackOverridden();
             rack::math::Vec at = half.getCenter().plus(rack::math::Vec(away ? -7 : 0, 0));
-            draw::linePaths(vg, i == 0 ? icons::kClips : icons::kTimeline,
-                            rack::math::Rect(at.minus(rack::math::Vec(8, 8)), rack::math::Vec(16, 16)), fg);
+            draw::linePaths(
+                vg, i == 0 ? icons::kClips : icons::kTimeline,
+                rack::math::Rect(at.minus(rack::math::Vec(kIcon / 2, kIcon / 2)), rack::math::Vec(kIcon, kIcon)), fg);
             if (away)
                 slotDraw::drawActionIcon(vg, NextAction::Timeline, at.plus(rack::math::Vec(16, 0)), 9, fg);
         }
@@ -420,6 +422,10 @@ TransportBar::TransportBar(EditorContext& ctx, std::function<void()> onClose, st
     inspector.active = [c] { return c->module() && c->state().inspectorOpen; };
     inspector.paths = icons::kInspector;
     right.push_back(button(inspector));
+    // The song pane has no header of its own, and over the timeline's ruler the button covered the bar numbers.
+    ToolButton* maximize = makeMaximizeButton(ctx, Pane::Top);
+    maximize->box.size = rack::math::Vec(kButton, kButton);
+    right.push_back(maximize);
     auto help = options(Icon::None, "", withShortcut("Shortcut help", Action::Help), [c] { c->showHelp = true; });
     help.paths = icons::kHelp;
     ToolButton* helpButton = button(help);
@@ -449,22 +455,27 @@ TransportBar::TransportBar(EditorContext& ctx, std::function<void()> onClose, st
     right.push_back(followButton);
     right.push_back(new Spacer(kGroupGap));
 
-    auto redo = options(Icon::Redo, "", withShortcut("Redo", Action::Redo), [] { APP->history->redo(); });
+    auto redo = options(Icon::None, "", withShortcut("Redo", Action::Redo), [] { APP->history->redo(); });
+    redo.paths = icons::kRedo;
     redo.enabled = [] { return APP->history->canRedo(); };
     ToolButton* redoButton = button(redo);
     right.push_back(redoButton);
-    auto undo = options(Icon::Undo, "", withShortcut("Undo", Action::Undo), [] { APP->history->undo(); });
+    auto undo = options(Icon::None, "", withShortcut("Undo", Action::Undo), [] { APP->history->undo(); });
+    undo.paths = icons::kUndo;
     undo.enabled = [] { return APP->history->canUndo(); };
     ToolButton* undoButton = button(undo);
     right.push_back(undoButton);
-    // What gives way first when the window is narrow. Undo and redo stay on Ctrl/Cmd+Z, Find on
-    // Ctrl/Cmd+P.
-    collapsible = {undoButton, redoButton, helpButton, snapButton, keyButton, findButton, swingButton, meter};
+    // What gives way first when the window is narrow; each has a key or a place in a menu. Maximize stays: the song
+    // pane has no other button for it.
+    collapsible = {undoButton, redoButton,  helpButton, snapButton,  keyButton,
+                   findButton, swingButton, meter,      followButton};
 
-    for (rack::widget::Widget* w : left)
-        addChild(w);
-    for (rack::widget::Widget* w : right)
-        addChild(w);
+    for (const std::vector<rack::widget::Widget*>* group : {&left, &right})
+        for (rack::widget::Widget* w : *group) {
+            if (auto* b = dynamic_cast<ToolButton*>(w))
+                b->setIconSide(kIcon);
+            addChild(w);
+        }
 }
 
 void TransportBar::layout() {

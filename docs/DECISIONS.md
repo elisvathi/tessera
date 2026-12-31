@@ -4118,7 +4118,7 @@ like 0 V.
   open the editor works on `ties::glidesAsCurves`, and lines the edit left alone go back to their ties. A glide dragged
   open over a drawn curve replaces the curve across it. Old songs sound the same: their two lines become one at the
   first edit of the clip.
-- Given up: once a glide is points, transposing one of the two notes no longer moves the line with it. A glide round a
+- Given up (until §270): once a glide is points, transposing one of the two notes no longer moves the line with it. A glide round a
   clip's loop still stays with its tie, and still adds to a drawn curve.
 - Tying notes takes a drawn curve back as the tie's glide only when it runs like one. It used to erase any curve that met
   at the joint.
@@ -4534,3 +4534,90 @@ Each task was done from start to end on notes, lanes, drum hits, the Curve modul
   drag. The mixer, the track headers and the inspector share it. A pan's catch at the centre shrinks in a fine drag too.
 - **The fader's curve stays** (0 dB at three quarters, fourth power below). Volume lanes save fader positions, so a new
   curve would change the sound of saved songs unless they are converted.
+
+## 264. A crowd of points doesn't stand in the way of picking a part (31 Dec)
+
+- On a lane with 195 points about 1.4 px apart, a drag along the curve always landed on a point and moved it. A part
+  could only be picked by starting above or below the curve. The dots of such points aren't even drawn.
+- **In a crowd, sideways picks a part (or moves the box) and up or down moves the point.** A click still picks the
+  point, and a picked point drags every way. Draw starts a stroke there instead of moving the point.
+- A crowd is `crowding` (src/ui/interaction/PointReach.hpp), the rule that already hid the dots, below 8 px
+  (`kCurveCrowdGrab`). A few points close together are no crowd, and neither is a step.
+- The same on lanes, clip lanes, the Curve modulator, zoomed drum hits and curves on notes.
+- On notes, a flat drag along the top or bottom of a curve gave a box too thin to touch any note, and picked nothing.
+  It now picks the note whose curve was pressed.
+
+## 265. "+ Add automation" stands right after the lanes (31 Dec)
+
+- It was the last row under an open track, so on a track with parts and sends it came after "→ Reverb". There it looked
+  like it added something to the send. The user found it confusing.
+- **The row comes right after the track's own lanes**, above its parts, sends and the sends it receives. On a track with
+  no lanes of its own yet, it is the first row: where its first lane will be. This changes the order in §201.
+
+## 266. In the device strip every picture owns its row of controls (31 Dec)
+
+- The settings of a modulator were wide rows of words, and a device's settings were boxes of many widths that didn't line
+  up with the pictures they change. The user wanted icons and a clear structure; three drafts were turned down as
+  scattered. This one was agreed step by step. It replaces the looks of §163, §240 and §250; what each part does stays.
+- **One pattern everywhere**: a dark picture, and under it a joined row of cells exactly as wide. Cells come in fixed
+  widths (units of 34 px), so nothing moves when a value changes.
+- **Icons carry the meaning, with words on hover.** A square cell in the device's colour is a choice shown by its icon; a
+  wide one is a grey icon and a white value; a switch lights up. The hover note always gives the name and the value, and
+  the panels and menus show icon and name together.
+- **A setting that does nothing now is faint, not hidden.** A row that changes its cells would move the others.
+- **Modulators open at the device's left end, never at its right**, in the same outline: list, settings, Moves. Clicking
+  the picked modulator again closes its settings and leaves the list. The device's title stands only over its own part;
+  over the whole block it read as the title of the modulator.
+- **Song, track and clip modulators use the same three columns.** Folded, a section shows its modulators' icons, or their
+  number when there are more than two.
+- **Map keeps the settings open** (it closed them), so Moves shows what was added. Esc ends mapping first, and closes the
+  settings on a second press. A click on a lit setting that another modulator moves now maps it too; it did nothing.
+- **One seed button** for the dice, the number and New: its icon says new each pass or fixed, and its menu has
+  **New each pass**, **Fixed**, **Randomize** and **Set seed…**.
+- **Labels are the standard terms**: Polarity (Bipolar, Unipolar), Random seed, Tempo sync. The first build said "Range: Up
+  and down / Only up" and "The same every pass"; the user turned that down.
+- **A Pattern row's name is a setting like any other**: it drags, scrolls and opens a panel. What Move counts became a
+  cell beside Hold. A change to either writes the line first, as an edit of a step does: before that the line made from
+  the held notes ignores them.
+- Icons are plain path strings, drawn by `draw::linePaths`. The colours come from the scheme in `theme::deviceColors()`.
+
+## 267. One icon size, and nothing over the timeline's ruler (31 Dec)
+
+- Find, help and the inspector's button were drawn 16 px, undo and redo 10 px, and the rest between. The size came from the
+  button's height, so a taller button had a bigger icon.
+- **An icon alone is as big as an icon beside a text**, at most 16. Undo and redo are line icons now.
+- **The top bar's icons are 14** (`theme::metrics::kBarIcon`), like those in the panes. The whole bar looked too big beside the
+  rest of the editor; a taller button is only easier to hit.
+- **The song's maximize button is in the full editor's top bar**, beside the inspector's. It lay over the ruler and covered a bar number.
+  The song pane has no header to put it in.
+- The in-panel editor has no top bar. Its maximize and Full editor buttons stay in the corner, on a ground of their own.
+
+## 268. The curve toolbox stands on top of a track's lane (31 Dec)
+
+- It stood under the lane (§253) to keep the track's clip in view. Every other curve editor has it on top, so the user looked for it
+  there.
+- **It lies over the row above the lane**: the track's clips for the first lane, the lane before for the others. Rows still don't move
+  or grow for it. A lane at the pane's top has no room above it, so there the toolbox goes under it.
+
+## 269. Note curves move at the lanes' rate (31 Dec)
+
+- The user saw Roll at 14% while a song played, in 2.1.3. Its chords had two recorded note curves, 1,570 points in all. On every
+  sample the engine walked each voice's curves from the first point and wrote all the track's outputs again. That was a third of
+  Roll's cost.
+- **Timbre, pressure and note curves are read every 32 samples**, about 1,500 times a second, as automation lanes always were. A pitch
+  curve and a glide still move on every sample, because steps there could be heard. Drum hits are as before.
+- **A bend writes only the pitch** (`writePitch`). One bending voice used to make the engine write all of the track's outputs on every
+  sample, and these chords bend too.
+- **A curve stops costing anything once its note is over.** A voice used to count as moving until its next note, also while stopped.
+- `expressionAt` searches for the place on the curve. It walked there from the first point.
+- **Result** on that song: the engine went from about 425 to 140 ns a sample, and Rack's meter for Roll from about 11% to 7%, measured one
+  after the other. What is left is mostly the mixer, which mixes eight sources there.
+
+## 270. A bend between tied notes follows when one of them moves up or down (31 Dec)
+
+- A glide next to a drawn pitch curve is points in the two notes' curves (§231). Transposing one note moved its half only, so the line
+  broke at the joint and showed as a spike. That was a known limit, and the user ran into it.
+- **`ties::keepLines`** runs on every note edit and on a drag's preview. Where the two curves met at the joint and one note moved, each
+  side's bend stretches from its far end so they meet again, at the same share of the way. The bend keeps its points and its shape.
+- A bend is the run of points that keeps rising, or falling, up to the joint. What is drawn before it stays as it is.
+- Left alone: notes that move together, a joint where the curves did not meet, and an edit of the curve itself.

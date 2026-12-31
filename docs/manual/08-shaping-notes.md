@@ -258,6 +258,7 @@ moves on, as when you play legato on a mono synth. The pitch can jump, or glide 
   the only thing there it belongs to the tie: move or transpose either note and the line stays joined.
 - Open the pitch curve (**N**) and the glide is part of the curve, with points you can move. When you change the curve of
   tied notes, their glides become points of it for good. The notes stay tied, and it sounds the same until you change it.
+  Move one of the notes up or down and the bend stretches with it.
 - Dragging the dot on the joint of notes with a drawn curve draws a new glide in the curve, in place of what was there.
 - Several selected tied notes change their glides together. **Glide before** and **Glide after** in the inspector
   type the same values in.

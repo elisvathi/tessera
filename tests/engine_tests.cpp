@@ -969,6 +969,40 @@ TEST_CASE("note curves: each voice sends its own note's curve on the AUTO channe
     CHECK(h.frame().perVoice == (1 << 2));
 }
 
+TEST_CASE("note curves: they move at the lanes' rate and stop with the note, and a pitch curve moves on every sample") {
+    Song song = songWith({{0, kPpq, 60}}, 4 * kPpq, 1);
+    song.tracks[0].noteCurves.push_back({0, "Cutoff", 2});
+    Note& n = song.clips.begin()->second.notes[0];
+    n.curves = {{{0, 0, 0}, {1, 1, 0}}};
+    n.timbreExpr = {{0, 0, 0}, {1, 1, 0}};
+    auto changes = [](Harness& h, auto value, int samples) {
+        int count = 0;
+        for (int i = 0; i < samples; i++) {
+            float before = value(h);
+            h.step();
+            count += value(h) != before;
+        }
+        return count;
+    };
+    auto curve = [](Harness& h) { return h.frame().noteCurve[2][0]; };
+    auto timbre = [](Harness& h) { return h.frame().timbre[0]; };
+    auto pitch = [](Harness& h) { return h.frame().voct[0]; };
+    {
+        Harness h(song);
+        h.runTo(1000);
+        CHECK(changes(h, curve, 320) == 10);
+        CHECK(changes(h, timbre, 320) == 10);
+        h.runTo(kPpq * kSamplesPerTick + 100);
+        CHECK(curve(h) == doctest::Approx(10));
+        CHECK(changes(h, curve, 320) == 0);
+    }
+    n.pitchExpr = {{0, 0, 0}, {1, 12, 0}};
+    Harness h(song);
+    h.runTo(1000);
+    CHECK(changes(h, pitch, 320) > 300);
+    CHECK(changes(h, curve, 320) == 10);
+}
+
 TEST_CASE("note curves: a note without a curve sends 0 V, and after the note the voice holds its last value") {
     Song song = songWith({{0, kPpq, 60}, {kPpq, kPpq, 62}}, 4 * kPpq, 1);
     song.tracks[0].noteCurves.push_back({3, "Decay", 0});

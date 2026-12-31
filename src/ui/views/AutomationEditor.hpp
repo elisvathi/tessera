@@ -161,6 +161,9 @@ class AutomationEditor {
         int segment = -1; // the segment the pointer is over
     };
     Hover hitTest(const LaneFrame& frame, rack::math::Vec pos) const;
+    /// Whether a point stands too close to its neighbours to be aimed at, and isn't picked: a sideways drag there
+    /// picks a part.
+    bool crowded(const LaneFrame& frame, size_t point) const;
     void openPointMenu(const LaneFrame& frame, size_t point);
 
     Hover hovered;

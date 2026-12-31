@@ -3,6 +3,23 @@
 What is new in each version of Tessera. The
 [user manual](https://github.com/elisvathi/tessera/blob/main/docs/manual/README.md) explains every feature in full.
 
+## 2.1.4
+
+### The editor
+
+- **A calmer device strip.** Each device is a row of small pictures, with one row of icon controls under each picture. A
+  modulator's settings open beside its device and take far less room.
+- **The curve toolbox opens on top of the lane** you edit, as in the other curve editors.
+- **The top bar's icons are smaller**, like the rest of the editor's, and the song's maximize button is there too.
+- **+ Add automation** stands right under a track's lanes.
+- Settings go by their usual names, such as Polarity: Bipolar or Unipolar.
+
+### Fixed
+
+- **Less CPU for note curves.** Songs with recorded or detailed note curves cost much less while they play.
+- **Tied notes keep their pitch line whole** when you move one of them up or down. Spikes could appear at the joint.
+- A part of a crowded curve can be picked again: drag sideways along it.
+
 ## 2.1.3
 
 ### Curves

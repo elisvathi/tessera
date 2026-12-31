@@ -90,9 +90,9 @@ std::vector<TrackRow> buildTrackRows(const Song& song, const std::set<uint64_t>&
                     laneRow(t, group, inGroup, lane, depth + 1);
         }
     };
-    // Under an open track (§201): its own lanes, then each part (its lanes and sends under its own arrow), then the
-    // track's sends with their lanes, the sends it receives, and the add row. A track with none of them has no
-    // add row either: its button is on the track's own row.
+    // Under an open track (§201, §265): its own lanes and the add row, then each part (its lanes and sends under its
+    // own arrow), the track's sends with their lanes, and the sends it receives. A track with none of them has no add
+    // row either: its button is on the track's own row.
     auto addOpen = [&](const Track& t, GroupId group, bool inGroup) {
         size_t before = rows.size();
         static const MixRowsSpec none;
@@ -100,6 +100,7 @@ std::vector<TrackRow> buildTrackRows(const Song& song, const std::set<uint64_t>&
         for (const AutomationEnvelope& lane : t.automation)
             if (!underSend(t, spec, lane) && laneHome(t, spec, lane).whole())
                 laneRow(t, group, inGroup, lane, 1);
+        size_t afterLanes = rows.size();
         if (mix) {
             for (SendFrom part : partsOf(*mix, t.id)) {
                 mixRow(t, group, inGroup, TrackRow::Mix::Part, part, TrackId(), 1);
@@ -115,7 +116,7 @@ std::vector<TrackRow> buildTrackRows(const Song& song, const std::set<uint64_t>&
                 mixRow(t, group, inGroup, TrackRow::Mix::Receive, r.send.from, r.track, 1);
         }
         if (rows.size() > before)
-            rows.push_back({TrackRow::Kind::AddLane, t.id, group, inGroup});
+            rows.insert(rows.begin() + std::ptrdiff_t(afterLanes), {TrackRow::Kind::AddLane, t.id, group, inGroup});
     };
     auto addTrack = [&](const Track& t, GroupId group, bool inGroup) {
         rows.push_back({TrackRow::Kind::Track, t.id, group, inGroup});

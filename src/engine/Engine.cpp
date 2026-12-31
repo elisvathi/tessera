@@ -690,6 +690,8 @@ void Engine::moveVoiceState(TrackState& state, const std::array<int8_t, kMaxTrac
     move(state.glide, VoiceGlide());
     state.glidingVoices =
         int(std::count_if(state.glide.begin(), state.glide.end(), [](const VoiceGlide& g) { return g.any(); }));
+    for (int v = 0; v < kMaxTrackVoices; v++)
+        markCurves(state, v);
 }
 
 void Engine::advanceAuditions(TrackState& state) {
@@ -1413,8 +1415,10 @@ void Engine::process(TrackFrame* frames, TransportEvents& events) {
         // The track's playback data is only looked at when there is work: a control tick or a changed frame.
         if (controlTick)
             advanceAutomation(*snapshot->tracks[i], state);
+        if (controlTick)
+            advanceCurves(state);
         // Read before the drum curves move on: a curve that ends on this sample still writes its last value.
-        bool curved = state.curvedVoices > 0 || state.glidingVoices > 0 || state.curvedLanes > 0;
+        bool curved = state.curvedLanes > 0;
         if (state.curvedLanes > 0)
             advanceDrumCurves(state);
         if (state.busSlot >= 0) {
@@ -1422,6 +1426,8 @@ void Engine::process(TrackFrame* frames, TransportEvents& events) {
             if (curved || state.written[parity] != version) {
                 writeFrame(*snapshot->tracks[i], state, frames[state.busSlot]);
                 state.written[parity] = version;
+            } else if (state.bendingVoices != 0 || state.glidingVoices > 0) {
+                writePitch(*snapshot->tracks[i], state, frames[state.busSlot]);
             }
         }
         // The activity lights only need control rate too.
@@ -1455,7 +1461,7 @@ bool Engine::movesWhileStopped(const TrackState& state) const {
 
 bool Engine::idleUntilControl(const TrackState& state, uint64_t sample) const {
     uint64_t next = (sample | (kControlBlock - 1)) + 1;
-    if (state.curvedVoices > 0 || state.glidingVoices > 0 || state.curvedLanes > 0 || state.auditions > 0 ||
+    if (state.bendingVoices != 0 || state.glidingVoices > 0 || state.curvedLanes > 0 || state.auditions > 0 ||
         state.drums.counting() || !state.voices.quietFor(int64_t(next - sample)))
         return false; // something counts down or moves on every sample
     // Both bus buffers must hold the current outputs, or the skipped samples would publish an older one.
@@ -2162,7 +2168,7 @@ void Engine::clearPending(TrackState& state) {
     state.voiceExtras.fill(nullptr);
     state.voiceClip.fill(0);
     state.voiceNote.fill(0);
-    state.curvedVoices = 0;
+    state.bendingVoices = state.shapedVoices = 0;
 }
 
 void Engine::startNote(const TrackPlayback& track, TrackState& state, const NoteEvent& e, double onPlay, double endPlay,
@@ -2659,6 +2665,21 @@ void Engine::releaseDrum(const TrackPlayback& track, TrackState& state, int pitc
         state.drums.cut(lane);
 }
 
+void Engine::advanceCurves(TrackState& state) const {
+    uint64_t moving = state.bendingVoices | state.shapedVoices;
+    if (moving == 0 || state.curveTick == playTick)
+        return;
+    state.curveTick = playTick;
+    state.autoChanges++; // both halves of the bus get the new values, the last one of a curve that ends too
+    for (int v = 0; v < kMaxTrackVoices; v++) {
+        uint64_t bit = uint64_t(1) << v;
+        if ((moving & bit) && playTick >= state.voiceStart[size_t(v)] + state.voiceLength[size_t(v)]) {
+            state.bendingVoices &= ~bit;
+            state.shapedVoices &= ~bit;
+        }
+    }
+}
+
 void Engine::advanceDrumCurves(TrackState& state) {
     for (TrackState::DrumCurve& curve : state.drumCurves) {
         if (!curve.extras)
@@ -2938,6 +2959,32 @@ void Engine::writeAutomation(const TrackPlayback& tp, const TrackState& state, T
     }
 }
 
+float Engine::pitchVolts(const TrackState& state, int v, bool live) const {
+    const VoiceAllocator::Voice& voice = state.voices.voice(v);
+    float volts = pitchToVolts(voice.pitch);
+    if (state.glide[size_t(v)].any())
+        volts = glidedVolts(state.glide[size_t(v)], volts, playTick);
+    const NoteExtras* ex = state.voiceExtras[size_t(v)];
+    if (ex && !ex->note.pitchExpr.empty())
+        volts += expressionAt(ex->note.pitchExpr, curvePos(state, v, playTick), 0) / 12.f;
+    volts += state.autoVolts[size_t(kPitchLaneSlot)]; // a pitch bend lane adds on
+    if (live) {
+        if (voice.id & chain::kLiveNote)
+            volts += state.liveBend[size_t(v)] / 12.f;
+        volts += state.liveChannelBend;
+    }
+    return volts;
+}
+
+void Engine::writePitch(const TrackPlayback& track, const TrackState& state, TrackFrame& frame) const {
+    if (track.drum)
+        return;
+    bool live = playsLiveValues(track);
+    for (int v = 0; v < state.voices.polyphony(); v++)
+        if (((state.bendingVoices >> v) & 1) || state.glide[size_t(v)].any())
+            frame.voct[v] = pitchVolts(state, v, live);
+}
+
 void Engine::writeFrame(const TrackPlayback& track, const TrackState& state, TrackFrame& frame) const {
     if (track.drum) {
         writeDrumFrame(track, state, frame);
@@ -2949,11 +2996,12 @@ void Engine::writeFrame(const TrackPlayback& track, const TrackState& state, Tra
     bool byChannel = false;
     writeAutomation(track, state, frame);
     bool live = playsLiveValues(track);
+    // A voice that started since the last control tick reads its curves at their start; the clock may also have gone
+    // back since then (a restart).
+    double curvesAt = std::min(state.curveTick, playTick);
     for (int v = 0; v < voices.polyphony(); v++) {
         const VoiceAllocator::Voice& voice = voices.voice(v);
-        frame.voct[v] = state.glide[size_t(v)].any()
-                            ? glidedVolts(state.glide[size_t(v)], pitchToVolts(voice.pitch), playTick)
-                            : pitchToVolts(voice.pitch);
+        frame.voct[v] = pitchVolts(state, v, live);
         frame.gate[v] = voices.gate(v) ? 10.f : 0.f;
         frame.vel[v] = voice.velocity * 10.f;
         frame.rel[v] = voice.releaseVelocity * 10.f;
@@ -2963,24 +3011,18 @@ void Engine::writeFrame(const TrackPlayback& track, const TrackState& state, Tra
         frame.press[v] = 0;
         if (const NoteExtras* ex = state.voiceExtras[size_t(v)]) {
             // Per-note curves across the note (EDITOR_UX §4.6); after it they hold their last value.
-            float pos =
-                float(std::clamp((playTick - state.voiceStart[size_t(v)]) / state.voiceLength[size_t(v)], 0.0, 1.0));
-            frame.voct[v] += expressionAt(ex->note.pitchExpr, pos, 0) / 12.f;
+            float pos = curvePos(state, v, curvesAt);
             frame.timbre[v] = expressionAt(ex->note.timbreExpr, pos, 0) * 10.f;
             frame.press[v] = expressionAt(ex->note.pressureExpr, pos, 0) * 10.f;
         }
-        // Lanes played into the voices: pitch bend adds on; pressure shows where it is above the note's own.
-        frame.voct[v] += state.autoVolts[size_t(kPitchLaneSlot)];
+        // A pressure lane shows where it is above the note's own.
         frame.press[v] = std::max(frame.press[v], state.autoVolts[size_t(kPressureLaneSlot)]);
         if (live && (voice.id & chain::kLiveNote)) {
-            frame.voct[v] += state.liveBend[size_t(v)] / 12.f;
             frame.timbre[v] = state.liveTimbre[size_t(v)] * 10.f;
             frame.press[v] = std::max(frame.press[v], state.livePress[size_t(v)] * 10.f);
         }
-        if (live) {
-            frame.voct[v] += state.liveChannelBend;
+        if (live)
             frame.press[v] = std::max(frame.press[v], state.liveChannelPress);
-        }
     }
     writeNoteCurves(track, state, frame);
     // A playhead channel's voices always say its channel (so an output on that channel keeps a steady count), and
@@ -3077,8 +3119,7 @@ void Engine::writeNoteCurves(const TrackPlayback& track, const TrackState& state
                 continue;
             }
             // Across the note, then holding its last value, as Timbre does.
-            float pos =
-                float(std::clamp((playTick - state.voiceStart[size_t(v)]) / state.voiceLength[size_t(v)], 0.0, 1.0));
+            float pos = curvePos(state, v, std::min(state.curveTick, playTick));
             out[v] = nc.volts(expressionAt(*points, pos, 0), true);
         }
         frame.perVoice |= uint8_t(1u << nc.output);

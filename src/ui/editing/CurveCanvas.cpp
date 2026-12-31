@@ -6,6 +6,7 @@
 #include "../../module/TesseraModule.hpp"
 #include "../Theme.hpp"
 #include "../interaction/ClickOrDrag.hpp"
+#include "../interaction/PointReach.hpp"
 #include "../interaction/Snap.hpp"
 #include "../views/AutomationEditor.hpp"
 #include "../widgets/Draw.hpp"
@@ -228,13 +229,26 @@ std::optional<CurveType> CurveCanvas::kind() { return curveEdits::kindOf(points(
 
 CurvePicked CurveCanvas::picked() { return {!part().empty(), int(pickedPoints().size())}; }
 
+bool CurveCanvas::crowded(size_t i) {
+    if (part().empty() && pickedPoints().count(i) > 0)
+        return false;
+    Points now = points();
+    return crowding(i, now.size(), [&](size_t k) { return xOf(double(now[k].t)); }) < theme::metrics::kCurveCrowdGrab;
+}
+
 std::unique_ptr<DragGesture> CurveCanvas::pointPress(size_t point, Vec pos, Modifiers mods,
                                                      const std::function<std::unique_ptr<DragGesture>()>& drag) {
+    if (ctx.state().tool == Tool::Draw && crowded(point))
+        return toolGesture(pos, mods, nullptr);
     Selection s = pickedPoints();
     bool had = s.count(point) > 0 && (mods.shift || part().empty());
     if (!had && !mods.shift)
         s.clear();
     s.insert(point);
+    // Made before the press picks the point, so that it still knows the box it may start in.
+    std::unique_ptr<DragGesture> sideways = ctx.state().tool == Tool::Pointer && !mods.shift && crowded(point)
+                                                ? across(pos, handles().at(pos) == ShapeHandles::Grip::Body)
+                                                : nullptr;
     part() = curveEdits::Part();
     setPickedPoints(s);
     CurveCanvas* self = this;
@@ -243,8 +257,11 @@ std::unique_ptr<DragGesture> CurveCanvas::pointPress(size_t point, Vec pos, Modi
         Selection next = shift ? s : Selection{point};
         if (shift && had)
             next.erase(point);
+        self->part() = curveEdits::Part();
         self->setPickedPoints(next);
     };
+    if (sideways)
+        return std::make_unique<DragEitherWay>(std::move(sideways), drag(), pos, onClick);
     return std::make_unique<ClickOrDrag>(drag(), pos, onClick);
 }
 
@@ -417,7 +434,7 @@ ShapeDragHost CurveCanvas::dragHost() {
     return host;
 }
 
-CursorShape CurveCanvas::cursorAt(Vec pos, bool onPoint, CursorShape otherwise) {
+CursorShape CurveCanvas::cursorAt(Vec pos, std::optional<size_t> point, CursorShape otherwise) {
     using Grip = ShapeHandles::Grip;
     ShapeHandles h = handles();
     if (h.live)
@@ -431,12 +448,13 @@ CursorShape CurveCanvas::cursorAt(Vec pos, bool onPoint, CursorShape otherwise) 
         return CursorShape::NotAllowed;
     if (Grip frame = h.frameAt(pos); frame != Grip::None)
         return gripCursor(frame);
-    if (onPoint)
+    bool inCrowd = point && crowded(*point);
+    if (point && !inCrowd)
         return CursorShape::Move;
     if (tool == Tool::Draw || tool == Tool::Paint)
         return CursorShape::Crosshair;
     ShapeHandles::Grip grip = h.at(pos);
-    return grip != ShapeHandles::Grip::None ? gripCursor(grip) : otherwise;
+    return grip != ShapeHandles::Grip::None ? gripCursor(grip) : inCrowd ? CursorShape::Arrow : otherwise;
 }
 
 std::unique_ptr<DragGesture> CurveCanvas::handleGesture(Vec pos, Modifiers mods, bool& handled) {

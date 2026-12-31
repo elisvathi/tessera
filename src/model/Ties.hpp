@@ -51,6 +51,10 @@ void addGlide(std::vector<ExprPoint>& first, double firstStart, double firstLeng
 /// otherwise hand its ties over to whichever notes are nearest in pitch then. Ties given a new `tieStep` stay as given.
 NoteList keepPartners(const NoteList& was, NoteList now);
 
+/// `now` with its ties kept on their notes (keepPartners()), and with bends that still meet: where the pitch curves of
+/// two tied notes met at the joint in `was` and one of the notes moved up or down, both curves stretch to meet again.
+NoteList keepLines(const NoteList& was, NoteList now);
+
 /// Ties the notes in `ids`. One note continues the note before it on its channel; several continue one another,
 /// so a selection becomes one line. A tie already between them stays. Each other joins the earlier note nearest in
 /// pitch that ends within kTieReach of its start: that note is stretched or trimmed to end exactly where it starts.

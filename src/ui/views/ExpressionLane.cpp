@@ -601,8 +601,9 @@ CursorShape ExpressionLane::hoverCursor(Vec pos, Modifiers mods) {
     hoverPos = pos;
     hovering = true;
     if (focus.valid() && pos.y >= top()) {
-        Hit::Kind kind = hitTest(pos).kind;
-        return canvas->cursorAt(pos, kind == Hit::Kind::Point,
+        Hit hit = hitTest(pos);
+        Hit::Kind kind = hit.kind;
+        return canvas->cursorAt(pos, kind == Hit::Kind::Point ? std::optional<size_t>(hit.index) : std::nullopt,
                                 kind == Hit::Kind::Bend   ? CursorShape::ResizeV
                                 : kind == Hit::Kind::Span ? CursorShape::AddPoint
                                                           : CursorShape::Arrow);

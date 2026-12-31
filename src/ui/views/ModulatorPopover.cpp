@@ -6,9 +6,12 @@
 #include "../Theme.hpp"
 #include "../editing/DeviceActions.hpp"
 #include "../interaction/ClickOrDrag.hpp"
+#include "../interaction/DeviceTags.hpp"
+#include "../widgets/DeviceIcons.hpp"
 #include "../widgets/Draw.hpp"
 #include "../widgets/Icons.hpp"
 #include "../widgets/Menus.hpp"
+#include "DeviceTiles.hpp"
 
 #include <cmath>
 
@@ -20,15 +23,10 @@ using Kind = ModulatorPopover::Part::Kind;
 
 namespace {
 
-constexpr float kPad = 8;
-constexpr float kHeader = 24;
-constexpr float kRow = 21;
-constexpr float kSettingWidth = 128; // a column of settings
-constexpr float kStepsWidth = 200;   // the Steps bars
-constexpr float kMovesWidth = 244;   // what it moves
-constexpr float kColumnGap = 6;
-constexpr float kBarWidth = 50;   // a route's amount bar: -100% at its left, +100% at its right
+namespace mx = theme::metrics;
 constexpr float kSettingPx = 200; // dragging a setting this far turns it end to end
+constexpr float kAmountPx = 125;  // and a row of what it moves this far, to its full amount
+constexpr float kRowMenu = 18;    // the ⋯ at a row's end
 
 /// A setting of the open modulator, dragged sideways or up and down; the engine follows at once.
 class SettingDrag : public DragGesture {
@@ -67,13 +65,13 @@ class SettingDrag : public DragGesture {
     Vec press;
 };
 
-/// A route's amount bar, dragged sideways: left negative, right positive.
+/// A row of what the modulator moves, dragged sideways for how far: left negative, right positive.
 class RouteAmountDrag : public DragGesture {
   public:
     RouteAmountDrag(ModulatorPopover& pop, EditorContext& ctx, ModulatorId id, int index, float start, Vec press)
         : pop(pop), ctx(ctx), id(id), index(index), start(start), amount(start), press(press) {}
     void update(Vec pos, Modifiers mods) override {
-        amount = std::clamp(start + (pos.x - press.x) / (kBarWidth / 2) * (mods.shift ? 0.2f : 1.f), -1.f, 1.f);
+        amount = std::clamp(start + (pos.x - press.x) / kAmountPx * (mods.shift ? 0.2f : 1.f), -1.f, 1.f);
         pop.amountPreview = std::make_pair(index, amount);
     }
     void commit() override {
@@ -128,27 +126,6 @@ class StepsDrag : public DragGesture {
     Rect area;
 };
 
-/// An LFO shows the one rate that applies: the synced length while Sync is on, else hertz. A Curve shows none: its
-/// length and segment are set over its drawing in the lower pane.
-bool settingShown(const Modulator& m, int index) {
-    if (m.type == ModulatorType::Curve)
-        return false;
-    if (m.type != ModulatorType::Lfo || m.params.size() <= size_t(mods::knob::kSyncedRate))
-        return true;
-    bool synced = m.params[size_t(mods::knob::kSync)] >= 0.5f;
-    if (index == mods::knob::kRate)
-        return !synced;
-    if (index == mods::knob::kSyncedRate)
-        return synced;
-    return true;
-}
-
-std::string settingLabel(const Modulator& m, int index, const char* name) {
-    if (m.type == ModulatorType::Lfo && (index == mods::knob::kRate || index == mods::knob::kSyncedRate))
-        return "Rate";
-    return name;
-}
-
 /// How many steps a Steps modulator plays, and its values padded to that many.
 std::vector<float> stepsOf(const Modulator& m, int* count) {
     const devices::ParamInfo* p = devices::paramInfo(m.type, 0);
@@ -164,8 +141,16 @@ std::vector<float> stepsOf(const Modulator& m, int* count) {
 
 namespace {
 
-/// How many rows fit under the header in a column `height` tall.
-int rowsIn(float height) { return std::max(2, int((height - kHeader - 1) / kRow)); }
+/// How wide the row of cells of `m` is, in units, with only those that apply now.
+int unitsOf(const Modulator& m) {
+    if (m.type == ModulatorType::Curve)
+        return 4; // "Edit curve"
+    int sum = 0;
+    for (const tags::TagSpec& t : tags::cellsOf(m.type))
+        if (tags::shown(m.type, t.param, m.params))
+            sum += t.units;
+    return sum;
+}
 
 /// Whether a modulator plays by chance, so its header shows the dice: Random, and an LFO with a random shape.
 bool rollsDice(const Modulator& m) {
@@ -186,12 +171,8 @@ const Modulator* ModulatorPopover::modulator(ModulatorPlace* place) {
                                           : nullptr;
 }
 
-float ModulatorPopover::widthFor(const Modulator& mod, float height) {
-    int rows = rowsIn(height), shown = 0;
-    for (int k = 0; k < int(devices::modulatorInfo(mod.type).params.size()); k++)
-        shown += settingShown(mod, k);
-    float w = 2 * kPad + float((shown + rows - 1) / rows) * (kSettingWidth + kColumnGap) + kMovesWidth;
-    return w + (mod.type == ModulatorType::Steps ? kStepsWidth + kColumnGap : 0);
+float ModulatorPopover::widthFor(const Modulator& mod) {
+    return mx::deviceCell(unitsOf(mod)) + 2 * mx::kDeviceColumnPad + mx::kDeviceMoves;
 }
 
 void ModulatorPopover::layoutParts() {
@@ -199,48 +180,56 @@ void ModulatorPopover::layoutParts() {
     const Modulator* mod = modulator();
     if (!mod)
         return;
-    float w = box.size.x, y0 = kHeader + 1;
-    parts.push_back({Kind::Close, Rect(w - 23, 3, 18, 18)});
-    // A random modulator has the dice in its header, as random devices do (docs/DECISIONS.md §163).
+    float top = mx::kDeviceCardHeader, pad = mx::kDeviceColumnPad;
+    float tall = std::max(0.f, box.size.y - top - mx::kDeviceValueRow), cellsY = top + tall + mx::kDeviceTagTop;
+    float cellsWidth = mx::deviceCell(unitsOf(*mod));
+    movesX = cellsWidth + 2 * pad;
+    picture = Rect(pad, top, cellsWidth, tall);
+    // Its title: the name, then from the right its menu and, for one that plays by chance, how.
+    float by = (top - mx::kDeviceButton) / 2, right = movesX - 4 - mx::kDeviceButton;
+    parts.push_back({Kind::Menu, Rect(right, by, mx::kDeviceButton, mx::kDeviceButton)});
     if (rollsDice(*mod)) {
-        float r = w - 28;
-        parts.push_back({Kind::DiceNew, Rect(r - 32, 3, 32, 18)});
-        parts.push_back({Kind::DiceFixed, Rect(r - 62, 3, 30, 18)});
-        parts.push_back({Kind::DiceRoll, Rect(r - 83, 3, 18, 18)});
+        float wide = tiles::chanceWidth(mod->variation);
+        right -= wide + 2;
+        parts.push_back({Kind::Chance, Rect(right, by, wide, mx::kDeviceButton)});
     }
-    // Everything flows sideways, column after column, so it all shows in the strip's few rows.
-    int rows = rowsIn(box.size.y), row = 0;
-    float x = kPad;
-    for (int k = 0; k < int(devices::modulatorInfo(mod->type).params.size()); k++) {
-        if (!settingShown(*mod, k))
+    parts.push_back({Kind::Title, Rect(0, 0, right - 2, top)});
+    if (mod->type == ModulatorType::Curve)
+        parts.push_back({Kind::EditCurve, Rect(pad, cellsY, cellsWidth, mx::kDeviceTag)});
+    if (mod->type == ModulatorType::Steps)
+        parts.push_back({Kind::StepBars, picture});
+    float x = pad;
+    const std::vector<tags::TagSpec>& cells = tags::cellsOf(mod->type);
+    size_t firstCell = parts.size();
+    for (size_t k = 0; k < cells.size(); k++) {
+        if (!tags::shown(mod->type, cells[k].param, mod->params))
             continue;
-        parts.push_back({Kind::Setting, Rect(x, y0 + float(row) * kRow, kSettingWidth, kRow - 3), k});
-        if (++row == rows) {
-            row = 0;
-            x += kSettingWidth + kColumnGap;
-        }
+        Part cell{Kind::Setting, Rect(x, cellsY, mx::deviceCell(cells[k].units), mx::kDeviceTag), int(k)};
+        cell.first = parts.size() == firstCell;
+        cell.last = false;
+        parts.push_back(cell);
+        x += float(cells[k].units) * mx::kDeviceUnit;
     }
-    if (row > 0)
-        x += kSettingWidth + kColumnGap;
-    if (mod->type == ModulatorType::Steps) {
-        parts.push_back({Kind::StepBars, Rect(x, y0, kStepsWidth, box.size.y - y0 - 5)});
-        x += kStepsWidth + kColumnGap;
-    }
-    // What it moves: a row each, over the two buttons in the last row. More than fit scroll.
-    movesX = x;
-    movesBottom = y0 + float(rows - 1) * kRow;
-    float buttons = movesBottom;
-    parts.push_back({Kind::Map, Rect(x, buttons, 116, kRow - 3)});
-    parts.push_back({Kind::CvOut, Rect(x + 116 + 4, buttons, 74, kRow - 3)});
-    mostScroll = std::max(0.f, float(mod->routes.size()) * kRow - (movesBottom - y0));
+    if (parts.size() > firstCell)
+        parts.back().last = true;
+    // What it moves: a row each over the two buttons. More than fit scroll.
+    float left = movesX + pad, wide = mx::kDeviceMoves - 2 * pad, half = (wide - mx::kDeviceTagGap) / 2;
+    Part map{Kind::Map, Rect(left, cellsY, half, mx::kDeviceTag)};
+    map.last = false;
+    parts.push_back(map);
+    Part cv{Kind::CvOut, Rect(left + half + mx::kDeviceTagGap, cellsY, half, mx::kDeviceTag)};
+    cv.first = false;
+    parts.push_back(cv);
+    float row = std::min(mx::kDeviceRow, std::max(tall, 1.f));
+    moves = Rect(left, top, wide, std::floor(tall / row) * row);
+    mostScroll = std::max(0.f, float(mod->routes.size()) * row - moves.size.y);
     scroll = std::clamp(scroll, 0.f, mostScroll);
-    float right = x + kMovesWidth - 2;
-    for (size_t r = 0; r < mod->routes.size(); r++) {
-        float y = y0 + float(r) * kRow - scroll;
-        if (y < y0 - 1 || y + kRow > movesBottom + 1)
+    for (size_t r = 0; r < mod->routes.size() && row >= 14; r++) {
+        float y = moves.pos.y + float(r) * row - scroll;
+        if (y < moves.pos.y - 1 || y + row > moves.getBottom() + 1)
             continue;
-        parts.push_back({Kind::RouteMenu, Rect(right - 16, y + 1, 16, 16), int(r)});
-        parts.push_back({Kind::RouteAmount, Rect(right - 16 - 42 - kBarWidth, y + 2, kBarWidth, 14), int(r)});
+        parts.push_back({Kind::RouteMenu, Rect(left + wide - kRowMenu, y, kRowMenu, row), int(r)});
+        parts.push_back({Kind::RouteAmount, Rect(left, y, wide - kRowMenu, row), int(r)});
     }
 }
 
@@ -248,7 +237,7 @@ void ModulatorPopover::wheel(Vec pos, Vec delta, Modifiers mods) {
     // A row a notch, so no row is ever cut in half.
     float way = std::fabs(delta.y) > std::fabs(delta.x) ? delta.y : 0;
     if (way != 0)
-        scroll = std::clamp(scroll + (way > 0 ? -kRow : kRow), 0.f, mostScroll);
+        scroll = std::clamp(scroll + (way > 0 ? -mx::kDeviceRow : mx::kDeviceRow), 0.f, mostScroll);
 }
 
 const ModulatorPopover::Part* ModulatorPopover::partAt(Vec pos) const {
@@ -262,7 +251,98 @@ void ModulatorPopover::step() {
     if (ctx.state().openModulator && !modulator())
         ctx.state().openModulator = 0;
     layoutParts();
+    updateTip();
     InteractiveView::step();
+}
+
+std::string ModulatorPopover::tipFor(const Part& p) {
+    ModulatorPlace place;
+    const Modulator* mod = modulator(&place);
+    if (!mod)
+        return "";
+    switch (p.kind) {
+    case Kind::Setting: {
+        const tags::TagSpec& cell = tags::cellsOf(mod->type)[size_t(p.index)];
+        const devices::ParamInfo* info = devices::paramInfo(mod->type, cell.param);
+        if (!info || size_t(cell.param) >= mod->params.size())
+            return "";
+        float v = mod->params[size_t(cell.param)];
+        if (std::string two = tags::choiceOfTwo(mod->type, cell.param, v >= 0.5f); !two.empty())
+            return "Polarity: " + two + ". Click to choose";
+        if (info->kind == devices::ParamInfo::Kind::Toggle) {
+            bool tempo = mod->type == ModulatorType::Lfo;
+            return std::string(tempo ? "Tempo sync" : "Per pass") + (v >= 0.5f ? ": on" : ": off") +
+                   ". Click to switch it";
+        }
+        std::string name =
+            mod->type == ModulatorType::Lfo && cell.param == mods::knob::kSyncedRate ? "Rate" : info->name;
+        if (info->kind == devices::ParamInfo::Kind::Choice) {
+            ParamRef ref = settingRef(cell.param);
+            return name + ": " +
+                   deviceActions::choiceText(ctx.module()->song(), ref, *info, int(devices::display(*info, v))) +
+                   ". Click to choose, drag to step through";
+        }
+        return name + ": " + tags::cellText(mod->type, cell.param, v) +
+               ". Drag to change, click to type, double-click to reset";
+    }
+    case Kind::Title:
+        return mod->name + ", " +
+               (place.level == ModLevel::Song    ? "all tracks"
+                : place.level == ModLevel::Track ? "this track"
+                                                 : deviceActions::whereName(ctx.module()->song(), place));
+    case Kind::StepBars:
+        return "Step values. Drag to draw";
+    case Kind::EditCurve:
+        return "Show or hide the curve editor";
+    case Kind::RouteAmount: {
+        if (size_t(p.index) >= mod->routes.size())
+            return "";
+        std::string name = deviceActions::targetName(ctx.module()->song(), mod->routes[size_t(p.index)]);
+        return p.index == mods::drawnRoute(*mod) ? name + ": amount set by the curve"
+                                                 : name + ": modulation amount. Drag to change";
+    }
+    case Kind::RouteMenu:
+        return "Remove";
+    case Kind::Map:
+        return ctx.mappingModulator == mod->id.value ? "Stop mapping" : "Map to settings";
+    case Kind::CvOut:
+        return "Send to a CV output";
+    case Kind::Chance:
+        return mod->variation < 1 ? std::string("Random seed: new each pass")
+                                  : "Random seed: " + std::to_string(mod->variation);
+    case Kind::Menu:
+        return "Rename, copy, remove";
+    }
+    return "";
+}
+
+void ModulatorPopover::updateTip() {
+    if (!hasGesture() && !Rect(Vec(), box.size).contains(localMouse()))
+        hovered = -1;
+    std::string want;
+    if (visible && hovered >= 0 && size_t(hovered) < parts.size() && ctx.module() && !hasGesture() &&
+        !menus::openMenu())
+        want = tipFor(parts[size_t(hovered)]);
+    if (want != tipText) {
+        tipText = want;
+        tip.leave();
+        tip.setText(want);
+        if (!want.empty())
+            tip.enter();
+    }
+    tip.step();
+}
+
+void ModulatorPopover::openSetting(int param, Rect cell) {
+    const Modulator* mod = modulator();
+    const devices::ParamInfo* info = mod ? devices::paramInfo(mod->type, param) : nullptr;
+    if (!info)
+        return;
+    menus::Anchor under(Rect(getAbsoluteOffset(cell.pos), cell.size.mult(getAbsoluteZoom())));
+    if (info->kind == devices::ParamInfo::Kind::Choice || info->kind == devices::ParamInfo::Kind::Toggle)
+        deviceActions::openChoiceMenu(ctx, settingRef(param));
+    else
+        deviceActions::openTyping(ctx, settingRef(param));
 }
 
 std::unique_ptr<DragGesture> ModulatorPopover::startGesture(Vec pos, int button, Modifiers mods) {
@@ -271,20 +351,16 @@ std::unique_ptr<DragGesture> ModulatorPopover::startGesture(Vec pos, int button,
     if (button != GLFW_MOUSE_BUTTON_LEFT || !hit || !mod)
         return nullptr;
     Part p = *hit;
-    EditorContext* c = &ctx;
     switch (p.kind) {
     case Kind::Setting: {
-        const devices::ParamInfo* info = devices::paramInfo(mod->type, p.index);
-        if (!info || size_t(p.index) >= mod->params.size() || info->kind == devices::ParamInfo::Kind::Toggle)
+        int param = tags::cellsOf(mod->type)[size_t(p.index)].param;
+        const devices::ParamInfo* info = devices::paramInfo(mod->type, param);
+        if (!info || size_t(param) >= mod->params.size() || info->kind == devices::ParamInfo::Kind::Toggle)
             return nullptr;
-        ParamRef ref = settingRef(p.index);
-        std::function<void()> onClick =
-            info->kind == devices::ParamInfo::Kind::Choice
-                ? std::function<void()>([c, ref] { deviceActions::openChoiceMenu(*c, ref); })
-                : std::function<void()>([c, ref] { deviceActions::openTyping(*c, ref); });
+        Rect cell = p.rect;
         return std::make_unique<ClickOrDrag>(
-            std::make_unique<SettingDrag>(*this, ctx, p.index, ref, mod->params[size_t(p.index)], *info, pos), pos,
-            onClick);
+            std::make_unique<SettingDrag>(*this, ctx, param, settingRef(param), mod->params[size_t(param)], *info, pos),
+            pos, [this, param, cell] { openSetting(param, cell); });
     }
     case Kind::RouteAmount:
         if (p.index == mods::drawnRoute(*mod))
@@ -322,36 +398,48 @@ void ModulatorPopover::click(Vec pos, int button, Modifiers mods) {
     const Part* hit = partAt(pos);
     TesseraModule* m = ctx.module();
     const Modulator* mod = modulator();
-    if (!hit || !m || !mod || button != GLFW_MOUSE_BUTTON_LEFT)
+    if (!hit || !m || !mod)
         return;
+    if (button == GLFW_MOUSE_BUTTON_RIGHT) {
+        if (hit->kind == Kind::RouteAmount || hit->kind == Kind::RouteMenu)
+            openRouteMenu(mod->id, hit->index);
+        else
+            deviceActions::openModulatorMenu(ctx, mod->id);
+        return;
+    }
+    if (button != GLFW_MOUSE_BUTTON_LEFT)
+        return;
+    menus::Anchor under(Rect(getAbsoluteOffset(hit->rect.pos), hit->rect.size.mult(getAbsoluteZoom())));
     switch (hit->kind) {
-    case Kind::Close:
-        ctx.state().openModulator = 0;
+    case Kind::Chance:
+        deviceActions::openChanceMenu(ctx, DeviceId(), mod->id);
         break;
-    case Kind::DiceRoll:
-    case Kind::DiceFixed:
-    case Kind::DiceNew: {
-        int32_t number = variationNumber(mod->variation);
-        int32_t next = hit->kind == Kind::DiceNew     ? -number
-                       : hit->kind == Kind::DiceFixed ? number
-                                                      : int32_t(1 + (rack::random::u32() % uint32_t(kMaxVariation)));
-        if (next != mod->variation)
-            m->perform(setModulatorVariation(m->song(), mod->id, next));
+    case Kind::Menu:
+        deviceActions::openModulatorMenu(ctx, mod->id);
         break;
-    }
     case Kind::Setting: {
-        // Only toggles get here: they flip on a click.
-        ParamRef ref = settingRef(hit->index);
-        if (size_t(hit->index) < mod->params.size())
-            deviceActions::setKnob(ctx, ref, mod->params[size_t(hit->index)] >= 0.5f ? 0.f : 1.f);
+        // Only switches get here: a choice of two opens its menu, a plain one flips.
+        int param = tags::cellsOf(mod->type)[size_t(hit->index)].param;
+        if (size_t(param) >= mod->params.size())
+            break;
+        if (!tags::choiceOfTwo(mod->type, param, true).empty())
+            openSetting(param, hit->rect);
+        else
+            deviceActions::setKnob(ctx, settingRef(param), mod->params[size_t(param)] >= 0.5f ? 0.f : 1.f);
         break;
     }
+    case Kind::EditCurve:
+        // The same button hides the drawing again.
+        if (deviceActions::curveShown(ctx, mod->id))
+            ctx.state().lowerLane = 0;
+        else
+            deviceActions::openModulatorSettings(ctx, mod->id);
+        break;
     case Kind::RouteMenu:
         openRouteMenu(mod->id, hit->index);
         break;
     case Kind::Map:
-        ctx.mappingModulator = mod->id.value;
-        ctx.state().openModulator = 0;
+        ctx.mappingModulator = ctx.mappingModulator == mod->id.value ? 0 : mod->id.value;
         break;
     case Kind::CvOut:
         deviceActions::openCvOutMenu(ctx, mod->id);
@@ -364,15 +452,12 @@ void ModulatorPopover::click(Vec pos, int button, Modifiers mods) {
 void ModulatorPopover::doubleClick(Vec pos, Modifiers mods) {
     const Part* hit = partAt(pos);
     const Modulator* mod = modulator();
-    if (hit && mod && hit->kind == Kind::DiceFixed) {
-        deviceActions::openVariationTyping(ctx, DeviceId(), mod->id, mod->variation);
-        return;
-    }
     if (!hit || !mod || hit->kind != Kind::Setting)
         return;
-    if (const devices::ParamInfo* info = devices::paramInfo(mod->type, hit->index))
+    int param = tags::cellsOf(mod->type)[size_t(hit->index)].param;
+    if (const devices::ParamInfo* info = devices::paramInfo(mod->type, param))
         if (info->kind != devices::ParamInfo::Kind::Toggle)
-            deviceActions::setKnob(ctx, settingRef(hit->index), devices::defaultNormalized(*info));
+            deviceActions::setKnob(ctx, settingRef(param), devices::defaultNormalized(*info));
 }
 
 CursorShape ModulatorPopover::hoverCursor(Vec pos, Modifiers mods) {
@@ -381,11 +466,17 @@ CursorShape ModulatorPopover::hoverCursor(Vec pos, Modifiers mods) {
     if (!hit)
         return CursorShape::Arrow;
     switch (hit->kind) {
-    case Kind::Setting:
+    case Kind::Setting: {
+        const Modulator* mod = modulator();
+        return mod && tags::cellsOf(mod->type)[size_t(hit->index)].iconOnly() ? CursorShape::Hand
+                                                                              : CursorShape::ResizeH;
+    }
     case Kind::RouteAmount:
         return CursorShape::ResizeH;
     case Kind::StepBars:
         return CursorShape::Crosshair;
+    case Kind::Title:
+        return CursorShape::Arrow;
     default:
         return CursorShape::Hand;
     }
@@ -394,72 +485,88 @@ CursorShape ModulatorPopover::hoverCursor(Vec pos, Modifiers mods) {
 void ModulatorPopover::drawView(const DrawArgs& args) {
     NVGcontext* vg = args.vg;
     const theme::Palette& c = theme::colors();
+    const theme::DeviceColors& dc = theme::deviceColors();
     ModulatorPlace place;
     const Modulator* mod = modulator(&place);
     if (!mod)
         return;
     const Song& song = ctx.module()->song();
     NVGcolor color = deviceActions::colorOf(mod->id);
-    Rect panel(Vec(), box.size);
     nvgSave(vg);
     nvgIntersectScissor(vg, clipLeft, 0, std::max(0.f, box.size.x - clipLeft - clipRight), box.size.y);
-    // Beside its section: a stripe in the modulator's colour on its left edge.
-    draw::roundedRect(vg, panel, theme::metrics::kDeviceCardRadius, theme::deviceColors().card);
+    // Two columns on the same ground as the list they belong to, with a line before each.
     nvgBeginPath(vg);
-    nvgRect(vg, 0, 0, 2, box.size.y);
-    nvgFillColor(vg, color);
+    if (place.level == ModLevel::Device)
+        nvgRect(vg, 0, 0, box.size.x, box.size.y);
+    else
+        nvgRoundedRectVarying(vg, 0, 0, box.size.x, box.size.y, 0, mx::kDeviceCardRadius, mx::kDeviceCardRadius, 0);
+    nvgFillColor(vg, dc.mods);
     nvgFill(vg);
-
-    // Header: colour, name, what it is and what it reaches.
-    float hy = kHeader / 2;
-    nvgBeginPath(vg);
-    nvgCircle(vg, kPad + 5, hy, 4.5f);
-    nvgFillColor(vg, color);
-    nvgFill(vg);
-    draw::TextStyle title{theme::fonts::uiStrong(), theme::metrics::kTextHeader, c.text0,
-                          NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
-    draw::TextStyle sub{theme::fonts::ui(), theme::metrics::kTextUi, c.text2, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
-    draw::text(vg, title, kPad + 15, hy, mod->name);
-    float x = kPad + 15 + draw::textWidth(vg, title, mod->name) + 8;
-    std::string reach = place.level == ModLevel::Song    ? "reaches every track"
-                        : place.level == ModLevel::Track ? "reaches this track"
-                                                         : "on " + deviceActions::whereName(song, place);
-    draw::text(vg, sub, x, hy,
-               draw::ellipsize(vg, sub, std::string(devices::modulatorInfo(mod->type).name) + " · " + reach,
-                               box.size.x - x - (rollsDice(*mod) ? 118 : 30)));
-
-    draw::TextStyle label{theme::fonts::ui(), theme::metrics::kTextUi, c.text1, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
-    draw::TextStyle value{theme::fonts::mono(), 10.5f, c.text0, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE};
-    // A line between its settings and what they move.
-    if (movesX > kPad) {
+    for (float x : {0.f, movesX}) {
         nvgBeginPath(vg);
-        nvgRect(vg, movesX - kColumnGap / 2 - 0.5f, kHeader + 2, 1, box.size.y - kHeader - 7);
-        nvgFillColor(vg, c.line0);
+        nvgRect(vg, x, 0, 1, box.size.y);
+        nvgFillColor(vg, dc.modsEdge);
         nvgFill(vg);
     }
+    float mid = mx::kDeviceCardHeader / 2;
+    draw::TextStyle title{theme::fonts::uiStrong(), mx::kTextUi, c.text1, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
+    draw::TextStyle quiet{theme::fonts::ui(), mx::kTextUi, c.text2, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
+    draw::text(vg, title, movesX + 9, mid, "Moves");
+
+    // Its settings as they show now, in display units: what its picture draws.
+    std::vector<float> normalized = mod->params, shown;
+    if (settingPreview && size_t(settingPreview->first) < normalized.size())
+        normalized[size_t(settingPreview->first)] = settingPreview->second;
+    for (size_t k = 0; k < normalized.size(); k++) {
+        const devices::ParamInfo* info = devices::paramInfo(mod->type, int(k));
+        shown.push_back(info ? devices::display(*info, normalized[k]) : 0);
+    }
+    if (picture.size.y >= 14)
+        tiles::drawModulator(vg, *mod, shown, picture, color);
+
     for (size_t i = 0; i < parts.size(); i++) {
         const Part& p = parts[i];
         bool hot = int(i) == hovered;
-        Vec mid = p.rect.getCenter();
+        tiles::Cell cell{p.rect, "", "", hot ? c.text0 : c.text1, hot ? dc.tagHover : dc.tag, c.text0, p.first, p.last};
         switch (p.kind) {
+        case Kind::Title:
+            draw::text(vg, title, 9, mid, draw::ellipsize(vg, title, mod->name, p.rect.size.x - 11));
+            break;
+        case Kind::Menu:
+            tiles::drawTitleButton(vg, p.rect, icons::kMore, hot ? c.text0 : c.text1, hot);
+            break;
+        case Kind::Chance:
+            tiles::drawChance(vg, p.rect, mod->variation, hot);
+            break;
         case Kind::Setting: {
-            const devices::ParamInfo* info = devices::paramInfo(mod->type, p.index);
-            if (!info || size_t(p.index) >= mod->params.size())
+            const tags::TagSpec& spec = tags::cellsOf(mod->type)[size_t(p.index)];
+            const devices::ParamInfo* info = devices::paramInfo(mod->type, spec.param);
+            if (!info || size_t(spec.param) >= normalized.size())
                 break;
-            float v = settingPreview && settingPreview->first == p.index ? settingPreview->second
-                                                                         : mod->params[size_t(p.index)];
-            draw::roundedRect(vg, p.rect, 3, hot ? c.line1 : c.bg2);
-            std::string name = settingLabel(*mod, p.index, info->name);
-            std::string text = devices::format(*info, v);
-            if (info->kind == devices::ParamInfo::Kind::Choice) {
-                ParamRef ref{ParamRef::Kind::Modulator, mod->id.value, uint16_t(p.index)};
-                text = deviceActions::choiceText(ctx.module()->song(), ref, *info, int(devices::display(*info, v)));
-                text += " ▾";
-            }
-            float textW = draw::textWidth(vg, value, text);
-            draw::text(vg, label, p.rect.pos.x + 7, mid.y,
-                       draw::ellipsize(vg, label, name, p.rect.size.x - textW - 20));
-            draw::text(vg, value, p.rect.getRight() - 7, mid.y, text);
+            float v = normalized[size_t(spec.param)];
+            int choice = int(std::lround(shown[size_t(spec.param)]));
+            const char* own = tags::choiceIcon(mod->type, spec.param, choice);
+            cell.icon = own[0] ? own : spec.icon;
+            bool idle =
+                tags::dimmed(mod->type, spec.param, mod->params) || (spec.family == tags::Family::Toggle && v < 0.5f);
+            if (spec.iconOnly())
+                cell.icons = color;
+            else if (info->kind == devices::ParamInfo::Kind::Choice)
+                cell.label = deviceActions::choiceText(song, settingRef(spec.param), *info, choice);
+            else
+                cell.label = tags::cellText(mod->type, spec.param, v);
+            if (idle)
+                cell.icons = cell.ink = dc.idle;
+            tiles::drawCell(vg, cell);
+            break;
+        }
+        case Kind::EditCurve: {
+            bool open = deviceActions::curveShown(ctx, mod->id);
+            cell.icon = icons::dev::kPen;
+            cell.label = open ? "Hide curve" : "Edit curve";
+            if (open)
+                cell.icons = color;
+            tiles::drawCell(vg, cell);
             break;
         }
         case Kind::StepBars: {
@@ -467,113 +574,77 @@ void ModulatorPopover::drawView(const DrawArgs& args) {
             std::vector<float> steps = stepsOf(*mod, &count);
             if (stepsPreview)
                 steps = *stepsPreview;
-            draw::roundedRect(vg, p.rect, 3, c.bg0);
-            float bw = p.rect.size.x / float(count);
+            float each = p.rect.size.x / float(count), full = p.rect.size.y - 4;
+            nvgBeginPath(vg);
+            for (int k = 0; k < count; k++)
+                nvgRect(vg, p.rect.pos.x + float(k) * each + 0.5f, p.rect.getBottom() - full,
+                        std::max(1.f, each - 1.5f), full);
+            nvgFillColor(vg, nvgTransRGBAf(dc.tag, 0.6f));
+            nvgFill(vg);
             nvgBeginPath(vg);
             for (int k = 0; k < count; k++) {
-                float h = std::max(1.f, steps[size_t(k)] * (p.rect.size.y - 4));
-                nvgRect(vg, p.rect.pos.x + float(k) * bw + 1, p.rect.getBottom() - 2 - h, std::max(1.f, bw - 2), h);
+                float h = std::max(1.5f, steps[size_t(k)] * full);
+                nvgRect(vg, p.rect.pos.x + float(k) * each + 0.5f, p.rect.getBottom() - h, std::max(1.f, each - 1.5f),
+                        h);
             }
             nvgFillColor(vg, color);
             nvgFill(vg);
             break;
         }
         case Kind::RouteAmount: {
+            if (size_t(p.index) >= mod->routes.size())
+                break;
             const Modulation& route = mod->routes[size_t(p.index)];
             float amount = amountPreview && amountPreview->first == p.index ? amountPreview->second : route.amount;
-            float rowY = mid.y;
-            draw::text(vg, label, movesX + 4, rowY,
-                       draw::ellipsize(vg, label, deviceActions::targetName(song, route), p.rect.pos.x - movesX - 10));
-            if (p.index == mods::drawnRoute(*mod)) {
-                // Drawn in this setting's own values: nothing to scale.
-                draw::text(vg, value, p.rect.getRight() + 39, rowY, "as drawn");
-                break;
-            }
-            Rect track(p.rect.pos.x, rowY - 3, p.rect.size.x, 6);
-            draw::roundedRect(vg, track, 3, hot ? c.line2 : c.line1);
-            float zero = track.getCenter().x;
-            float end = zero + amount * kBarWidth / 2;
-            draw::roundedRect(vg, Rect(std::min(zero, end), track.pos.y, std::max(2.f, std::fabs(end - zero)), 6), 3,
-                              color);
+            bool drawn = p.index == mods::drawnRoute(*mod);
+            if (hot && !drawn)
+                draw::roundedRect(vg, p.rect, mx::kDeviceTagRadius, dc.modsRow);
             char text[16];
-            snprintf(text, sizeof(text), "%+.0f%%", double(amount) * 100);
-            draw::text(vg, value, p.rect.getRight() + 39, rowY, text);
+            snprintf(text, sizeof(text), amount < 0 ? "−%.0f%%" : "+%.0f%%", double(std::fabs(amount)) * 100);
+            std::string says = drawn ? "as drawn" : text;
+            draw::TextStyle number{drawn ? theme::fonts::ui() : theme::fonts::uiStrong(), mx::kTextUi,
+                                   drawn ? c.text2 : c.text0, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE};
+            float cy = p.rect.getCenter().y, x = p.rect.pos.x + 7, end = p.rect.getRight() - 4;
+            draw::text(vg, number, end, cy, says);
+            draw::linePaths(vg, deviceActions::targetIcon(song, route), Rect(x, cy - 7, 14, 14), c.text1);
+            draw::TextStyle name{theme::fonts::ui(), mx::kTextUi, c.text0, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
+            // The setting alone: the note on hover says whose it is.
+            std::string target = deviceActions::targetName(song, route);
+            if (size_t dot = target.rfind(" · "); dot != std::string::npos)
+                target = target.substr(dot + std::string(" · ").size());
+            draw::text(vg, name, x + 20, cy,
+                       draw::ellipsize(vg, name, target, end - draw::textWidth(vg, number, says) - 6 - x - 20));
             break;
         }
         case Kind::RouteMenu:
-            if (hot)
-                draw::roundedRect(vg, p.rect, 3, c.line0);
-            draw::linePaths(vg, icons::kMore, p.rect.shrink(Vec(2, 2)), hot ? c.text0 : c.text1);
+            draw::linePaths(vg, icons::kMore, Rect(p.rect.getCenter().x - 6, p.rect.getCenter().y - 6, 12, 12),
+                            hot ? c.text0 : c.text2);
             break;
-        case Kind::Map:
-        case Kind::CvOut: {
-            draw::roundedRect(vg, p.rect, 3, hot ? c.line1 : c.bg2);
-            draw::TextStyle button{theme::fonts::ui(), theme::metrics::kTextUi, c.text0,
-                                   NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
-            float tx = p.rect.pos.x + 9;
-            if (p.kind == Kind::Map) {
-                nvgBeginPath(vg);
-                nvgMoveTo(vg, tx, mid.y + 3.5f);
-                nvgLineTo(vg, tx + 7, mid.y - 3.5f);
-                nvgMoveTo(vg, tx + 2.5f, mid.y - 3.5f);
-                nvgLineTo(vg, tx + 7, mid.y - 3.5f);
-                nvgLineTo(vg, tx + 7, mid.y + 1);
-                nvgStrokeColor(vg, color);
-                nvgStrokeWidth(vg, 1.4f);
-                nvgLineCap(vg, NVG_ROUND);
-                nvgStroke(vg);
-                draw::text(vg, button, tx + 13, mid.y, "Map to settings");
-            } else {
-                draw::text(vg, button, tx, mid.y, "CV out");
-                float ax = tx + draw::textWidth(vg, button, "CV out") + 8;
-                nvgBeginPath(vg);
-                nvgMoveTo(vg, ax - 3, mid.y - 1.5f);
-                nvgLineTo(vg, ax, mid.y + 1.5f);
-                nvgLineTo(vg, ax + 3, mid.y - 1.5f);
-                nvgStrokeColor(vg, c.text1);
-                nvgStrokeWidth(vg, 1.2f);
-                nvgStroke(vg);
+        case Kind::Map: {
+            bool mapping = ctx.mappingModulator == mod->id.value;
+            cell.icon = icons::dev::kMap;
+            cell.label = mapping ? "Mapping" : "Map";
+            if (mapping) {
+                cell.icons = color;
+                cell.face = nvgLerpRGBA(dc.tag, color, 0.28f);
             }
+            tiles::drawCell(vg, cell);
             break;
         }
-        default:
+        case Kind::CvOut:
+            cell.icon = icons::dev::kCvOut;
+            cell.label = "CV out";
+            tiles::drawCell(vg, cell);
             break;
         }
     }
-    if (mod->routes.empty()) {
-        draw::TextStyle hint{theme::fonts::ui(), theme::metrics::kTextUi, c.text2, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
-        draw::text(vg, hint, movesX + 4, kHeader + 1 + (kRow - 3) / 2,
-                   draw::ellipsize(vg, hint, "Moves nothing: map it, or send it out", kMovesWidth - 6));
-    }
+    if (mod->routes.empty() && moves.size.y >= 14)
+        draw::text(vg, quiet, moves.pos.x + 7, moves.pos.y + std::min(mx::kDeviceRow, moves.size.y) / 2, "No targets");
     // More rows than fit: a slim bar shows where in the list this is.
-    if (mostScroll > 0) {
-        float from = kHeader + 1, all = movesBottom - from - 2, shown = all / (all + mostScroll);
-        draw::roundedRect(vg, Rect(movesX + kMovesWidth, from + all * scroll / (all + mostScroll), 2.5f, all * shown),
+    if (mostScroll > 0 && moves.size.y > 0) {
+        float all = moves.size.y - 2, seen = all / (moves.size.y + mostScroll);
+        draw::roundedRect(vg, Rect(moves.getRight() + 2, moves.pos.y + 1 + scroll * seen, 2.5f, moves.size.y * seen),
                           1.2f, c.line2);
-    }
-    for (size_t i = 0; i < parts.size(); i++) {
-        const Part& p = parts[i];
-        if (p.kind == Kind::DiceRoll || p.kind == Kind::DiceFixed || p.kind == Kind::DiceNew) {
-            draw::dice(vg, p.rect,
-                       p.kind == Kind::DiceRoll    ? draw::DicePart::Roll
-                       : p.kind == Kind::DiceFixed ? draw::DicePart::Fixed
-                                                   : draw::DicePart::New,
-                       mod->variation, int(i) == hovered, color);
-            continue;
-        }
-        if (p.kind != Kind::Close)
-            continue;
-        Vec mid = p.rect.getCenter();
-        if (int(i) == hovered)
-            draw::roundedRect(vg, p.rect, 3, c.line0);
-        // ◂: folds the column back into the section.
-        nvgBeginPath(vg);
-        nvgMoveTo(vg, mid.x + 2, mid.y - 4);
-        nvgLineTo(vg, mid.x - 3, mid.y);
-        nvgLineTo(vg, mid.x + 2, mid.y + 4);
-        nvgClosePath(vg);
-        nvgFillColor(vg, c.text1);
-        nvgFill(vg);
     }
     nvgRestore(vg);
 }

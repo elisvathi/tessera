@@ -33,13 +33,16 @@ a later feature).
 
 ### 1.1 The device strip
 
-> **Since 23 Dec 2026 each device is a low, flat block: see DECISIONS §240.** A title row (grip, power, name, wave
-> button for its own modulators, ⋯), a band of pictures, and its settings in small boxes under them. The strip is
-> 105 px tall. The knob layout below is the first design; the browser, the levels of modulators and mapping still work as
-> described, with boxes in place of knobs. As built: `ui/views/DeviceStrip` (blocks, boxes, frame, rows),
-> `ui/views/DeviceTiles` (the pictures, cached per picture), `ui/views/ModulatorPopover` (a modulator's settings, in
-> columns), `ui/widgets/TagPanel` (a setting's panel), `ui/interaction/DeviceTags` (what goes on which picture, value
-> lists, typing, captions; no Rack, unit tested).
+> **Since 31 Dec 2026 every picture owns its row of controls: see DECISIONS §266.** A device is one block, 104 px tall:
+> a title row (grip, wave button for its own modulators, power, icon, name, seed button, ⋯), then its pictures on a
+> dark ground, each over a joined row of cells exactly as wide. A wide cell is an icon and a value; a square one is a
+> choice shown by its own icon, or a switch that lights up. The block's modulators open at its left end, inside the same
+> outline: the list, then the settings of the one picked, then **Moves**. The knob layout below is the first design; the
+> browser, the levels of modulators and mapping still work as described, with cells in place of knobs. As built:
+> `ui/views/DeviceStrip` (blocks, cells, frame, lists), `ui/views/DeviceTiles` (the pictures, a cell, the title row's
+> buttons), `ui/views/ModulatorPopover` (an open modulator's two columns), `ui/widgets/TagPanel` (a setting's panel),
+> `ui/widgets/DeviceIcons.hpp` (the icons), `ui/interaction/DeviceTags` (which cells a picture has, their icons and
+> widths, value lists, typing, captions; no Rack, unit tested). Sizes are in `Theme.hpp` (`kDevice…`).
 
 Agreed with the user on a design canvas (claude.ai artifact "Tessera Devices view"). The devices sit in a strip of
 fixed height (about 128 px) **above the piano roll** (and above the drum step grid), so notes and what shapes them

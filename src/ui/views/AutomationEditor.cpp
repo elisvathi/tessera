@@ -850,6 +850,14 @@ AutomationEditor::Hover AutomationEditor::hitTest(const LaneFrame& f, Vec pos) c
     return h;
 }
 
+bool AutomationEditor::crowded(const LaneFrame& f, size_t point) const {
+    if (!partOf(f) && selection(f).count(point) > 0)
+        return false;
+    const Points& p = points(f);
+    return crowding(point, p.size(), [&](size_t i) { return xOf(f, double(p[i].t)); }) <
+           theme::metrics::kCurveCrowdGrab;
+}
+
 CursorShape AutomationEditor::hover(const LaneFrame& f, Vec pos, Modifiers mods) {
     hovered = hitTest(f, pos);
     hoverPos = pos;
@@ -871,7 +879,7 @@ CursorShape AutomationEditor::hover(const LaneFrame& f, Vec pos, Modifiers mods)
     }
     if (ShapeHandles::Grip frame = handles.frameAt(pos); frame != ShapeHandles::Grip::None)
         return gripCursor(frame);
-    if (hovered.point >= 0)
+    if (hovered.point >= 0 && !crowded(f, size_t(hovered.point)))
         return CursorShape::Move;
     ShapeHandles::Grip grip = mods.shift ? ShapeHandles::Grip::None : handles.at(pos);
     if (grip != ShapeHandles::Grip::None && grip != ShapeHandles::Grip::Body)
@@ -917,7 +925,7 @@ std::unique_ptr<DragGesture> AutomationEditor::startGesture(const LaneFrame& f, 
     Hover h = hitTest(f, pos);
     switch (ctx.state().tool) {
     case Tool::Draw:
-        if (h.point < 0)
+        if (h.point < 0 || crowded(f, size_t(h.point)))
             return std::make_unique<DrawCurve>(*this, f, pos);
         break;
     case Tool::Paint:
@@ -940,6 +948,13 @@ std::unique_ptr<DragGesture> AutomationEditor::startGesture(const LaneFrame& f, 
         };
         return std::make_unique<ClickOrDrag>(dragBox(boxHost(f), pos, edge), pos, onClick);
     }
+    // The box: its edges and corners, then its inside. Shift+drag picks points, inside it too.
+    Grip grip = mods.shift ? Grip::None : handles.at(pos);
+    auto across = [&]() -> std::unique_ptr<DragGesture> {
+        if (grip == Grip::Body)
+            return dragBox(boxHost(f), pos, grip);
+        return std::make_unique<PickPart>(*this, f, pos);
+    };
     if (h.point >= 0) {
         size_t i = size_t(h.point);
         // A press picks the point and lets go of a picked part; a point picked already keeps the others, to drag them
@@ -949,6 +964,9 @@ std::unique_ptr<DragGesture> AutomationEditor::startGesture(const LaneFrame& f, 
         if (!had && !mods.shift)
             s.clear();
         s.insert(i);
+        // Made before the press picks the point, so that it still knows the box it may start in.
+        std::unique_ptr<DragGesture> sideways =
+            ctx.state().tool == Tool::Pointer && !mods.shift && crowded(f, i) ? across() : nullptr;
         select(f, s);
         LaneFrame frame = f;
         bool shift = mods.shift;
@@ -958,17 +976,13 @@ std::unique_ptr<DragGesture> AutomationEditor::startGesture(const LaneFrame& f, 
                 next.erase(i);
             select(frame, next);
         };
-        return std::make_unique<ClickOrDrag>(std::make_unique<MovePoints>(*this, f, pos, i), pos, onClick);
+        auto move = std::make_unique<MovePoints>(*this, f, pos, i);
+        if (sideways)
+            return std::make_unique<DragEitherWay>(std::move(sideways), std::move(move), pos, onClick);
+        return std::make_unique<ClickOrDrag>(std::move(move), pos, onClick);
     }
-    // The box: its edges and corners, then its inside. Shift+drag picks points, inside it too.
-    Grip grip = mods.shift ? Grip::None : handles.at(pos);
     if (isBoxGrip(grip) && grip != Grip::Body)
         return dragBox(boxHost(f), pos, grip);
-    auto across = [&]() -> std::unique_ptr<DragGesture> {
-        if (grip == Grip::Body)
-            return dragBox(boxHost(f), pos, grip);
-        return std::make_unique<PickPart>(*this, f, pos);
-    };
     // Empty space: a drag moves the box when it starts inside it, else picks a part of the lane (Shift+drag picks
     // points instead); a click adds a point (on the line, or with Alt anywhere, it keeps the curve's shape). Off the
     // line, a click lets go of a picked part or several picked points.
