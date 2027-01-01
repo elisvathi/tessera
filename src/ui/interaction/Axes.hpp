@@ -165,6 +165,10 @@ class PitchAxis {
     /// Centers the view on [low, high], zooming in or out as far as needed to show it, but keeping rows at least
     /// `minRow` tall: past that the range overflows the view, centred, and the rest is a scroll away.
     void showPitches(int low, int high, double minRow = kMinRow);
+    /// Shows all of these pitches, centred, as tall as this view allows. A narrow range gets an octave's room, but
+    /// only while rows stay at least `roomyRow` tall. A range too wide even at the lowest zoom is centred on its
+    /// median, where most of the notes are.
+    void fitPitches(const std::vector<int>& pitches, double roomyRow);
     /// Shows rows `first` to `last` from the top of the view, as tall as fits but at least `minRow`; rows that
     /// don't fit are a scroll away.
     void showRowsFromTop(int first, int last, double minRow);

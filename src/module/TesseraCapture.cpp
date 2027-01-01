@@ -674,7 +674,8 @@ Song TesseraModule::songAsBounceHears(const BounceJob& job) const {
     Song heard = songData;
     // The tracks that feed the bounced one play into it even when muted (they stay out of MAIN, as the solo keeps
     // them): the track its Input listens to, and the tracks whose sends reach it. Muting a source to hear only the
-    // effect or the listening track mustn't leave the bounce empty.
+    // effect or the listening track mustn't leave the bounce empty. Nor must a mute on the bounced track itself, which
+    // an earlier bounce leaves on it (Mute the original afterwards).
     std::vector<TrackId> feeders;
     for (std::vector<TrackId> todo{job.track}; !todo.empty();) {
         TrackId id = todo.back();
@@ -689,7 +690,7 @@ Song TesseraModule::songAsBounceHears(const BounceJob& job) const {
             todo.push_back(from);
     }
     for (Track& t : heard.tracks) {
-        if (t.id != job.track && std::find(feeders.begin(), feeders.end(), t.id) != feeders.end())
+        if (std::find(feeders.begin(), feeders.end(), t.id) != feeders.end())
             t.mute = false;
         t.solo = t.id == job.track;
         if (t.id != job.track || job.only.empty())

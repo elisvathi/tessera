@@ -94,7 +94,7 @@ Right-click a clip in a slot:
 | **Launch** | Same as its ▶. |
 | **Edit this scene's clips together** | On a note clip: shows the other clips of the scene dimmed in the piano roll, so you can write parts that fit. See [The piano roll](07-piano-roll.md#editing-several-clips-together). |
 | **Rename** | A new name for the clip. Every place that uses the clip shows it. |
-| **Colour** | **Track colour** (the default: it follows the track) or one of 16 colours, for the slot and every copy of the clip on the timeline. Handy to tell takes apart, such as record, overdub and play clips. Notes keep the track's colour. |
+| **Colour** | **Track colour** (the default: it follows the track) or one of 16 colours, for the slot and every copy of the clip on the timeline. Handy to tell takes apart, such as record, overdub and play clips. Its notes take the colour too. |
 | **Duplicate**, **Delete** | As above. |
 | **Loop** | On: the clip repeats. Off: it plays once and stops. |
 | **Launch quantize** | This clip's own launch line. |

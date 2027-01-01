@@ -211,6 +211,49 @@ TEST_CASE("PitchAxis: rows map to pitches and zoom anchors at the cursor") {
     CHECK(middle == doctest::Approx(95.0 / 2).epsilon(0.01));
 }
 
+TEST_CASE("PitchAxis: zoom to fit shows every note in the pane it is in") {
+    // The song that showed the bug: chords from F2 to C5 in the in-panel editor's notes, 201 px tall.
+    const std::vector<int> chords = {41, 45, 48, 52, 53, 55, 59, 60, 64, 65, 67, 69, 72};
+    auto allShown = [](const PitchAxis& axis, const std::vector<int>& pitches) {
+        for (int p : pitches)
+            if (axis.pitchToY(p) < 0 || axis.pitchToY(p) + axis.rowHeight() > axis.viewHeight() + 1e-6)
+                return false;
+        return true;
+    };
+    PitchAxis axis;
+    axis.setViewHeight(201);
+    axis.fitPitches(chords, 12);
+    CHECK(allShown(axis, chords));
+
+    // Folded to a scale there are fewer rows, so each is taller.
+    double unfolded = axis.rowHeight();
+    std::vector<int> minor;
+    for (int p = 0; p < 128; p++)
+        for (int degree : {0, 2, 4, 5, 7, 9, 11})
+            if (p % 12 == degree)
+                minor.push_back(p);
+    axis.setShownPitches(minor);
+    axis.fitPitches(chords, 12);
+    CHECK(allShown(axis, chords));
+    CHECK(axis.rowHeight() == doctest::Approx(201.0 / 21));
+    CHECK(axis.rowHeight() > unfolded);
+
+    // A few close notes: an octave's room in a tall pane, readable rows in a short one.
+    axis.setShownPitches({});
+    axis.setViewHeight(480);
+    axis.fitPitches({60, 62}, 12);
+    CHECK(axis.rowHeight() == doctest::Approx(480.0 / 15));
+    axis.setViewHeight(95);
+    axis.fitPitches({60, 62}, 12);
+    CHECK(axis.rowHeight() == doctest::Approx(12));
+    CHECK(allShown(axis, {60, 62}));
+
+    // Too wide even at the lowest zoom: centred where most of the notes are.
+    axis.fitPitches({24, 60, 60, 62, 108}, 12);
+    CHECK(axis.rowHeight() == PitchAxis::kMinRow);
+    CHECK(allShown(axis, {60, 62}));
+}
+
 TEST_CASE("PitchAxis: a bent pitch sits between rows, and folded rows are crossed smoothly") {
     PitchAxis axis;
     axis.setViewHeight(480);
@@ -469,6 +512,58 @@ TEST_CASE("keymap: the digits are the curve tools, whatever the keyboard writes 
         }
     CHECK(findAction({GLFW_KEY_1, "1", kModCtrl}, Scope::DetailPane) == Action::GridNarrower);
     CHECK_FALSE(isCurveAction(Action::Quantize));
+}
+
+TEST_CASE("keymap: full editor, track heights and collapse work in every pane, once per press") {
+    for (Scope place : {Scope::TopPane, Scope::DetailPane, Scope::Clips}) {
+        CHECK(findAction({GLFW_KEY_ENTER, "", kModCtrl}, place) == Action::FullEditor);
+        CHECK(findAction({GLFW_KEY_F, "f", kModAlt}, place) == Action::ResetTrackHeights);
+        CHECK(findAction({GLFW_KEY_C, "c", kModAlt}, place) == Action::CollapseTracks);
+    }
+    for (Action a : {Action::FullEditor, Action::ResetTrackHeights, Action::CollapseTracks})
+        CHECK_FALSE(repeatsWhileHeld(a));
+}
+
+TEST_CASE("resetting the row heights and collapsing tracks go back when done again") {
+    EditorState s;
+    s.toggleRowHeights(); // nothing to reset or bring back
+    s.toggleOpenTracks();
+    CHECK_FALSE(s.hasRowHeights());
+    CHECK_FALSE(s.hasOpenTracks());
+
+    s.trackHeights[7] = 96;
+    s.laneHeights[9] = 120;
+    s.openMix = {{7, 0}, {7, 3}};
+    s.openAutomation = {1};
+    s.foldedGroups = {5};
+    s.toggleRowHeights();
+    CHECK(s.trackHeight(TrackId(7)) == EditorState::kDefaultTrackHeight);
+    CHECK(s.laneHeight(AutomationId(9)) == EditorState::kDefaultLaneHeight);
+    CHECK(s.hasOpenTracks()); // the two don't touch each other
+    s.toggleOpenTracks();
+    CHECK_FALSE(s.hasOpenTracks());
+    CHECK(s.foldedGroups.size() == 1);
+
+    s.toggleRowHeights();
+    s.toggleOpenTracks();
+    CHECK(s.trackHeight(TrackId(7)) == 96);
+    CHECK(s.laneHeight(AutomationId(9)) == 120);
+    CHECK(s.openMix.size() == 2);
+    CHECK(s.openAutomation.size() == 1);
+
+    // A track resized after a reset is reset again, not swapped for the old heights.
+    s.toggleRowHeights();
+    s.trackHeights[8] = 60;
+    s.toggleRowHeights();
+    CHECK_FALSE(s.hasRowHeights());
+    s.toggleRowHeights();
+    CHECK(s.trackHeights.size() == 1);
+    CHECK(s.trackHeight(TrackId(8)) == 60);
+
+    s.toggleRowHeights();
+    s.forgetSong(); // another song's tracks never get these heights
+    s.toggleRowHeights();
+    CHECK_FALSE(s.hasRowHeights());
 }
 
 TEST_CASE("keymap: every shortcut has a name to show") {

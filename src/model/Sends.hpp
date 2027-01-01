@@ -16,6 +16,9 @@ bool sendsReach(const Song& song, TrackId from, TrackId to);
 std::string whyNoSend(const Song& song, TrackId from, TrackId to, SendFrom part = {});
 /// The tracks that send to `to`, from the whole track or a part of it, each once, in song order.
 std::vector<TrackId> sendersTo(const Song& song, TrackId to);
+/// The tracks whose sends reach a soloed track, directly or through others. They keep playing their notes while the
+/// solo is on, or nothing would reach it. Muted tracks neither count as soloed nor pass anything on.
+std::vector<TrackId> tracksFeedingSolo(const Song& song);
 /// One send and the track it belongs to.
 struct SendRef {
     TrackId track;

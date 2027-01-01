@@ -267,7 +267,7 @@ struct TesseraWidget : rack::app::ModuleWidget {
 
         ToolButton::Options open;
         open.text = "EDITOR";
-        open.tooltip = "Open the editor";
+        open.tooltip = withShortcut("Open the editor", Action::FullEditor);
         open.action = [this] { openEditor(); };
         open.filled = true;
         open.onPanel = true;
@@ -379,6 +379,14 @@ struct TesseraWidget : rack::app::ModuleWidget {
             if (e.isConsumed())
                 return;
         }
+        // The rest of the panel has no editor to take the key.
+        if (module && e.action == GLFW_PRESS &&
+            findAction({e.key, e.keyName, Modifiers::fromGlfw(e.mods).bits()}, Scope::Everywhere) ==
+                Action::FullEditor) {
+            openEditor();
+            e.consume(this);
+            return;
+        }
         ModuleWidget::onHoverKey(e);
     }
 
@@ -388,7 +396,8 @@ struct TesseraWidget : rack::app::ModuleWidget {
             return;
 
         menu->addChild(menus::separator());
-        menu->addChild(menus::item(icons::kFullSize, "Open editor", "", [this] { openEditor(); }));
+        menu->addChild(menus::item(icons::kFullSize, "Open editor", shortcutLabel(Action::FullEditor),
+                                   [this] { openEditor(); }));
         if (hasAudio(m->song()) && !m->mainPatched()) {
             bool audio = audioActions::audioModuleInPatch();
             menu->addChild(menus::item(

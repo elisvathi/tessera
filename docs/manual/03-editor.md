@@ -5,6 +5,7 @@ The editor is where you write music. This chapter shows its parts, how to move a
 ## Opening and closing
 
 - Click **EDITOR** on the Roll panel, or right-click the panel and pick **Open editor**.
+- Or press **Ctrl+Enter** with the mouse over the panel. The same keys close the editor again.
 - The editor covers the whole Rack window. While it is open, the rack behind it doesn't react to the mouse or keys.
   **Ctrl+S** still saves the patch.
 - Click **×** in the top-right corner to close it, or press **Esc**. Esc first cancels a drag, then clears the
@@ -145,7 +146,7 @@ These work in the piano roll, the drum editor, the timeline and automation lanes
 | Make rows taller or shorter (the row under the mouse stays put) | Alt + wheel |
 | Pan (grab and move) | Middle-drag, or hold Space and drag. A short tap of Space still plays. |
 | Zoom with the ruler | Drag up or down in the ruler. Drag sideways at the same time to pan. |
-| Zoom to fit everything (or the selection) | **F** |
+| Zoom to fit everything (or the selection). In the piano roll, every note shows. | **F** |
 | Zoom to the selection | **Z** (a short tap) |
 | Zoom into a box | Hold **Z** and drag a box |
 | Zoom in or out a step | **=** and **-** |
@@ -153,6 +154,8 @@ These work in the piano roll, the drum editor, the timeline and automation lanes
 | Jump to the start or end | **Home** / **End** |
 | Scroll one screen | **Page Up** / **Page Down** |
 | Fit all tracks in the song pane | **Shift+F** |
+| Reset the track heights | **Alt+F** |
+| Collapse all tracks | **Alt+C** |
 
 While you drag a note or clip near the edge, the view scrolls by itself.
 

@@ -138,6 +138,8 @@ class PianoRollView : public EditorPane, public NoteTarget {
 
     /// The track whose clip is shown (the selected track), or nullptr.
     const Track* track();
+    /// The colour of the shown clip's notes and curves: the clip's own when it has one, else its track's.
+    uint32_t noteColor();
     /// The selected track is a drum track shown as lanes (not on the keys): lane rows, lane headers and hits drawn
     /// as steps.
     bool drumMode();

@@ -1350,6 +1350,13 @@ const Track* PianoRollView::track() {
     return m ? m->song().findTrack(ctx.state().selectedTrack) : nullptr;
 }
 
+uint32_t PianoRollView::noteColor() {
+    const Track* t = track();
+    const Clip* shown = clip();
+    uint32_t trackColor = t ? t->color : theme::kNoTrackColor;
+    return shown ? shown->shownColor(trackColor) : trackColor;
+}
+
 bool PianoRollView::drumMode() {
     const Track* t = track();
     return t && t->type == TrackType::Drum && ctx.state().drumLanes;
@@ -1636,7 +1643,7 @@ void PianoRollView::openCurveTools(NoteId under, Tick at, std::function<void()> 
     const Track* t = track();
     std::optional<expr::Curve> shown = notesCurve();
     about.name = shown ? curveName(t, *shown) : "";
-    about.color = t ? t->color : 0;
+    about.color = noteColor();
     ShapeSpot& spot = about.spot;
     spot.name = !noteCurveActions::reached(ctx).empty() ? "selected notes" : under.valid() ? "this note" : "this bar";
     spot.pick = [this, c, under, at, bar] {

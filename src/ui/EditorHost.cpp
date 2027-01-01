@@ -420,6 +420,19 @@ void EditorHost::runAction(Action action) {
     case Action::FindAnything:
         find::open(ctx, [this](Action chosen) { runAction(chosen); }, pianoRoll());
         return;
+    case Action::FullEditor:
+        // Not under a drag, which would be lost half way, nor while the editor waits for a knob to map.
+        if (!ctx.dragging && !m->learning())
+            toggleFullEditor();
+        return;
+    case Action::ResetTrackHeights:
+        if (ArrangerView* arranger = arrangerPane(); arranger && !ctx.dragging)
+            arranger->resetTrackHeights();
+        return;
+    case Action::CollapseTracks:
+        if (ArrangerView* arranger = arrangerPane(); arranger && !ctx.dragging)
+            arranger->collapseTracks();
+        return;
     case Action::MaximizePane:
         if (!arrangerPane())
             return;

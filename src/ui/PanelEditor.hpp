@@ -55,6 +55,7 @@ class PanelEditor : public rack::widget::OpaqueWidget, public EditorHost {
     EditorPane* paneUnderMouse() override;
     ArrangerView* arrangerPane() override;
     PianoRollView* pianoRoll() override;
+    void toggleFullEditor() override { openFullEditor(); }
 
   private:
     bool mouseInside();
@@ -64,6 +65,7 @@ class PanelEditor : public rack::widget::OpaqueWidget, public EditorHost {
     TopPane* top;
     DetailPane* detail;
     ToolButton* fullEditor;
+    std::function<void()> openFullEditor;
     std::vector<ToolButton*> transport;
 };
 

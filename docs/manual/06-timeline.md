@@ -117,6 +117,8 @@ Click the **▾** next to Select and Draw (top left of the song pane):
   [Audio](17-audio.md#overlaps-are-crossfades)).
 - **Automation follows clips** (on by default): moving or copying a clip takes the track's automation under it
   along.
+- **Reset track heights** (Alt+F) and **Collapse all tracks** (Alt+C): see
+  [Resizing rows](04-tracks.md#resizing-rows).
 
 ## The song pane's grid and key
 

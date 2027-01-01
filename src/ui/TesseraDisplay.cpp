@@ -141,7 +141,7 @@ void TesseraDisplay::refresh() {
     roll = Roll();
     roll.clip = clip->id;
     roll.track = track->id;
-    roll.color = track->color;
+    roll.color = clip->shownColor(track->color);
     roll.title = track->name + " · " + clip->name;
     roll.page = page;
     int low = 127, high = 0;

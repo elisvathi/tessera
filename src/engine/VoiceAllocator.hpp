@@ -9,6 +9,11 @@
 
 namespace tessera {
 
+/// The written note a voice plays and the one that note continues by a tie (NoteId values); 0 = none.
+struct VoiceLine {
+    uint64_t note = 0, continues = 0;
+};
+
 /// Assigns notes to a track's voices, as its allocation says (Rotate, Reuse, Reset or Channel), stealing the oldest note
 /// when all voices are busy. A tied note takes over the voice of the note it continues, with no new gate. The voices
 /// come in blocks, one per channel (a Playheads device gives each playhead channel its own, in playhead order), and a
@@ -29,6 +34,7 @@ class VoiceAllocator {
         uint64_t startOrder = 0;  // larger = newer
         double startTick = 0;     // when the owning note started, on the engine's clock
         bool tieable = false;     // a tied note may continue it (not once cut by a stop or a loop wrap)
+        VoiceLine line;                // the written note it plays, for the ties after it
         int64_t gateFrom = 0;     // the sample from which the gate may rise
         int64_t lowSince = -kFar; // the first sample of the gate's current low stretch
     };
@@ -139,7 +145,7 @@ class VoiceAllocator {
     /// Returns the voice index used. `lowerLater`: under Reset, lower notes of its chord still to come, which
     /// each leave a free voice below it.
     int noteOn(int8_t pitch, float velocity, float releaseVelocity, double endTick, uint32_t id = 0, uint8_t part = 0,
-               double startTick = 0, int lowerLater = 0) {
+               double startTick = 0, int lowerLater = 0, VoiceLine line = {}) {
         int b = blockFor(part);
         int v = pickVoice(b, pitch, lowerLater, part);
         Voice& voice = voices[v];
@@ -159,6 +165,7 @@ class VoiceAllocator {
         voice.id = id;
         voice.startOrder = ++order;
         voice.startTick = startTick;
+        voice.line = line;
         voice.tieable = true;
         nexts[b] = (v - blocks[b].start + 1) % blocks[b].size;
         if (v - blocks[b].start + 1 > peaks[b]) {
@@ -174,14 +181,18 @@ class VoiceAllocator {
 
     /// The voice a tied note of channel `part` starting at `startTick` continues, or -1: in its block, a voice whose
     /// note started before it and still sounds at its start (or ended on this very sample), the nearest to
-    /// `pitch`: its own, moved by its Note::tieStep.
-    int continued(int pitch, uint8_t part, double startTick, double hair) const {
+    /// `pitch`: its own, moved by its Note::tieStep. With a `line`, only voices of the note it continues count (or of
+    /// one that continues it: a playhead going backwards), so a note whose partner isn't sounding never takes the
+    /// voice of another note, such as a chord held under it.
+    int continued(int pitch, uint8_t part, double startTick, double hair, VoiceLine line = {}) const {
         const Block& block = blocks[blockFor(part)];
         int best = -1;
         for (int v = block.start; v < block.start + block.size; v++) {
             const Voice& x = voices[v];
             bool sounding = x.held || (x.lowSince == now && now >= x.gateFrom);
             if (!x.tieable || !sounding || x.startTick >= startTick - hair || x.endTick < startTick - hair)
+                continue;
+            if (line.note && x.line.note != line.continues && x.line.continues != line.note)
                 continue;
             if (best < 0 || std::abs(x.pitch - pitch) < std::abs(voices[best].pitch - pitch))
                 best = v;
@@ -190,7 +201,7 @@ class VoiceAllocator {
     }
     /// A tied note takes voice `v` over (see continued()): its gate stays high, the note is now this one.
     void takeOver(int v, int8_t pitch, float velocity, float releaseVelocity, double endTick, uint32_t id,
-                  double startTick) {
+                  double startTick, VoiceLine line = {}) {
         Voice& voice = voices[v];
         if (!voice.held && voice.lowSince == now)
             voice.lowSince = -kFar; // it was released this sample, so its gate never went low
@@ -202,6 +213,7 @@ class VoiceAllocator {
         voice.id = id;
         voice.startOrder = ++order;
         voice.startTick = startTick;
+        voice.line = line;
         nextEnd = std::min(nextEnd, endTick);
         changes++;
     }

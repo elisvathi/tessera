@@ -38,6 +38,8 @@ class EditorHost {
     virtual PianoRollView* pianoRoll() { return nullptr; }
     /// The arranger, when this surface has one.
     virtual ArrangerView* arrangerPane() { return nullptr; }
+    /// Opens the full editor, or closes it when this is it.
+    virtual void toggleFullEditor() = 0;
     /// Esc when no drag is running.
     virtual void escape() {}
 

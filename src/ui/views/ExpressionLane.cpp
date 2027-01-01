@@ -503,7 +503,7 @@ void ExpressionLane::openTools(Vec pos, Modifiers mods) {
     rack::ui::Menu* menu = menus::open();
     CurveMenu about;
     about.name = curveName(owner.track(), curve);
-    about.color = owner.track() ? owner.track()->color : 0;
+    about.color = owner.noteColor();
     about.spot = {"whole curve", [cv] { cv->part() = cv->bounds(); }};
     appendCurveTitle(menu, tools->actions(), about);
     appendCurveTools(menu, ctx, tools->actions(), about);
@@ -681,7 +681,7 @@ void ExpressionLane::drawView(const DrawArgs& args) {
     }
 
     const Track* track = owner.track();
-    NVGcolor base = theme::track(track ? track->color : 0x9AA1AB);
+    NVGcolor base = theme::track(owner.noteColor());
     IdSet selected = owner.selectedIds();
     const TimeAxis& t = axis();
     std::optional<Vec> mouse;

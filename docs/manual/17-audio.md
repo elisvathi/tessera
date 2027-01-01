@@ -291,6 +291,7 @@ clips on the timeline) ▸ **Bounce audio to a new track…**, or press **Ctrl+B
   the new track appears at once, with a red box growing on it. **Stop** ends it early and keeps what was played so
   far. To throw it away, press **Ctrl+Z** afterwards. While it runs, only this track plays, with **Selected clips** only those clips, and the loop is
   off; it comes back afterwards. Your solo and mute buttons are left alone.
+- **A muted track still bounces**: its mute is ignored while the bounce runs.
 - **The tracks that feed it play into it, even when muted**: the tracks whose sends reach it (bounce a reverb return
   with its dry tracks muted, and you get the reverb) and the track its **Input** listens to. They stay out of MAIN
   while it runs. **Until silent** counts their clips too, so a track with no clips of its own still has a length.

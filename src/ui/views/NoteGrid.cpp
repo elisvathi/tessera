@@ -97,7 +97,6 @@ void NoteGrid::stopGlide() {
 void NoteGrid::zoomToFit() {
     const Clip* clip = owner.clip();
     double start = 0, end = double(ticksPerBar(owner.timeSig()));
-    int low = kEmptyLow, high = kEmptyHigh;
     std::vector<int> pitches;
     if (clip) {
         start = double(clip->loopStart);
@@ -111,26 +110,18 @@ void NoteGrid::zoomToFit() {
             if (!any) {
                 start = double(n.start);
                 end = double(n.end());
-                low = high = n.pitch;
                 any = true;
             }
             start = std::min(start, double(n.start));
             end = std::max(end, double(n.end()));
-            low = std::min(low, int(n.pitch));
-            high = std::max(high, int(n.pitch));
         }
     }
-    // Never zoom tighter than a bar and an octave: one short note shouldn't fill the screen.
+    // Never zoom tighter than a bar: one short note shouldn't fill the screen.
     double bar = double(ticksPerBar(owner.timeSig()));
     if (end - start < bar) {
         double mid = (start + end) / 2;
         start = std::max(0.0, mid - bar / 2);
         end = start + bar;
-    }
-    if (high - low < 12) {
-        int mid = (low + high) / 2;
-        low = std::max(0, mid - 6);
-        high = std::min(127, low + 12);
     }
     // Room after the end, so the loop end can be grabbed and dragged longer.
     end += (end - start) / 4;
@@ -144,17 +135,11 @@ void NoteGrid::zoomToFit() {
             owner.pitch.showRowsFromTop(0, int(t->drumLanes.size()) - 1, minRow);
         return;
     }
-    // Rows stay tall enough to carry note names: in a short pane (the in-panel editor) an octave would squeeze
-    // them into thin lines. When the notes don't fit at that height, the view centres on their median pitch, where
-    // most of them are, and the rest is a scroll away.
-    int fits = std::max(1, int(owner.pitch.viewHeight() / kMinLabelRow) - 2);
-    if (high - low + 1 > fits && !pitches.empty()) {
-        std::nth_element(pitches.begin(), pitches.begin() + pitches.size() / 2, pitches.end());
-        int median = pitches[pitches.size() / 2];
-        low = std::clamp(median - fits / 2, low, high);
-        high = std::min(high, low + fits - 1);
-    }
-    owner.pitch.showPitches(low, high, kMinLabelRow);
+    // Every note shows, however short the pane is: rows may get too thin for note names, but not to add empty space.
+    if (pitches.empty())
+        owner.pitch.showPitches(kEmptyLow, kEmptyHigh, kMinLabelRow);
+    else
+        owner.pitch.fitPitches(pitches, kMinLabelRow);
 }
 
 void NoteGrid::step() {
@@ -681,8 +666,7 @@ void NoteGrid::openNoteMenu(NoteId id) {
     for (const Note& n : owner.committedNotes())
         if (owner.selectedIds().count(n.id))
             shared = shared == 0 || shared == n.channel ? n.channel : -1;
-    const Track* track = owner.track();
-    uint32_t base = track ? track->color : 0x9AA1AB;
+    uint32_t base = owner.noteColor();
     menu->addChild(menus::submenu(
         icons::kMidi, "Channel", shared > 0 ? std::to_string(shared) : "mixed",
         [view, shared, base](rack::ui::Menu* sub) {
@@ -1327,8 +1311,7 @@ void NoteGrid::drawNotes(NVGcontext* vg) {
     TimeAxis& t = time();
     PitchAxis& pitch = owner.pitch;
     float row = float(pitch.rowHeight());
-    const Track* track = owner.track();
-    uint32_t base = track ? track->color : 0x9AA1AB;
+    uint32_t base = owner.noteColor();
     draw::TextStyle label{theme::fonts::uiStrong(), std::min(theme::metrics::kTextRuler, row - 2), c.onTile,
                           NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE};
     double right = t.right();
@@ -1528,8 +1511,7 @@ bool NoteGrid::pitchInBackground() { return owner.editingNoteCurve() && !owner.b
 
 NVGcolor NoteGrid::pitchLineColor() {
     const theme::Palette& c = theme::colors();
-    const Track* track = owner.track();
-    NVGcolor line = nvgLerpRGBA(theme::track(track ? track->color : 0x9AA1AB), c.text0, 0.55f);
+    NVGcolor line = nvgLerpRGBA(theme::track(owner.noteColor()), c.text0, 0.55f);
     if (!pitchInBackground())
         return line;
     return nvgLerpRGBA(line, nvgTransRGBAf(c.text2, theme::metrics::kNoteCurveOther), curveFocus);
@@ -1934,8 +1916,9 @@ void NoteGrid::collectGhosts() {
     const Song& song = m->song();
     double left = time().left(), right = time().right();
     auto push = [&](const Note& n, const Track& t, ClipId id, bool layer) {
+        const Clip* from = song.findClip(id);
         if (double(n.end()) >= left && double(n.start) <= right)
-            ghosts.push_back({n, t.color, t.id, id, layer});
+            ghosts.push_back({n, from ? from->shownColor(t.color) : t.color, t.id, id, layer});
     };
     // A clip as the clips panel plays it: a looping clip repeats its loop, lined up as if launched together with
     // the clip being edited (both start at their loop start).
@@ -2096,7 +2079,7 @@ void NoteGrid::drawLaneLoops(NVGcontext* vg) {
     std::vector<int> ownPitches;
     for (const DrumLane& l : track->drumLanes)
         if (hasOwnLoop(l, *clip)) {
-            repeatRow(l.pitch, laneRegion(l, *clip), theme::track(l.color ? l.color : track->color), true);
+            repeatRow(l.pitch, laneRegion(l, *clip), theme::track(l.color ? l.color : owner.noteColor()), true);
             ownPitches.push_back(l.pitch);
         }
     if (!span.cycles())
@@ -2114,8 +2097,8 @@ void NoteGrid::drawLaneLoops(NVGcontext* vg) {
         other(n.pitch);
     for (int pitch : others) {
         int lane = laneOfPitch(track->drumLanes, pitch);
-        uint32_t color =
-            lane >= 0 && track->drumLanes[size_t(lane)].color ? track->drumLanes[size_t(lane)].color : track->color;
+        uint32_t own = lane >= 0 ? track->drumLanes[size_t(lane)].color : 0;
+        uint32_t color = own ? own : owner.noteColor();
         repeatRow(pitch, LaneRegion{span.start, span.pattern}, theme::track(color), false);
     }
 }
@@ -2172,7 +2155,7 @@ void NoteGrid::drawTimelineRepeats(NVGcontext* vg) {
                 if (x1 < 0 || x0 > box.size.x || y + row < 0 || y > box.size.y)
                     continue;
                 draw::roundedRect(vg, Rect(x0, y + 0.5f, std::max(2.f, x1 - x0 - 1), row - 1), radius,
-                                  nvgTransRGBAf(theme::track(channelColor(track->color, n.channel)), 0.35f));
+                                  nvgTransRGBAf(theme::track(channelColor(owner.noteColor(), n.channel)), 0.35f));
             }
         }
     }
@@ -2256,7 +2239,7 @@ void NoteGrid::drawLayerStrip(NVGcontext* vg) {
         draw::roundedRectStroke(vg, r, 9, editing ? c.accent : c.line2, editing ? 1.5f : 1);
         nvgBeginPath(vg);
         nvgCircle(vg, x + 9, y + h / 2, 3.5f);
-        nvgFillColor(vg, theme::track(t->color));
+        nvgFillColor(vg, theme::track(clip->shownColor(t->color)));
         nvgFill(vg);
         style.color = editing ? c.text0 : c.text1;
         draw::text(vg, style, x + 16, y + h / 2, name);

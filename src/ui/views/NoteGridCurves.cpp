@@ -915,7 +915,7 @@ void NoteGrid::drawNoteCurves(NVGcontext* vg) {
     TimeAxis& t = time();
     const Track* track = owner.track();
     bool editing = owner.editingNoteCurve();
-    NVGcolor line = nvgLerpRGBA(theme::track(track ? track->color : 0x9AA1AB), c.text0, 0.55f);
+    NVGcolor line = nvgLerpRGBA(theme::track(owner.noteColor()), c.text0, 0.55f);
     if (!editing)
         line = nvgTransRGBAf(line, 0.45f);
     CurveY yOf = noteCurveY(curve);
@@ -992,7 +992,7 @@ void NoteGrid::drawCurveLines(NVGcontext* vg) {
     const theme::Palette& c = theme::colors();
     TimeAxis& t = time();
     const Track* track = owner.track();
-    NVGcolor color = theme::track(track ? track->color : 0x9AA1AB);
+    NVGcolor color = theme::track(owner.noteColor());
     NVGcolor line = nvgLerpRGBA(color, c.text0, 0.6f);
     CurveY yOf = noteCurveY(curve);
     float restValue = curveRest(track, curve);

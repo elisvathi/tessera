@@ -71,6 +71,8 @@ it plays again. Clips that only that track used are deleted with it; clips share
 - **M** (or the **M** key) mutes. A muted track sounds nothing, at once: its notes stop and its automation output
   stops following its lanes (a channel with nothing playing holds its last value, as with a muted lane).
 - **S** solos a track: only soloed tracks play. Clicking **S** on another track adds it to the solo.
+- Solo a track that receives sends, such as a reverb, and the tracks that send to it keep playing into it. You hear
+  only what comes out of the soloed track.
 - **Shift+click S** solos only this track and un-solos the others.
 - **Alt+S** adds the selected tracks to the solo.
 - The **Tracks** submenu in Roll's module menu also mutes and solos, without opening the editor.
@@ -90,6 +92,10 @@ it plays again. Clips that only that track used are deleted with it; clips share
 - Drag the bottom edge of a header to make the row taller or shorter. **Alt**+drag resizes every track.
 - Double-click the bottom edge to switch between short and tall.
 - **Shift+F** fits all tracks in the pane.
+- **Alt+F** puts every track and automation lane back to its usual height. Press it again to get your own heights back.
+- **Alt+C** collapses all tracks: it closes the rows under them (lanes, parts and sends), in the mixer too. Press it again
+  to open the ones that were open. Groups stay as they are.
+- Both are also in the menu of the arrow beside the song pane's tools, under **Tracks**.
 - Drag the right edge of the headers to make the whole column wider or narrower, for longer names, dB values and
   where a track comes from. Double-click that edge for the usual width. Each editor (the full one and the in-panel
   one) keeps its own width, saved with the patch.

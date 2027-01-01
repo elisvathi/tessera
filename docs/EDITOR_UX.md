@@ -85,7 +85,7 @@ Implement interactions as small gesture objects (`DragGesture` subclasses: `Move
 | Drag vertically in the ruler | Zoom (down = in, up = out), anchored at the click point. Drag horizontally while doing so to pan. |
 | Double-click the ruler | Zoom to fit |
 | Ctrl/Cmd + Alt + drag rectangle | Zoom to rectangle |
-| `F` | Zoom to fit: selection if any, else all content |
+| `F` | Zoom to fit: selection if any, else all content. In the piano roll every note shows, at the height of the pane it is pressed in (DECISIONS §271) |
 | `Z` | Zoom to selection (both axes in piano roll) |
 | `+` / `-` (or `=` / `-`) | Zoom in / out around the playhead (or the mouse if it is over the editor) |
 | `Ctrl/Cmd + [` / `]` | Zoom history back / forward (every zoom-to-* pushes onto the history) |
@@ -532,6 +532,9 @@ Shortcuts are active only while the editor overlay is focused. They are defined 
 | | Zoom in / out | + / − |
 | | Zoom history | Ctrl/Cmd+[ / ] |
 | | Fit all tracks | Shift+F |
+| | Reset track and lane heights; again: the heights before (DECISIONS §275) | Alt+F |
+| | Collapse all tracks; again: open them (DECISIONS §275) | Alt+C |
+| | Full editor: open, close (DECISIONS §275) | Ctrl/Cmd+Enter |
 | | Show used automation lanes | Shift+A |
 | | Clip automation, or the note values | A |
 | | Narrow / widen grid, triplet, snap | Ctrl/Cmd+1 / 2 / 3 / 4 |

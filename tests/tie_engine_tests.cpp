@@ -240,3 +240,43 @@ TEST_CASE("VoiceAllocator: a cut voice is never continued by a tie") {
     v.cut(a);
     CHECK(v.continued(64, 0, 50, 1e-6) == -1);
 }
+
+TEST_CASE("engine: a tied note whose partner isn't sounding starts its own gate and leaves a held chord alone") {
+    // A chord held under a tied line: C3 and G3, then E4, F4 tied to it, G4 tied to that.
+    std::vector<Spec> notes = {{0, 960, 48}, {0, 960, 55}, {120, 120, 64}, {240, 240, 65, true}, {480, 240, 67, true}};
+    auto voiceAt = [](const Rig& r, float semis) {
+        for (int v = 0; v < r.frame().channels; v++)
+            if (r.gate(v) && r.semis(v) == doctest::Approx(semis))
+                return v;
+        return -1;
+    };
+    SUBCASE("the first note of the line stayed in another clip") {
+        notes.erase(notes.begin() + 2);
+        Rig r(songOf(notes, 1920, 3));
+        r.runTo(300 * kSamplesPerTick);
+        CHECK(voiceAt(r, 5) >= 0);
+        CHECK(voiceAt(r, -12) >= 0);
+        CHECK(voiceAt(r, -5) >= 0);
+    }
+    SUBCASE("the line is pasted while it would already play") {
+        Song full = songOf(notes, 1920, 3), empty = full;
+        auto& kept = empty.clips.begin()->second.notes;
+        kept.erase(std::remove_if(kept.begin(), kept.end(), [](const Note& n) { return n.pitch > 60; }), kept.end());
+        Rig r(empty);
+        r.runTo(300 * kSamplesPerTick);
+        auto pasted = buildSnapshot(full, r.slots);
+        r.engine.setSnapshot(pasted.get());
+        r.runTo(500 * kSamplesPerTick);
+        CHECK(voiceAt(r, 7) >= 0);
+        CHECK(voiceAt(r, -12) >= 0);
+        CHECK(voiceAt(r, -5) >= 0);
+    }
+    SUBCASE("the whole line still ties") {
+        Rig r(songOf(notes, 1920, 3));
+        r.runTo(200 * kSamplesPerTick);
+        int line = voiceAt(r, 4);
+        REQUIRE(line >= 0);
+        CHECK(r.highUntil(700 * kSamplesPerTick, line));
+        CHECK(r.semis(line) == doctest::Approx(7));
+    }
+}

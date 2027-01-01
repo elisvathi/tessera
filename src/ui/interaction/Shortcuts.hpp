@@ -117,6 +117,7 @@ enum class Action {
     ToggleMixer, // shows the mixer (F5); the name is kept for saved key maps
     ToggleDrumView,
     FindAnything,
+    FullEditor,
     // The clips panel
     LaunchClip,
     ClipLeft,
@@ -133,6 +134,8 @@ enum class Action {
     SoloTracks,
     MutePlayhead,
     AddMarker,
+    ResetTrackHeights,
+    CollapseTracks,
     // General
     Help,
     ExportMidi,
@@ -201,8 +204,8 @@ struct KeyConflict {
 /// take another one's key.
 std::vector<KeyConflict> keyConflicts();
 
-/// Whether holding the key down does the action again and again. Views, the transport and the curve tools act once per
-/// press: held, they would flicker back and forth.
+/// Whether holding the key down does the action again and again. Views, the transport, the curve tools and the
+/// actions that go back when pressed again act once per press: held, they would flicker back and forth.
 bool repeatsWhileHeld(Action action);
 
 /// Whether an action is one of the curve toolbox's: it goes to the curve being edited, wherever in the pane that is.

@@ -68,6 +68,10 @@ class ArrangerView : public EditorPane {
     bool clipsWidened() const { return widened; }
     /// The pane's maximise button, in this view's coordinates.
     rack::math::Rect maximizeRect() const;
+    /// Every track and lane row at its default height, or the heights before the last reset (Alt+F).
+    void resetTrackHeights();
+    /// Closes the rows under every track, or opens the ones closed last (Alt+C).
+    void collapseTracks();
     /// The corner's top row of tools, in this view's coordinates: the in-panel editor lines its transport up with it.
     rack::math::Rect cornerTopRow() const;
 
@@ -83,6 +87,8 @@ class ArrangerView : public EditorPane {
     /// The tool caret's menu after the tools: Range, the timeline's settings, and the clips' when the corner has
     /// no room for them.
     void appendSongMenu(rack::ui::Menu* menu);
+    /// Runs `change` on the rows' heights or folds, then scrolls so the track at the top of the view is still there.
+    void changeRows(const std::function<void()>& change);
     /// Gives the lane being edited its strip, or takes it back. No row changes its height or its place for it.
     void openLaneStrip();
     /// Places the strip against its lane, over the rows, once the rows are laid out.

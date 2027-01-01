@@ -794,6 +794,9 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 - [ ] A note clip won't move, paste or drag onto an audio track, or the other way round. An audio track's menu has no Input, MIDI channel, Create clip or Import MIDI.
 - [ ] Split an audio clip, change one piece's gain: the other stays. Same settings: Glue rejoins them.
 - [ ] Bounce audio: the new track shows at once; Stop on the message keeps what played; only that track plays; solo buttons and the loop are as they were afterwards. With Selected clips, an unselected overlapping clip stays out.
+- [ ] Bounce a track that only receives sends (a reverb fed by a note track's synth): the new track holds the effect's sound, also when the sender or the receiver is muted. Soloing the receiver by hand plays the same.
+- [ ] Ctrl+Enter with the mouse on the panel, and on the in-panel editor, opens the full editor; the same there closes it. Holding it doesn't flicker.
+- [ ] Alt+F and Alt+C on a scrolled song with lanes open and tracks resized: the top track stays at the top; the same key again brings all back. The song pane's tool menu has both, greyed out when there is nothing to do.
 - [ ] Bounce notes: instant, one clip, a new track with no devices; all playheads on their channels or one alone; As written; CV lanes come across; a panel clip lands in the same scene. A knob lane is baked into the notes.
 - [ ] Bounce notes matches playback: a Motion device before Playheads with a Curve on Pitch: the new track plays the same notes as the original. Note bend curves, a curve sent to an AUTO jack and a pitch bend lane all come across.
 - [ ] Curve pane: pick points, press Delete: only the points go, one undo step; notes stay. Click a note, press Delete: the note goes. Select another track: the curve closes.
@@ -1475,3 +1478,16 @@ Rack as a plugin loads the patch before it has a window. `Rack -h` does the same
       costs about the same with the curve as without it.
 - [ ] Three tied notes with glides, with the pitch curve edited once so the glides are points. Drag the middle note up and down, also
       with the arrow keys and past the pitch of the others: the line stays whole at both joints, during the drag too. Undo restores it.
+
+## Zoom to fit in a short pane, 31 Dec (docs/DECISIONS.md §271)
+
+- [ ] In-panel editor, a clip with chords over two or three octaves: F shows the lowest and the highest note. The same with Fold to
+      scale on, with a few notes selected, and with the notes maximized.
+- [ ] Open the full editor and press F: rows are taller there. Close it and press F in the in-panel editor: every note shows again.
+
+## Notes in their clip's colour, and a tied line pasted while playing, 1 Jan (docs/DECISIONS.md §272, §273)
+
+- [ ] Give a clip its own colour: its notes, their curves and stems, the lit keys, the clip chip and the panel's display all take it.
+      Set it back to Track colour and they follow the track. A drum lane with its own colour keeps it.
+- [ ] Play a clip with held chords and a tied melody. Cut the melody, make a new clip over it on the same track and paste, without
+      stopping: the melody is heard from its next note, and the chords keep all their notes.

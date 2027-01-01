@@ -1920,6 +1920,8 @@ void Engine::playPlayheads(const TrackPlayback& track, TrackState& state, const 
                                                        lane};
                             hit.tied = n.tied;
                             hit.tieStep = n.tieStep;
+                            hit.source = n.source;
+                            hit.continues = n.continues;
                             hit.lowerLater = n.lowerLater;
                             state.pending[size_t(state.pendingCount++)] = hit;
                         } else {
@@ -2045,6 +2047,8 @@ void Engine::startWithOperators(const TrackPlayback& track, TrackState& state, c
         hit.lane = lane;
         hit.tied = n.tied && i == 0; // repeats of a note start gates of their own
         hit.tieStep = n.tieStep;
+        hit.source = n.source;
+        hit.continues = n.continues;
         hit.lowerLater = n.lowerLater;
         if (hit.start < playTick)
             startHit(track, state, hit);
@@ -2070,6 +2074,8 @@ void Engine::startHit(const TrackPlayback& track, TrackState& state, const Track
     n.pass = hit.pass;
     n.tied = hit.tied;
     n.tieStep = hit.tieStep;
+    n.source = hit.source;
+    n.continues = hit.continues;
     n.lowerLater = hit.lowerLater;
     deliver(track, state, n);
 }
@@ -2187,6 +2193,8 @@ void Engine::startNote(const TrackPlayback& track, TrackState& state, const Note
     n.lane = lane;
     n.tied = e.tied;
     n.tieStep = e.tieStep;
+    n.source = e.source;
+    n.continues = e.continues;
     n.lowerLater = e.lowerLater;
     deliver(track, state, n);
 }
@@ -2221,7 +2229,9 @@ void Engine::sound(const TrackPlayback& track, TrackState& state, const chain::C
     // free for this one. Otherwise a line of back-to-back notes now and then takes a second voice.
     constexpr double kHair = 1e-6; // ticks: far less than a sample at any tempo
     // A tied note takes over the voice of the note it continues, still sounding: no new gate (TIES_VOICES.md).
-    int v = n.tied ? state.voices.continued(n.pitch + n.tieStep, n.channel, n.start, kHair) : -1;
+    int v = n.tied && n.continues
+                ? state.voices.continued(n.pitch + n.tieStep, n.channel, n.start, kHair, {n.source, n.continues})
+                : -1;
     // On one voice, a key pressed while another is held plays legato, as a mono synth does (and records as a tie).
     if (v < 0 && (n.id & chain::kLiveNote) && state.voices.sizeFor(n.channel) == 1) {
         int held = state.voices.continued(n.pitch, n.channel, n.start, kHair);
@@ -2232,11 +2242,12 @@ void Engine::sound(const TrackPlayback& track, TrackState& state, const chain::C
     float joinedAt =
         continues ? glidedVolts(state.glide[size_t(v)], pitchToVolts(state.voices.voice(v).pitch), playTick) : 0.f;
     if (continues)
-        state.voices.takeOver(v, n.pitch, n.velocity, n.release, n.end, n.id, n.start);
+        state.voices.takeOver(v, n.pitch, n.velocity, n.release, n.end, n.id, n.start, {n.source, n.continues});
     state.voices.releaseEndedBefore(n.start + kHair);
     // Into its channel's own voices: a playhead's notes never take another channel's.
     if (!continues)
-        v = state.voices.noteOn(n.pitch, n.velocity, n.release, n.end, n.id, n.channel, n.start, n.lowerLater);
+        v = state.voices.noteOn(n.pitch, n.velocity, n.release, n.end, n.id, n.channel, n.start, n.lowerLater,
+                                {n.source, n.continues});
     clearLiveVoice(state, v);
     if (n.id & chain::kLiveNote) {
         // Held until its key is released, like an audition: clip events leave it alone.

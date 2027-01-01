@@ -2,6 +2,7 @@
 
 #include "../src/engine/Engine.hpp"
 #include "../src/engine/SnapshotExchange.hpp"
+#include "../src/model/Sends.hpp"
 #include "../src/module/PasteRemaps.hpp"
 
 #include <array>
@@ -70,6 +71,42 @@ TEST_CASE("soloing a second track keeps the first heard, and unsoloing one keeps
     auto one = soloTrack(0, false);
     CHECK_FALSE(one->tracks[0]->audible);
     CHECK(one->tracks[2]->audible);
+}
+
+TEST_CASE("soloing a track that receives sends keeps the notes of the tracks feeding it") {
+    Song song = makeDefaultSong();
+    addDemoClip(song);
+    TrackId synth = song.tracks[0].id, delay = song.tracks[1].id, reverb = song.tracks[2].id;
+    addSend(song, synth, delay, 0)->apply(song);
+    BusSlots slots;
+    slots.sync(song);
+    SnapshotBuilder builder;
+    builder.build(song, slots, ChangeSet::all());
+    auto run = [&](CommandPtr c) {
+        c->apply(song);
+        return builder.build(song, slots, c->changes());
+    };
+
+    auto other = run(setTrackField(song, reverb, &Track::solo, true, "Solo"));
+    CHECK_FALSE(other->tracks[0]->audible); // it doesn't reach the reverb yet
+
+    // Through another track. The synth itself isn't edited, so its cached copy must still be replaced.
+    auto fed = run(addSend(song, delay, reverb, 0));
+    CHECK(fed->tracks[0]->audible);
+    CHECK(fed->tracks[1]->audible);
+    CHECK(fed->tracks[2]->audible);
+    CHECK_FALSE(fed->tracks[3]->audible);
+
+    auto muted = run(setTrackField(song, synth, &Track::mute, true, "Mute"));
+    CHECK_FALSE(muted->tracks[0]->audible);
+    run(setTrackField(song, synth, &Track::mute, false, "Unmute"));
+
+    // A second solo, then only that one: the tracks feeding the first go quiet again.
+    run(setTrackField(song, song.tracks[3].id, &Track::solo, true, "Solo"));
+    auto left = run(setTrackField(song, reverb, &Track::solo, false, "Unsolo"));
+    CHECK_FALSE(left->tracks[0]->audible);
+    CHECK_FALSE(left->tracks[1]->audible);
+    CHECK(left->tracks[3]->audible);
 }
 
 TEST_CASE("a track that switches to another clip is rebuilt even if neither clip changed") {

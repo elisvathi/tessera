@@ -311,6 +311,6 @@ track and add a **Note Filter** device set to that channel.
 - Right-click notes and choose **Channel ▸** to set it, or use the inspector's **Channel** field (type `+1` to move
   every note up a channel).
 - New notes use the channel of the selected notes, or of the last note you clicked or drew.
-- Notes are coloured by channel. Channel 1 uses the track's colour, so songs without channels look as before.
+- Notes are coloured by channel. Channel 1 uses the clip's colour, so songs without channels look as before.
 - Notes recorded from MIDI keep their channel.
 - MIDI export can write each note on its own channel (**Use note channels**). See [Files](14-files.md#exporting-midi).

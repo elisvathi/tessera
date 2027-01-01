@@ -1374,7 +1374,7 @@ Impact: `fields::Field::Bend / Timbre / Pressure`, `PianoRollView::drumValueFiel
 - **Clips follow their track's colour by default**, as before. Right-click a clip (in its slot or on the timeline)
   for **Colour**: **Track colour** or one of the 16 colours. The colour belongs to the clip, so its slot and every
   timeline copy show it; on the timeline it applies to every selected clip, as one undo step.
-- Notes, lanes and ghosts keep the track's colour: the clip colour marks the container, so takes (record, overdub,
+- (Changed by §272: notes and curves take the clip's colour too.) Notes, lanes and ghosts keep the track's colour: the clip colour marks the container, so takes (record, overdub,
   play, erase) can be told apart at a glance without changing how a track reads.
 - **Stored as "ownColor"**, not in the old "color": every clip still carries the colour it had before §34 made clips
   show their track's colour, and reusing that key would have brought those stale colours back in old songs.
@@ -4621,3 +4621,55 @@ Each task was done from start to end on notes, lanes, drum hits, the Curve modul
   side's bend stretches from its far end so they meet again, at the same share of the way. The bend keeps its points and its shape.
 - A bend is the run of points that keeps rising, or falling, up to the joint. What is drawn before it stays as it is.
 - Left alone: notes that move together, a joint where the curves did not meet, and an edit of the curve itself.
+
+## 271. Zoom to fit shows every note, at the height of its own pane (31 Dec)
+
+Changes §71, which kept rows at least 12 px tall in the piano roll so note names show.
+
+- The user pressed F in the in-panel editor and got the full editor's zoom: in a pane 201 px tall, chords over two and a half octaves
+  lost their lowest and highest notes. Fitting matters more than names here, and Alt+wheel makes the rows taller again.
+- **Every note shows** (`PitchAxis::fitPitches`), with rows as thin as the lowest zoom (6 px). Only a range too wide for that is
+  centred on its median pitch.
+- **An octave's room around a few close notes is given only while rows stay 12 px tall.** That squeeze was the reason for §71.
+- **The range is counted in rows, not semitones.** With Fold to scale on, notes were cut off that would have fitted.
+- The same fit opens a clip for the first time, in both editors.
+
+## 272. Notes take their clip's colour (1 Jan)
+
+- §89 kept notes in the track's colour. The user gave a second clip on a track its own colour and expected its notes to have it, as they
+  already did on the timeline.
+- **Everything drawn for a clip in the lower pane wears the clip's colour**: notes, their curves, value stems, clip lanes with no colour
+  of their own, lit keys, ghosts of other clips, the clip chip and the panel's small display. One place decides: `PianoRollView::noteColor`.
+- A drum lane with a colour of its own keeps it. A note's channel still shifts the shade, now of the clip's colour.
+
+## 273. A tied note only takes the voice of the note it is tied to (1 Jan)
+
+- The user cut a tied line out of a clip and pasted it into a new clip over the same track, while the song played. For a few rounds
+  they heard nothing of it. The engine gave a tied note the voice nearest in pitch. With no note of the line sounding, that was a chord
+  note of the other clip: the chord lost a note, and the whole line played on without a gate until the song looped.
+- **The snapshot now says which note each tie continues** (`ties::partners`, as everywhere else), and only a voice playing that note is
+  taken over. When it isn't sounding (cut away, muted, skipped by chance, play started after it), the tied note starts a gate of its own,
+  as `docs/design/TIES_VOICES.md` always said.
+- A playhead going backwards still ties: there the voice may also be that of the note which continues this one.
+
+## 274. Notes follow a solo through the sends too (1 Jan)
+
+- The user bounced a track that only receives sends and got silence. A bounce solos its track. The mixer kept the sending tracks'
+  sends on (§4.5 of `AUDIO_MIXER.md`), but the note engine silenced their notes, so their synths had nothing to play. Soloing a
+  reverb by hand failed the same way.
+- **A track whose sends reach a soloed track keeps its notes and lanes**, directly or through other tracks
+  (`tracksFeedingSolo`). The mixer still keeps it out of MAIN. A muted track stays silent.
+- **A bounce ignores a mute on the bounced track itself**, as it already did for the tracks feeding it. "Mute the original
+  afterwards" leaves that mute on, so a second bounce of the same track was silent.
+
+## 275. Ctrl+Enter for the full editor, Alt+F and Alt+C for the tracks (1 Jan)
+
+- The user asked for a key for the full editor, and for one action that puts all tracks back to their usual height or collapses them.
+- **Ctrl+Enter opens the full editor and closes it.** It works with the mouse anywhere on the panel. It closes at once: Esc asks twice
+  because it has other uses, this has none. It does nothing during a drag or while a knob is being mapped. It was F7 at first, but the
+  user's keyboard (60%) has no function keys within easy reach.
+- **Alt+F resets the heights of all tracks and lanes. Alt+C closes the rows under all tracks.** They are two actions, because closing lanes
+  is not wanted each time the heights are tidied. The same key again goes back (as in §224), since heights set by hand are not in undo.
+- The track at the top of the pane stays there, so the view doesn't jump to other tracks.
+- Groups keep their fold: collapsing them too would hide tracks.
+- No new button: the corner is full. Both are in the song pane's tool menu, under Tracks.
