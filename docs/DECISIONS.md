@@ -4621,3 +4621,15 @@ Each task was done from start to end on notes, lanes, drum hits, the Curve modul
   side's bend stretches from its far end so they meet again, at the same share of the way. The bend keeps its points and its shape.
 - A bend is the run of points that keeps rising, or falling, up to the joint. What is drawn before it stays as it is.
 - Left alone: notes that move together, a joint where the curves did not meet, and an edit of the curve itself.
+
+## 271. Zoom to fit shows every note, at the height of its own pane (31 Dec)
+
+Changes §71, which kept rows at least 12 px tall in the piano roll so note names show.
+
+- The user pressed F in the in-panel editor and got the full editor's zoom: in a pane 201 px tall, chords over two and a half octaves
+  lost their lowest and highest notes. Fitting matters more than names here, and Alt+wheel makes the rows taller again.
+- **Every note shows** (`PitchAxis::fitPitches`), with rows as thin as the lowest zoom (6 px). Only a range too wide for that is
+  centred on its median pitch.
+- **An octave's room around a few close notes is given only while rows stay 12 px tall.** That squeeze was the reason for §71.
+- **The range is counted in rows, not semitones.** With Fold to scale on, notes were cut off that would have fitted.
+- The same fit opens a clip for the first time, in both editors.

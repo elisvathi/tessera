@@ -97,7 +97,6 @@ void NoteGrid::stopGlide() {
 void NoteGrid::zoomToFit() {
     const Clip* clip = owner.clip();
     double start = 0, end = double(ticksPerBar(owner.timeSig()));
-    int low = kEmptyLow, high = kEmptyHigh;
     std::vector<int> pitches;
     if (clip) {
         start = double(clip->loopStart);
@@ -111,26 +110,18 @@ void NoteGrid::zoomToFit() {
             if (!any) {
                 start = double(n.start);
                 end = double(n.end());
-                low = high = n.pitch;
                 any = true;
             }
             start = std::min(start, double(n.start));
             end = std::max(end, double(n.end()));
-            low = std::min(low, int(n.pitch));
-            high = std::max(high, int(n.pitch));
         }
     }
-    // Never zoom tighter than a bar and an octave: one short note shouldn't fill the screen.
+    // Never zoom tighter than a bar: one short note shouldn't fill the screen.
     double bar = double(ticksPerBar(owner.timeSig()));
     if (end - start < bar) {
         double mid = (start + end) / 2;
         start = std::max(0.0, mid - bar / 2);
         end = start + bar;
-    }
-    if (high - low < 12) {
-        int mid = (low + high) / 2;
-        low = std::max(0, mid - 6);
-        high = std::min(127, low + 12);
     }
     // Room after the end, so the loop end can be grabbed and dragged longer.
     end += (end - start) / 4;
@@ -144,17 +135,11 @@ void NoteGrid::zoomToFit() {
             owner.pitch.showRowsFromTop(0, int(t->drumLanes.size()) - 1, minRow);
         return;
     }
-    // Rows stay tall enough to carry note names: in a short pane (the in-panel editor) an octave would squeeze
-    // them into thin lines. When the notes don't fit at that height, the view centres on their median pitch, where
-    // most of them are, and the rest is a scroll away.
-    int fits = std::max(1, int(owner.pitch.viewHeight() / kMinLabelRow) - 2);
-    if (high - low + 1 > fits && !pitches.empty()) {
-        std::nth_element(pitches.begin(), pitches.begin() + pitches.size() / 2, pitches.end());
-        int median = pitches[pitches.size() / 2];
-        low = std::clamp(median - fits / 2, low, high);
-        high = std::min(high, low + fits - 1);
-    }
-    owner.pitch.showPitches(low, high, kMinLabelRow);
+    // Every note shows, however short the pane is: rows may get too thin for note names, but not to add empty space.
+    if (pitches.empty())
+        owner.pitch.showPitches(kEmptyLow, kEmptyHigh, kMinLabelRow);
+    else
+        owner.pitch.fitPitches(pitches, kMinLabelRow);
 }
 
 void NoteGrid::step() {

@@ -291,6 +291,27 @@ void PitchAxis::showPitches(int low, int high, double minRow) {
     clamp();
 }
 
+void PitchAxis::fitPitches(const std::vector<int>& pitches, double roomyRow) {
+    if (pitches.empty())
+        return;
+    // Counted in rows, not semitones: a folded view has fewer rows than semitones.
+    std::vector<int> rows;
+    rows.reserve(pitches.size());
+    for (int p : pitches)
+        rows.push_back(rowOf(p));
+    std::sort(rows.begin(), rows.end());
+    double count = rows.back() - rows.front() + 1;
+    double centre = (rows.front() + rows.back() + 1) / 2.0;
+    if (count > height / kMinRow)
+        centre = rows[rows.size() / 2] + 0.5;
+    int middle = pitchAtRow(int(centre));
+    double octave = rowOf(middle - 6) - rowOf(middle + 6) + 1;
+    double shownRows = std::max(count, std::min(octave, height / roomyRow - 2));
+    row = std::clamp(height / (shownRows + 2), kMinRow, kMaxRow);
+    topRow = centre - height / row / 2;
+    clamp();
+}
+
 void PitchAxis::showRowsFromTop(int first, int last, double minRow) {
     if (last < first)
         std::swap(first, last);

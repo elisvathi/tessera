@@ -1475,3 +1475,9 @@ Rack as a plugin loads the patch before it has a window. `Rack -h` does the same
       costs about the same with the curve as without it.
 - [ ] Three tied notes with glides, with the pitch curve edited once so the glides are points. Drag the middle note up and down, also
       with the arrow keys and past the pitch of the others: the line stays whole at both joints, during the drag too. Undo restores it.
+
+## Zoom to fit in a short pane, 31 Dec (docs/DECISIONS.md §271)
+
+- [ ] In-panel editor, a clip with chords over two or three octaves: F shows the lowest and the highest note. The same with Fold to
+      scale on, with a few notes selected, and with the notes maximized.
+- [ ] Open the full editor and press F: rows are taller there. Close it and press F in the in-panel editor: every note shows again.
