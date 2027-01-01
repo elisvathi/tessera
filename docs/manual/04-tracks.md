@@ -71,6 +71,8 @@ it plays again. Clips that only that track used are deleted with it; clips share
 - **M** (or the **M** key) mutes. A muted track sounds nothing, at once: its notes stop and its automation output
   stops following its lanes (a channel with nothing playing holds its last value, as with a muted lane).
 - **S** solos a track: only soloed tracks play. Clicking **S** on another track adds it to the solo.
+- Solo a track that receives sends, such as a reverb, and the tracks that send to it keep playing into it. You hear
+  only what comes out of the soloed track.
 - **Shift+click S** solos only this track and un-solos the others.
 - **Alt+S** adds the selected tracks to the solo.
 - The **Tracks** submenu in Roll's module menu also mutes and solos, without opening the editor.

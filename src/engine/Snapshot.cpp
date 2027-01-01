@@ -8,6 +8,7 @@
 #include "../model/DeviceLookup.hpp"
 #include "../model/Devices.hpp"
 #include "../model/DrumKit.hpp"
+#include "../model/Sends.hpp"
 #include "../model/Swing.hpp"
 #include "../model/Ties.hpp"
 
@@ -392,7 +393,8 @@ std::vector<ClipId> slotClipsOf(const Track& track) {
     return out;
 }
 
-std::shared_ptr<const TrackPlayback> buildTrack(const Song& song, const Track& track, const BusSlots& slots) {
+std::shared_ptr<const TrackPlayback> buildTrack(const Song& song, const Track& track, const BusSlots& slots,
+                                                bool audible) {
     auto tp = std::make_shared<TrackPlayback>();
     tp->id = track.id;
     tp->busSlot = slots.slotOf(track.id);
@@ -402,7 +404,7 @@ std::shared_ptr<const TrackPlayback> buildTrack(const Song& song, const Track& t
     tp->voiceBlockCount = int(std::min(blocks.size(), tp->voiceBlocks.size()));
     for (int b = 0; b < tp->voiceBlockCount; b++)
         tp->voiceBlocks[size_t(b)] = {blocks[size_t(b)].part, 0, uint8_t(blocks[size_t(b)].size)};
-    tp->audible = song.isAudible(track);
+    tp->audible = audible;
     // An armed audio track records audio from its IN, never notes (§8.6).
     tp->armed = track.armed && track.type != TrackType::Audio;
     tp->monitor = track.monitor;
@@ -856,17 +858,20 @@ std::unique_ptr<Snapshot> SnapshotBuilder::build(const Song& song, const BusSlot
 
     std::unordered_map<TrackId, std::shared_ptr<const TrackPlayback>> next;
     rebuilt = 0;
+    std::vector<TrackId> feedingSolo = tracksFeedingSolo(song);
     for (const Track& track : song.tracks) {
-        // A cached track is stale when it was edited, a slot now holds another clip, or one of its clips changed.
+        bool audible = song.isAudible(track) || contains(feedingSolo, track.id);
+        // A cached track is stale when it was edited, a slot now holds another clip, one of its clips changed, or an
+        // edit of another track (its solo, mute or sends) changed whether this one plays.
         auto cached = cache.find(track.id);
         bool reuse = !everything && cached != cache.end() && !contains(changes.tracks, track.id) &&
-                     cached->second->slotClips == slotClipsOf(track);
+                     cached->second->audible == audible && cached->second->slotClips == slotClipsOf(track);
         if (reuse)
             for (const std::vector<ClipId>* used : {&cached->second->slotClips, &cached->second->arrangementClips})
                 for (ClipId id : *used)
                     if (id.valid() && contains(changes.clips, id))
                         reuse = false;
-        std::shared_ptr<const TrackPlayback> tp = reuse ? cached->second : buildTrack(song, track, slots);
+        std::shared_ptr<const TrackPlayback> tp = reuse ? cached->second : buildTrack(song, track, slots, audible);
         if (!reuse)
             rebuilt++;
         next[track.id] = tp;

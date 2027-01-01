@@ -49,6 +49,24 @@ std::vector<TrackId> sendersTo(const Song& song, TrackId to) {
     return out;
 }
 
+std::vector<TrackId> tracksFeedingSolo(const Song& song) {
+    std::vector<TrackId> out, todo;
+    for (const Track& t : song.tracks)
+        if (t.solo && !t.mute)
+            todo.push_back(t.id);
+    while (!todo.empty()) {
+        TrackId at = todo.back();
+        todo.pop_back();
+        for (TrackId from : sendersTo(song, at)) {
+            if (song.findTrack(from)->mute || std::find(out.begin(), out.end(), from) != out.end())
+                continue;
+            out.push_back(from);
+            todo.push_back(from);
+        }
+    }
+    return out;
+}
+
 std::vector<SendRef> sendsInto(const Song& song, TrackId to) {
     std::vector<SendRef> out;
     for (const Track& t : song.tracks)

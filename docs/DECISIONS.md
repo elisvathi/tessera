@@ -4651,3 +4651,13 @@ Changes §71, which kept rows at least 12 px tall in the piano roll so note name
   taken over. When it isn't sounding (cut away, muted, skipped by chance, play started after it), the tied note starts a gate of its own,
   as `docs/design/TIES_VOICES.md` always said.
 - A playhead going backwards still ties: there the voice may also be that of the note which continues this one.
+
+## 274. Notes follow a solo through the sends too (1 Jan)
+
+- The user bounced a track that only receives sends and got silence. A bounce solos its track. The mixer kept the sending tracks'
+  sends on (§4.5 of `AUDIO_MIXER.md`), but the note engine silenced their notes, so their synths had nothing to play. Soloing a
+  reverb by hand failed the same way.
+- **A track whose sends reach a soloed track keeps its notes and lanes**, directly or through other tracks
+  (`tracksFeedingSolo`). The mixer still keeps it out of MAIN. A muted track stays silent.
+- **A bounce ignores a mute on the bounced track itself**, as it already did for the tracks feeding it. "Mute the original
+  afterwards" leaves that mute on, so a second bounce of the same track was silent.
