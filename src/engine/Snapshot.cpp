@@ -58,6 +58,7 @@ NoteEvent noteEvent(const Note& note, const Track& track, Tick end, bool continu
     e.end = std::min(note.start + length, continued ? end + ties::kTieOverlap : end);
     e.tied = note.tied;
     e.tieStep = note.tieStep;
+    e.source = note.id.value;
     e.pitch = int8_t(std::clamp(note.pitch + transposeOf(track), 0, 127));
     e.velocity = note.velocity;
     e.releaseVelocity = note.releaseVelocity;
@@ -309,6 +310,8 @@ ClipPlayback flattenClip(const Clip& clip, const Track& track, float swing, Tick
             continue;
         Tick limit = readEnd + (continued[i] ? ties::kTieOverlap : 0);
         out.notes.push_back(noteEvent(note, track, readEnd, continued[i]));
+        if (partners[i] >= 0)
+            out.notes.back().continues = clip.notes[size_t(partners[i])].id.value;
         swingEvent(out.notes.back(), swing, swingStep, limit);
         attachExtras(out.notes.back(), note, out.extras, clip, out.loopStart, out.loopLength(), out.looping, 1,
                      glides[i]);
@@ -538,6 +541,9 @@ std::shared_ptr<const TrackPlayback> buildTrack(const Song& song, const Track& t
             bool known = at < clip->notes.size();
             e.tied = n.source && n.source->tied;
             e.tieStep = n.source ? n.source->tieStep : 0;
+            e.source = n.source ? n.source->id.value : 0;
+            if (known && partners[at] >= 0)
+                e.continues = clip->notes[size_t(partners[at])].id.value;
             Tick limit = instanceEnd(a) + (known && continued[at] ? ties::kTieOverlap : 0);
             swingEvent(e, songSwingFor(song, track), song.swingStep, limit);
             attachExtras(e, *n.source, tp->arrangementExtras, *clip, 0, 0, false,

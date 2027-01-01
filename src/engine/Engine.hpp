@@ -445,6 +445,8 @@ class Engine {
             bool tied = false;      // continues the note before it (only a note's first hit)
             uint8_t lowerLater = 0; // NoteEvent::lowerLater
             int8_t tieStep = 0;     // Note::tieStep
+            uint64_t source = 0;    // NoteEvent::source
+            uint64_t continues = 0; // NoteEvent::continues
         };
         std::array<PendingHit, kMaxPendingHits> pending{};
         /// How far ahead the playheads have read the launched clip (ticks since it started): they read a control

@@ -1481,3 +1481,10 @@ Rack as a plugin loads the patch before it has a window. `Rack -h` does the same
 - [ ] In-panel editor, a clip with chords over two or three octaves: F shows the lowest and the highest note. The same with Fold to
       scale on, with a few notes selected, and with the notes maximized.
 - [ ] Open the full editor and press F: rows are taller there. Close it and press F in the in-panel editor: every note shows again.
+
+## Notes in their clip's colour, and a tied line pasted while playing, 1 Jan (docs/DECISIONS.md §272, §273)
+
+- [ ] Give a clip its own colour: its notes, their curves and stems, the lit keys, the clip chip and the panel's display all take it.
+      Set it back to Track colour and they follow the track. A drum lane with its own colour keeps it.
+- [ ] Play a clip with held chords and a tied melody. Cut the melody, make a new clip over it on the same track and paste, without
+      stopping: the melody is heard from its next note, and the chords keep all their notes.

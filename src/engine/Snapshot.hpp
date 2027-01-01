@@ -37,7 +37,9 @@ struct NoteEvent {
     // Notes starting with it (within kTogether) that are lower and start later: a strummed chord's notes take
     // channels low to high under Reset allocation, so this note leaves that many free channels below it.
     uint8_t lowerLater = 0;
-    int8_t tieStep = 0; // Note::tieStep
+    int8_t tieStep = 0;     // Note::tieStep
+    uint64_t source = 0;    // the written note's NoteId value
+    uint64_t continues = 0; // the NoteId value of the note a tied note continues (ties::partners); 0 = none
 };
 
 /// What a note with operators, micro-timing or expression curves needs at playback (EDITOR_UX §4.5-4.6).

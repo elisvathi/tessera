@@ -4641,3 +4641,13 @@ Changes §71, which kept rows at least 12 px tall in the piano roll so note name
 - **Everything drawn for a clip in the lower pane wears the clip's colour**: notes, their curves, value stems, clip lanes with no colour
   of their own, lit keys, ghosts of other clips, the clip chip and the panel's small display. One place decides: `PianoRollView::noteColor`.
 - A drum lane with a colour of its own keeps it. A note's channel still shifts the shade, now of the clip's colour.
+
+## 273. A tied note only takes the voice of the note it is tied to (1 Jan)
+
+- The user cut a tied line out of a clip and pasted it into a new clip over the same track, while the song played. For a few rounds
+  they heard nothing of it. The engine gave a tied note the voice nearest in pitch. With no note of the line sounding, that was a chord
+  note of the other clip: the chord lost a note, and the whole line played on without a gate until the song looped.
+- **The snapshot now says which note each tie continues** (`ties::partners`, as everywhere else), and only a voice playing that note is
+  taken over. When it isn't sounding (cut away, muted, skipped by chance, play started after it), the tied note starts a gate of its own,
+  as `docs/design/TIES_VOICES.md` always said.
+- A playhead going backwards still ties: there the voice may also be that of the note which continues this one.

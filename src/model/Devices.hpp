@@ -120,6 +120,8 @@ struct ChainNote {
     bool tied = false;   // continues the note before it with no new gate (docs/design/TIES_VOICES.md)
     uint8_t lowerLater = 0; // lower notes of its strummed chord still to come (NoteEvent::lowerLater)
     int8_t tieStep = 0;     // Note::tieStep
+    uint64_t source = 0;    // the written note it comes from (NoteId value); 0 = played live
+    uint64_t continues = 0; // the written note a tied note continues; 0 = none, so it starts a gate of its own
 
     bool open() const { return !std::isfinite(end); }
 };
