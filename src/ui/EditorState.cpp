@@ -363,7 +363,36 @@ void EditorState::setCurveRows(TrackId track, expr::Curve curve, float rows) {
     noteCurveRows[{track.value, int(curve)}] = std::clamp(rows, kMinCurveRows, kMaxCurveRows);
 }
 
+void EditorState::toggleRowHeights() {
+    if (!hasRowHeights()) {
+        trackHeights = std::move(rowsBefore.trackHeights);
+        laneHeights = std::move(rowsBefore.laneHeights);
+        rowsBefore.trackHeights.clear();
+        rowsBefore.laneHeights.clear();
+        return;
+    }
+    rowsBefore.trackHeights = std::move(trackHeights);
+    rowsBefore.laneHeights = std::move(laneHeights);
+    trackHeights.clear();
+    laneHeights.clear();
+}
+
+void EditorState::toggleOpenTracks() {
+    if (!hasOpenTracks()) {
+        openMix = std::move(rowsBefore.openMix);
+        openAutomation = std::move(rowsBefore.openAutomation);
+        rowsBefore.openMix.clear();
+        rowsBefore.openAutomation.clear();
+        return;
+    }
+    rowsBefore.openMix = std::move(openMix);
+    rowsBefore.openAutomation = std::move(openAutomation);
+    openMix.clear();
+    openAutomation.clear();
+}
+
 void EditorState::forgetSong() {
+    rowsBefore = RowsBefore{};
     arranger = detail = curveTime = TimeAxis::State{0, 0};
     pitch = PitchAxis::State{0, 0};
     trackScroll = pitchViewHeight = 0;

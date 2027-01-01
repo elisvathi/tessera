@@ -140,8 +140,8 @@ void ensureAltClickRouter() {
 
 } // namespace
 
-PanelEditor::PanelEditor(int64_t moduleId, std::function<void()> openFullEditor)
-    : EditorHost(moduleId, Surface::Panel) {
+PanelEditor::PanelEditor(int64_t moduleId, std::function<void()> openFull)
+    : EditorHost(moduleId, Surface::Panel), openFullEditor(std::move(openFull)) {
     ctx.root = this;
     liveEditors().insert(this);
     ensureAltClickRouter();
@@ -155,8 +155,8 @@ PanelEditor::PanelEditor(int64_t moduleId, std::function<void()> openFullEditor)
     // maximized, next to that pane's own maximize / restore button.
     ToolButton::Options o;
     o.icon = Icon::FullEditor;
-    o.tooltip = "Open the full editor";
-    o.action = std::move(openFullEditor);
+    o.tooltip = withShortcut("Open the full editor", Action::FullEditor);
+    o.action = openFullEditor;
     fullEditor = new ToolButton(o);
     addChild(fullEditor);
     // The transport sits beside it (Trello, 13 Oct), apart from the clips toolbar's own stop-all and record.

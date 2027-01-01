@@ -4661,3 +4661,15 @@ Changes §71, which kept rows at least 12 px tall in the piano roll so note name
   (`tracksFeedingSolo`). The mixer still keeps it out of MAIN. A muted track stays silent.
 - **A bounce ignores a mute on the bounced track itself**, as it already did for the tracks feeding it. "Mute the original
   afterwards" leaves that mute on, so a second bounce of the same track was silent.
+
+## 275. Ctrl+Enter for the full editor, Alt+F and Alt+C for the tracks (1 Jan)
+
+- The user asked for a key for the full editor, and for one action that puts all tracks back to their usual height or collapses them.
+- **Ctrl+Enter opens the full editor and closes it.** It works with the mouse anywhere on the panel. It closes at once: Esc asks twice
+  because it has other uses, this has none. It does nothing during a drag or while a knob is being mapped. It was F7 at first, but the
+  user's keyboard (60%) has no function keys within easy reach.
+- **Alt+F resets the heights of all tracks and lanes. Alt+C closes the rows under all tracks.** They are two actions, because closing lanes
+  is not wanted each time the heights are tidied. The same key again goes back (as in §224), since heights set by hand are not in undo.
+- The track at the top of the pane stays there, so the view doesn't jump to other tracks.
+- Groups keep their fold: collapsing them too would hide tracks.
+- No new button: the corner is full. Both are in the song pane's tool menu, under Tracks.

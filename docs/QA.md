@@ -795,6 +795,8 @@ Run before each milestone commit. Items marked *(later)* become testable in the 
 - [ ] Split an audio clip, change one piece's gain: the other stays. Same settings: Glue rejoins them.
 - [ ] Bounce audio: the new track shows at once; Stop on the message keeps what played; only that track plays; solo buttons and the loop are as they were afterwards. With Selected clips, an unselected overlapping clip stays out.
 - [ ] Bounce a track that only receives sends (a reverb fed by a note track's synth): the new track holds the effect's sound, also when the sender or the receiver is muted. Soloing the receiver by hand plays the same.
+- [ ] Ctrl+Enter with the mouse on the panel, and on the in-panel editor, opens the full editor; the same there closes it. Holding it doesn't flicker.
+- [ ] Alt+F and Alt+C on a scrolled song with lanes open and tracks resized: the top track stays at the top; the same key again brings all back. The song pane's tool menu has both, greyed out when there is nothing to do.
 - [ ] Bounce notes: instant, one clip, a new track with no devices; all playheads on their channels or one alone; As written; CV lanes come across; a panel clip lands in the same scene. A knob lane is baked into the notes.
 - [ ] Bounce notes matches playback: a Motion device before Playheads with a Curve on Pitch: the new track plays the same notes as the original. Note bend curves, a curve sent to an AUTO jack and a pitch bend lane all come across.
 - [ ] Curve pane: pick points, press Delete: only the points go, one undo step; notes stay. Click a note, press Delete: the note goes. Select another track: the curve closes.

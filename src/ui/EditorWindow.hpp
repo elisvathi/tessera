@@ -47,6 +47,7 @@ class EditorWindow : public rack::widget::OpaqueWidget, public EditorHost {
     EditorPane* paneUnderMouse() override;
     ArrangerView* arrangerPane() override;
     PianoRollView* pianoRoll() override;
+    void toggleFullEditor() override { close(); }
     /// Esc with nothing left to cancel: the first press says a second closes the editor, so a reflex Esc (after a
     /// menu, say) never throws the user out.
     void escape() override;

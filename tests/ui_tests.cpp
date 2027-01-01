@@ -514,6 +514,58 @@ TEST_CASE("keymap: the digits are the curve tools, whatever the keyboard writes 
     CHECK_FALSE(isCurveAction(Action::Quantize));
 }
 
+TEST_CASE("keymap: full editor, track heights and collapse work in every pane, once per press") {
+    for (Scope place : {Scope::TopPane, Scope::DetailPane, Scope::Clips}) {
+        CHECK(findAction({GLFW_KEY_ENTER, "", kModCtrl}, place) == Action::FullEditor);
+        CHECK(findAction({GLFW_KEY_F, "f", kModAlt}, place) == Action::ResetTrackHeights);
+        CHECK(findAction({GLFW_KEY_C, "c", kModAlt}, place) == Action::CollapseTracks);
+    }
+    for (Action a : {Action::FullEditor, Action::ResetTrackHeights, Action::CollapseTracks})
+        CHECK_FALSE(repeatsWhileHeld(a));
+}
+
+TEST_CASE("resetting the row heights and collapsing tracks go back when done again") {
+    EditorState s;
+    s.toggleRowHeights(); // nothing to reset or bring back
+    s.toggleOpenTracks();
+    CHECK_FALSE(s.hasRowHeights());
+    CHECK_FALSE(s.hasOpenTracks());
+
+    s.trackHeights[7] = 96;
+    s.laneHeights[9] = 120;
+    s.openMix = {{7, 0}, {7, 3}};
+    s.openAutomation = {1};
+    s.foldedGroups = {5};
+    s.toggleRowHeights();
+    CHECK(s.trackHeight(TrackId(7)) == EditorState::kDefaultTrackHeight);
+    CHECK(s.laneHeight(AutomationId(9)) == EditorState::kDefaultLaneHeight);
+    CHECK(s.hasOpenTracks()); // the two don't touch each other
+    s.toggleOpenTracks();
+    CHECK_FALSE(s.hasOpenTracks());
+    CHECK(s.foldedGroups.size() == 1);
+
+    s.toggleRowHeights();
+    s.toggleOpenTracks();
+    CHECK(s.trackHeight(TrackId(7)) == 96);
+    CHECK(s.laneHeight(AutomationId(9)) == 120);
+    CHECK(s.openMix.size() == 2);
+    CHECK(s.openAutomation.size() == 1);
+
+    // A track resized after a reset is reset again, not swapped for the old heights.
+    s.toggleRowHeights();
+    s.trackHeights[8] = 60;
+    s.toggleRowHeights();
+    CHECK_FALSE(s.hasRowHeights());
+    s.toggleRowHeights();
+    CHECK(s.trackHeights.size() == 1);
+    CHECK(s.trackHeight(TrackId(8)) == 60);
+
+    s.toggleRowHeights();
+    s.forgetSong(); // another song's tracks never get these heights
+    s.toggleRowHeights();
+    CHECK_FALSE(s.hasRowHeights());
+}
+
 TEST_CASE("keymap: every shortcut has a name to show") {
     for (const ActionInfo& info : actionTable())
         for (const KeyChord& chord : info.chords) {

@@ -29,6 +29,7 @@ const std::vector<Shared>& sharedRows() {
         {{A::ToggleDevices}, "Devices"},
         {{A::ToggleMixer}, "Mixer"},
         {{A::ToggleNoteCurves}, "Note curves"},
+        {{A::FullEditor}, "Full editor"},
         {{A::ClipLeft, A::ClipRight, A::ClipUp, A::ClipDown}, "Select the next clip"},
         {{A::DeleteTime}, "Delete time"},
         {{A::InsertSilence}, "Insert silence"},
@@ -57,6 +58,8 @@ const std::vector<Shared>& sharedRows() {
         {{A::GridNarrower, A::GridWider}, "Narrower / wider grid"},
         {{A::PreviousTrack, A::NextTrack}, "Previous / next track"},
         {{A::MutePlayhead}, "Shown playhead on / off"},
+        {{A::ResetTrackHeights}, "Reset track heights"},
+        {{A::CollapseTracks}, "Collapse all tracks"},
         {{A::Close}, "Cancel; twice: close the editor"},
     };
     return rows;

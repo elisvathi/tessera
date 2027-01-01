@@ -36,6 +36,7 @@ Press a view's key again to go back to where you were.
 | I | Inspector |
 | Tab | Next pane |
 | Shift+Tab | Full size, or restore the panes |
+| Ctrl+Enter | Open the full editor, or close it. Works with the mouse anywhere on the Roll panel |
 | Ctrl+P | Find a clip, track, command, device or automation |
 | Ctrl+Shift+F | Fold to the key's rows (*notes pane*) |
 | G | Drum lanes / keys (*notes pane*) |
@@ -156,6 +157,8 @@ While a curve's toolbox shows:
 | Alt+S | Solo the selected tracks |
 | Shift+M | Turn the shown playhead off or on (*piano roll*) |
 | Ctrl+M | Add a marker |
+| Alt+F | Reset every track and lane to its usual height; again: the heights before |
+| Alt+C | Collapse all tracks; again: open the ones that were open |
 
 ## General
 
@@ -165,7 +168,7 @@ While a curve's toolbox shows:
 | Ctrl+Shift+E | Export MIDI… |
 | Ctrl+Alt+E | Export audio |
 | Ctrl+Shift+O | Import audio… |
-| Esc | Cancel a drag, clear the selection; then Esc twice closes the editor |
+| Esc | Cancel a drag, clear the selection; then Esc twice closes the editor (Ctrl+Enter closes it at once) |
 
 ## While keyboard play is on (Ctrl+K)
 

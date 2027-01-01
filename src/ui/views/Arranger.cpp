@@ -379,6 +379,19 @@ void ArrangerView::appendSongMenu(rack::ui::Menu* menu) {
     // Audio tracks never stack: there an overlap is a crossfade, whatever this says.
     flag("Stack: overlapping clips play together", &EditorState::stackClips, "audio crossfades");
     flag("Automation follows clips", &EditorState::automationFollowsClips);
+    menu->addChild(menus::separator());
+    menu->addChild(menus::label("Tracks"));
+    if (c->module()) {
+        const EditorState& state = c->state();
+        bool sized = state.hasRowHeights(), open = state.hasOpenTracks();
+        const EditorState::RowsBefore& before = state.rowsBefore;
+        menu->addChild(menus::item(sized ? "Reset track heights" : "Restore track heights",
+                                   shortcutLabel(Action::ResetTrackHeights), [this] { resetTrackHeights(); },
+                                   !sized && before.trackHeights.empty() && before.laneHeights.empty()));
+        menu->addChild(menus::item(open ? "Collapse all tracks" : "Expand collapsed tracks",
+                                   shortcutLabel(Action::CollapseTracks), [this] { collapseTracks(); },
+                                   !open && before.openMix.empty() && before.openAutomation.empty()));
+    }
     if (quantizeButton->visible)
         return;
     // The corner has no room for the clips' own controls (the in-panel editor): they live here.
@@ -514,6 +527,26 @@ void ArrangerView::writeHeights() {
         else if (rows[i].kind == TrackRow::Kind::Lane)
             ctx.state().laneHeights[rows[i].lane.value] = tracks.heights()[i];
     }
+}
+
+void ArrangerView::changeRows(const std::function<void()>& change) {
+    TrackId atTop;
+    for (size_t i = 0; i < rows.size() && i < tracks.heights().size() && tracks.trackTop(int(i)) <= 0; i++)
+        if (rows[i].kind == TrackRow::Kind::Track)
+            atTop = rows[i].track;
+    change();
+    syncFromState();
+    if (int row = atTop.valid() ? lanes->rowOf(atTop) : -1; row >= 0)
+        tracks.scrollTo(tracks.scroll() + tracks.trackTop(row));
+    ctx.state().trackScroll = tracks.scroll();
+}
+
+void ArrangerView::resetTrackHeights() {
+    changeRows([this] { ctx.state().toggleRowHeights(); });
+}
+
+void ArrangerView::collapseTracks() {
+    changeRows([this] { ctx.state().toggleOpenTracks(); });
 }
 
 void ArrangerView::zoomTracksAt(double y, double factor) {

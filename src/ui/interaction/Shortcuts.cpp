@@ -47,6 +47,7 @@ std::vector<ActionInfo> buildTable() {
         {Ac::SwitchPane, "Views", "Next pane", {K(GLFW_KEY_TAB)}},
         {Ac::MaximizePane, "Views", "Full size", {K(GLFW_KEY_TAB, S)}},
         {Ac::FindAnything, "Views", "Find a clip, track, command or device", {C("p", Ctl)}},
+        {Ac::FullEditor, "Views", "Full editor (again: close)", {K(GLFW_KEY_ENTER, Ctl)}},
 
         {Ac::LaunchClip, "Clips", "Launch the selected clip", {K(GLFW_KEY_ENTER)}, Sc::Clips},
         {Ac::ClipLeft, "Clips", "Select the clip on the left", {K(GLFW_KEY_LEFT)}, Sc::Clips},
@@ -165,6 +166,8 @@ std::vector<ActionInfo> buildTable() {
         {Ac::SoloTracks, "Tracks", "Solo selected tracks", {C("s", A)}},
         {Ac::MutePlayhead, "Tracks", "Turn the shown playhead off or on", {C("m", S)}, Sc::DetailPane},
         {Ac::AddMarker, "Tracks", "Add marker", {C("m", Ctl)}},
+        {Ac::ResetTrackHeights, "Tracks", "Reset track heights (again: go back)", {C("f", A)}},
+        {Ac::CollapseTracks, "Tracks", "Collapse all tracks (again: go back)", {C("c", A)}},
 
         {Ac::Help, "General", "Shortcut help", {C("/", S)}},
         {Ac::ExportMidi, "General", "Export MIDI…", {C("e", Ctl | S)}},
@@ -281,7 +284,7 @@ std::optional<Action> findAction(const KeyInput& input, Scope place) {
 bool repeatsWhileHeld(Action action) {
     std::string group = actionInfo(action).group;
     return group != "Views" && group != "Transport" && group != "General" && group != "Curves" &&
-           action != Action::LaunchClip;
+           action != Action::LaunchClip && action != Action::ResetTrackHeights && action != Action::CollapseTracks;
 }
 
 bool isCurveAction(Action action) { return std::string(actionInfo(action).group) == "Curves"; }

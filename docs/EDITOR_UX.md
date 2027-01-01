@@ -532,6 +532,9 @@ Shortcuts are active only while the editor overlay is focused. They are defined 
 | | Zoom in / out | + / − |
 | | Zoom history | Ctrl/Cmd+[ / ] |
 | | Fit all tracks | Shift+F |
+| | Reset track and lane heights; again: the heights before (DECISIONS §275) | Alt+F |
+| | Collapse all tracks; again: open them (DECISIONS §275) | Alt+C |
+| | Full editor: open, close (DECISIONS §275) | Ctrl/Cmd+Enter |
 | | Show used automation lanes | Shift+A |
 | | Clip automation, or the note values | A |
 | | Narrow / widen grid, triplet, snap | Ctrl/Cmd+1 / 2 / 3 / 4 |
