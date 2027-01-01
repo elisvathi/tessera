@@ -439,7 +439,7 @@ void Inspector::layoutNote() {
         for (const DrumLane& lane : track->drumLanes)
             if (lane.pitch == first->pitch && !lane.name.empty())
                 name = lane.name;
-    header(name, clipName, track ? track->color : 0, nullptr);
+    header(name, clipName, track ? clip->shownColor(track->color) : 0, nullptr);
 
     bool drum = drumTrack();
     if (section(icons::kPosition, "Position")) {
@@ -1556,7 +1556,11 @@ void Inspector::drawField(NVGcontext* vg, const Item& item, bool hot) {
     if (item.field == Field::Channel) {
         // The channel's colour, as its notes show it (the lowest one, when the notes are on several).
         const Track* t = selectedTrack();
-        draw::roundedRect(vg, Rect(x, mid - 4, 8, 8), 2, theme::track(channelColor(t ? t->color : 0x9AA1AB, int(lo))));
+        const Clip* clip = editor ? editor->clip() : nullptr;
+        uint32_t color = t ? t->color : theme::kNoTrackColor;
+        if (clip)
+            color = clip->shownColor(color);
+        draw::roundedRect(vg, Rect(x, mid - 4, 8, 8), 2, theme::track(channelColor(color, int(lo))));
         x += 13;
     }
     draw::text(vg, value, x, mid, draw::ellipsize(vg, value, text, r.getRight() - 6 - x));

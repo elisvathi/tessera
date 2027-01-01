@@ -1638,7 +1638,8 @@ void AutomationEditor::appendLaneMenu(rack::ui::Menu* menu, EditorContext& ctx, 
     CurveMenu about;
     about.name = lane->name;
     const Track* track = m->song().findTrack(owner.track.valid() ? owner.track : ctx.state().selectedTrack);
-    about.color = track ? track->color : 0;
+    const Clip* clip = owner.clip.valid() ? m->song().findClip(owner.clip) : nullptr;
+    about.color = !track ? 0 : clip ? clip->shownColor(track->color) : track->color;
     if (at) {
         // The bar under the pointer: a shape chosen here lands here, with handles, and no drag changes its meaning.
         Tick bar = ticksPerBar(m->song().timeSig);

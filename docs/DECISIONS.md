@@ -1374,7 +1374,7 @@ Impact: `fields::Field::Bend / Timbre / Pressure`, `PianoRollView::drumValueFiel
 - **Clips follow their track's colour by default**, as before. Right-click a clip (in its slot or on the timeline)
   for **Colour**: **Track colour** or one of the 16 colours. The colour belongs to the clip, so its slot and every
   timeline copy show it; on the timeline it applies to every selected clip, as one undo step.
-- Notes, lanes and ghosts keep the track's colour: the clip colour marks the container, so takes (record, overdub,
+- (Changed by §272: notes and curves take the clip's colour too.) Notes, lanes and ghosts keep the track's colour: the clip colour marks the container, so takes (record, overdub,
   play, erase) can be told apart at a glance without changing how a track reads.
 - **Stored as "ownColor"**, not in the old "color": every clip still carries the colour it had before §34 made clips
   show their track's colour, and reusing that key would have brought those stale colours back in old songs.
@@ -4633,3 +4633,11 @@ Changes §71, which kept rows at least 12 px tall in the piano roll so note name
 - **An octave's room around a few close notes is given only while rows stay 12 px tall.** That squeeze was the reason for §71.
 - **The range is counted in rows, not semitones.** With Fold to scale on, notes were cut off that would have fitted.
 - The same fit opens a clip for the first time, in both editors.
+
+## 272. Notes take their clip's colour (1 Jan)
+
+- §89 kept notes in the track's colour. The user gave a second clip on a track its own colour and expected its notes to have it, as they
+  already did on the timeline.
+- **Everything drawn for a clip in the lower pane wears the clip's colour**: notes, their curves, value stems, clip lanes with no colour
+  of their own, lit keys, ghosts of other clips, the clip chip and the panel's small display. One place decides: `PianoRollView::noteColor`.
+- A drum lane with a colour of its own keeps it. A note's channel still shifts the shade, now of the clip's colour.

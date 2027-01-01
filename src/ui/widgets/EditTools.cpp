@@ -341,9 +341,10 @@ ToolButton* makeClipChip(EditorContext& ctx, std::function<TrackId()> track, std
     ToolButton::Options o;
     o.caret = true;
     o.tooltip = "Clip: rename, length, loop, save or export";
-    o.swatch = [c] {
+    o.swatch = [c, clip] {
         const Track* t = c->module() ? c->module()->song().findTrack(c->state().selectedTrack) : nullptr;
-        return t ? theme::track(t->color) : nvgRGBAf(0, 0, 0, 0);
+        const Clip* shown = t ? c->module()->song().findClip(clip()) : nullptr;
+        return !t ? nvgRGBAf(0, 0, 0, 0) : theme::track(shown ? shown->shownColor(t->color) : t->color);
     };
     o.action = [c, track, clip] { clipActions::openChipMenu(*c, track(), clip()); };
     return new ToolButton(o);

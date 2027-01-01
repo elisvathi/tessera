@@ -370,8 +370,7 @@ void NoteValueLane::drawView(const DrawArgs& args) {
     nvgScissor(vg, 0, 0, box.size.x, box.size.y);
     timeline::drawGrid(vg, owner.viewport.time, owner.timeSig(), box.size.y, owner.snapStep());
 
-    const Track* track = owner.track();
-    uint32_t base = track ? track->color : 0x9AA1AB;
+    uint32_t base = owner.noteColor();
     IdSet selected = owner.selectedIds();
     IdSet allowed = editable();
     const NoteList& notes = owner.notes();

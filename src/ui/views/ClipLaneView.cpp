@@ -24,7 +24,7 @@ std::optional<LaneFrame> ClipLaneView::frame() {
     f.time = &owner.viewport.time;
     f.snap = owner.snapStep();
     f.playhead = m->playing() ? owner.source.playhead() : NAN;
-    f.color = theme::track(l->color ? l->color : track->color);
+    f.color = theme::track(l->color ? l->color : clip->shownColor(track->color));
     return f;
 }
 

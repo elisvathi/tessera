@@ -101,7 +101,7 @@ void PianoKeyboard::step() {
     layer->setSize(box.size);
     const theme::Palette& c = theme::colors();
     const Track* track = owner.track();
-    look.lit = track ? theme::track(track->color) : c.accent;
+    look.lit = track ? theme::track(owner.noteColor()) : c.accent;
     look.laneNames.clear();
     if (track && track->type == TrackType::Drum)
         for (const DrumLane& lane : track->drumLanes)
@@ -111,7 +111,7 @@ void PianoKeyboard::step() {
     look.rootMark = owner.highlightKey();
     look.key = owner.scale();
 
-    // Keys light up while their notes sound, in the track's colour, and while one is auditioned. With playheads,
+    // Keys light up while their notes sound, in the notes' colour, and while one is auditioned. With playheads,
     // each lights the keys of the notes it reads, in its colour.
     sounding.reset();
     keyColor.fill(look.lit);

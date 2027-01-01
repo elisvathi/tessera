@@ -128,7 +128,7 @@ Right-click a lane's name for its menu.
 | Item | What it does |
 |---|---|
 | **Rename** | Also by double-clicking the name. |
-| **Colour** | The lane's colour (or the track's). |
+| **Colour** | The lane's colour. Without one, its hits take the clip's colour. |
 | **Note** | The MIDI note this lane plays. A lane plays the clip's notes of this pitch. |
 | **Output** | Which Drum Out output (1 to 16) the lane uses. Outputs 1 to 8 have their own jacks; 9 to 16 are on the poly jacks only. Lanes on the same output share it. |
 | **Steps** | The lane's own loop length, in steps. "Clip" follows the clip's loop. See [Polymeter](#polymeter). |
