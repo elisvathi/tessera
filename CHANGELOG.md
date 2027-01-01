@@ -3,6 +3,22 @@
 What is new in each version of Tessera. The
 [user manual](https://github.com/elisvathi/tessera/blob/main/docs/manual/README.md) explains every feature in full.
 
+## 2.1.5
+
+### The editor
+
+- **Ctrl+Enter opens and closes the full editor**, with the mouse anywhere on the panel.
+- **Alt+F puts all tracks back to their usual height, and Alt+C closes the rows under all tracks.** Press the same key
+  again to go back.
+- **Zoom to fit (F) shows every note**, at the height of the pane you press it in.
+- **Notes take their clip's colour**, and so do their curves and the lit keys.
+
+### Fixed
+
+- **A bounced or soloed track that receives sends is no longer silent.** The tracks that feed it keep playing their
+  notes.
+- **A tied line pasted into another clip plays at once**, and no longer takes a note away from a held chord.
+
 ## 2.1.4
 
 ### The editor
